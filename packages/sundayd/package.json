@@ -3,8 +3,9 @@
     "sundayd": "./dist/cli.js"
   },
   "dependencies": {
-    "@sunday/gateway": "workspace:*",
     "@sunday/context": "workspace:*",
+    "@sunday/gateway": "workspace:*",
+    "@sunday/orchestrator": "workspace:*",
     "@sunday/protocol": "workspace:*",
     "@sunday/tools": "workspace:*",
     "zod": "^3.23.8"
