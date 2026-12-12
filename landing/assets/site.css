@@ -34,6 +34,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { overflow-x: clip; scroll-padding-top: 90px; -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.6 var(--f-sans); -webkit-font-smoothing: antialiased; overflow-x: clip; }
 img, svg, video, canvas { display: block; max-width: 100%; }
@@ -71,11 +72,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 @media (hover: hover) and (pointer: fine) { body.has-cursor, body.has-cursor a, body.has-cursor button, body.has-cursor summary { cursor: none; } }
 
 .curtain { position: fixed; inset: 0; z-index: 200; pointer-events: none; display: grid; grid-template-columns: repeat(5, 1fr); }
-.curtain i { background: var(--bg); transform: scaleY(0); transform-origin: bottom; }
-.curtain.is-in i { animation: barIn .5s var(--ease-io) forwards; animation-delay: calc(var(--k) * 45ms); }
-.curtain.is-out i { transform: scaleY(1); transform-origin: top; animation: barOut .6s var(--ease-io) forwards; animation-delay: calc(var(--k) * 45ms); }
-@keyframes barIn { to { transform: scaleY(1); } }
-@keyframes barOut { to { transform: scaleY(0); } }
+.curtain i { background: var(--bg); transform-origin: top; animation: barOut .6s var(--ease-io) both; animation-delay: calc(var(--k) * 45ms); }
+.curtain.is-in i { transform-origin: bottom; animation: barIn .5s var(--ease-io) both; animation-delay: calc(var(--k) * 45ms); }
+@keyframes barIn { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes barOut { from { transform: scaleY(1); } to { transform: scaleY(0); } }
 
 /* ---------- nav ------------------------------------------------------------ */
 .nav { position: fixed; inset: 0 0 auto; z-index: 80; transition: transform .5s var(--ease), background .3s, border-color .3s; border-bottom: 1px solid transparent; }
@@ -171,7 +171,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .status { display: inline-flex; align-items: center; gap: 8px; }
 .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 rgba(74, 222, 128, .6); animation: ping 2s infinite; }
 @keyframes ping { 70% { box-shadow: 0 0 0 8px rgba(74, 222, 128, 0); } 100% { box-shadow: none; } }
-@media (max-width: 700px) { .corner.tr, .corner.br { display: none; } .hero-copy { top: 15%; } }
+@media (max-width: 700px) { .corner.tl, .corner.tr, .corner.br { display: none; } .hero-copy { top: 15%; } }
 
 /* statement with inline pills */
 .statement { font-size: clamp(30px, 4.4vw, 66px); line-height: 1.14; letter-spacing: -.035em; font-weight: 500; margin: 0; max-width: 1200px; }
@@ -316,6 +316,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 @media (max-width: 860px) { .phead-grid { grid-template-columns: 1fr; } .phead-meta { border-left: 0; padding-left: 0; grid-template-columns: 1fr 1fr; } }
 
 .layout { display: grid; grid-template-columns: 220px 1fr; gap: clamp(30px, 5vw, 80px); padding: clamp(50px, 7vw, 90px) 0 clamp(80px, 10vw, 130px); }
+.layout > * { min-width: 0; }
 .side { position: sticky; top: 100px; align-self: start; display: grid; gap: 2px; }
 .side .label { margin: 0 0 12px; }
 .side a { font-size: 14.5px; color: var(--muted); padding: 7px 0 7px 14px; border-left: 1px solid var(--line); transition: color .2s, border-color .2s; }
@@ -371,7 +372,8 @@ pre:hover .copy-btn, .copy-btn:focus { opacity: 1; }
 .frow:hover { background: linear-gradient(90deg, rgba(245, 158, 11, .06), transparent 70%); }
 .frow h3 { margin: 0; font-size: 19px; letter-spacing: -.02em; font-weight: 600; }
 .frow p { margin: 0; color: var(--muted); font-size: 15px; }
-.frow .where { display: block; margin-top: 8px; font: 12px var(--f-mono); color: var(--dim); }
+.frow .where { display: block; margin-top: 8px; font: 12px var(--f-mono); color: var(--dim); overflow-wrap: anywhere; }
+.frow > * { min-width: 0; }
 .st { font: 600 10.5px var(--f-mono); letter-spacing: .1em; text-transform: uppercase; padding: 5px 9px; border-radius: 6px; white-space: nowrap; }
 .st.stable { color: var(--ok); background: rgba(74, 222, 128, .08); border: 1px solid rgba(74, 222, 128, .3); }
 .st.beta { color: var(--gold); background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .3); }

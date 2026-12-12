@@ -136,7 +136,7 @@ function legal(m, bodyFile) {
   let body = readFileSync(join(SRC, bodyFile), 'utf8');
   const updated = (body.match(/<p class="vs-legal-updated">([\s\S]*?)<\/p>/) || [])[1] || '';
   body = body.replace(/\s*<p class="vs-legal-updated">[\s\S]*?<\/p>/, '');
-  body = body.replace(/<div class="vs-legal-note">([\s\S]*?)<\/div>/g, (_, t) => `<div class="callout"><div>${t}</div></div>`);
+  body = body.replace(/<(p|div) class="vs-legal-note">([\s\S]*?)<\/\1>/g, (_, _tag, t) => `<div class="callout"><p>${t}</p></div>`);
   body = body.replace(/ class="vs-legal-table"/g, '');
   const toc = [];
   body = body.replace(/<h2>([\s\S]*?)<\/h2>/g, (_, t) => {
@@ -152,7 +152,7 @@ function legal(m, bodyFile) {
     </div>
     <div class="phead-meta reveal" style="--d:.2s">
       <div><span class="label">Updated</span><span>${updated.replace(/^Last updated:\s*/, '')}</span></div>
-      <div><span class="label">Applies to</span><span>Sunday IDE and the hosted gateway</span></div>
+      <div><span class="label">Applies to</span><span>${m.applies}</span></div>
     </div>
   </div>
 </section>
