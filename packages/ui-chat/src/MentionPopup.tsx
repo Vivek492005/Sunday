@@ -1,4 +1,5 @@
 import type { MentionItem } from './mentionQuery.js';
+import type { JSX } from 'react';
 
 /** Presentational @-mention popup list. All logic lives in mentionQuery.ts;
  *  this component only renders the items and the current highlight. */

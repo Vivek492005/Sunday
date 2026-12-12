@@ -24,6 +24,7 @@ import {
   stopSpeaking,
   type VoiceConfig,
 } from './voice.js';
+import type { JSX } from 'react';
 
 type Action =
   | { kind: 'event'; notif: ChatEventNotificationWire }
