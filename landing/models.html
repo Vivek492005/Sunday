@@ -58,7 +58,7 @@
     <div>
       <p class="label reveal"><b>●</b> Models</p>
       <h1 class="split">Pick a model.<br /><span class="serif grad">Or let Sunday pick.</span></h1>
-      <p class="lede reveal" style="--d:.3s">Sunday is built around free and low-cost models. Here is what each provider powers, what the limits are, and how automatic routing will work.</p>
+      <p class="lede reveal" style="--d:.3s">Sunday is built around free and low-cost models. Here is what each provider powers, what the limits are, and how automatic routing works.</p>
     </div>
     <div class="phead-meta reveal" style="--d:.4s">
       <div><span class="label">Providers</span><span>Sunday gateway · OpenRouter · Groq · Ollama</span></div>
@@ -117,7 +117,7 @@ export GROQ_API_KEY="gsk_..."</code></pre>
     <p>For code that must not leave your machine, install <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> and enable <code>sunday.localModel.enabled</code>. Completions then come from <code>qwen2.5-coder:1.5b</code> running locally; if the model isn't available, completions quietly fall back to your configured provider.</p>
 
     <h2 id="auto">Sunday Auto</h2>
-    <div class="callout"><p><strong>In review.</strong> Sunday Auto is being added in pull request #16 and is not part of v2.1.2 yet. The details below describe that change.</p></div>
+    <div class="callout"><p><strong>Coming in the next release.</strong> Sunday Auto is merged into the main branch but isn't in v2.1.2. Build from source to try it now.</p></div>
     <p>Sunday Auto is one model choice that routes across a <strong>live catalog</strong>. Instead of a hard-coded list that goes stale, Sunday reads OpenRouter's public model list — context length, price, tool support and published benchmark scores — caches it on disk, and falls back to the cache when you're offline.</p>
     <p>Free models are ranked by the <a href="https://artificialanalysis.ai" target="_blank" rel="noopener">Artificial Analysis</a> indices exactly as OpenRouter publishes them. Models without a published score are ranked last, never given an invented one.</p>
     <h3>Three strategies</h3>
