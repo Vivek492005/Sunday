@@ -32,6 +32,9 @@ export class ProviderRegistry {
           label: m.label,
           contextWindow: m.contextWindow,
           supportsTools: m.supportsTools,
+          ...(m.free !== undefined ? { free: m.free } : {}),
+          ...(m.pricePerM !== undefined ? { pricePerM: m.pricePerM } : {}),
+          ...(m.intelligenceIndex !== undefined ? { intelligenceIndex: m.intelligenceIndex } : {}),
         });
       }
     }

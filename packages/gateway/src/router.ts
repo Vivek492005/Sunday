@@ -100,6 +100,8 @@ export class Router {
   private readonly options: RouterOptions;
   /** Every routing decision is recorded here — 100% coverage. */
   readonly routingLog: RoutingLog;
+  /** Virtual "auto:*" model refs → their live routing chain (see auto-route.ts). */
+  private readonly autoRoutes = new Map<string, RoutePolicy>();
 
   constructor(
     private registry: ProviderRegistry,
@@ -118,10 +120,32 @@ export class Router {
     this.routingLog = options.routingLog ?? new RoutingLog();
   }
 
+  /**
+   * Install (or clear) the chain behind a virtual auto model ref such as
+   * "auto:sunday". Requests naming the ref route through the chain; until
+   * one is installed the ref falls back to the router's default model.
+   */
+  setAutoRoute(ref: string, policy: RoutePolicy | undefined): void {
+    if (policy) this.autoRoutes.set(ref, policy);
+    else this.autoRoutes.delete(ref);
+  }
+
+  /** The installed chain for an auto ref, if any. */
+  autoRoute(ref: string): RoutePolicy | undefined {
+    return this.autoRoutes.get(ref);
+  }
+
+  private isAutoRef(model: string | undefined): boolean {
+    return !!model && model.startsWith('auto:');
+  }
+
   route(req: RouteRequest = {}): RouteResult {
+    if (this.isAutoRef(req.model) && !this.autoRoutes.has(req.model!)) req = { ...req, model: this.defaultModel };
     // F3: a matching task-class policy overrides the model ref.
     const taskClass = req.taskClass ?? 'default';
-    const routePolicy = policyForTaskClass(this.options.routePolicies, taskClass);
+    const routePolicy =
+      (req.model ? this.autoRoutes.get(req.model) : undefined) ??
+      policyForTaskClass(this.options.routePolicies, taskClass);
     if (routePolicy) {
       const first = this.resolvePolicyCandidates(routePolicy)[0];
       return { provider: this.registry.get(first.providerId), model: first.model };
@@ -302,8 +326,12 @@ export class Router {
    */
   async chat(req: ChatRequest): Promise<RoutedChat> {
     const t0 = Date.now();
+    // An auto ref with no chain installed yet (catalog offline) degrades to
+    // the default model instead of failing.
+    if (this.isAutoRef(req.model) && !this.autoRoutes.has(req.model)) req = { ...req, model: this.defaultModel };
+    const autoPolicy = this.autoRoutes.get(req.model);
     const taskClass: TaskClass = req.taskClass ?? 'default';
-    const routePolicy = policyForTaskClass(this.options.routePolicies, taskClass);
+    const routePolicy = autoPolicy ?? policyForTaskClass(this.options.routePolicies, taskClass);
     let downgradeMode: DowngradeMode = routePolicy?.downgrade ?? 'auto';
 
     // Resolve candidates. F3 policies carry per-candidate models (fallbacks
@@ -513,8 +541,10 @@ export class Router {
               cand.ref === primaryRef
                 ? undefined
                 : {
-                    from: primaryRef.slice(0, primaryRef.indexOf(':')),
-                    to: cand.providerId,
+                    // Auto chains switch models within one provider, so
+                    // name the models; legacy relay names providers.
+                    from: autoPolicy ? primaryRef : primaryRef.slice(0, primaryRef.indexOf(':')),
+                    to: autoPolicy ? cand.ref : cand.providerId,
                     reason: relayReason ?? 'rate-limit',
                   };
             // P1-4: never silent — log every automatic provider switch.
@@ -558,9 +588,12 @@ export class Router {
             }
             logAttempt(cand, { ok: false, error: (err as Error)?.message });
             const failover = this.policy?.failover;
-            const retryable =
-              !!failover?.enabled && kind !== 'other' && failover.on.includes(kind);
-            if (retryable) {
+            // Auto chains always move on when a model is rate-limited,
+            // erroring, or retired from the free tier.
+            const retryable = autoPolicy
+              ? kind !== 'other'
+              : !!failover?.enabled && kind !== 'other' && failover.on.includes(kind);
+            if (retryable && kind !== 'other') {
               relayReason ??= kind;
               continue; // next attempt / next provider
             }

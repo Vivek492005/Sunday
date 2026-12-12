@@ -12,8 +12,14 @@ import {
 } from '@sunday/protocol';
 import {
   ProviderRegistry,
+  AUTO_MODEL_REF,
   Router,
+  catalogLabel,
   createDefaultRegistry as createDefaultProviders,
+  defaultOpenRouterCatalog,
+  parseModelStrategy,
+  planAutoRoute,
+  type OpenRouterCatalog,
   parseModelRef,
   type FimProvider,
   type FimRequest,
@@ -229,6 +235,10 @@ export class SundayDaemon {
   private readonly router: Router;
   /** Phase 5: default model ref, handed to the orchestrator host. */
   private readonly defaultModel: string;
+  /** Resolves once the "Sunday Auto" chain is installed (or skipped). */
+  private readonly autoRouteReady: Promise<void>;
+  /** Label for the Sunday Auto picker entry, e.g. "→ Nemotron Ultra · free · …". */
+  private autoRouteSummary: { label: string; contextWindow: number; free: boolean } | undefined;
   /** Part B: model ref for inline completions (overridable per RPC). */
   private readonly completionModel: string;
   /** Local Model slice: try Ollama first for completions (default off). */
@@ -305,7 +315,16 @@ export class SundayDaemon {
       },
     };
     this.router = new Router(this.providers, opts.defaultModel, routerPolicy);
-    this.defaultModel = opts.defaultModel ?? DEFAULT_MODEL;
+    // Live catalog: with an OpenRouter key (free models need one too) and no
+    // explicit default, new chats use "Sunday Auto" — best free model first.
+    const catalog = defaultOpenRouterCatalog();
+    const autoEligible =
+      !opts.defaultModel &&
+      !!catalog &&
+      !!process.env.OPENROUTER_API_KEY?.trim() &&
+      this.providers.ids().includes('openrouter');
+    this.defaultModel = opts.defaultModel ?? (autoEligible ? AUTO_MODEL_REF : DEFAULT_MODEL);
+    this.autoRouteReady = autoEligible && catalog ? this.installAutoRoute(catalog) : Promise.resolve();
     this.completionModel = opts.completionModel ?? DEFAULT_COMPLETION_MODEL;
     // Local Model slice: explicit option wins; otherwise the extension
     // stamps SUNDAY_LOCAL_MODEL_ENABLED=1 from sunday.localModel.enabled.
@@ -350,7 +369,7 @@ export class SundayDaemon {
           ),
       },
       {
-        router: this.router, policy, defaultModel: opts.defaultModel, maxIterations: opts.maxIterations, sandbox: this.sandbox, agentMode: this.agentMode, loopGuard: loopGuardPolicyFromEnv(),
+        router: this.router, policy, defaultModel: this.defaultModel, maxIterations: opts.maxIterations, sandbox: this.sandbox, agentMode: this.agentMode, loopGuard: loopGuardPolicyFromEnv(),
         // F6: tool calls/results feed the session event log (best-effort).
         onSessionEvent: (sessionId, type, payload) => {
           void this.sessions.logEvent(sessionId, type, payload).catch(() => undefined);
@@ -794,9 +813,46 @@ export class SundayDaemon {
     };
   }
 
+  /**
+   * Load the live catalog and install the Sunday Auto chain on the router.
+   * Never throws: offline with no cache, the auto ref degrades to the
+   * router's default model.
+   */
+  private async installAutoRoute(catalog: OpenRouterCatalog): Promise<void> {
+    try {
+      const { models } = await catalog.load();
+      const plan = planAutoRoute(models, {
+        strategy: parseModelStrategy(process.env.SUNDAY_MODEL_STRATEGY),
+        allowPaidFallback: process.env.SUNDAY_ALLOW_PAID_FALLBACK === '1',
+        maxPaidPricePerM: Number(process.env.SUNDAY_MAX_PAID_PRICE_PER_M) || undefined,
+      });
+      if (!plan) return;
+      this.router.setAutoRoute(AUTO_MODEL_REF, plan.policy);
+      this.autoRouteSummary = {
+        label: `Sunday Auto → ${catalogLabel(plan.chain[0])} (+${plan.chain.length - 1} fallbacks)`,
+        contextWindow: plan.chain[0].contextWindow,
+        free: plan.chain.every((m) => m.free),
+      };
+    } catch {
+      /* stay on the default model */
+    }
+  }
+
   private async modelsList(): Promise<unknown> {
     try {
-      return { models: await this.providers.listModels() };
+      await this.autoRouteReady;
+      const models = await this.providers.listModels();
+      if (this.autoRouteSummary) {
+        models.unshift({
+          id: AUTO_MODEL_REF,
+          provider: 'auto',
+          label: this.autoRouteSummary.label,
+          contextWindow: this.autoRouteSummary.contextWindow,
+          supportsTools: true,
+          free: this.autoRouteSummary.free,
+        });
+      }
+      return { models };
     } catch {
       // Keys missing / provider down — the daemon stays up; chat/send will
       // surface a per-turn error when a model is actually used.
@@ -894,6 +950,8 @@ export class SundayDaemon {
   }
 
   private async chatSend(req: JsonRpcRequest): Promise<unknown> {
+    // The first chat may race the catalog load (bounded by its fetch timeout).
+    await this.autoRouteReady;
     const p = parseParams('chat/send', req.params);
     const session = await this.sessions.restore(p.sessionId);
     const turnId = newTurnId();

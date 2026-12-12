@@ -99,6 +99,18 @@ export interface GoogleAccountInfo {
   email: string;
   name: string;
   picture: string;
+  /** Google's `email_verified` claim. Authorization by email requires it. */
+  emailVerified: boolean;
+}
+
+/**
+ * OAuth client IDs whose access tokens this gateway accepts: Sunday's own
+ * client plus any listed in SUNDAY_GOOGLE_CLIENT_IDS (comma-separated, for
+ * rotation or a separate admin client).
+ */
+export function allowedGoogleClientIds(env: NodeJS.ProcessEnv = process.env): string[] {
+  const extra = (env.SUNDAY_GOOGLE_CLIENT_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  return [SUNDAY_GOOGLE_CLIENT_ID, ...extra];
 }
 
 /**
@@ -207,9 +219,17 @@ export async function verifyGoogleToken(
   }
   if (typeof ti.sub !== 'string' || ti.sub.length === 0) return null;
   if (Number(ti.expires_in) <= 0) return null;
-  if (typeof ti.aud === 'string' && ti.aud !== SUNDAY_GOOGLE_CLIENT_ID) {
-    // Soft check only — client IDs rotate; do not hard-fail or log the token.
-    console.warn('[accounts] Google tokeninfo aud mismatch (client ID may have rotated)');
+  // Security: the token MUST have been issued to Sunday's own OAuth client.
+  // Any website with "Sign in with Google" receives access tokens for its
+  // users; accepting those would let that site mint a Sunday session for
+  // every visitor (token substitution). Hard-fail on a missing or foreign
+  // audience — rotation is handled by SUNDAY_GOOGLE_CLIENT_IDS.
+  const allowed = allowedGoogleClientIds();
+  const aud = typeof ti.aud === 'string' ? ti.aud : '';
+  const azp = typeof ti.azp === 'string' ? ti.azp : '';
+  if (!allowed.includes(aud) && !allowed.includes(azp)) {
+    console.warn('[accounts] rejected Google token issued to a different OAuth client');
+    return null;
   }
 
   let uiRes: Response;
@@ -236,6 +256,7 @@ export async function verifyGoogleToken(
     email: typeof ui.email === 'string' ? ui.email : '',
     name: typeof ui.name === 'string' ? ui.name : '',
     picture: typeof ui.picture === 'string' ? ui.picture : '',
+    emailVerified: ui.email_verified === true || ui.email_verified === 'true',
   };
 }
 

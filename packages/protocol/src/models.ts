@@ -8,6 +8,10 @@ export const modelInfoSchema = z.object({
   label: z.string().min(1),
   contextWindow: z.number().int().positive(),
   supportsTools: z.boolean(),
+  // Live-catalog extras (additive, optional — older clients ignore them).
+  free: z.boolean().optional(),
+  pricePerM: z.number().nonnegative().optional(), // blended USD / 1M tokens
+  intelligenceIndex: z.number().optional(), // Artificial Analysis, via OpenRouter
 });
 export type ModelInfo = z.infer<typeof modelInfoSchema>;
 
