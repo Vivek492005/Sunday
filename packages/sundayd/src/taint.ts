@@ -25,10 +25,27 @@ export const STATE_CHANGING_TOOLS = new Set([
   'edit_file',
   'git_commit',
   'git_push',
-  'browser_navigate', // navigates to attacker-controlled URLs
+  'browser_navigate', // legacy name
+  'browser_open', // navigates to attacker-controlled URLs (real tool name)
+]);
+
+/** Tools whose results expose workspace *content* (file bodies, names,
+ *  diffs, commit messages). Untrusted only when the workspace is untrusted. */
+export const WORKSPACE_READ_TOOLS = new Set([
+  'read_file',
+  'search',
+  'list_dir',
+  'git_diff',
+  'git_log',
 ]);
 
 export interface TaintState {
+  /**
+   * Whether the user has trusted this workspace (VS Code-style workspace
+   * trust). Reading a trusted workspace's own files does not taint the turn;
+   * external content (MCP, browser/web, hook output) always does.
+   */
+  workspaceTrusted: boolean;
   /** Whether untrusted content was ingested in the current turn. */
   taintedThisTurn: boolean;
   /** Which sources contributed taint this turn (for logging). */
@@ -36,8 +53,26 @@ export interface TaintState {
 }
 
 /** Create a fresh taint state for a new turn. */
-export function newTaintState(): TaintState {
-  return { taintedThisTurn: false, taintSources: [] };
+export function newTaintState(workspaceTrusted = false): TaintState {
+  return { workspaceTrusted, taintedThisTurn: false, taintSources: [] };
+}
+
+/**
+ * Which taint source (if any) a completed tool call contributes.
+ *
+ * Why not taint every file read: that made "read a file, then edit it" — the
+ * agent's core workflow — impossible, because the escalation had no approval
+ * path. Workspace content is untrusted only when the user hasn't trusted the
+ * workspace; content from outside the workspace is always untrusted. Writes
+ * to files that could execute code (.git, task/MCP/hook configs) are refused
+ * outright by @sunday/tools, independent of taint.
+ */
+export function taintSourceForToolResult(toolName: string, workspaceTrusted: boolean): string | null {
+  if (toolName.startsWith('mcp__')) return 'mcp_tool_result';
+  if (toolName.startsWith('browser_')) return 'browser_content';
+  if (toolName === 'web_fetch' || toolName === 'web_search') return toolName;
+  if (WORKSPACE_READ_TOOLS.has(toolName) && !workspaceTrusted) return 'file_read_untrusted';
+  return null;
 }
 
 /** Mark the current turn as tainted by the given source. */
@@ -61,7 +96,8 @@ export function taintEscalationReason(
   return (
     `Taint escalation (SEC-09): '${toolName}' is state-changing and untrusted ` +
     `content was ingested this turn from: ${state.taintSources.join(', ')}. ` +
-    `Manual approval required.`
+    `Manual approval required: do not retry. Stop and ask the user to confirm this exact change (say what you will change and ` +
+    `why); the user's reply starts a new turn in which the change is allowed.`
   );
 }
 

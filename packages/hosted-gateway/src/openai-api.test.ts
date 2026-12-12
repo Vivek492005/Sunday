@@ -53,8 +53,14 @@ describe('parseChatRequest', () => {
     );
   });
 
-  it('allows any model when the allowlist is empty', () => {
-    const r = parseChatRequest(valid, { ...LIMITS, allowedModels: [] });
+  it('serves only free models when the allowlist is empty (fail closed on cost)', () => {
+    expectApiError(() => parseChatRequest(valid, { ...LIMITS, allowedModels: [] }), 403, 'model_not_allowed');
+    const free = parseChatRequest({ ...valid, model: 'openrouter:m1:free' }, { ...LIMITS, allowedModels: [] });
+    expect(free.model).toBe('openrouter:m1:free');
+  });
+
+  it('allows any model with an empty allowlist only when explicitly opted in', () => {
+    const r = parseChatRequest(valid, { ...LIMITS, allowedModels: [], allowAnyModel: true });
     expect(r.model).toBe('openrouter:m1');
   });
 

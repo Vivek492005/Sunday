@@ -1,7 +1,8 @@
 /** Router policies (§10.5, Phase 3): ordered provider preference, per-provider
  *  model allowlists / retry / timeout budgets, and the visible Relay fallback. */
 
-export type FailoverTrigger = 'rate-limit' | 'server-error';
+/** 'model-unavailable': 404/402 — e.g. a free model retired from the free tier. */
+export type FailoverTrigger = 'rate-limit' | 'server-error' | 'model-unavailable';
 
 export interface PerProviderPolicy {
   /** Bare model ids this provider may serve. Absent/empty = no restriction. */
@@ -176,6 +177,7 @@ export function classifyFailure(err: unknown): FailoverTrigger | 'other' {
   if (typeof status === 'number') {
     if (status === 429) return 'rate-limit';
     if (status >= 500 && status < 600) return 'server-error';
+    if (status === 404 || status === 402) return 'model-unavailable';
   }
   // Some providers surface rate limits without a numeric status on the error.
   const name = (err as Error)?.name ?? '';

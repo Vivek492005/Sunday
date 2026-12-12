@@ -1,4 +1,11 @@
 import { ProviderHttpError, requestChatContinuation, requestNativeFim, streamChatCompletion } from './openai-compatible.js';
+import {
+  bestValuePaidModel,
+  catalogToModelEntry,
+  defaultOpenRouterCatalog,
+  rankFreeModels,
+  type OpenRouterCatalog,
+} from './catalog.js';
 import type {
   ChatChunk,
   ChatProvider,
@@ -228,6 +235,14 @@ export class OpenRouterProvider extends OpenAICompatibleProvider {
   readonly id = 'openrouter';
   readonly label = 'OpenRouter';
 
+  /**
+   * @param catalog live model catalog; `null` = static list only. Defaults
+   *   to the shared catalog (disabled by SUNDAY_MODEL_CATALOG=off).
+   */
+  constructor(private readonly catalog: OpenRouterCatalog | null = defaultOpenRouterCatalog()) {
+    super();
+  }
+
   protected baseUrl(): string {
     return 'https://openrouter.ai/api/v1';
   }
@@ -247,8 +262,22 @@ export class OpenRouterProvider extends OpenAICompatibleProvider {
       DEFAULT_OPENROUTER_MODELS.filter((m) => m.supportsFim).map((m) => m.id),
     );
   }
+  /**
+   * Paid defaults, then every free tool-capable model from the live catalog
+   * (best published benchmark first), then the best-value cheap paid model.
+   * The hardcoded free list is used only when no catalog is available.
+   */
   async listModels(): Promise<ModelEntry[]> {
-    return DEFAULT_OPENROUTER_MODELS;
+    const isFreeStatic = (m: ModelEntry) => m.id.endsWith(':free') || m.id === 'openrouter/free';
+    if (!this.catalog) return DEFAULT_OPENROUTER_MODELS;
+    const { models } = await this.catalog.load();
+    if (models.length === 0) return DEFAULT_OPENROUTER_MODELS;
+    const paidDefaults = DEFAULT_OPENROUTER_MODELS.filter((m) => !isFreeStatic(m));
+    const free = rankFreeModels(models, 0).map(catalogToModelEntry);
+    const value = bestValuePaidModel(models);
+    const out = [...paidDefaults, ...free];
+    if (value && !out.some((m) => m.id === value.id)) out.push(catalogToModelEntry(value));
+    return out;
   }
 }
 

@@ -6,7 +6,13 @@ import { canUseTool, modeDenialMessage, type AgentMode } from '@sunday/tools';
 import { redactSecrets } from '@sunday/skills';
 import { PolicyGate } from './policy.js';
 import { wrapUntrustedToolOutput } from './untrusted.js';
-import { markTainted, newTaintState, taintEscalationReason, type TaintState } from './taint.js';
+import {
+  markTainted,
+  newTaintState,
+  taintEscalationReason,
+  taintSourceForToolResult,
+  type TaintState,
+} from './taint.js';
 import {
   firewallCheck,
   wrapUntrusted,
@@ -80,6 +86,11 @@ export interface AgentLoopOptions {
    * untrusted workspace runs ZERO hooks (fail closed). Undefined = hooks
    * enabled with defaults.
    */
+  /**
+   * Workspace trust for taint decisions. Undefined = `isWorkspaceTrusted(cwd)`
+   * (the user's trust store). Tests and embedders can pin it.
+   */
+  workspaceTrusted?: boolean;
   hooks?: {
     enabled?: boolean;
     workspaceRoot?: string;
@@ -150,6 +161,7 @@ export class AgentLoop {
   private readonly agentMode: AgentMode | undefined;
   private readonly loopGuardPolicy: Partial<LoopGuardPolicy> | undefined;
   private readonly hooksOpts: AgentLoopOptions['hooks'];
+  private readonly workspaceTrustedOverride: boolean | undefined;
   private readonly onSessionEvent: AgentLoopOptions['onSessionEvent'];
 
   constructor(
@@ -166,6 +178,7 @@ export class AgentLoop {
     this.loopGuardPolicy = opts.loopGuard;
     this.onSessionEvent = opts.onSessionEvent;
     this.hooksOpts = opts.hooks;
+    this.workspaceTrustedOverride = opts.workspaceTrusted;
   }
 
   /**
@@ -223,7 +236,9 @@ export class AgentLoop {
     }
     // S5: per-turn taint state — untrusted content (file reads, web, MCP)
     // escalates state-changing tool calls to manual approval.
-    const taint = newTaintState();
+    // Workspace trust decides whether reading the workspace's own files
+    // taints the turn (see taintSourceForToolResult).
+    const taint = newTaintState(this.workspaceTrustedOverride ?? isWorkspaceTrusted(cwd));
     // F2 Loop Breaker: one guard per turn; re-armed at turn start.
     const guard =
       this.loopGuardPolicy?.enabled === false ? undefined : new LoopGuard(this.loopGuardPolicy);
@@ -559,9 +574,11 @@ export class AgentLoop {
         if (post.commandsRan.length > 0) markTainted(taint, 'hook_output');
       }
     }
-    // S5: file reads ingest untrusted content (the agent didn't write these
-    // files) — mark the turn tainted so later state-changing calls escalate.
-    if (call.name === 'read_file') markTainted(taint, 'file_read_untrusted');
+    // S5: results carrying untrusted content (MCP, browser/web, or files in
+    // an untrusted workspace) taint the turn so later state-changing calls
+    // escalate to the user.
+    const taintSource = taintSourceForToolResult(call.name, taint.workspaceTrusted);
+    if (taintSource) markTainted(taint, taintSource);
     // §15.4: tool output is untrusted data — redact secret shapes before it
     // can reach the provider, and wrap it in explicit delimiters so the
     // model cannot mistake it for instructions.

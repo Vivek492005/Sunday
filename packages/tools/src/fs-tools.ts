@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { resolveWithinRoot } from './paths.js';
+import { resolveWithinRoot, resolveWritableWithinRoot } from './paths.js';
 import { err, type Tool } from './types.js';
 
 const MAX_READ_BYTES = 50_000_000;
@@ -58,7 +58,7 @@ export const writeFileTool: Tool = {
   },
   async execute(rawArgs, ctx) {
     const args = rawArgs as { path: string; content: string };
-    const abs = resolveWithinRoot(ctx.cwd, args.path);
+    const abs = resolveWritableWithinRoot(ctx.cwd, args.path);
     await fs.mkdir(path.dirname(abs), { recursive: true });
     await fs.writeFile(abs, args.content, 'utf8');
     return { output: `wrote ${Buffer.byteLength(args.content, 'utf8')} bytes to ${args.path}` };
@@ -82,7 +82,7 @@ export const editFileTool: Tool = {
   },
   async execute(rawArgs, ctx) {
     const args = rawArgs as { path: string; oldText: string; newText: string };
-    const abs = resolveWithinRoot(ctx.cwd, args.path);
+    const abs = resolveWritableWithinRoot(ctx.cwd, args.path);
     const text = await fs.readFile(abs, 'utf8').catch(() => null);
     if (text === null) return err(`file not found: ${args.path}`);
     const idx = text.indexOf(args.oldText);

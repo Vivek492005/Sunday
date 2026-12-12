@@ -42,6 +42,8 @@ export interface HostedGatewayConfig {
    * (comma-separated). Empty = all registered provider models.
    */
   allowedModels: string[];
+  /** SUNDAY_ALLOW_ANY_MODEL=1: serve any model when no allowlist is set (default: free models only). */
+  allowAnyModel: boolean;
   /** Optional IP allowlist: exact IPs or CIDR ranges (comma-separated). */
   ipAllowlist: string[];
   /** Audit log destination: file path, or "stdout". */
@@ -171,6 +173,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): HostedGatewayC
     maxMessageChars: num(env.SUNDAY_HOSTED_MAX_MESSAGE_CHARS, 32_768),
     maxTokensCap: num(env.SUNDAY_HOSTED_MAX_TOKENS, 4096),
     allowedModels: list(env.SUNDAY_HOSTED_MODELS),
+    allowAnyModel: env.SUNDAY_ALLOW_ANY_MODEL === '1',
     ipAllowlist: list(env.SUNDAY_HOSTED_ALLOWLIST),
     auditLog: env.SUNDAY_HOSTED_AUDIT_LOG?.trim() || 'stdout',
     upstreamTimeoutMs: num(env.SUNDAY_HOSTED_UPSTREAM_TIMEOUT_MS, 120_000),

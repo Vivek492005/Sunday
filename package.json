@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "license": "Apache-2.0",
   "private": true,
-  "description": "Sunday \u2014 an agent-first coding IDE, forked from VS Code (Code-OSS). Product workspace (lives at sunday/ inside the fork).",
+  "description": "Sunday — an agent-first coding IDE, forked from VS Code (Code-OSS). Product workspace (lives at sunday/ inside the fork).",
   "scripts": {
     "build": "pnpm -r build",
     "test": "pnpm -r test",
@@ -14,5 +14,12 @@
   "devDependencies": {
     "eslint": "^9.18.0",
     "typescript-eslint": "^8.20.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn": "^7.1.1",
+      "body-parser": "^2.4.0",
+      "hono": "^4.13.16"
+    }
   }
 }

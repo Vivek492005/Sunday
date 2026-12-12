@@ -1,3 +1,4 @@
+import { SUNDAY_GOOGLE_CLIENT_ID } from './accounts.js';
 // Tests for the separate admin login gateway (POST /admin/login).
 //
 // Covers: allowlist parsing, admin OAuth login (google + microsoft),
@@ -54,20 +55,20 @@ async function mockFetch(input: string | URL | Request, init?: RequestInit): Pro
   if (url.startsWith('https://www.googleapis.com/oauth2/v3/tokeninfo')) {
     const token = new URL(url).searchParams.get('access_token');
     const id = token ? GOOGLE_IDENTITIES[token] : undefined;
-    if (id) return json({ sub: id.sub, expires_in: '3599', aud: 'test-aud', email: id.email });
+    if (id) return json({ sub: id.sub, expires_in: '3599', aud: SUNDAY_GOOGLE_CLIENT_ID, email: id.email });
     return json({ error: 'invalid_token' }, 400);
   }
   if (url === 'https://www.googleapis.com/oauth2/v3/userinfo') {
     const auth = new Headers(init?.headers).get('authorization');
     const token = auth?.replace(/^Bearer\s+/i, '');
     const id = token ? GOOGLE_IDENTITIES[token] : undefined;
-    if (id) return json({ sub: id.sub, email: id.email, name: id.name, picture: '' });
+    if (id) return json({ sub: id.sub, email: id.email, email_verified: true, name: id.name, picture: '' });
     return json({ error: 'invalid_token' }, 401);
   }
   if (url === 'https://graph.microsoft.com/v1.0/me') {
     const auth = new Headers(init?.headers).get('authorization');
     if (auth === `Bearer ${MS_ADMIN_TOKEN}`) {
-      return json({ id: 'ms-id-admin', mail: ADMIN_EMAIL, displayName: 'Founder' });
+      return json({ id: 'ms-id-admin', mail: ADMIN_EMAIL, userPrincipalName: ADMIN_EMAIL, displayName: 'Founder' });
     }
     return json({ error: 'invalid_token' }, 401);
   }
@@ -348,6 +349,7 @@ function baseConfig(overrides: Partial<HostedGatewayConfig> = {}): HostedGateway
     maxMessageChars: 10_000,
     maxTokensCap: 256,
     allowedModels: [],
+    allowAnyModel: true,
     ipAllowlist: [],
     auditLog: '/dev/null',
     upstreamTimeoutMs: 10_000,

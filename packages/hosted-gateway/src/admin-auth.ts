@@ -130,9 +130,13 @@ export async function verifyMicrosoftToken(
     return null;
   }
   if (typeof body.id !== 'string' || body.id.length === 0) return null;
-  const mail = typeof body.mail === 'string' ? body.mail : '';
+  // Security (nOAuth): Graph's `mail` attribute is editable by any Entra
+  // tenant admin and is NOT verified — an attacker's own tenant can set it to
+  // a Sunday admin's address. The userPrincipalName must sit on a domain the
+  // tenant has verified, so it is the only email-like value safe to authorize
+  // on. Guest accounts (#EXT#) carry a mangled UPN and are refused.
   const upn = typeof body.userPrincipalName === 'string' ? body.userPrincipalName : '';
-  const email = mail.includes('@') ? mail : upn.includes('@') ? upn : '';
+  const email = upn.includes('@') && !upn.includes('#EXT#') ? upn : '';
   if (!email) return null;
   return {
     sub: body.id,
@@ -397,7 +401,9 @@ export class AdminService {
       providerStr === 'google'
         ? await verifyGoogleToken(idToken, this.fetchFn)
         : await verifyMicrosoftToken(idToken, this.fetchFn);
-    if (!info || !info.email) {
+    // Google: an unverified email must never grant admin.
+    const unverified = !!info && 'emailVerified' in info && info.emailVerified !== true;
+    if (!info || !info.email || unverified) {
       this.audit(ip, 'unknown', providerStr, false, 'invalid_token', 401);
       throw new ApiError(401, 'invalid_admin_token', 'OAuth token verification failed');
     }
