@@ -86,11 +86,9 @@ describe('write tools refuse protected paths', () => {
 describe('dangling symlinks', () => {
   it('rejects a path through a dangling symlink pointing outside the root', () => {
     const outside = path.join(tmpdir(), `sunday-outside-${Date.now()}`);
-    try {
-      symlinkSync(outside, path.join(root, 'CHANGELOG.md'), 'file');
-    } catch {
-      return; // symlink creation needs privileges on some Windows hosts
-    }
+    // File symlinks need admin rights on Windows; a junction does not, and a
+    // dangling junction exercises the same code path. Never skip silently.
+    symlinkSync(outside, path.join(root, 'CHANGELOG.md'), process.platform === 'win32' ? 'junction' : 'file');
     expect(() => resolveWithinRoot(root, 'CHANGELOG.md')).toThrow(PathEscapeError);
     expect(existsSync(outside)).toBe(false);
   });
