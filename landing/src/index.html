@@ -21,15 +21,16 @@
   </div>
 </section>
 
-<section class="sec">
+<section class="sec glow-host" data-glow>
+  <span class="glow" aria-hidden="true"></span>
   <div class="wrap">
     <div class="sec-top"><span class="label"><b>01</b> — What it is</span><span class="label">Sunday IDE</span></div>
-    <p class="statement reveal">An editor <span class="pill" style="--rot:-3deg"><i></i>Monaco</span> with an agent that reads your code, edits files and runs commands <span class="pill solid" style="--rot:2deg">checkpointed</span> on free models you choose <span class="pill" style="--rot:-2deg">OpenRouter · Groq · Ollama</span> <span class="dim">— so your attention goes to the work, not the bill.</span></p>
-    <div class="specs">
-      <div class="spec reveal"><span class="label">Agent</span><span class="big" data-count="9">9</span><h3>Workspace tools</h3><p>Read, write, edit, list, search, terminal, and git status, diff and log — all confined to your project folder.</p></div>
-      <div class="spec reveal" style="--d:.08s"><span class="label">Browser</span><span class="big" data-count="13">13</span><h3>Browser tools</h3><p>An opt-in agent browser for checking your app on localhost. Off until you switch it on.</p></div>
-      <div class="spec reveal" style="--d:.16s"><span class="label">Free tier</span><span class="big" data-count="200">200</span><h3>Requests a day</h3><p>Through the hosted gateway after sign-in. Chat only — agent tools need your own provider key.</p></div>
-      <div class="spec reveal" style="--d:.24s"><span class="label">Privacy</span><span class="big">0</span><h3>Analytics in the IDE</h3><p>No usage analytics, no crash reports. Prompts go only to the model provider you select.</p></div>
+    <p class="statement" data-scrub>An editor <span class="pill" style="--rot:-3deg"><i></i>Monaco</span> with an agent that reads your code, edits files and runs commands <span class="pill solid" style="--rot:2deg">checkpointed</span> on free models you choose <span class="pill" style="--rot:-2deg">OpenRouter · Groq · Ollama</span> <span class="dim">— so your attention goes to the work, not the bill.</span></p>
+    <div class="specs specs-cards">
+      <div class="spec reveal" data-tilt data-spot><span class="label">Agent</span><span class="big" data-count="9">9</span><div class="meter cells" aria-hidden="true"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i></div><h3>Workspace tools</h3><p>Read, write, edit, list, search, terminal, and git status, diff and log — all confined to your project folder.</p></div>
+      <div class="spec reveal" style="--d:.08s" data-tilt data-spot><span class="label">Browser</span><span class="big" data-count="13">13</span><div class="meter eq" aria-hidden="true"><i style="--i:0;--h:38%"></i><i style="--i:1;--h:72%"></i><i style="--i:2;--h:54%"></i><i style="--i:3;--h:90%"></i><i style="--i:4;--h:46%"></i><i style="--i:5;--h:80%"></i><i style="--i:6;--h:62%"></i><i style="--i:7;--h:96%"></i><i style="--i:8;--h:40%"></i><i style="--i:9;--h:70%"></i><i style="--i:10;--h:58%"></i><i style="--i:11;--h:84%"></i><i style="--i:12;--h:50%"></i></div><h3>Browser tools</h3><p>An opt-in agent browser for checking your app on localhost. Off until you switch it on.</p></div>
+      <div class="spec reveal" style="--d:.16s" data-tilt data-spot><span class="label">Free tier</span><span class="big" data-count="200">200</span><div class="meter ring" aria-hidden="true"><svg viewBox="0 0 48 48"><circle class="trk" cx="24" cy="24" r="20" /><circle class="val" cx="24" cy="24" r="20" pathLength="100" /></svg><span class="label">resets daily</span></div><h3>Requests a day</h3><p>Through the hosted gateway after sign-in. Chat only — agent tools need your own provider key.</p></div>
+      <div class="spec reveal" style="--d:.24s" data-tilt data-spot><span class="label">Privacy</span><span class="big">0</span><div class="meter flat" aria-hidden="true"><svg viewBox="0 0 200 40" preserveAspectRatio="none"><path d="M0 20 H200" /></svg><i class="blip"></i><span class="label">nothing sent</span></div><h3>Analytics in the IDE</h3><p>No usage analytics, no crash reports. Prompts go only to the model provider you select.</p></div>
     </div>
   </div>
 </section>
@@ -80,7 +81,7 @@
         <div><span class="label"><b>Step 01</b></span><h3>Ask</h3><p>Describe the change in plain words. Point at files with <code>@</code>-mentions, paste a screenshot, or switch the agent's mode before you send.</p></div>
         <span class="step-n" aria-hidden="true">01</span>
       </div>
-      <div class="art"><div class="prompt-box"><span class="ph">›</span> Add rate limiting to <span class="ph">@api/routes/login.ts</span> and cover it with a test.</div></div>
+      <div class="art"><div class="prompt-box" data-type><span class="ph">›</span> <span class="typed">Add rate limiting to <span class="ph">@api/routes/login.ts</span> and cover it with a test.</span><span class="caret" aria-hidden="true"></span><span class="send" aria-hidden="true">Send ↵</span></div></div>
     </article>
 
     <article class="stack-card" style="--k:1">
@@ -88,7 +89,7 @@
         <div><span class="label"><b>Step 02</b></span><h3>Plan</h3><p>Bigger jobs go to the Orchestrator, which splits the work into units for feature agents and hands the result to a Verifier. Units run one after another by default; parallel worktrees are opt-in.</p></div>
         <span class="step-n" aria-hidden="true">02</span>
       </div>
-      <div class="art"><div class="tree"><div><span>Orchestrator</span><span>3 units</span></div><div><span>Feature agent · routes</span><span>done</span></div><div><span>Feature agent · tests</span><span>done</span></div><div><span>Verifier</span><span>passed</span></div></div></div>
+      <div class="art"><div class="tree"><div style="--i:0"><span>Orchestrator</span><span>3 units</span></div><div style="--i:1"><span>Feature agent · routes</span><span>done</span></div><div style="--i:2"><span>Feature agent · tests</span><span>done</span></div><div style="--i:3"><span>Verifier</span><span>passed</span></div></div></div>
     </article>
 
     <article class="stack-card" style="--k:2">
@@ -96,7 +97,7 @@
         <div><span class="label"><b>Step 03</b></span><h3>Edit &amp; run</h3><p>The agent edits files and runs commands in your workspace. Edits apply straight away, and each step is saved to a shadow-git checkpoint — so undo is one click, down to a single hunk.</p></div>
         <span class="step-n" aria-hidden="true">03</span>
       </div>
-      <div class="art"><div class="diff"><div class="h">login.ts</div><div class="m">- router.post('/login', async (req, res) =&gt; {</div><div class="p">+ const loginLimit = rateLimit({ max: 5 });</div><div class="p">+ router.post('/login', loginLimit, async …</div><div>&nbsp;  const { email, password } = req.body;</div></div></div>
+      <div class="art"><div class="diff"><div class="h">login.ts</div><div class="m" style="--i:0">- router.post('/login', async (req, res) =&gt; {</div><div class="p" style="--i:1">+ const loginLimit = rateLimit({ max: 5 });</div><div class="p" style="--i:2">+ router.post('/login', loginLimit, async …</div><div style="--i:3">&nbsp;  const { email, password } = req.body;</div></div></div>
     </article>
 
     <article class="stack-card" style="--k:3">
@@ -104,7 +105,7 @@
         <div><span class="label"><b>Step 04</b></span><h3>Recover</h3><p>Loop Breaker watches for an agent going in circles — the same call or the same failure three times — and pauses so you can change strategy, switch model or step in.</p></div>
         <span class="step-n" aria-hidden="true">04</span>
       </div>
-      <div class="art"><div class="tree"><div><span>Loop Breaker</span><span class="bad">paused</span></div><div><span>edit_file login.ts</span><span class="bad">failed</span></div><div><span>edit_file login.ts</span><span class="bad">failed</span></div><div><span>edit_file login.ts</span><span class="bad">failed</span></div></div></div>
+      <div class="art"><div class="tree"><div style="--i:0"><span>Loop Breaker</span><span class="bad">paused</span></div><div style="--i:1"><span>edit_file login.ts</span><span class="bad">failed</span></div><div style="--i:2"><span>edit_file login.ts</span><span class="bad">failed</span></div><div style="--i:3"><span>edit_file login.ts</span><span class="bad">failed</span></div></div></div>
     </article>
   </div>
 </section>
@@ -115,11 +116,11 @@
     <h2 class="d2 split">Free models first.<br /><span class="serif grad">Your keys, your call.</span></h2>
     <p class="lede reveal" style="margin:26px 0 50px">Start with the free hosted tier, or bring keys from providers that offer free models. Provider keys live in your environment variables, not in a web form.</p>
     <div class="elist">
-      <a class="erow" href="models.html#gateway"><span class="num">01</span><span class="name">Sunday gateway</span><span class="label">Sign in · Google or GitHub</span><span class="label">200 requests a day · chat</span><span class="tag free">Free</span></a>
-      <a class="erow" href="models.html#openrouter"><span class="num">02</span><span class="name">OpenRouter free models</span><span class="label">Your OpenRouter key</span><span class="label">The :free tier · rotates often</span><span class="tag free">Free</span></a>
-      <a class="erow" href="models.html#groq"><span class="num">03</span><span class="name">Groq</span><span class="label">Your Groq key</span><span class="label">Llama 3.3 70B · Llama 3.1 8B</span><span class="tag">Key</span></a>
-      <a class="erow" href="models.html#ollama"><span class="num">04</span><span class="name">Ollama</span><span class="label">On your machine</span><span class="label">Local autocomplete</span><span class="tag">Local</span></a>
-      <a class="erow" href="models.html#auto"><span class="num">05</span><span class="name">Sunday Auto</span><span class="label">Next release</span><span class="label">Best free model, live, with failover</span><span class="tag">Soon</span></a>
+      <a class="erow" style="--i:0" data-cursor="Open" href="models.html#gateway"><span class="num">01</span><span class="name">Sunday gateway</span><span class="label">Sign in · Google or GitHub</span><span class="label">200 requests a day · chat</span><span class="tag free">Free</span></a>
+      <a class="erow" style="--i:1" data-cursor="Open" href="models.html#openrouter"><span class="num">02</span><span class="name">OpenRouter free models</span><span class="label">Your OpenRouter key</span><span class="label">The :free tier · rotates often</span><span class="tag free">Free</span></a>
+      <a class="erow" style="--i:2" data-cursor="Open" href="models.html#groq"><span class="num">03</span><span class="name">Groq</span><span class="label">Your Groq key</span><span class="label">Llama 3.3 70B · Llama 3.1 8B</span><span class="tag">Key</span></a>
+      <a class="erow" style="--i:3" data-cursor="Open" href="models.html#ollama"><span class="num">04</span><span class="name">Ollama</span><span class="label">On your machine</span><span class="label">Local autocomplete</span><span class="tag">Local</span></a>
+      <a class="erow" style="--i:4" data-cursor="Open" href="models.html#auto"><span class="num">05</span><span class="name">Sunday Auto</span><span class="label">Next release</span><span class="label">Best free model, live, with failover</span><span class="tag">Soon</span></a>
     </div>
   </div>
 </section>
@@ -132,11 +133,12 @@
         <span class="ring" style="--in:6%;--sp:38s"></span>
         <span class="ring" style="--in:18%;--sp:26s;animation-direction:reverse"></span>
         <span class="ring" style="--in:30%;--sp:18s"></span>
+        <span class="sweep"></span>
         <span class="core">POLICY<br />GATE</span>
-        <span class="chip blk" style="left:6%;top:14%">read .env → blocked</span>
-        <span class="chip okk" style="right:5%;top:30%">edit_file → checkpoint</span>
-        <span class="chip blk" style="left:3%;bottom:26%">injected text → flagged</span>
-        <span class="chip okk" style="right:8%;bottom:11%">terminal → asks first</span>
+        <span class="chip blk" style="--f:0;left:6%;top:14%">read .env → blocked</span>
+        <span class="chip okk" style="--f:1;right:5%;top:30%">edit_file → checkpoint</span>
+        <span class="chip blk" style="--f:2;left:3%;bottom:26%">injected text → flagged</span>
+        <span class="chip okk" style="--f:3;right:8%;bottom:11%">terminal → asks first</span>
       </div>
       <div>
         <h2 class="d2 split">Guardrails <span class="serif grad">you can read.</span></h2>
@@ -158,15 +160,15 @@
     <h2 class="d2 split">Get Sunday.</h2>
     <p class="lede reveal" style="margin-top:22px">Installers aren't code-signed yet, so your OS may warn you the first time. Uninstall an older version before installing a new one.</p>
     <div class="dl-row">
-      <a class="dl-item" data-spot href="https://github.com/Vivek492005/Sunday/releases/download/sunday-ide-v2.1.2/Sunday-Setup.exe" data-cursor="Get it">
+      <a class="dl-item" data-spot data-tilt href="https://github.com/Vivek492005/Sunday/releases/download/sunday-ide-v2.1.2/Sunday-Setup.exe" data-cursor="Get it">
         <span class="label">x64 · 106 MB</span><span class="go" aria-hidden="true">↓</span>
         <span class="os">Windows</span><span class="meta">Sunday IDE v2.1.2 · Sunday's own interface</span>
       </a>
-      <a class="dl-item" data-spot href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0-beta.1.a/Sunday-mac.dmg" data-cursor="Get it">
+      <a class="dl-item" data-spot data-tilt href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0-beta.1.a/Sunday-mac.dmg" data-cursor="Get it">
         <span class="label">Apple silicon · 178 MB</span><span class="go" aria-hidden="true">↓</span>
         <span class="os">macOS</span><span class="meta">v1.0.0-beta.1.a · VS Code–based build</span>
       </a>
-      <a class="dl-item" data-spot href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0-beta.1.a/Sunday-linux.tar.gz" data-cursor="Get it">
+      <a class="dl-item" data-spot data-tilt href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0-beta.1.a/Sunday-linux.tar.gz" data-cursor="Get it">
         <span class="label">x64 · 254 MB</span><span class="go" aria-hidden="true">↓</span>
         <span class="os">Linux</span><span class="meta">v1.0.0-beta.1.a · VS Code–based build</span>
       </a>
