@@ -1,95 +1,64 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="no-js">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Documentation — Sunday</title>
 <meta name="description" content="Sunday documentation: getting started, architecture, providers, security, FAQ, and glossary.">
-<link rel="icon" href="sunday-logo.jpg">
-<style>
-:root {
-  --bg: #0a0a0f; --bg2: #111118; --card: #16161e; --line: #2a2a35;
-  --text: #e8e8ee; --muted: #9a9aa5; --sun: #f59e0b; --sun-h: #fbbf24;
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --mono: "Cascadia Code", Consolas, monospace;
-}
-* { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; }
-body { font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.7; }
-a { color: var(--sun); text-decoration: none; }
-a:hover { color: var(--sun-h); }
-.vs-nav { background: #000; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 50; }
-.vs-nav-inner { max-width: 1400px; margin: 0 auto; padding: 0 24px; height: 60px; display: flex; align-items: center; gap: 20px; overflow-x: auto; }
-.vs-brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 600; font-size: 19px; white-space: nowrap; }
-.vs-brand img { border-radius: 6px; }
-.vs-nav-links { display: flex; gap: 2px; white-space: nowrap; }
-.vs-nav-links a { color: #ccc; font-size: 14px; padding: 8px 10px; border-radius: 6px; }
-.vs-nav-links a:hover, .vs-nav-links a.active { background: rgba(245,158,11,.12); color: var(--sun-h); }
-.page-hero { padding: 72px 24px 44px; text-align: center; border-bottom: 1px solid var(--line); background: radial-gradient(ellipse 60% 50% at 50% 0%, rgba(245,158,11,.08), transparent); }
-.page-hero h1 { font-size: clamp(34px, 5vw, 54px); font-weight: 700; letter-spacing: -1px; margin-bottom: 14px; }
-.page-hero p { color: var(--muted); font-size: 18px; max-width: 660px; margin: 0 auto; }
-.content { max-width: 900px; margin: 0 auto; padding: 48px 24px 80px; }
-.content h2 { font-size: 27px; margin: 52px 0 16px; letter-spacing: -.5px; display: flex; align-items: center; gap: 14px; }
-.content h2:first-child { margin-top: 0; }
-.content h3 { font-size: 19px; margin: 28px 0 10px; color: var(--sun-h); }
-.content h4 { font-size: 16px; margin: 20px 0 8px; color: #fff; }
-.content p { color: #c9c9d4; margin-bottom: 14px; }
-.content ul, .content ol { margin: 0 0 16px 24px; color: #c9c9d4; }
-.content li { margin-bottom: 8px; }
-.section-icon { width: 46px; height: 46px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; color: var(--sun-h); background: linear-gradient(135deg, rgba(245,158,11,.16), rgba(234,88,12,.08)); border: 1px solid rgba(245,158,11,.28); }
-.section-icon svg { width: 24px; height: 24px; }
-code { font-family: var(--mono); background: #1c1c26; border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; font-size: 13.5px; color: var(--sun-h); }
-pre { background: #0d0d14; border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; overflow-x: auto; margin: 0 0 20px; }
-pre code { background: none; border: none; padding: 0; color: #d4d4dc; font-size: 14px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 24px 26px; margin: 0 0 20px; }
-.note { border-left: 3px solid var(--sun); background: rgba(245,158,11,.06); padding: 16px 20px; border-radius: 0 10px 10px 0; margin: 0 0 20px; }
-.note p { margin: 0; }
-.toc { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 24px 28px; margin-bottom: 44px; }
-.toc strong { display: block; margin-bottom: 12px; color: #fff; }
-.toc ul { list-style: none; margin: 0; columns: 2; }
-.toc li { margin-bottom: 8px; }
-.toc a { color: var(--muted); font-size: 14.5px; }
-.toc a:hover { color: var(--sun-h); }
-table { width: 100%; border-collapse: collapse; margin: 0 0 24px; font-size: 15px; }
-th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { color: var(--sun-h); font-weight: 600; }
-td { color: #c9c9d4; }
-.faq-item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 24px; margin-bottom: 14px; }
-.faq-item h4 { margin: 0 0 8px; color: #fff; font-size: 16.5px; }
-.faq-item p { margin: 0; font-size: 15px; }
-.glossary dt { color: var(--sun-h); font-weight: 600; margin-top: 18px; }
-.glossary dd { color: #c9c9d4; margin: 4px 0 0 0; }
-.vs-footer { border-top: 1px solid var(--line); padding: 32px 24px; background: #000; }
-.vs-footer-inner { max-width: 1400px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 14px; }
-.vs-footer nav { display: flex; gap: 20px; }
-.vs-footer nav a { color: var(--muted); }
-.vs-footer nav a:hover { color: var(--sun-h); }
-@media (max-width: 720px) { .toc ul { columns: 1; } }
-</style>
+<!-- shell:head -->
+<meta name="theme-color" content="#07070b" />
+<link rel="icon" href="sunday-logo.webp" type="image/webp" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500&display=swap" />
+<link rel="stylesheet" href="assets/site.css?v=3.0.0" />
+<!-- /shell:head -->
 </head>
 <body>
 
-<header class="vs-nav">
-  <div class="vs-nav-inner">
-    <a class="vs-brand" href="index.html"><img src="sunday-logo.jpg" alt="Sunday logo" width="30" height="30"> Sunday</a>
-    <nav class="vs-nav-links">
+<!-- shell:nav -->
+<a class="skip" href="#main">Skip to content</a>
+<div class="curtain" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="cursor" aria-hidden="true"><div class="cursor-ring"></div><div class="cursor-dot"></div><span class="cursor-label"></span></div>
+<header class="nav">
+  <div class="nav-bar">
+    <a class="brand" href="index.html" aria-label="Sunday home"><span class="brand-sun"></span>Sunday</a>
+    <nav class="nav-links" aria-label="Primary">
       <a href="features.html">Features</a>
-      <a href="docs.html" class="active">Docs</a>
-      <a href="release-notes.html">Release Notes</a>
-      <a href="blog.html">Blog</a>
+      <a href="docs.html" aria-current="page">Docs</a>
       <a href="learn.html">Learn</a>
+      <a href="blog.html">Blog</a>
+      <a href="release-notes.html">Changelog</a>
       <a href="events.html">Events</a>
       <a href="resources.html">Resources</a>
     </nav>
+    <div class="nav-cta">
+      <a class="btn btn-ghost" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a>
+      <a class="btn btn-sun" href="index.html#download" data-magnetic>Download</a>
+    </div>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><span></span><span></span></button>
   </div>
 </header>
-
-<div class="page-hero">
-  <h1>Documentation</h1>
-  <p>The complete guide to Sunday — from your first install to provider configuration, security, and the concepts behind agent-driven development.</p>
+<div class="menu" id="menu" inert>
+  <ul>
+    <li><a href="index.html"><span>Home</span></a></li>
+    <li><a href="features.html"><span>Features</span></a></li>
+    <li><a href="docs.html"><span>Docs</span></a></li>
+    <li><a href="learn.html"><span>Learn</span></a></li>
+    <li><a href="blog.html"><span>Blog</span></a></li>
+    <li><a href="release-notes.html"><span>Changelog</span></a></li>
+    <li><a href="events.html"><span>Events</span></a></li>
+    <li><a href="resources.html"><span>Resources</span></a></li>
+  </ul>
+  <p class="menu-foot">Open source · Apache-2.0 · <a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></p>
 </div>
+<!-- /shell:nav -->
+<div class="read-bar" aria-hidden="true"></div>
 
-<div class="content">
+<section class="page-hero"><div class="page-hero-inner"><span class="eyebrow reveal">Documentation</span><h1 class="split">Documentation</h1><p class="reveal" style="--d:.25s">The complete guide to Sunday — from your first install to provider configuration, security, and the concepts behind agent-driven development.</p></div></section>
+
+<main class="content" id="main">
 
 <div class="toc">
   <strong>On this page</strong>
@@ -236,18 +205,44 @@ td { color: #c9c9d4; }
   <p>Ask in the community or contact the founder directly — see <a href="resources.html#support">support channels</a>.</p>
 </div>
 
-</div>
+</main>
 
-<footer class="vs-footer">
-  <div class="vs-footer-inner">
-    <span>© 2026 Sunday · Apache-2.0</span>
-    <nav>
-      <a href="https://github.com/Vivek492005/Sunday">GitHub</a>
-      <a href="https://github.com/Vivek492005/Sunday/releases">Releases</a>
-      <a href="docs.html">Docs</a>
-    </nav>
+<!-- shell:footer -->
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <a class="brand" href="index.html"><span class="brand-sun"></span>Sunday</a>
+        <p class="lead" style="font-size:15px;margin-top:16px;max-width:34ch">The open-source, agent-first code editor. Let the agents work — you take Sunday off.</p>
+      </div>
+      <div><h4>Product</h4><ul>
+        <li><a href="features.html">Features</a></li>
+        <li><a href="index.html#models">Models</a></li>
+        <li><a href="index.html#download">Download</a></li>
+        <li><a href="release-notes.html">Changelog</a></li>
+      </ul></div>
+      <div><h4>Learn</h4><ul>
+        <li><a href="docs.html">Docs</a></li>
+        <li><a href="learn.html">Tutorials</a></li>
+        <li><a href="blog.html">Blog</a></li>
+        <li><a href="events.html">Events</a></li>
+      </ul></div>
+      <div><h4>Community</h4><ul>
+        <li><a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></li>
+        <li><a href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">Releases ↗</a></li>
+        <li><a href="https://github.com/Vivek492005/Sunday/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing ↗</a></li>
+        <li><a href="resources.html">Resources</a></li>
+      </ul></div>
+    </div>
+    <div class="foot-word" aria-hidden="true">Sunday</div>
+    <div class="foot-base">
+      <span>© <span data-year>2026</span> Sunday · Apache-2.0</span>
+      <span><a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a></span>
+    </div>
   </div>
 </footer>
+<script src="assets/site.js?v=3.0.0" defer></script>
+<!-- /shell:footer -->
 
 </body>
 </html>
