@@ -25,6 +25,7 @@ import {
   type UnitRunView,
 } from './managerClient.js';
 import { postToExtension } from './vscode.js';
+import type { JSX } from 'react';
 
 type Action =
   | { kind: 'state'; snap: Extract<InboundMessage, { type: 'sunday/manager/state' }> }
