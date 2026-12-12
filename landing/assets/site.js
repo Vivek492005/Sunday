@@ -146,7 +146,7 @@
   const io = new IntersectionObserver((entries) => {
     entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
   }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
-  $$('.reveal, .split, .line-grow, .elist').forEach((el) => io.observe(el));
+  $$('.reveal, .split, .line-grow, .elist, .sec-top').forEach((el) => io.observe(el));
 
   /* ---- count-up numbers ------------------------------------------------- */
   const countIO = new IntersectionObserver((entries) => {
@@ -215,6 +215,98 @@
       word.style.setProperty('--fy', `${30 * (1 - p)}%`);
     });
   }
+  /* ---- statement: words light up in reading order as it scrolls past ---- */
+  $$('.statement[data-scrub]').forEach((st) => {
+    const words = [];
+    const walk = (node) => {
+      Array.from(node.childNodes).forEach((n) => {
+        if (n.nodeType === 3) {
+          const frag = document.createDocumentFragment();
+          n.textContent.split(/(\s+)/).forEach((p) => {
+            if (!p) return;
+            if (/^\s+$/.test(p)) { frag.appendChild(document.createTextNode(p)); return; }
+            const s = document.createElement('span'); s.className = 'sw'; s.textContent = p;
+            words.push(s); frag.appendChild(s);
+          });
+          n.replaceWith(frag);
+        } else if (n.nodeType === 1 && n.classList.contains('pill')) {
+          words.push(n);                       // a pill pops when reading reaches it
+        } else if (n.nodeType === 1) walk(n);
+      });
+    };
+    walk(st);
+    if (reduce) { words.forEach((w) => w.classList.add(w.classList.contains('pill') ? 'pop' : 'on')); return; }
+    onScroll.push(() => {
+      const r = st.getBoundingClientRect();
+      // 0 when the top reaches 85% of the screen, 1 when the bottom reaches 45%
+      const p = clamp((innerHeight * 0.85 - r.top) / Math.max(1, r.height + innerHeight * 0.4));
+      const lit = Math.round(p * words.length);
+      words.forEach((w, i) => w.classList.toggle(w.classList.contains('pill') ? 'pop' : 'on', i < lit));
+    });
+  });
+
+  /* ---- a soft glow follows the pointer inside marked sections ---------- */
+  if (fine && !reduce) $$('[data-glow]').forEach((sec) => {
+    const g = $('.glow', sec);
+    sec.addEventListener('pointermove', (e) => {
+      const r = sec.getBoundingClientRect();
+      g.style.setProperty('--gx', `${e.clientX - r.left}px`);
+      g.style.setProperty('--gy', `${e.clientY - r.top}px`);
+    });
+  });
+
+  /* ---- 3D tilt toward the pointer -------------------------------------- */
+  if (fine && !reduce) $$('[data-tilt]').forEach((el) => {
+    el.addEventListener('pointermove', (e) => {
+      const r = el.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+      el.style.setProperty('--tx', `${x * 10}deg`);
+      el.style.setProperty('--ty', `${y * -10}deg`);
+    });
+    el.addEventListener('pointerleave', () => { el.style.setProperty('--tx', '0deg'); el.style.setProperty('--ty', '0deg'); });
+  });
+
+  /* ---- headings lean slightly with scroll speed ------------------------ */
+  if (!reduce) {
+    let prevY = scrollY, prevT = performance.now(), settle = 0;
+    onScroll.push(() => {
+      const now = performance.now(), v = (scrollY - prevY) / Math.max(1, now - prevT);   // px per ms
+      prevY = scrollY; prevT = now;
+      doc.style.setProperty('--skew', `${clamp(v * -1.2, -1.6, 1.6).toFixed(2)}deg`);
+      clearTimeout(settle);
+      settle = setTimeout(() => doc.style.setProperty('--skew', '0deg'), 140);
+    });
+  }
+
+  /* ---- stacking cards: play each illustration when its card arrives ---- */
+  const cardIO = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      cardIO.unobserve(e.target);
+      e.target.classList.add('live');
+      const box = $('.prompt-box[data-type]', e.target);
+      if (box && !reduce) typeOut(box);
+      else if (box) box.classList.add('done');
+    });
+  }, { threshold: 0.45 });
+  $$('.stack-card').forEach((c) => cardIO.observe(c));
+
+  // Types the prompt character by character, keeping the inline <span class="ph"> mentions.
+  function typeOut(box) {
+    const typed = $('.typed', box);
+    const parts = Array.from(typed.childNodes).map((n) => ({ text: n.textContent, ph: n.nodeType === 1 }));
+    typed.textContent = '';
+    let pi = 0, ci = 0, cur = null;
+    (function tick() {
+      if (pi >= parts.length) { box.classList.add('done'); return; }
+      const part = parts[pi];
+      if (!cur) { cur = part.ph ? document.createElement('span') : document.createTextNode(''); if (part.ph) cur.className = 'ph'; typed.appendChild(cur); }
+      cur.textContent += part.text[ci++];
+      if (ci >= part.text.length) { pi++; ci = 0; cur = null; }
+      setTimeout(tick, 22 + Math.random() * 38);
+    })();
+  }
+
   requestScroll();
 
   /* ---- device demo: the agent works through its actions on a loop ------- */
