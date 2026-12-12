@@ -1,0 +1,138 @@
+<!--meta {"title": "Docs — Sunday", "description": "Install Sunday, connect a model, tune the settings, understand the safety model and build from source."} -->
+<section class="phead">
+  <div class="wrap phead-grid">
+    <div>
+      <p class="label reveal"><b>●</b> Documentation</p>
+      <h1 class="split">Set up once.<br /><span class="serif grad">Then hand it off.</span></h1>
+      <p class="lede reveal" style="--d:.3s">From the installer to the architecture: everything you need to run Sunday and know what it is doing.</p>
+    </div>
+    <div class="phead-meta reveal" style="--d:.4s">
+      <div><span class="label">Version</span><span>Sunday IDE v2.1.2</span></div>
+      <div><span class="label">Reading time</span><span>About 12 minutes</span></div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap layout">
+  <nav class="side" aria-label="Documentation">
+    <p class="label">Contents</p>
+    <a href="#install">Install</a>
+    <a href="#first-run">First run</a>
+    <a href="#providers">Providers &amp; keys</a>
+    <a href="#settings">Settings</a>
+    <a href="#safety">Safety model</a>
+    <a href="#architecture">Architecture</a>
+    <a href="#source">Build from source</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+  <article class="prose">
+    <h2 id="install">Install</h2>
+    <ol class="steps">
+      <li><div><strong>Windows (x64) — v2.1.2</strong><p>Download <a href="https://github.com/Vivek492005/Sunday/releases/download/sunday-ide-v2.1.2/Sunday-Setup.exe">Sunday-Setup.exe</a> (106 MB) and run it. Uninstall any older Sunday first. The installer isn't code-signed yet, so SmartScreen may ask you to confirm.</p></div></li>
+      <li><div><strong>macOS (Apple silicon) and Linux (x64)</strong><p>The newest builds for these systems are the VS Code–based <a href="https://github.com/Vivek492005/Sunday/releases/tag/ide-v1.0.0-beta.1.a">v1.0.0-beta.1.a</a> release: <code>Sunday-mac.dmg</code> and <code>Sunday-linux.tar.gz</code>. They include the agent extension.</p></div></li>
+      <li><div><strong>Already using VS Code?</strong><p>Install only the agent, from the same release:</p><pre><code>code --install-extension sunday-agent.vsix</code></pre></div></li>
+    </ol>
+    <p>Check the SHA-256 checksum listed next to each file on the <a href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">releases page</a> before installing.</p>
+
+    <h2 id="first-run">First run</h2>
+    <ol class="steps">
+      <li><div><strong>Connect a model</strong><p>Sign in with Google or GitHub to use the free hosted tier, or set your own keys (next section) and skip sign-in.</p></div></li>
+      <li><div><strong>Open a folder and trust it</strong><p>Sunday keeps untrusted folders locked: the agent won't run tools there until you mark the workspace as trusted.</p></div></li>
+      <li><div><strong>Ask the agent</strong><p>Open the agent panel, describe a change and send it. Watch the plan and activity trace as it works, and use checkpoints to roll back.</p></div></li>
+      <li><div><strong>Edit inline</strong><p>Select code and press <code>Ctrl+I</code> to describe a change and review it as a diff.</p></div></li>
+    </ol>
+
+    <h2 id="providers">Providers &amp; keys</h2>
+    <p>Sunday reads provider keys from environment variables. Set them, then restart Sunday so it picks them up.</p>
+    <pre><code># PowerShell (Windows): persists for new processes
+setx OPENROUTER_API_KEY "sk-or-..."
+setx GROQ_API_KEY "gsk_..."
+
+# bash / zsh: add to ~/.bashrc or ~/.zshrc
+export OPENROUTER_API_KEY="sk-or-..."
+export GROQ_API_KEY="gsk_..."</code></pre>
+    <div class="callout"><p>Never commit keys to a repository or paste them into chat. If a key leaks, revoke it on the provider's dashboard straight away.</p></div>
+    <p>Which provider does what, and the limits of each, are on the <a href="models.html">Models</a> page.</p>
+
+    <h2 id="settings">Settings</h2>
+    <p>Agent settings use the <code>sunday.</code> prefix. The IDE's own editor, terminal and appearance settings live in <code>~/.sunday-ide/settings.json</code>.</p>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>completion.enabled</code></td><td>true</td><td>Ghost-text completions, accepted with Tab</td></tr>
+        <tr><td><code>completion.model</code></td><td>groq:llama-3.1-8b-instant</td><td>Model used for completions, as <code>provider:model</code></td></tr>
+        <tr><td><code>completion.debounceMs</code></td><td>75</td><td>Pause in typing before a completion request</td></tr>
+        <tr><td><code>localModel.enabled</code></td><td>false</td><td>Completions from a local Ollama model when it's running</td></tr>
+        <tr><td><code>orchestration.parallel</code></td><td>false</td><td>Run orchestration units in parallel git worktrees</td></tr>
+        <tr><td><code>orchestration.maxParallel</code></td><td>3</td><td>Most feature agents at once when parallel is on</td></tr>
+        <tr><td><code>loopGuard.enabled</code></td><td>true</td><td>Loop Breaker on or off</td></tr>
+        <tr><td><code>loopGuard.threshold</code></td><td>3</td><td>Repeats that trip the breaker</td></tr>
+        <tr><td><code>loopGuard.windowSize</code></td><td>12</td><td>Recent tool calls the breaker looks at</td></tr>
+        <tr><td><code>loopGuard.action</code></td><td>pause</td><td><code>pause</code>, <code>escalate</code> (retry once with a stronger model) or <code>abort</code></td></tr>
+        <tr><td><code>browser.enabled</code></td><td>false</td><td>Turns on the agent browser tools</td></tr>
+        <tr><td><code>sandbox.mode</code></td><td>off</td><td><code>docker</code> (no network) or <code>bubblewrap</code> (Linux) for agent shell commands</td></tr>
+        <tr><td><code>backgroundAgents.enabled</code></td><td>false</td><td>Experimental background agents that open pull requests</td></tr>
+        <tr><td><code>nextEdit.enabled</code></td><td>false</td><td>Experimental next-edit suggestions</td></tr>
+        <tr><td><code>voice.inputEnabled</code></td><td>false</td><td>Experimental voice dictation in chat</td></tr>
+        <tr><td><code>sync.enabled</code></td><td>false</td><td>End-to-end encrypted session sync; passphrase is never stored</td></tr>
+        <tr><td><code>style.autoInfer</code></td><td>true</td><td>Learn the project's code style on the first session</td></tr>
+        <tr><td><code>update.checkOnStartup</code></td><td>true</td><td>Look for a new release shortly after start-up</td></tr>
+        <tr><td><code>engagement.quietMode</code></td><td>auto</td><td><code>auto</code>, <code>passive</code> or <code>active</code> streak and engagement prompts</td></tr>
+      </tbody>
+    </table></div>
+
+    <h2 id="safety">Safety model</h2>
+    <p>An agent that can edit files and run commands needs clear limits. This is what Sunday enforces, and where it doesn't.</p>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Tool</th><th>Asks first?</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Read, list, search, git status/diff/log</td><td>No</td><td>Read-only, inside the workspace</td></tr>
+        <tr><td>write_file, edit_file</td><td>No</td><td>Every change is checkpointed and can be rolled back</td></tr>
+        <tr><td>run_terminal</td><td>Yes, once per session</td><td>Optionally sandboxed with Docker or bubblewrap</td></tr>
+        <tr><td>MCP tools</td><td>Yes, once per session</td><td>Server secrets kept in the editor's secret storage</td></tr>
+        <tr><td>Browser tools</td><td>Yes, and off by default</td><td>Localhost allowed; <code>file://</code> and private addresses blocked</td></tr>
+        <tr><td>Pull-request tools</td><td>Yes, once per session</td><td>Used by background agents</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Always on</h3>
+    <ul>
+      <li><strong>Workspace confinement</strong> — paths are resolved and must stay inside the project root; symlinks that point outside are refused.</li>
+      <li><strong>Workspace trust</strong> — fails closed: if trust can't be confirmed, tools stay locked.</li>
+      <li><strong>Credential gate</strong> — reading <code>.env</code> files and key material is blocked, and secrets are redacted from tool output.</li>
+      <li><strong>Injection firewall</strong> — text from files, web pages and tools is marked as untrusted and checked against injection rules, so embedded instructions are flagged rather than obeyed.</li>
+    </ul>
+    <div class="callout"><p>File edits don't ask for approval. Use checkpoints — or a fresh git branch — as your safety net, and review the diff before you commit.</p></div>
+
+    <h2 id="architecture">Architecture</h2>
+    <p>The editor and the agent are separate processes that talk over JSON-RPC, so a crash in one doesn't take down the other.</p>
+    <div class="arch">
+      <div class="box hot"><b>Editor</b><span>sunday-ide (Electron + Monaco) or the VS Code extension</span></div>
+      <div class="box hot"><b>sundayd</b><span>Agent loop, policy gate, checkpoints, sessions</span></div>
+      <div class="box hot"><b>gateway</b><span>Model router, rate-limit scheduler, Relay failover</span></div>
+      <div class="wire">JSON-RPC over NDJSON · local socket or named pipe</div>
+      <div class="box"><b>browserd</b><span>Agent browser (Playwright), opt-in</span></div>
+      <div class="box"><b>context · orchestrator · mcp · skills</b><span>Retrieval, multi-agent plans, MCP client, skills</span></div>
+      <div class="box"><b>hosted-gateway</b><span>Sign-in and the free hosted tier</span></div>
+    </div>
+    <p>All packages live in one pnpm monorepo under <code>packages/</code>. Browse them on <a href="https://github.com/Vivek492005/Sunday/tree/main/packages" target="_blank" rel="noopener">GitHub</a>.</p>
+
+    <h2 id="source">Build from source</h2>
+    <p>You need <strong>Node.js 22 or newer</strong> and <strong>pnpm</strong>.</p>
+    <pre><code>git clone https://github.com/Vivek492005/Sunday.git
+cd Sunday
+pnpm install --frozen-lockfile
+pnpm -r --workspace-concurrency=1 build
+pnpm -r --workspace-concurrency=1 test</code></pre>
+    <p>Builds run one package at a time on purpose: building in parallel can run out of memory on small machines. To work on the IDE itself, run <code>pnpm dev</code> inside <code>packages/sunday-ide</code>.</p>
+
+    <h2 id="faq">FAQ</h2>
+    <div class="acc">
+      <details><summary>Is Sunday free?</summary><div class="ans"><p>Sunday is open source under the Apache-2.0 licence. The hosted tier is free within its daily limit. If you use your own keys, each provider's own pricing applies — many offer free models.</p></div></details>
+      <details><summary>Can I use it without internet?</summary><div class="ans"><p>The editor works offline. Model features need a provider, except local completions and local chat through Ollama, which run on your machine.</p></div></details>
+      <details><summary>Why does my OS warn me about the installer?</summary><div class="ans"><p>The installers aren't code-signed yet. Compare the file's SHA-256 checksum with the one on the releases page, then confirm the prompt.</p></div></details>
+      <details><summary>Where does my code go?</summary><div class="ans"><p>Only to the model provider you choose, when the agent sends it a request. The IDE has no usage analytics or crash reporting. See the <a href="privacy.html">privacy policy</a> for the hosted gateway.</p></div></details>
+      <details><summary>The agent keeps repeating itself. What now?</summary><div class="ans"><p>Loop Breaker should pause it after three repeats. Then try a model that supports tool calling, give a narrower instruction, or roll back to a checkpoint and start again.</p></div></details>
+      <details><summary>How do I report a security problem?</summary><div class="ans"><p>Follow the <a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">security policy</a>: open an issue titled <code>[security]</code>, or for anything sensitive, open a blank issue and ask for a private contact channel. Don't post working exploits publicly.</p></div></details>
+    </div>
+  </article>
+</div>

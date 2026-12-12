@@ -1,0 +1,51 @@
+<!--meta {"title": "Community — Sunday", "description": "Contribute to Sunday, share skills, report bugs and security issues, and find the project on GitHub."} -->
+<section class="phead">
+  <div class="wrap phead-grid">
+    <div>
+      <p class="label reveal"><b>●</b> Community</p>
+      <h1 class="split">Built in the open.<br /><span class="serif grad">Shaped by you.</span></h1>
+      <p class="lede reveal" style="--d:.3s">Sunday is Apache-2.0 open source. Report what breaks, share what works, and send code when you can.</p>
+    </div>
+    <div class="phead-meta reveal" style="--d:.4s">
+      <div><span class="label">Licence</span><span>Apache-2.0</span></div>
+      <div><span class="label">Home</span><span><a class="link" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">github.com/Vivek492005/Sunday</a></span></div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap layout">
+  <nav class="side" aria-label="On this page">
+    <p class="label">On this page</p>
+    <a href="#get-involved">Get involved</a>
+    <a href="#contribute">Contribute code</a>
+    <a href="#skills">Share a skill</a>
+    <a href="#security">Security</a>
+  </nav>
+  <article class="prose">
+    <h2 id="get-involved">Get involved</h2>
+    <div class="cards">
+      <a class="lcard" data-spot href="https://github.com/Vivek492005/Sunday/issues/new/choose" target="_blank" rel="noopener"><span class="ar">↗</span><strong>Report a bug</strong><span>Steps to reproduce, what you expected, and your Sunday version.</span></a>
+      <a class="lcard" data-spot href="https://github.com/Vivek492005/Sunday/issues" target="_blank" rel="noopener"><span class="ar">↗</span><strong>Suggest a feature</strong><span>Open an issue describing the problem first, then the idea.</span></a>
+      <a class="lcard" data-spot href="https://github.com/Vivek492005/Sunday/pulls" target="_blank" rel="noopener"><span class="ar">↗</span><strong>Review pull requests</strong><span>A second pair of eyes on open changes is always useful.</span></a>
+      <a class="lcard" data-spot href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener"><span class="ar">↗</span><strong>Test a release</strong><span>Try the newest build and report what you find.</span></a>
+    </div>
+
+    <h2 id="contribute">Contribute code</h2>
+    <p>Sunday is a pnpm monorepo. Read <a href="https://github.com/Vivek492005/Sunday/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">CONTRIBUTING.md</a> first; the short version:</p>
+    <ol class="steps">
+      <li><div><strong>Set up</strong><p>Node.js 22 or newer and pnpm, then install, build and test:</p><pre><code>pnpm install
+pnpm -r --workspace-concurrency=1 build
+pnpm -r --workspace-concurrency=1 test</code></pre></div></li>
+      <li><div><strong>Keep changes small</strong><p>One logical change per commit, on its own branch, with tests for what you changed.</p></div></li>
+      <li><div><strong>Open a pull request</strong><p>Fill in the template, link the issue, and say how you tested it. CI runs on Windows, macOS and Linux.</p></div></li>
+    </ol>
+    <p>Working on model quality? <code>pnpm --filter @sunday/eval eval</code> runs the 10-task evaluation harness without any API keys.</p>
+
+    <h2 id="skills">Share a skill</h2>
+    <p>Skills are reusable instructions for recurring jobs, written as a <code>SKILL.md</code> file. Sunday's community registry lives in the repository: add your skill under <code>community-skills/</code>, list it in <code>community-skills.json</code>, and open a pull request. Start from the example <a href="https://github.com/Vivek492005/Sunday/tree/main/community-skills" target="_blank" rel="noopener">hello-sunday</a> skill.</p>
+
+    <h2 id="security">Security</h2>
+    <p>Sunday treats the model as untrusted input and your machine as the trust boundary. Read the <a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">security policy</a> for the threat model.</p>
+    <div class="callout"><p>To report a vulnerability, open an issue titled <code>[security]</code>, or — for anything sensitive — open a blank issue and ask for a private contact channel. Include steps to reproduce and your Sunday version. The project aims to reply within 7 days.</p></div>
+  </article>
+</div>

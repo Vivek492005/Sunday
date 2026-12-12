@@ -1,0 +1,97 @@
+<!--meta {"title": "Changelog — Sunday", "description": "Every Sunday release, from the first developer preview to Sunday IDE v2.1.2."} -->
+<section class="phead">
+  <div class="wrap phead-grid">
+    <div>
+      <p class="label reveal"><b>●</b> Changelog</p>
+      <h1 class="split">What shipped,<br /><span class="serif grad">and when.</span></h1>
+      <p class="lede reveal" style="--d:.3s">Every release, newest first. Downloads and checksums are on <a class="link" href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">GitHub Releases</a>.</p>
+    </div>
+    <div class="phead-meta reveal" style="--d:.4s">
+      <div><span class="label">Latest</span><span>v2.1.2 · 27 Nov 2026</span></div>
+      <div><span class="label">First release</span><span>0.1.0 · 1 Oct 2026</span></div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap layout">
+  <nav class="side" aria-label="Releases">
+    <p class="label">Releases</p>
+    <a href="#v2-1-2">v2.1.2</a>
+    <a href="#v2-1-1">v2.1.1</a>
+    <a href="#v2-1-0">v2.1.0</a>
+    <a href="#v2-0-1">v2.0.1</a>
+    <a href="#v2-0-0">v2.0.0</a>
+    <a href="#v1-0-0">v1.0.0 line</a>
+    <a href="#v1-0-0-beta-1">v1.0.0-beta.1</a>
+    <a href="#v0-1-0">v0.1.0</a>
+  </nav>
+  <article class="prose tl">
+    <section class="rel reveal" id="v2-1-2">
+      <div class="rel-h"><h2>v2.1.2</h2><span class="st stable">Latest</span><span class="label">27 Nov 2026 · Windows x64</span></div>
+      <ul>
+        <li>The hosted gateway lists 12 live OpenRouter free models.</li>
+        <li>Agent-browser recordings pause when you take over and resume in a new segment when you hand back.</li>
+        <li>Evaluations can run sandboxed with bubblewrap.</li>
+        <li>Fixes for two CI failures: a Windows temp-folder race in the hook runner and missing build dependencies for the eval scoreboard.</li>
+      </ul>
+    </section>
+    <section class="rel reveal" id="v2-1-1">
+      <div class="rel-h"><h2>v2.1.1</h2><span class="label">20 Oct 2026 · safety-audit fixes</span></div>
+      <ul>
+        <li><strong>Critical:</strong> the extension host started more than once and extensions never activated — fixed.</li>
+        <li>Large files open with a bounded 10 MB read instead of loading whole.</li>
+        <li>Crash safety nets, automatic recovery for a hung daemon, and self-healing agent chat sessions.</li>
+        <li>Corrupt config files no longer block start-up; extension downloads are size-capped, time-limited and protected against zip-slip.</li>
+      </ul>
+    </section>
+    <section class="rel reveal" id="v2-1-0">
+      <div class="rel-h"><h2>v2.1.0</h2><span class="label">20 Oct 2026</span></div>
+      <ul>
+        <li>Auto-update from inside the IDE, and built-in sign-in.</li>
+        <li>Mission Control for multi-agent work, with each agent's plan and a live activity trace.</li>
+        <li>Session replay and memory panels, Design Mode, and daily streaks.</li>
+        <li><strong>Critical:</strong> repaired the daemon connection that broke agent chat in 2.0.1.</li>
+      </ul>
+    </section>
+    <section class="rel reveal" id="v2-0-1">
+      <div class="rel-h"><h2>v2.0.1</h2><span class="label">20 Oct 2026</span></div>
+      <ul>
+        <li><strong>Critical:</strong> fixed 2.0.0 opening endless windows when starting the agent or extensions; helper processes now run in headless modes.</li>
+        <li>A real extension host, and language-server support (hover, definition, completion, diagnostics).</li>
+        <li>Full TypeScript and JavaScript IntelliSense in Monaco; working menus and status bar.</li>
+        <li>Circuit breakers, batched file-watcher events and request caps to stop runaway processes.</li>
+      </ul>
+    </section>
+    <section class="rel reveal" id="v2-0-0">
+      <div class="rel-h"><h2>v2.0.0</h2><span class="label">19 Oct 2026 · Sunday's own interface</span></div>
+      <ul>
+        <li>A new desktop shell built by Sunday — title bar, explorer, tabs, welcome page — with Monaco as the text engine and no VS Code workbench UI.</li>
+        <li>Agent chat, a real terminal, ripgrep search and a command palette; settings, source control, Open VSX extensions and debugging.</li>
+        <li>New panels: cost and quota cockpit, Loop Breaker, context meter, hybrid retrieval, session rewind, permission tiers, user hooks, an injection firewall, an eval scoreboard and local chat through Ollama.</li>
+      </ul>
+    </section>
+    <section class="rel reveal" id="v1-0-0">
+      <div class="rel-h"><h2>v1.0.0 line</h2><span class="label">11–13 Oct 2026 · VS Code–based</span></div>
+      <ul>
+        <li><strong>beta.3 – beta.5:</strong> Sunday Dark as the default theme, a built-in user guide (<code>Ctrl+Alt+G</code>), a dedicated agent window, Google and GitHub sign-in, and the Open VSX gallery.</li>
+        <li><strong>v1.0.0:</strong> Sunday's own welcome page, sign-in and chat in place of VS Code's.</li>
+        <li><strong>v1.0.0-beta.1.a:</strong> full branded builds for Windows, macOS (Apple silicon) and Linux with the agent extension built in — still the newest build for macOS and Linux.</li>
+      </ul>
+    </section>
+    <section class="rel reveal" id="v1-0-0-beta-1">
+      <div class="rel-h"><h2>v1.0.0-beta.1</h2><span class="label">6 Oct 2026 · first public beta</span></div>
+      <ul>
+        <li>The first full IDE: a VS Code fork for Windows x64, Linux x64 and macOS arm64, with installers for each.</li>
+      </ul>
+    </section>
+    <section class="rel reveal" id="v0-1-0">
+      <div class="rel-h"><h2>v0.1.0</h2><span class="label">1 Oct 2026 · developer preview</span></div>
+      <ul>
+        <li>The <code>sundayd</code> agent daemon: sessions, the agent loop, the policy gate and checkpoints.</li>
+        <li>The first nine workspace tools, OpenRouter and Groq support with failover, and the visible Relay on rate limits.</li>
+        <li>Shadow-git checkpoints with hunk-level undo, and Orchestrator → Feature Agents → Verifier orchestration.</li>
+        <li>Thirteen opt-in agent-browser tools and repository retrieval.</li>
+      </ul>
+    </section>
+  </article>
+</div>

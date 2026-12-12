@@ -1,0 +1,76 @@
+<!--meta {"title": "Features — Sunday", "description": "Every Sunday feature with its real default: the agent, the editor, context, tools and the app itself."} -->
+<section class="phead">
+  <div class="wrap phead-grid">
+    <div>
+      <p class="label reveal"><b>●</b> Features</p>
+      <h1 class="split">Everything<br /><span class="serif grad">it can do.</span></h1>
+      <p class="lede reveal" style="--d:.3s">Every feature with its real default. When something is off until you enable it, experimental, or paused, this page says so.</p>
+    </div>
+    <div class="phead-meta reveal" style="--d:.4s">
+      <div><span class="label">Covers</span><span>Sunday IDE v2.1.2 and the agent extension</span></div>
+      <div><span class="label">Statuses</span><span><span class="st stable">On</span> <span class="st beta">Opt-in</span> <span class="st exp">Exp.</span></span></div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap layout">
+  <nav class="side" aria-label="Feature groups">
+    <p class="label">Groups</p>
+    <a href="#agent">Agent</a>
+    <a href="#editor">Editor</a>
+    <a href="#context">Context</a>
+    <a href="#tools">Beyond the editor</a>
+    <a href="#app">The app</a>
+  </nav>
+  <div>
+    <section class="fgroup" id="agent">
+      <div class="fgroup-h"><h2 class="d3 split">The agent</h2><span class="num">01</span></div>
+      <div class="frow reveal"><div><h3>Agent loop</h3><span class="where">chat panel</span></div><p>Nine tools — read, write and edit files, list folders, search, run a terminal command, and git status, diff and log. Every call is checked against a JSON schema and kept inside your workspace.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Agent modes</h3><span class="where">mode picker in chat</span></div><p>Switch how the agent behaves before you send — for example planning first versus making changes directly.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Checkpoints</h3><span class="where">shadow git</span></div><p>Each agent step is recorded in a hidden git history next to your repo, so you can undo a whole run or a single hunk without touching your own commits.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Orchestration</h3><span class="where">sunday.orchestration.parallel</span></div><p>An Orchestrator splits large tasks into up to eight non-overlapping units for feature agents, then a Verifier checks the result. Units run one at a time by default; turn on parallel to run them in separate git worktrees.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Loop Breaker</h3><span class="where">sunday.loopGuard.*</span></div><p>Spots an agent repeating the same tool call or failure (three times in a 12-call window, by default) and pauses so you can change strategy, switch model or step in.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Mission Control &amp; trace</h3><span class="where">since v2.1.0</span></div><p>A command centre for running agents, with each agent's plan and a live trace of what it is doing.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Replay &amp; memory</h3><span class="where">since v2.1.0</span></div><p>Replay a past session step by step, and browse what Sunday has remembered about your project.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Background agents</h3><span class="where">sunday.backgroundAgents.enabled</span></div><p>Agents that keep running in the background daemon and open a GitHub pull request when they finish.</p><span class="st exp">Experimental</span></div>
+    </section>
+
+    <section class="fgroup" id="editor">
+      <div class="fgroup-h"><h2 class="d3 split">The editor</h2><span class="num">02</span></div>
+      <div class="frow reveal"><div><h3>Ghost-text completions</h3><span class="where">sunday.completion.*</span></div><p>Inline suggestions you accept with Tab. Requests wait for a 75 ms pause in typing; the default model is Groq's Llama 3.1 8B Instant.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Local completions</h3><span class="where">sunday.localModel.enabled</span></div><p>Use a small Ollama model (qwen2.5-coder 1.5B) on your own machine for completions.</p><span class="st beta">Opt-in</span></div>
+      <div class="frow reveal"><div><h3>Inline edit</h3><span class="where">Ctrl+I</span></div><p>Select code, describe the change, and review it as a diff in place.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Language intelligence</h3><span class="where">lspServers in settings</span></div><p>Full TypeScript and JavaScript IntelliSense in Monaco, plus any language server you configure — hover, go to definition, completion and diagnostics.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Extensions</h3><span class="where">Open VSX</span></div><p>Browse and install extensions from Open VSX; a real extension host runs them.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Terminal, search, git, debug</h3><span class="where">built in</span></div><p>A real terminal, ripgrep search, staging and commits with a diff viewer, and Node debugging with breakpoints.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Next-edit suggestions</h3><span class="where">sunday.nextEdit.enabled</span></div><p>After a rename-like edit, offers to apply the same change to the next occurrence.</p><span class="st exp">Experimental</span></div>
+      <div class="frow reveal"><div><h3>Voice</h3><span class="where">sunday.voice.*</span></div><p>Dictate prompts and hear replies read aloud using your system's speech features.</p><span class="st exp">Experimental</span></div>
+    </section>
+
+    <section class="fgroup" id="context">
+      <div class="fgroup-h"><h2 class="d3 split">Context</h2><span class="num">03</span></div>
+      <div class="frow reveal"><div><h3>@-mentions &amp; images</h3><span class="where">chat input</span></div><p>Pull specific files into the conversation, or paste a screenshot for the model to look at.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Rules, memory, AGENTS.md</h3><span class="where">project files</span></div><p>Write down how your project works once; the agent reads it at the start of every session.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Code-style inference</h3><span class="where">sunday.style.autoInfer</span></div><p>On the first session in a project, Sunday works out its code style so generated code matches it.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Repository retrieval</h3><span class="where">repo map + symbol graph</span></div><p>A map of your repo and a symbol graph help the agent find the right code without reading everything.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Skills</h3><span class="where">Browse Community Skills</span></div><p>Reusable instructions for recurring jobs, with a community registry you can browse from the IDE.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>MCP servers</h3><span class="where">stdio + HTTP</span></div><p>Connect Model Context Protocol servers to give the agent more tools. Their secrets are kept in the editor's secret storage.</p><span class="st beta">Opt-in</span></div>
+    </section>
+
+    <section class="fgroup" id="tools">
+      <div class="fgroup-h"><h2 class="d3 split">Beyond the editor</h2><span class="num">04</span></div>
+      <div class="frow reveal"><div><h3>Agent browser</h3><span class="where">sunday.browser.enabled</span></div><p>Thirteen browser tools so the agent can open your app, click through it and take screenshots. Localhost is allowed, <code>file://</code> and private network addresses are blocked, and new sites need your approval.</p><span class="st beta">Opt-in</span></div>
+      <div class="frow reveal"><div><h3>Command sandbox</h3><span class="where">sunday.sandbox.mode</span></div><p>Run the agent's shell commands in a throwaway Docker container or a bubblewrap sandbox instead of directly on your machine.</p><span class="st exp">Experimental</span></div>
+      <div class="frow reveal"><div><h3>Encrypted session sync</h3><span class="where">sunday.sync.enabled</span></div><p>Move sessions between machines, encrypted end to end with a passphrase only you know.</p><span class="st beta">Opt-in</span></div>
+      <div class="frow reveal"><div><h3>Cloud tasks</h3><span class="where">sunday.cloudTasks.enabled</span></div><p>Pick up agent tasks queued on the hosted gateway and run them in the background.</p><span class="st beta">Opt-in</span></div>
+    </section>
+
+    <section class="fgroup" id="app">
+      <div class="fgroup-h"><h2 class="d3 split">The app</h2><span class="num">05</span></div>
+      <div class="frow reveal"><div><h3>Auto-update</h3><span class="where">sunday.update.*</span></div><p>Checks for a new release about 30 seconds after start-up and installs it in place when you agree.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>Sign-in</h3><span class="where">Google or GitHub</span></div><p>Only needed for the free hosted gateway. With your own provider keys you can skip it.</p><span class="st beta">Opt-in</span></div>
+      <div class="frow reveal"><div><h3>Streaks</h3><span class="where">sunday.engagement.*</span></div><p>A daily coding streak in the status bar. Quiet mode keeps it passive until you use an agent feature, and you can turn it off.</p><span class="st stable">On</span></div>
+      <div class="frow reveal"><div><h3>JetBrains plugin</h3><span class="where">packages/jetbrains-plugin</span></div><p>A plugin for JetBrains IDEs is in the repository, but work on it is paused.</p><span class="st exp">Paused</span></div>
+    </section>
+  </div>
+</div>
