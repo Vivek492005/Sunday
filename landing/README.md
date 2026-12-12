@@ -72,16 +72,28 @@ Then set Pages source to the `gh-pages` branch.
 
 | File | Purpose |
 |---|---|
-| `index.html` | All 13 sections: nav, hero, stats, features, how-it-works, demo, architecture, showcase, use cases, editions, download, docs, footer |
-| `styles.css` | Design system: dark theme, sunrise gradient, glassmorphism, responsive |
-| `script.js` | Typing animations, particles, tilt, count-ups, tabs, copy buttons (<14KB) |
+| `index.html` | Home: WebGL sun hero, 3D editor, pinned horizontal journey, bento features, Sunday Auto models, download, changelog, contact |
+| `features.html`, `docs.html`, `learn.html`, `blog.html`, `release-notes.html`, `events.html`, `resources.html`, `privacy.html`, `terms.html` | Inner pages; content only, shell is shared |
+| `assets/site.css` | Design system: tokens, nav, footer, motion, home sections, inner-page prose |
+| `assets/site.js` | Cursor, page transitions, split-text reveal, magnetic buttons, 3D tilt, scroll-linked editor and journey, terminal typing, TOC scroll-spy |
+| `assets/sun.js` | The hero: one fragment shader (ray-traced sun, corona, orbiting agents, perspective grid). No libraries |
+| `scripts/shell.mjs` | Stamps the shared head, nav and footer into every page |
 | `.nojekyll` | Tells GitHub Pages to serve files as-is |
+
+## Changing the nav or footer
+
+Edit `NAV` / `footer()` in `scripts/shell.mjs`, then:
+
+```sh
+node landing/scripts/shell.mjs
+```
+
+Bump `VERSION` there when you change `assets/*` so browsers fetch the new files.
 
 ## Notes
 
-- **No build, no framework, no dependencies.** Works via `file://` and any static host.
-- **Fonts:** system stacks only (no Google Fonts dependency) — fast and offline-friendly.
-- **Motion:** all animations respect `prefers-reduced-motion`.
-- **Download URLs** point at the real `v0.1.0` GitHub release assets.
+- **No build, no framework.** Static files; the only external request is Google Fonts (Inter Tight, Instrument Serif, JetBrains Mono).
+- **Motion:** every effect respects `prefers-reduced-motion` (the sun renders one still frame, the journey becomes a vertical list). The custom cursor only appears on mouse/trackpad devices.
+- **WebGL fallback:** without WebGL the hero shows a CSS gradient sun.
+- **Performance:** the shader renders at a capped resolution (~1.6 MP) and pauses when the hero is off-screen or the tab is hidden.
 - Keep this directory **out of the release VSIX** — it's marketing, not product.
-- Total size: ~55KB (HTML + CSS + JS, uncompressed).

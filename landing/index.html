@@ -1,523 +1,359 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="no-js">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Sunday — The open source AI code editor</title>
-<meta name="description" content="Sunday is the open source AI code editor. Your home for agent-driven development." />
-<link rel="icon" href="sunday-logo.jpg" type="image/jpeg" />
-<link rel="stylesheet" href="styles.css?v=color1" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Sunday — Let the agents work. You take Sunday off.</title>
+<meta name="description" content="Sunday is an open-source, agent-first code editor. Hand off a task and parallel agents plan, edit, run and verify it — on free long-context models or your own keys." />
+<meta property="og:title" content="Sunday — the agent-first code editor" />
+<meta property="og:description" content="Open source. Parallel agents. Free long-context models first." />
+<meta property="og:image" content="sunday-logo.jpg" />
+<!-- shell:head -->
+<meta name="theme-color" content="#07070b" />
+<link rel="icon" href="sunday-logo.webp" type="image/webp" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500&display=swap" />
+<link rel="stylesheet" href="assets/site.css?v=3.0.0" />
+<!-- /shell:head -->
 </head>
 <body>
-<div class="scroll-progress" aria-hidden="true"><span></span></div>
-
-<!-- ============ TOP NAV ============ -->
-<header class="vs-nav">
-  <div class="vs-nav-inner">
-    <a href="#" class="vs-brand">
-      <img src="sunday-logo.jpg" alt="Sunday" width="28" height="28" />
-      <span>Sunday</span>
-    </a>
-    <nav class="vs-nav-links">
-      <div class="vs-dropdown">
-        <a href="features.html" class="vs-drop-btn">Features ▾</a>
-        <div class="vs-drop-menu">
-          <a href="features.html#parallel-agents">Parallel agents</a>
-          <a href="features.html#hierarchical">Hierarchical orchestration</a>
-          <a href="features.html#second-brain">Second Brain memory</a>
-          <a href="features.html#browser-agent">Browser agent</a>
-          <a href="features.html#swarm">One-prompt swarm</a>
-          <a href="features.html#artifacts">Artifacts</a>
-          <a href="features.html#mission-control">Mission Control</a>
-          <a href="features.html#best-of-n">Best-of-N</a>
-          <a href="features.html#scheduled">Scheduled tasks</a>
-          <a href="features.html#streaks">Coding streaks</a>
-        </div>
-      </div>
-      <div class="vs-dropdown">
-        <a href="docs.html" class="vs-drop-btn">Docs ▾</a>
-        <div class="vs-drop-menu">
-          <a href="docs.html#getting-started">Getting started</a>
-          <a href="docs.html#architecture">Architecture</a>
-          <a href="docs.html#providers">Provider setup</a>
-          <a href="docs.html#security">Security</a>
-          <a href="docs.html#faq">FAQ</a>
-          <a href="docs.html#glossary">Glossary</a>
-        </div>
-      </div>
-      <a href="release-notes.html">Release Notes</a>
+<!-- shell:nav -->
+<a class="skip" href="#main">Skip to content</a>
+<div class="curtain" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="cursor" aria-hidden="true"><div class="cursor-ring"></div><div class="cursor-dot"></div><span class="cursor-label"></span></div>
+<header class="nav">
+  <div class="nav-bar">
+    <a class="brand" href="index.html" aria-label="Sunday home"><span class="brand-sun"></span>Sunday</a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="features.html">Features</a>
+      <a href="docs.html">Docs</a>
+      <a href="learn.html">Learn</a>
       <a href="blog.html">Blog</a>
-      <div class="vs-dropdown">
-        <a href="learn.html" class="vs-drop-btn">Learn ▾</a>
-        <div class="vs-drop-menu">
-          <a href="learn.html#first-task">Your first agent task</a>
-          <a href="learn.html#chaining">Chaining parallel agents</a>
-          <a href="learn.html#scheduled">Scheduled tasks</a>
-          <a href="learn.html#second-brain">Using Second Brain</a>
-          <a href="learn.html#best-of-n">Best-of-N refactors</a>
-        </div>
-      </div>
+      <a href="release-notes.html">Changelog</a>
       <a href="events.html">Events</a>
-      <div class="vs-dropdown">
-        <a href="resources.html" class="vs-drop-btn">Resources ▾</a>
-        <div class="vs-drop-menu">
-          <a href="resources.html#community">Community</a>
-          <a href="resources.html#support">Support</a>
-          <a href="resources.html#contributing">Contributing</a>
-          <a href="resources.html#brand">Brand assets</a>
-          <a href="index.html#contact">Contact</a>
-        </div>
-      </div>
-      <a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">Events ⧉</a>
-      <div class="vs-dropdown">
-        <a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener" class="vs-drop-btn">Resources ▾</a>
-        <div class="vs-drop-menu">
-          <a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">⭐ GitHub repo</a>
-          <a href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">📦 Releases</a>
-          <a href="github.html">📄 GitHub UI demo</a>
-          <a href="blog.html">✍️ Blog</a>
-        </div>
-      </div>
+      <a href="resources.html">Resources</a>
     </nav>
-    <div class="vs-nav-right">
-      <div class="vs-search"><span>🔍</span> Search <kbd>Ctrl+Shift+P</kbd></div>
-      <button class="vs-theme-toggle" aria-label="Toggle theme">☀️</button>
-      <a href="#download" class="vs-download-btn">Download</a>
+    <div class="nav-cta">
+      <a class="btn btn-ghost" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a>
+      <a class="btn btn-sun" href="index.html#download" data-magnetic>Download</a>
     </div>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><span></span><span></span></button>
   </div>
 </header>
-
-<!-- ============ BANNER ============ -->
-<div class="vs-banner">
-  <a href="#" id="story-link">🎬 Watch The Story of Sunday! ⧉</a>
-  <button class="vs-banner-close" aria-label="Close">✕</button>
+<div class="menu" id="menu" inert>
+  <ul>
+    <li><a href="index.html"><span>Home</span></a></li>
+    <li><a href="features.html"><span>Features</span></a></li>
+    <li><a href="docs.html"><span>Docs</span></a></li>
+    <li><a href="learn.html"><span>Learn</span></a></li>
+    <li><a href="blog.html"><span>Blog</span></a></li>
+    <li><a href="release-notes.html"><span>Changelog</span></a></li>
+    <li><a href="events.html"><span>Events</span></a></li>
+    <li><a href="resources.html"><span>Resources</span></a></li>
+  </ul>
+  <p class="menu-foot">Open source · Apache-2.0 · <a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></p>
 </div>
+<!-- /shell:nav -->
 
-<!-- Video modal -->
-<div class="vs-modal" id="story-modal" role="dialog" aria-label="The Story of Sunday">
-  <button class="vs-modal-close" aria-label="Close video">✕</button>
-  <div class="vs-modal-box">
-    <video id="story-video" controls preload="none" poster="sunday-logo.jpg">
-      <source src="sunday-story.mp4" type="video/mp4" />
-    </video>
-  </div>
-</div>
+<main id="main">
 
-<!-- ============ HERO ============ -->
-<section class="vs-hero">
-  <canvas class="binary-rain" aria-hidden="true"></canvas>
-  <div class="vs-hero-inner">
-    <h1><span class="typewriter" data-text="The open source AI code editor"></span><span class="type-caret" aria-hidden="true"></span></h1>
-    <p class="vs-tagline">Your home for agent-driven development</p>
-    <div class="vs-stats">
-      <div class="vs-stat"><strong><span data-count="200">0</span></strong><span>req/day free</span></div>
-      <div class="vs-stat"><strong><span data-count="12">0</span></strong><span>agent features</span></div>
-      <div class="vs-stat"><strong><span data-count="3">0</span></strong><span>platforms</span></div>
-      <div class="vs-stat"><strong><span data-count="100">0</span>%</strong><span>open source</span></div>
+<!-- ================= HERO ================= -->
+<section class="hero" data-sun-host>
+  <div class="hero-stage">
+    <canvas class="sun-canvas" data-sun aria-hidden="true"></canvas>
+    <div class="hero-meta reveal">
+      <span class="live">v2.1.2 · <b>Live</b></span>
+      <span>Windows · macOS · Linux</span>
+      <span>Apache-2.0</span>
     </div>
+    <div class="hero-copy">
+      <h1 class="h-xl hero-title split">Let the agents work. <span class="serif grad">You take Sunday off.</span></h1>
+      <div class="hero-row">
+        <p class="lead reveal" style="--d:.5s">An open-source, agent-first code editor. Hand off a task — parallel agents plan it, edit the code, run the commands and check their own work. Free long-context models first, your own keys when you want them.</p>
+        <div class="hero-actions reveal" style="--d:.65s">
+          <a class="btn btn-sun btn-lg" data-magnetic data-cursor="Get it" href="https://github.com/Vivek492005/Sunday/releases/download/sunday-ide-v2.1.2/Sunday-Setup.exe">Download for Windows <span class="arrow">→</span></a>
+          <button class="btn btn-ghost btn-lg" type="button" data-modal="story" data-cursor="Play">▶ Watch the story</button>
+        </div>
+      </div>
+    </div>
+    <div class="scroll-cue" aria-hidden="true"></div>
+  </div>
+</section>
 
-    <div class="vs-dl-card">
-      <a href="https://github.com/Vivek492005/Sunday/releases/download/sunday-ide-v2.1.2/Sunday-Setup.exe" class="vs-dl-btn magnetic">
-        <span class="vs-win-icon">🪟</span> Download for Windows
+<!-- ================= 3D EDITOR ================= -->
+<section class="editor-sec" aria-label="Sunday editor preview">
+  <div class="editor-3d" role="img" aria-label="The Sunday editor: code on the left, an agent working through a refactor on the right">
+    <div class="ed-top"><i></i><i></i><i></i><span>auth / middleware.ts</span><em>sunday — 3 agents</em></div>
+    <div class="ed-body">
+      <div class="ed-files">
+        <div>▾ src</div><div>&nbsp;&nbsp;▾ auth</div><div class="on">&nbsp;&nbsp;&nbsp;&nbsp;middleware.ts</div><div>&nbsp;&nbsp;&nbsp;&nbsp;session.ts</div><div>&nbsp;&nbsp;&nbsp;&nbsp;routes.ts</div><div>&nbsp;&nbsp;▸ api</div><div>&nbsp;&nbsp;▸ db</div><div>▸ tests</div><div>&nbsp;&nbsp;package.json</div>
+      </div>
+<div class="ed-code"><span class="ln">1</span><span class="tk-k">import</span> { verify } <span class="tk-k">from</span> <span class="tk-s">"./session"</span>;
+<span class="ln">2</span>
+<span class="ln">3</span><span class="tk-c">// extracted by agent · keeps session state</span>
+<span class="ln">4</span><span class="tk-k">export function</span> <span class="tk-f">requireUser</span>(req, res, next) {
+<span class="ed-add"><span class="ln">5</span>  <span class="tk-k">const</span> s = <span class="tk-f">verify</span>(req.cookies.sid);</span><span class="ed-add"><span class="ln">6</span>  <span class="tk-k">if</span> (!s) <span class="tk-k">return</span> res.<span class="tk-f">status</span>(<span class="tk-n">401</span>).<span class="tk-f">end</span>();</span><span class="ln">7</span>  req.user = s.user;
+<span class="ln">8</span>  <span class="tk-f">next</span>();
+<span class="ln">9</span>}
+<span class="ln">10</span>
+<span class="ln">11</span><span class="tk-k">export const</span> <span class="tk-f">requireAdmin</span> = <span class="tk-f">role</span>(<span class="tk-s">"admin"</span>);
+</div>
+      <div class="ed-agent">
+        <h4>Agent · Refactor auth</h4>
+        <div class="bubble user">Split each route in <code>auth.ts</code> into its own middleware. Keep session behaviour.</div>
+        <div class="step"><b></b>Read 4 files</div>
+        <div class="step"><b></b>Plan: 3 subtasks → 3 agents</div>
+        <div class="step"><b></b>Edit middleware.ts (+24 −9)</div>
+        <div class="step"><b></b>Run npm test — 48 passed</div>
+        <div class="step"><b></b>Review diff, ready to merge</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= MARQUEE ================= -->
+<div class="marquees">
+<div class="marquee" aria-hidden="true"><div class="marquee-track">
+  <span>Parallel agents</span><span class="serif">Free models first</span><span>Browser agent</span><span class="serif">Best-of-N</span><span>MCP tools</span><span class="serif">Mission Control</span>
+  <span>Parallel agents</span><span class="serif">Free models first</span><span>Browser agent</span><span class="serif">Best-of-N</span><span>MCP tools</span><span class="serif">Mission Control</span>
+</div></div>
+<div class="marquee alt" aria-hidden="true"><div class="marquee-track">
+  <span>1M-token context</span><span>Open source</span><span>Zero config</span><span>Your keys stay local</span>
+  <span>1M-token context</span><span>Open source</span><span>Zero config</span><span>Your keys stay local</span>
+</div></div>
+
+</div>
+<!-- ================= JOURNEY ================= -->
+<section class="journey" id="journey" aria-label="From idea to merged code in ten steps">
+  <div class="journey-pin">
+    <div class="journey-head">
+      <h2 class="h-l split">From 2 a.m. idea <span class="serif grad">to merged.</span></h2>
+      <div class="journey-count"><b>01</b> / 10</div>
+    </div>
+    <div class="journey-track">
+      <article class="scene"><span class="scene-num">01</span><div class="scene-art"><svg viewBox="0 0 200 140"><circle cx="100" cy="70" r="22" fill="#ffb238"/><g stroke="#ffb238" stroke-width="2" opacity=".6"><path d="M100 30v-14M100 124v-14M60 70H46M154 70h-14M72 42l-9-9M137 107l-9-9M72 98l-9 9M137 33l-9 9"/></g></svg></div><h3>The idea</h3><p>Raat ke 2 baje idea aaya — ek aisa feature jo tumhara app badal dega. Tum Sunday kholte ho.</p></article>
+      <article class="scene"><span class="scene-num">02</span><div class="scene-art"><svg viewBox="0 0 200 140"><rect x="30" y="56" width="140" height="28" rx="14" fill="none" stroke="#ffb238" stroke-width="2"/><rect x="44" y="67" width="70" height="6" rx="3" fill="#ffd98a"/><circle cx="154" cy="70" r="8" fill="#ff6a3d"/></svg></div><h3>One prompt</h3><p>Ek prompt likhte ho. Sunday usse tod kar ek live Kanban board bana deta hai — subtasks khud organize ho jate hain.</p></article>
+      <article class="scene"><span class="scene-num">03</span><div class="scene-art"><svg viewBox="0 0 200 140"><g fill="#ffb238"><circle cx="60" cy="70" r="10"/><circle cx="100" cy="50" r="10" opacity=".8"/><circle cx="140" cy="70" r="10" opacity=".6"/><circle cx="100" cy="95" r="10" opacity=".9"/></g><g stroke="#ff6a3d" stroke-width="1.5" fill="none" stroke-dasharray="3 4"><circle cx="100" cy="70" r="46"/></g></svg></div><h3>Agents wake up</h3><p>Parallel agents spin up hote hain — ek nahi, kai. Bounded pool, conflict detection, har ek apne task pe.</p></article>
+      <article class="scene"><span class="scene-num">04</span><div class="scene-art"><svg viewBox="0 0 200 140"><g stroke="#ffb238" stroke-width="2" fill="none"><rect x="85" y="18" width="30" height="20" rx="5"/><rect x="35" y="96" width="30" height="20" rx="5"/><rect x="85" y="96" width="30" height="20" rx="5"/><rect x="135" y="96" width="30" height="20" rx="5"/><path d="M100 38v24M50 96V72h100v24M100 72v24"/></g></svg></div><h3>Orchestration</h3><p>Hierarchical breakdown — har agent ko exactly wahi context milta hai jo usse chahiye. Na zyada, na kam.</p></article>
+      <article class="scene"><span class="scene-num">05</span><div class="scene-art"><svg viewBox="0 0 200 140"><g font-family="monospace" font-size="11" fill="#ffd98a"><text x="30" y="46">$ npm test</text><text x="30" y="70" fill="#4ade80">✓ 48 passed</text><text x="30" y="94" fill="#a7a097">edit auth.ts +24 −9</text></g></svg></div><h3>They build</h3><p>Agents code likhte hain, commands chalate hain, browser kholte hain — tum dekhte ho, ya coffee bana lo.</p></article>
+      <article class="scene"><span class="scene-num">06</span><div class="scene-art"><svg viewBox="0 0 200 140"><g fill="#2a2430"><rect x="40" y="70" width="22" height="50" rx="4"/><rect x="72" y="50" width="22" height="70" rx="4"/><rect x="136" y="80" width="22" height="40" rx="4"/></g><rect x="104" y="28" width="22" height="92" rx="4" fill="#ffb238"/></svg></div><h3>Best-of-N</h3><p>Mushkil refactor? Agent multiple approaches parallel me try karta hai. Tum bas winner pick karo.</p></article>
+      <article class="scene"><span class="scene-num">07</span><div class="scene-art"><svg viewBox="0 0 200 140"><g fill="none" stroke="#ffb238" stroke-width="2"><rect x="30" y="26" width="140" height="88" rx="10"/><path d="M30 48h140"/></g><g fill="#ffb238"><rect x="42" y="60" width="54" height="8" rx="4"/><rect x="42" y="76" width="80" height="8" rx="4" opacity=".6"/><rect x="42" y="92" width="36" height="8" rx="4" opacity=".4"/></g></svg></div><h3>Mission Control</h3><p>Ek dashboard me sab agents — live status, logs, stop/restart. Poora control tumhare haath me.</p></article>
+      <article class="scene"><span class="scene-num">08</span><div class="scene-art"><svg viewBox="0 0 200 140"><g fill="none" stroke="#ffb238" stroke-width="2"><rect x="40" y="24" width="120" height="92" rx="10"/><path d="M60 96l26-30 20 18 16-14 18 26"/></g><circle cx="128" cy="48" r="8" fill="#ff6a3d"/></svg></div><h3>Artifacts</h3><p>Live HTML previews, diagrams, documents — agents ka output dedicated panel me appear hota hai.</p></article>
+      <article class="scene"><span class="scene-num">09</span><div class="scene-art"><svg viewBox="0 0 200 140"><g fill="none" stroke="#ffb238" stroke-width="2"><path d="M100 30c-26 0-40 18-40 36 0 14 8 22 8 34h64c0-12 8-20 8-34 0-18-14-36-40-36z"/><path d="M80 112h40"/></g><circle cx="100" cy="64" r="6" fill="#ff6a3d"/></svg></div><h3>Second Brain</h3><p>Agent tumhari preferences aur project context yaad rakhta hai — agli baar phir se samjhana nahi padega.</p></article>
+      <article class="scene"><span class="scene-num">10</span><div class="scene-art"><svg viewBox="0 0 200 140"><g fill="#ffb238"><rect x="34" y="60" width="14" height="14" rx="3" opacity=".3"/><rect x="54" y="60" width="14" height="14" rx="3" opacity=".45"/><rect x="74" y="60" width="14" height="14" rx="3" opacity=".6"/><rect x="94" y="60" width="14" height="14" rx="3" opacity=".75"/><rect x="114" y="60" width="14" height="14" rx="3" opacity=".9"/><rect x="134" y="60" width="14" height="14" rx="3"/><rect x="154" y="60" width="14" height="14" rx="3" fill="#ff6a3d"/></g></svg></div><h3>Streaks</h3><p>Kal wapas aao — coding streak badhta hai, bonus AI requests milte hain. Consistency ka reward.</p></article>
+    </div>
+    <div class="journey-bar"><i></i></div>
+  </div>
+</section>
+
+<!-- ================= BENTO ================= -->
+<section class="sec" id="features">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow reveal">What's inside</span>
+      <h2 class="h-l split">Not an assistant. <span class="serif grad">A team.</span></h2>
+      <p class="lead reveal">Sunday is built around agents that act — read, edit, run, browse — with a policy gate deciding what needs your approval.</p>
+    </div>
+    <div class="bento">
+      <div class="tile w8 tall reveal" data-tilt="4">
+        <span class="tag">Orchestrator</span>
+        <div class="tile-art"><div class="lanes">
+          <div class="lane" style="--w:92%;--dl:0s"><span>agent-1 · auth/middleware.ts</span></div>
+          <div class="lane" style="--w:74%;--dl:.4s"><span>agent-2 · tests/auth.spec.ts</span></div>
+          <div class="lane" style="--w:58%;--dl:.8s"><span>agent-3 · docs/auth.md</span></div>
+          <div class="lane" style="--w:83%;--dl:1.2s"><span>verifier · review diff</span></div>
+        </div></div>
+        <h3>Parallel agents</h3>
+        <p>One task, decomposed into independent subtasks, each run by its own agent from a bounded pool — with conflict detection before anything merges.</p>
+        <a class="more" href="features.html#parallel-agents">How it works →</a>
+      </div>
+      <div class="tile tall reveal" data-tilt="6" style="--d:.1s">
+        <span class="tag">Quality</span>
+        <div class="tile-art"><div class="bon"><i style="--h:60%"></i><i style="--h:82%"></i><i class="win" style="--h:100%"></i><i style="--h:48%"></i></div></div>
+        <h3>Best-of-N</h3>
+        <p>Hard refactor? Several approaches run side by side. You pick the winner.</p>
+      </div>
+      <div class="tile reveal" data-tilt="6">
+        <span class="tag">Web</span>
+        <h3>Browser agent</h3>
+        <p>An agent that opens pages, reads them and acts — and you can take over at any time.</p>
+      </div>
+      <div class="tile reveal" data-tilt="6" style="--d:.1s">
+        <span class="tag">Tools</span>
+        <h3>MCP &amp; skills</h3>
+        <p>Plug in Model Context Protocol servers and project-scoped skills, with trust gating.</p>
+      </div>
+      <div class="tile reveal" data-tilt="6" style="--d:.2s">
+        <span class="tag">Safety</span>
+        <h3>Policy gate</h3>
+        <p>Dangerous tools ask first. Content from the web or MCP can't silently trigger edits.</p>
+      </div>
+      <div class="tile w6 reveal" data-tilt="4">
+        <span class="tag">Output</span>
+        <h3>Artifacts &amp; Mission Control</h3>
+        <p>Live previews, diagrams and docs land in their own panel; every running agent shows status, logs and a stop button.</p>
+      </div>
+      <div class="tile w6 reveal" data-tilt="4" style="--d:.1s">
+        <span class="tag">Habit</span>
+        <h3>Streaks &amp; scheduled tasks</h3>
+        <p>Run agents on a schedule, keep a daily coding streak, and earn bonus free requests for showing up.</p>
+        <a class="more" href="features.html">All features →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= MODELS ================= -->
+<section class="sec" id="models" style="padding-top:0">
+  <div class="wrap models">
+    <div>
+      <span class="eyebrow reveal">Sunday Auto</span>
+      <h2 class="h-l split" style="margin:22px 0">Free models <span class="serif grad">first.</span></h2>
+      <p class="lead reveal">Sunday reads the live model catalogue, ranks the free, tool-capable, long-context models by their published benchmark score, and fails over down the chain when one is rate-limited. Paid fallback is off until you switch it on.</p>
+      <div class="term reveal" style="margin-top:34px;--d:.15s">
+        <div class="term-top"><i></i><i></i><i></i>&nbsp;sunday models</div>
+        <div class="term-body" data-term='[{"cmd":"sunday models --auto"},{"html":"<span class=\"dim\">catalog · 344 models · 13 free · cached 6h</span>"},{"html":"<span class=\"ok\">1</span> nvidia/nemotron-3.5-super-vl <span class=\"dim\">free · 1M ctx · AA 14</span>"},{"html":"<span class=\"ok\">2</span> nvidia/nemotron-3-ultra <span class=\"dim\">free · 1M ctx · AA 12</span>"},{"html":"<span class=\"ok\">3</span> nvidia/nemotron-3.5-lightning <span class=\"dim\">free · 1M ctx · AA 6</span>"},{"html":"<span class=\"ok\">4</span> openrouter/free <span class=\"dim\">free router · last resort</span>"},{"html":"<span class=\"hl\">→</span> paid fallback <span class=\"dim\">off · sunday.models.allowPaidFallback</span>"}]'></div>
+      </div>
+      <p class="fineprint reveal">Example chain from the OpenRouter catalogue on 12 Dec 2026; the list updates itself. “AA” is the Artificial Analysis intelligence index — today’s free models score well below paid frontier models, so Sunday shows the number instead of hiding it. Needs a free OpenRouter key.</p>
+    </div>
+    <div class="orbit reveal" aria-hidden="true" style="--d:.2s">
+      <div class="orbit-ring" style="--in:0%;--sp:60s"><span class="orbit-chip free" style="left:50%;top:0"><span>Nemotron · 1M</span></span><span class="orbit-chip" style="left:50%;top:100%"><span>DeepSeek</span></span></div>
+      <div class="orbit-ring rev" style="--in:13%;--sp:44s"><span class="orbit-chip free" style="left:0;top:50%"><span>Free router</span></span><span class="orbit-chip" style="left:100%;top:50%"><span>Groq</span></span></div>
+      <div class="orbit-ring" style="--in:26%;--sp:30s"><span class="orbit-chip" style="left:50%;top:0"><span>Your keys</span></span></div>
+      <div class="orbit-core"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= STATS ================= -->
+<section class="sec" style="padding-top:0" aria-label="Sunday in numbers">
+  <div class="wrap">
+    <div class="stats">
+      <div class="stat reveal"><b><span data-count="200">200</span></b><span>free hosted requests a day</span></div>
+      <div class="stat reveal" style="--d:.1s"><b><span data-count="1">1</span>M</b><span>token context on free models</span></div>
+      <div class="stat reveal" style="--d:.2s"><b><span data-count="3">3</span></b><span>platforms</span></div>
+      <div class="stat reveal" style="--d:.3s"><b><span data-count="100">100</span>%</b><span>open source</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= STACK ================= -->
+<section class="sec" style="padding-top:0">
+  <div class="wrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:50px;align-items:end">
+    <div>
+      <span class="eyebrow reveal">Your stack</span>
+      <h2 class="h-m split" style="margin-top:20px">Built on Code-OSS, so your languages and extensions come with you.</h2>
+    </div>
+    <div class="chips reveal">
+      <span class="chip">TypeScript</span><span class="chip">JavaScript</span><span class="chip">Python</span><span class="chip">Rust</span><span class="chip">Go</span><span class="chip">C#</span><span class="chip">C++</span><span class="chip">Java</span><span class="chip">PHP</span><span class="chip">Jupyter</span><span class="chip">HTML/CSS</span><span class="chip">YAML</span><span class="chip">MCP servers</span><span class="chip">Remote dev</span><span class="chip">Git</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= DOWNLOAD ================= -->
+<section class="sec dl" id="download">
+  <div class="dl-glow" aria-hidden="true"></div>
+  <div class="wrap">
+    <span class="eyebrow reveal">Free · Apache-2.0 · v2.1.2</span>
+    <h2 class="h-xl split" style="margin-top:20px">Take the day <span class="serif grad">off.</span></h2>
+    <div class="dl-grid">
+      <a class="dl-card reveal" data-tilt="8" data-cursor="Download" href="https://github.com/Vivek492005/Sunday/releases/download/sunday-ide-v2.1.2/Sunday-Setup.exe">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>
+        <strong>Windows</strong><em>64-bit installer · v2.1.2</em><span class="arrow">↗</span>
       </a>
-      <p class="vs-dl-alt"><a href="#">Web</a> ⧉, <a href="#">Insiders edition</a>, or <a href="#download">other platforms</a></p>
-      <p class="vs-dl-legal">By using Sunday, you agree to its <a href="#">license</a> and <a href="#">privacy statement</a> ⧉.</p>
-    </div>
-  </div>
-
-  <!-- Editor mockup -->
-  <div class="vs-editor-shot">
-    <div class="vs-editor-frame">
-      <div class="vs-editor-tabs">
-        <span class="vs-tab active">agent.ts ✕</span>
-        <span class="vs-tab">daemon.ts</span>
-        <span class="vs-tab">tools.ts</span>
-      </div>
-      <div class="vs-editor-body">
-        <div class="vs-editor-code">
-<pre><code><span class="tk-k">import</span> {
-  For,
-  Show,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} <span class="tk-k">from</span> <span class="tk-s">"solid-js"</span>;
-
-<span class="tk-k">const</span> <span class="tk-v">agent</span> = <span class="tk-k">await</span> <span class="tk-f">sunday.createAgent</span>({
-  task: <span class="tk-s">"Refactor the auth module"</span>,
-  parallel: <span class="tk-b">true</span>,
-});</code></pre>
-        </div>
-        <div class="vs-agent-panel">
-          <div class="vs-agent-header">REFACTOR AUTH MODULE</div>
-          <div class="vs-agent-msg">Extract each route in <code>auth.ts</code> into a standalone middleware. Preserve session state and the existing validation behavior.</div>
-          <div class="vs-sessions-header">SESSIONS</div>
-          <button class="vs-new-session">New Session</button>
-          <div class="vs-session active"><span class="vs-spin">◌</span><div><strong>Refactor auth module</strong><br /><span>Thinking…</span></div></div>
-          <div class="vs-session"><span class="vs-spin">◌</span><div><strong>Wire MCP server</strong><br /><span>Editing mcp.config.ts</span></div></div>
-        </div>
-      </div>
+      <a class="dl-card reveal" data-tilt="8" data-cursor="Download" style="--d:.1s" href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0/Sunday-mac.dmg">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-1.9-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.9C6 7.1 4.4 8 3.6 9.5c-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.5 1.3 0 1.7-.8 3.3-.8s2 .8 3.3.8c1.4 0 2.2-1.2 3-2.5.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.5-1-2.5-4.3zM14 5.5c.7-.8 1.2-2 1-3.1-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.4z"/></svg>
+        <strong>macOS</strong><em>Apple silicon · dmg · v1.0.0</em><span class="arrow">↗</span>
+      </a>
+      <a class="dl-card reveal" data-tilt="8" data-cursor="Download" style="--d:.2s" href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0/Sunday-linux.tar.gz">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
+        <strong>Linux</strong><em>x64 · tar.gz · v1.0.0</em><span class="arrow">↗</span>
+      </a>
     </div>
   </div>
 </section>
 
-<!-- ============ FREE TIER ============ -->
-<section class="vs-section" id="free-tier">
-  <h2>Free tier, zero config</h2>
-  <p class="vs-section-sub">No API keys. No setup. Sign in with Google and get <strong>200 free AI requests every day</strong>.</p>
-  <div class="vs-cards">
-    <div class="vs-card"><div class="vs-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div><h3>200 req/day free</h3><p>Real AI models via the Sunday hosted gateway. No credit card, no trial expiry.</p></div>
-    <div class="vs-card"><div class="vs-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg></div><h3>Sign in with Google</h3><p>One click and you're building. Your keys stay in your OS keychain.</p></div>
-    <div class="vs-card"><div class="vs-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></div><h3>Auto-updates</h3><p>Sunday checks for updates on startup. One click to install — never re-download manually.</p></div>
+<!-- ================= WHAT'S NEW ================= -->
+<section class="sec" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head" style="margin-bottom:50px">
+      <span class="eyebrow reveal">Recently shipped</span>
+      <h2 class="h-m split">What's new</h2>
+    </div>
+    <div class="news reveal">
+      <article><span class="n">01</span><h3>Sunday's own interface</h3><p>Sunday sign-in, the @sunday chat takeover, and Sunday commands grouped in the command palette.</p></article>
+      <article><span class="n">02</span><h3>Coding streaks</h3><p>Daily streaks with Streak Freeze and Vacation Mode. Longer streaks earn bonus free requests.</p></article>
+      <article><span class="n">03</span><h3>GitHub integration</h3><p>One-click repository import and GitHub sign-in alongside Google and Microsoft.</p></article>
+      <article><span class="n">04</span><h3>Beta auto-updates</h3><p>Prerelease updates via Help → Check for Updates.</p></article>
+      <article><span class="n">05</span><h3>Black-screen fix</h3><p>The startup black-screen crash is fixed, and installers have shorter file names.</p></article>
+      <article><span class="n">06</span><h3>Green CI everywhere</h3><p>Platform tests pass on Linux, macOS and Windows; a fast lane catches breakage in minutes.</p></article>
+    </div>
+    <p style="margin-top:26px"><a class="btn btn-ghost" href="release-notes.html">Full changelog <span class="arrow">→</span></a></p>
   </div>
 </section>
 
-<!-- ============ AGENTS ============ -->
-  <!-- Agent terminal demo -->
-  <div class="vs-terminal-demo">
-    <div class="term-window">
-      <div class="term-bar"><span></span><span></span><span></span><em>sunday — agent session</em></div>
-      <div class="term-body" id="termBody"></div>
+<!-- ================= CONTACT ================= -->
+<section class="sec" id="contact" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head" style="margin-bottom:40px">
+      <span class="eyebrow reveal">Say hi</span>
+      <h2 class="h-l split">Questions, ideas, <span class="serif grad">bugs?</span></h2>
+    </div>
+    <div class="contact reveal">
+      <a href="https://wa.me/917088343390" target="_blank" rel="noopener"><span><small>WhatsApp</small>70883 43390</span><span class="arrow">↗</span></a>
+      <a href="mailto:vivekbartwal.tech@gmail.com"><span><small>Email</small>vivekbartwal.tech@gmail.com</span><span class="arrow">↗</span></a>
+      <a href="https://www.linkedin.com/in/vivek-bartwal" target="_blank" rel="noopener"><span><small>LinkedIn</small>Vivek Bartwal</span><span class="arrow">↗</span></a>
     </div>
   </div>
 </section>
 
-<!-- ============ MARQUEE ============ -->
-<div class="marquee" aria-hidden="true">
-  <div class="marquee-track">
-    <span>AI Agents</span><i>✦</i><span>Parallel Execution</span><i>✦</i><span>Second Brain</span><i>✦</i><span>200 req/day Free</span><i>✦</i><span>Open Source</span><i>✦</i><span>Coding Streaks</span><i>✦</i><span>Zero Config</span><i>✦</i><span>Auto Updates</span><i>✦</i>
-    <span>AI Agents</span><i>✦</i><span>Parallel Execution</span><i>✦</i><span>Second Brain</span><i>✦</i><span>200 req/day Free</span><i>✦</i><span>Open Source</span><i>✦</i><span>Coding Streaks</span><i>✦</i><span>Zero Config</span><i>✦</i><span>Auto Updates</span><i>✦</i>
-  </div>
+</main>
+
+<div class="modal" id="story" role="dialog" aria-modal="true" aria-label="The story of Sunday" inert>
+  <button class="modal-x" type="button" aria-label="Close video">✕</button>
+  <video controls preload="none" poster="sunday-logo.jpg" playsinline>
+    <source src="sunday-story.mp4" type="video/mp4" />
+  </video>
 </div>
 
-<section class="journey" id="agents">
-  <div class="journey-intro">
-    <h2>Agents that build for you</h2>
-    <p class="vs-section-sub">Hand off tasks to AI agents that autonomously plan, make code changes, run commands, and iterate until the job is done. <strong>Scroll — the journey moves with you.</strong></p>
-  </div>
-  <div class="journey-wrap" aria-hidden="false">
-    <div class="journey-pin">
-      <div class="journey-orbs"><span class="j-orb o1"></span><span class="j-orb o2"></span><span class="j-orb o3"></span></div>
-      <svg class="journey-thread" viewBox="0 0 4000 600" preserveAspectRatio="none" aria-hidden="true">
-        <path id="journeyPath" d="M 0 300 C 400 180, 700 420, 1100 300 S 1600 180, 2000 300 S 2500 420, 2900 300 S 3400 180, 4000 300" fill="none" stroke="rgba(245,158,11,0.18)" stroke-width="3"/>
-        <path id="journeyPathGlow" d="M 0 300 C 400 180, 700 420, 1100 300 S 1600 180, 2000 300 S 2500 420, 2900 300 S 3400 180, 4000 300" fill="none" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/>
-      </svg>
-      <div class="journey-track">
-    <article class="j-scene" data-scene="0" id="j-idea">
-      <div class="j-node"></div>
-      <div class="j-scene-num">01</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></div>
-      <h3>The Idea</h3>
-      <p>Raat ke 2 baje idea aaya — ek aisa feature jo tumhara app badal dega. Tum Sunday kholte ho.</p>
-    </article>
-    <article class="j-scene" data-scene="1" id="j-prompt">
-      <div class="j-node"></div>
-      <div class="j-scene-num">02</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/></svg></div>
-      <h3>One Prompt</h3>
-      <p>Ek prompt likhte ho. Sunday usse tod kar ek live Kanban board bana deta hai — subtasks khud organize ho jate hain.</p>
-    </article>
-    <article class="j-scene" data-scene="2" id="j-wake">
-      <div class="j-node"></div>
-      <div class="j-scene-num">03</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg></div>
-      <h3>Agents Wake Up</h3>
-      <p>Parallel agents spin up hote hain — ek nahi, kai. Bounded pool, conflict detection, har ek apne task pe.</p>
-    </article>
-    <article class="j-scene" data-scene="3" id="j-orchestration">
-      <div class="j-node"></div>
-      <div class="j-scene-num">04</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg></div>
-      <h3>Orchestration</h3>
-      <p>Hierarchical breakdown — har agent ko exactly wahi context milta hai jo usse chahiye. Na zyada, na kam.</p>
-    </article>
-    <article class="j-scene" data-scene="4" id="j-build">
-      <div class="j-node"></div>
-      <div class="j-scene-num">05</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg></div>
-      <h3>They Build</h3>
-      <p>Agents code likhte hain, commands chalate hain, browser kholte hain — tum dekhte ho, ya coffee bana lo.</p>
-    </article>
-    <article class="j-scene" data-scene="5" id="j-bestofn">
-      <div class="j-node"></div>
-      <div class="j-scene-num">06</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg></div>
-      <h3>Best-of-N</h3>
-      <p>Mushkil refactor? Agent multiple approaches parallel me try karta hai. Tum bas winner pick karo.</p>
-    </article>
-    <article class="j-scene" data-scene="6" id="j-mission">
-      <div class="j-node"></div>
-      <div class="j-scene-num">07</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg></div>
-      <h3>Mission Control</h3>
-      <p>Ek dashboard me sab agents — live status, logs, stop/restart. Poora control tumhare haath me.</p>
-    </article>
-    <article class="j-scene" data-scene="7" id="j-artifacts">
-      <div class="j-node"></div>
-      <div class="j-scene-num">08</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></div>
-      <h3>Artifacts</h3>
-      <p>Live HTML previews, diagrams, documents — agents ka output dedicated panel me appear hota hai.</p>
-    </article>
-    <article class="j-scene" data-scene="8" id="j-brain">
-      <div class="j-node"></div>
-      <div class="j-scene-num">09</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg></div>
-      <h3>Second Brain</h3>
-      <p>Agent tumhari preferences aur project context yaad rakhta hai — agli baar phir se samjhana nahi padega.</p>
-    </article>
-    <article class="j-scene" data-scene="9" id="j-streaks">
-      <div class="j-node"></div>
-      <div class="j-scene-num">10</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></div>
-      <h3>Streaks</h3>
-      <p>Kal wapas aao — coding streak badhta hai, bonus AI requests milte hain. Consistency ka reward.</p>
-    </article>
+<!-- shell:footer -->
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <a class="brand" href="index.html"><span class="brand-sun"></span>Sunday</a>
+        <p class="lead" style="font-size:15px;margin-top:16px;max-width:34ch">The open-source, agent-first code editor. Let the agents work — you take Sunday off.</p>
       </div>
-      <div class="journey-dots">
-      <button class="j-dot" data-goto="0" aria-label="Scene 1"><span>01</span></button>
-      <button class="j-dot" data-goto="1" aria-label="Scene 2"><span>02</span></button>
-      <button class="j-dot" data-goto="2" aria-label="Scene 3"><span>03</span></button>
-      <button class="j-dot" data-goto="3" aria-label="Scene 4"><span>04</span></button>
-      <button class="j-dot" data-goto="4" aria-label="Scene 5"><span>05</span></button>
-      <button class="j-dot" data-goto="5" aria-label="Scene 6"><span>06</span></button>
-      <button class="j-dot" data-goto="6" aria-label="Scene 7"><span>07</span></button>
-      <button class="j-dot" data-goto="7" aria-label="Scene 8"><span>08</span></button>
-      <button class="j-dot" data-goto="8" aria-label="Scene 9"><span>09</span></button>
-      <button class="j-dot" data-goto="9" aria-label="Scene 10"><span>10</span></button>
-      </div>
-      <div class="journey-hint"><span>Scroll to travel</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></div>
+      <div><h4>Product</h4><ul>
+        <li><a href="features.html">Features</a></li>
+        <li><a href="index.html#models">Models</a></li>
+        <li><a href="index.html#download">Download</a></li>
+        <li><a href="release-notes.html">Changelog</a></li>
+      </ul></div>
+      <div><h4>Learn</h4><ul>
+        <li><a href="docs.html">Docs</a></li>
+        <li><a href="learn.html">Tutorials</a></li>
+        <li><a href="blog.html">Blog</a></li>
+        <li><a href="events.html">Events</a></li>
+      </ul></div>
+      <div><h4>Community</h4><ul>
+        <li><a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></li>
+        <li><a href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">Releases ↗</a></li>
+        <li><a href="https://github.com/Vivek492005/Sunday/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing ↗</a></li>
+        <li><a href="resources.html">Resources</a></li>
+      </ul></div>
     </div>
-  </div>
-  <div class="journey-fallback">
-    <article class="j-scene" data-scene="0" id="j-idea">
-      <div class="j-node"></div>
-      <div class="j-scene-num">01</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></div>
-      <h3>The Idea</h3>
-      <p>Raat ke 2 baje idea aaya — ek aisa feature jo tumhara app badal dega. Tum Sunday kholte ho.</p>
-    </article>
-    <article class="j-scene" data-scene="1" id="j-prompt">
-      <div class="j-node"></div>
-      <div class="j-scene-num">02</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/></svg></div>
-      <h3>One Prompt</h3>
-      <p>Ek prompt likhte ho. Sunday usse tod kar ek live Kanban board bana deta hai — subtasks khud organize ho jate hain.</p>
-    </article>
-    <article class="j-scene" data-scene="2" id="j-wake">
-      <div class="j-node"></div>
-      <div class="j-scene-num">03</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg></div>
-      <h3>Agents Wake Up</h3>
-      <p>Parallel agents spin up hote hain — ek nahi, kai. Bounded pool, conflict detection, har ek apne task pe.</p>
-    </article>
-    <article class="j-scene" data-scene="3" id="j-orchestration">
-      <div class="j-node"></div>
-      <div class="j-scene-num">04</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg></div>
-      <h3>Orchestration</h3>
-      <p>Hierarchical breakdown — har agent ko exactly wahi context milta hai jo usse chahiye. Na zyada, na kam.</p>
-    </article>
-    <article class="j-scene" data-scene="4" id="j-build">
-      <div class="j-node"></div>
-      <div class="j-scene-num">05</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg></div>
-      <h3>They Build</h3>
-      <p>Agents code likhte hain, commands chalate hain, browser kholte hain — tum dekhte ho, ya coffee bana lo.</p>
-    </article>
-    <article class="j-scene" data-scene="5" id="j-bestofn">
-      <div class="j-node"></div>
-      <div class="j-scene-num">06</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg></div>
-      <h3>Best-of-N</h3>
-      <p>Mushkil refactor? Agent multiple approaches parallel me try karta hai. Tum bas winner pick karo.</p>
-    </article>
-    <article class="j-scene" data-scene="6" id="j-mission">
-      <div class="j-node"></div>
-      <div class="j-scene-num">07</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg></div>
-      <h3>Mission Control</h3>
-      <p>Ek dashboard me sab agents — live status, logs, stop/restart. Poora control tumhare haath me.</p>
-    </article>
-    <article class="j-scene" data-scene="7" id="j-artifacts">
-      <div class="j-node"></div>
-      <div class="j-scene-num">08</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></div>
-      <h3>Artifacts</h3>
-      <p>Live HTML previews, diagrams, documents — agents ka output dedicated panel me appear hota hai.</p>
-    </article>
-    <article class="j-scene" data-scene="8" id="j-brain">
-      <div class="j-node"></div>
-      <div class="j-scene-num">09</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg></div>
-      <h3>Second Brain</h3>
-      <p>Agent tumhari preferences aur project context yaad rakhta hai — agli baar phir se samjhana nahi padega.</p>
-    </article>
-    <article class="j-scene" data-scene="9" id="j-streaks">
-      <div class="j-node"></div>
-      <div class="j-scene-num">10</div>
-      <div class="j-scene-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></div>
-      <h3>Streaks</h3>
-      <p>Kal wapas aao — coding streak badhta hai, bonus AI requests milte hain. Consistency ka reward.</p>
-    </article>
-  </div>
-</section>
-
-<!-- ============ MODELS ============ -->
-<section class="vs-section" id="models">
-  <h2>Any provider, any model</h2>
-  <p class="vs-section-sub">Free tier via Sunday's hosted gateway out of the box. Or bring your own OpenRouter/Groq keys — unlimited, fully offline-capable.</p>
-  <div class="vs-terminal">
-    <div><span class="tk-g">$</span> sunday models</div>
-    <div><span class="tk-ok">✓</span> sunday-free · hosted <span class="tk-dim">— 200 req/day, no key needed</span></div>
-    <div><span class="tk-ok">✓</span> openrouter · qwen3-coder <span class="tk-dim">— fast</span></div>
-    <div><span class="tk-ok">✓</span> groq · llama-3.3-70b <span class="tk-dim">— reasoning</span></div>
-    <div><span class="tk-ok">✓</span> openrouter · deepseek-v3 <span class="tk-dim">— code</span></div>
-  </div>
-</section>
-
-<!-- ============ LANGUAGES ============ -->
-<section class="vs-section vs-split-section" id="languages">
-  <div class="vs-split-text">
-    <h2>Code in any language</h2>
-    <p>Sunday supports almost every major programming language. JavaScript, TypeScript, Python, and more ship in the box — and your agents work across all of them.</p>
-  </div>
-  <div class="vs-lang-grid">
-    <div class="vs-lang"><span class="vs-lang-icon" style="color:#f7df1e">JS</span><span>JavaScript</span></div>
-    <div class="vs-lang"><span class="vs-lang-icon" style="color:#3178c6">TS</span><span>TypeScript</span></div>
-    <div class="vs-lang"><span class="vs-lang-icon" style="color:#3776ab">🐍</span><span>Python</span></div>
-    <div class="vs-lang"><span class="vs-lang-icon" style="color:#239120">C#</span><span>C#</span></div>
-    <div class="vs-lang"><span class="vs-lang-icon" style="color:#659ad2">C++</span><span>C++</span></div>
-    <div class="vs-lang"><span class="vs-lang-icon" style="color:#e34c26">&lt;&gt;</span><span>HTML</span></div>
-    <div class="vs-lang"><span class="vs-lang-icon" style="color:#f89820">J</span><span>Java</span></div>
-    <div class="vs-lang"><span class="vs-lang-icon" style="color:#cbcb41">{}</span><span>JSON</span></div>
-    <div class="vs-lang"><span class="vs-lang-icon" style="color:#777bb3">🐘</span><span>PHP</span></div>
-    <div class="vs-lang"><span class="vs-lang-icon" style="color:#42a5f5">⤓</span><span>Markdown</span></div>
-    <div class="vs-lang"><span class="vs-lang-icon" style="color:#5391fe">&gt;_</span><span>Powershell</span></div>
-    <div class="vs-lang"><span class="vs-lang-icon" style="color:#cb171e">!</span><span>YAML</span></div>
-  </div>
-</section>
-
-<!-- ============ EXTENSIONS ============ -->
-<section class="vs-section" id="extensions">
-  <div class="vs-ext-layout">
-    <div class="vs-ext-text">
-      <h2>Code with extensions</h2>
-      <p>Extend your agents with tools from extensions and Model Context Protocol servers. Or, <a href="https://github.com/Vivek492005/Sunday/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">build your own extension</a> to power your team's unique scenarios.</p>
+    <div class="foot-word" aria-hidden="true">Sunday</div>
+    <div class="foot-base">
+      <span>© <span data-year>2026</span> Sunday · Apache-2.0</span>
+      <span><a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a></span>
     </div>
-    <div class="vs-ext-grid">
-      <div class="vs-ext-card"><div class="vs-ext-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></div><div><strong>sunday-agent</strong><p>The agent itself — built into your editor</p></div></div>
-      <div class="vs-ext-card"><div class="vs-ext-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8Z"/><path d="M12 18v4"/></svg></div><div><strong>MCP Servers</strong><p>Connect external tools via Model Context Protocol</p></div></div>
-      <div class="vs-ext-card"><div class="vs-ext-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2c-4 0-7 2-7 6v12h7"/><path d="M12 22c4 0 7-2 7-6V4h-7"/><circle cx="12" cy="12" r="1.5"/></svg></div><div><strong>Python</strong><p>Rich language support for Python</p></div></div>
-      <div class="vs-ext-card"><div class="vs-ext-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H4Z"/><path d="M8 2v20"/><path d="M12 7h4M12 11h4"/></svg></div><div><strong>Jupyter</strong><p>Language support for Jupyter Notebooks</p></div></div>
-      <div class="vs-ext-card"><div class="vs-ext-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></div><div><strong>Browser Agent</strong><p>An agent that sees and acts on the web</p></div></div>
-      <div class="vs-ext-card"><div class="vs-ext-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2h13a1 1 0 0 1 1 1v18l-3-2-3 2-3-2-3 2-2-1.33"/><path d="M8 7h7M8 11h7"/></svg></div><div><strong>Skills</strong><p>Project-scoped skills with trust gating</p></div></div>
-      <div class="vs-ext-card"><div class="vs-ext-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></div><div><strong>Git Supercharge</strong><p>Supercharge your Git experience</p></div></div>
-      <div class="vs-ext-card"><div class="vs-ext-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg></div><div><strong>Orchestrator</strong><p>Parallel agents with conflict detection</p></div></div>
-      <div class="vs-ext-card"><div class="vs-ext-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="12" x="3" y="4" rx="2"/><path d="M2 20h20"/></svg></div><div><strong>Remote Dev</strong><p>Open folders on a remote machine</p></div></div>
-    </div>
-  </div>
-  <p class="vs-ext-more">View extensions in the <a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">Sunday repo ⧉</a></p>
-</section>
-
-<!-- ============ DOWNLOAD ============ -->
-<section class="vs-download" id="download">
-  <img src="sunday-logo.jpg" alt="Sunday" width="64" height="64" class="vs-dl-logo" />
-  <h2>Download Sunday</h2>
-  <p class="vs-section-sub">Free · Open source (Apache-2.0) · v2.1.2</p>
-  <div class="vs-dl-grid">
-    <a class="vs-dl-option" href="https://github.com/Vivek492005/Sunday/releases/download/sunday-ide-v2.1.2/Sunday-Setup.exe">
-      <span>🪟</span><strong>Windows</strong><em>64-bit installer</em>
-    </a>
-    <a class="vs-dl-option" href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0/Sunday-linux.tar.gz">
-      <span>🐧</span><strong>Linux</strong><em>x64 · tar.gz</em>
-    </a>
-    <a class="vs-dl-option" href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0/Sunday-mac.dmg">
-      <span>🍎</span><strong>macOS</strong><em>arm64 · dmg</em>
-    </a>
-  </div>
-</section>
-
-<section class="vs-whatsnew" id="whatsnew">
-  <h2>What's New in v1.0.0</h2>
-  <p class="vs-section-sub">Released October 13, 2026</p>
-  <div class="vs-wn-grid">
-    <div class="vs-wn-card">
-      <div class="vs-wn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></div>
-      <h3>Sunday's own interface</h3>
-      <p>Phase 8: Sunday's own sign-in (no VS Code enterprise flow), the @sunday chat takeover, and Sunday commands grouped in the command palette.</p>
-    </div>
-    <div class="vs-wn-card">
-      <div class="vs-wn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg></div>
-      <h3>Sunday Identity welcome page</h3>
-      <p>A brand-new welcome page introduces Sunday Identity on first launch — sign in, streaks, and agents, all in one place.</p>
-    </div>
-    <div class="vs-wn-card">
-      <div class="vs-wn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4M7 8l3 3 7-7"/></svg></div>
-      <h3>Black-screen fix</h3>
-      <p>The startup black-screen crash is fixed (enterprise provider key restored), and installers got shorter filenames.</p>
-    </div>
-    <div class="vs-wn-card">
-      <div class="vs-wn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></div>
-      <h3>Coding Streaks</h3>
-      <p>Daily coding streaks with Streak Freeze and Vacation Mode. Longer streaks earn bonus AI requests: 7 days → +100/day, 30 days → +500/day.</p>
-    </div>
-    <div class="vs-wn-card">
-      <div class="vs-wn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-      <h3>Admin Gateway</h3>
-      <p>Separate login for administrators with full bypass of rate limits and quotas.</p>
-    </div>
-    <div class="vs-wn-card">
-      <div class="vs-wn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1 1 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></div>
-      <h3>Anti-Abuse Protection</h3>
-      <p>Max 2 accounts per 24 hours per machine — keeping the free tier fair for everyone.</p>
-    </div>
-    <div class="vs-wn-card">
-      <div class="vs-wn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></div>
-      <h3>Beta Auto-Updates</h3>
-      <p>Beta users now get prerelease updates via Help → Check for Updates. Future updates download automatically.</p>
-    </div>
-    <div class="vs-wn-card">
-      <div class="vs-wn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></div>
-      <h3>GitHub Integration</h3>
-      <p>One-click repository import and GitHub sign-in alongside Google and Microsoft.</p>
-    </div>
-    <div class="vs-wn-card">
-      <div class="vs-wn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
-      <h3>5 Windows CI Fixes</h3>
-      <p>All platform tests green on Linux, macOS, and Windows. New fast CI catches issues in 5 minutes.</p>
-    </div>
-  </div>
-</section>
-
-<!-- ============ CONTACT ============ -->
-<section class="vs-contact" id="contact">
-  <h2>Get in Touch</h2>
-  <p class="vs-section-sub">Questions, feedback, or just want to say hi? Reach out!</p>
-  <div class="vs-contact-grid">
-    <a class="vs-contact-card" href="https://wa.me/917088343390" target="_blank" rel="noopener">
-      <span class="vs-contact-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>
-      <span>WhatsApp<br><strong>70883 43390</strong></span>
-    </a>
-    <a class="vs-contact-card" href="mailto:vivekbartwal.tech@gmail.com">
-      <span class="vs-contact-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>
-      <span>Email<br><strong>vivekbartwal.tech@gmail.com</strong></span>
-    </a>
-    <a class="vs-contact-card" href="https://www.linkedin.com/in/vivek-bartwal" target="_blank" rel="noopener">
-      <span class="vs-contact-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect width="4" height="12" x="2" y="9"/><circle cx="4" cy="4" r="2"/></svg></span>
-      <span>LinkedIn<br><strong>Vivek Bartwal</strong></span>
-    </a>
-  </div>
-</section>
-
-<footer class="vs-footer">
-  <div class="vs-footer-inner">
-    <span>© 2026 Sunday · Apache-2.0</span>
-    <nav><a href="#">GitHub</a><a href="#">Releases</a><a href="#">Docs</a><a href="#">Security</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a></nav>
   </div>
 </footer>
-
-<script src="script.js?v=warp4"></script>
+<script src="assets/site.js?v=3.0.0" defer></script>
+<!-- /shell:footer -->
+<script src="assets/sun.js?v=3.0.0" defer></script>
 </body>
 </html>
