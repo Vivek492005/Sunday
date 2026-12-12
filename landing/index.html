@@ -2,358 +2,266 @@
 <html lang="en" class="no-js">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Sunday — Let the agents work. You take Sunday off.</title>
-<meta name="description" content="Sunday is an open-source, agent-first code editor. Hand off a task and parallel agents plan, edit, run and verify it — on free long-context models or your own keys." />
-<meta property="og:title" content="Sunday — the agent-first code editor" />
-<meta property="og:description" content="Open source. Parallel agents. Free long-context models first." />
-<meta property="og:image" content="sunday-logo.jpg" />
-<!-- shell:head -->
-<meta name="theme-color" content="#07070b" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sunday — the open-source, agent-first code editor</title>
+<meta name="description" content="Sunday is an open-source desktop IDE where an AI agent reads, edits and runs your code — on free and low-cost models you choose." />
+<meta name="theme-color" content="#0a0a0f" />
+<link rel="canonical" href="https://vivek492005.github.io/Sunday/" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Sunday — the open-source, agent-first code editor" />
+<meta property="og:description" content="Sunday is an open-source desktop IDE where an AI agent reads, edits and runs your code — on free and low-cost models you choose." />
+<meta property="og:image" content="https://vivek492005.github.io/Sunday/sunday-logo.jpg" />
+<meta name="twitter:card" content="summary" />
 <link rel="icon" href="sunday-logo.webp" type="image/webp" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500&display=swap" />
-<link rel="stylesheet" href="assets/site.css?v=3.0.0" />
-<!-- /shell:head -->
+<link rel="stylesheet" href="assets/site.css?v=288fdd5c" />
 </head>
 <body>
-<!-- shell:nav -->
 <a class="skip" href="#main">Skip to content</a>
-<div class="curtain" aria-hidden="true"></div>
+<div class="curtain" aria-hidden="true"><i style="--k:0"></i><i style="--k:1"></i><i style="--k:2"></i><i style="--k:3"></i><i style="--k:4"></i></div>
 <div class="grain" aria-hidden="true"></div>
 <div class="cursor" aria-hidden="true"><div class="cursor-ring"></div><div class="cursor-dot"></div><span class="cursor-label"></span></div>
 <header class="nav">
-  <div class="nav-bar">
-    <a class="brand" href="index.html" aria-label="Sunday home"><span class="brand-sun"></span>Sunday</a>
+  <div class="nav-in">
+    <a class="brand" href="index.html" aria-label="Sunday home"><span class="brand-mark"></span>Sunday</a>
     <nav class="nav-links" aria-label="Primary">
       <a href="features.html">Features</a>
+      <a href="models.html">Models</a>
       <a href="docs.html">Docs</a>
-      <a href="learn.html">Learn</a>
-      <a href="blog.html">Blog</a>
-      <a href="release-notes.html">Changelog</a>
-      <a href="events.html">Events</a>
-      <a href="resources.html">Resources</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="community.html">Community</a>
     </nav>
-    <div class="nav-cta">
-      <a class="btn btn-ghost" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a>
+    <div class="nav-end">
+      <a class="btn btn-line" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a>
       <a class="btn btn-sun" href="index.html#download" data-magnetic>Download</a>
+      <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menu"><span></span><span></span></button>
     </div>
-    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><span></span><span></span></button>
   </div>
 </header>
 <div class="menu" id="menu" inert>
-  <ul>
-    <li><a href="index.html"><span>Home</span></a></li>
-    <li><a href="features.html"><span>Features</span></a></li>
-    <li><a href="docs.html"><span>Docs</span></a></li>
-    <li><a href="learn.html"><span>Learn</span></a></li>
-    <li><a href="blog.html"><span>Blog</span></a></li>
-    <li><a href="release-notes.html"><span>Changelog</span></a></li>
-    <li><a href="events.html"><span>Events</span></a></li>
-    <li><a href="resources.html"><span>Resources</span></a></li>
-  </ul>
-  <p class="menu-foot">Open source · Apache-2.0 · <a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></p>
+  <ol>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="features.html">Features</a></li>
+    <li><a href="models.html">Models</a></li>
+    <li><a href="docs.html">Docs</a></li>
+    <li><a href="changelog.html">Changelog</a></li>
+    <li><a href="community.html">Community</a></li>
+  </ol>
+  <p class="label">Open source · Apache-2.0 · <a class="link" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></p>
 </div>
-<!-- /shell:nav -->
-
 <main id="main">
-
-<!-- ================= HERO ================= -->
 <section class="hero" data-sun-host>
   <div class="hero-stage">
     <canvas class="sun-canvas" data-sun aria-hidden="true"></canvas>
-    <div class="hero-meta reveal">
-      <span class="live">v2.1.2 · <b>Live</b></span>
-      <span>Windows · macOS · Linux</span>
-      <span>Apache-2.0</span>
+    <div class="hero-frame" aria-hidden="true">
+      <i class="tick a"></i><i class="tick b"></i><i class="tick c"></i><i class="tick d"></i>
+      <p class="corner tl label">Sunday<br />Agent-first IDE</p>
+      <p class="corner tr label">Open source<br />Apache-2.0</p>
+      <p class="corner bl label">Scroll <b data-hero-pct>000</b></p>
+      <p class="corner br label">Latest v2.1.2<br />Windows x64</p>
     </div>
     <div class="hero-copy">
-      <h1 class="h-xl hero-title split">Let the agents work. <span class="serif grad">You take Sunday off.</span></h1>
-      <div class="hero-row">
-        <p class="lead reveal" style="--d:.5s">An open-source, agent-first code editor. Hand off a task — parallel agents plan it, edit the code, run the commands and check their own work. Free long-context models first, your own keys when you want them.</p>
-        <div class="hero-actions reveal" style="--d:.65s">
-          <a class="btn btn-sun btn-lg" data-magnetic data-cursor="Get it" href="https://github.com/Vivek492005/Sunday/releases/download/sunday-ide-v2.1.2/Sunday-Setup.exe">Download for Windows <span class="arrow">→</span></a>
-          <button class="btn btn-ghost btn-lg" type="button" data-modal="story" data-cursor="Play">▶ Watch the story</button>
-        </div>
-      </div>
-    </div>
-    <div class="scroll-cue" aria-hidden="true"></div>
-  </div>
-</section>
-
-<!-- ================= 3D EDITOR ================= -->
-<section class="editor-sec" aria-label="Sunday editor preview">
-  <div class="editor-3d" role="img" aria-label="The Sunday editor: code on the left, an agent working through a refactor on the right">
-    <div class="ed-top"><i></i><i></i><i></i><span>auth / middleware.ts</span><em>sunday — 3 agents</em></div>
-    <div class="ed-body">
-      <div class="ed-files">
-        <div>▾ src</div><div>&nbsp;&nbsp;▾ auth</div><div class="on">&nbsp;&nbsp;&nbsp;&nbsp;middleware.ts</div><div>&nbsp;&nbsp;&nbsp;&nbsp;session.ts</div><div>&nbsp;&nbsp;&nbsp;&nbsp;routes.ts</div><div>&nbsp;&nbsp;▸ api</div><div>&nbsp;&nbsp;▸ db</div><div>▸ tests</div><div>&nbsp;&nbsp;package.json</div>
-      </div>
-<div class="ed-code"><span class="ln">1</span><span class="tk-k">import</span> { verify } <span class="tk-k">from</span> <span class="tk-s">"./session"</span>;
-<span class="ln">2</span>
-<span class="ln">3</span><span class="tk-c">// extracted by agent · keeps session state</span>
-<span class="ln">4</span><span class="tk-k">export function</span> <span class="tk-f">requireUser</span>(req, res, next) {
-<span class="ed-add"><span class="ln">5</span>  <span class="tk-k">const</span> s = <span class="tk-f">verify</span>(req.cookies.sid);</span><span class="ed-add"><span class="ln">6</span>  <span class="tk-k">if</span> (!s) <span class="tk-k">return</span> res.<span class="tk-f">status</span>(<span class="tk-n">401</span>).<span class="tk-f">end</span>();</span><span class="ln">7</span>  req.user = s.user;
-<span class="ln">8</span>  <span class="tk-f">next</span>();
-<span class="ln">9</span>}
-<span class="ln">10</span>
-<span class="ln">11</span><span class="tk-k">export const</span> <span class="tk-f">requireAdmin</span> = <span class="tk-f">role</span>(<span class="tk-s">"admin"</span>);
-</div>
-      <div class="ed-agent">
-        <h4>Agent · Refactor auth</h4>
-        <div class="bubble user">Split each route in <code>auth.ts</code> into its own middleware. Keep session behaviour.</div>
-        <div class="step"><b></b>Read 4 files</div>
-        <div class="step"><b></b>Plan: 3 subtasks → 3 agents</div>
-        <div class="step"><b></b>Edit middleware.ts (+24 −9)</div>
-        <div class="step"><b></b>Run npm test — 48 passed</div>
-        <div class="step"><b></b>Review diff, ready to merge</div>
+      <p class="label status reveal">v2.1.2 is out</p>
+      <h1 class="split">Code with agents.<br /><span class="serif grad">Rest on Sunday.</span></h1>
+      <p class="hero-sub reveal" style="--d:.35s">An open-source desktop IDE where an AI agent reads your project, edits files and runs commands — powered by free and low-cost models you pick.</p>
+      <div class="hero-cta reveal" style="--d:.5s">
+        <a class="btn btn-sun btn-lg" href="#download" data-magnetic>Download <span class="ar">↓</span></a>
+        <a class="btn btn-line btn-lg" href="docs.html">Read the docs</a>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ================= MARQUEE ================= -->
-<div class="marquees">
-<div class="marquee" aria-hidden="true"><div class="marquee-track">
-  <span>Parallel agents</span><span class="serif">Free models first</span><span>Browser agent</span><span class="serif">Best-of-N</span><span>MCP tools</span><span class="serif">Mission Control</span>
-  <span>Parallel agents</span><span class="serif">Free models first</span><span>Browser agent</span><span class="serif">Best-of-N</span><span>MCP tools</span><span class="serif">Mission Control</span>
-</div></div>
-<div class="marquee alt" aria-hidden="true"><div class="marquee-track">
-  <span>1M-token context</span><span>Open source</span><span>Zero config</span><span>Your keys stay local</span>
-  <span>1M-token context</span><span>Open source</span><span>Zero config</span><span>Your keys stay local</span>
-</div></div>
-
-</div>
-<!-- ================= JOURNEY ================= -->
-<section class="journey" id="journey" aria-label="From idea to merged code in ten steps">
-  <div class="journey-pin">
-    <div class="journey-head">
-      <h2 class="h-l split">From 2 a.m. idea <span class="serif grad">to merged.</span></h2>
-      <div class="journey-count"><b>01</b> / 10</div>
-    </div>
-    <div class="journey-track">
-      <article class="scene"><span class="scene-num">01</span><div class="scene-art"><svg viewBox="0 0 200 140"><circle cx="100" cy="70" r="22" fill="#ffb238"/><g stroke="#ffb238" stroke-width="2" opacity=".6"><path d="M100 30v-14M100 124v-14M60 70H46M154 70h-14M72 42l-9-9M137 107l-9-9M72 98l-9 9M137 33l-9 9"/></g></svg></div><h3>The idea</h3><p>Raat ke 2 baje idea aaya — ek aisa feature jo tumhara app badal dega. Tum Sunday kholte ho.</p></article>
-      <article class="scene"><span class="scene-num">02</span><div class="scene-art"><svg viewBox="0 0 200 140"><rect x="30" y="56" width="140" height="28" rx="14" fill="none" stroke="#ffb238" stroke-width="2"/><rect x="44" y="67" width="70" height="6" rx="3" fill="#ffd98a"/><circle cx="154" cy="70" r="8" fill="#ff6a3d"/></svg></div><h3>One prompt</h3><p>Ek prompt likhte ho. Sunday usse tod kar ek live Kanban board bana deta hai — subtasks khud organize ho jate hain.</p></article>
-      <article class="scene"><span class="scene-num">03</span><div class="scene-art"><svg viewBox="0 0 200 140"><g fill="#ffb238"><circle cx="60" cy="70" r="10"/><circle cx="100" cy="50" r="10" opacity=".8"/><circle cx="140" cy="70" r="10" opacity=".6"/><circle cx="100" cy="95" r="10" opacity=".9"/></g><g stroke="#ff6a3d" stroke-width="1.5" fill="none" stroke-dasharray="3 4"><circle cx="100" cy="70" r="46"/></g></svg></div><h3>Agents wake up</h3><p>Parallel agents spin up hote hain — ek nahi, kai. Bounded pool, conflict detection, har ek apne task pe.</p></article>
-      <article class="scene"><span class="scene-num">04</span><div class="scene-art"><svg viewBox="0 0 200 140"><g stroke="#ffb238" stroke-width="2" fill="none"><rect x="85" y="18" width="30" height="20" rx="5"/><rect x="35" y="96" width="30" height="20" rx="5"/><rect x="85" y="96" width="30" height="20" rx="5"/><rect x="135" y="96" width="30" height="20" rx="5"/><path d="M100 38v24M50 96V72h100v24M100 72v24"/></g></svg></div><h3>Orchestration</h3><p>Hierarchical breakdown — har agent ko exactly wahi context milta hai jo usse chahiye. Na zyada, na kam.</p></article>
-      <article class="scene"><span class="scene-num">05</span><div class="scene-art"><svg viewBox="0 0 200 140"><g font-family="monospace" font-size="11" fill="#ffd98a"><text x="30" y="46">$ npm test</text><text x="30" y="70" fill="#4ade80">✓ 48 passed</text><text x="30" y="94" fill="#a7a097">edit auth.ts +24 −9</text></g></svg></div><h3>They build</h3><p>Agents code likhte hain, commands chalate hain, browser kholte hain — tum dekhte ho, ya coffee bana lo.</p></article>
-      <article class="scene"><span class="scene-num">06</span><div class="scene-art"><svg viewBox="0 0 200 140"><g fill="#2a2430"><rect x="40" y="70" width="22" height="50" rx="4"/><rect x="72" y="50" width="22" height="70" rx="4"/><rect x="136" y="80" width="22" height="40" rx="4"/></g><rect x="104" y="28" width="22" height="92" rx="4" fill="#ffb238"/></svg></div><h3>Best-of-N</h3><p>Mushkil refactor? Agent multiple approaches parallel me try karta hai. Tum bas winner pick karo.</p></article>
-      <article class="scene"><span class="scene-num">07</span><div class="scene-art"><svg viewBox="0 0 200 140"><g fill="none" stroke="#ffb238" stroke-width="2"><rect x="30" y="26" width="140" height="88" rx="10"/><path d="M30 48h140"/></g><g fill="#ffb238"><rect x="42" y="60" width="54" height="8" rx="4"/><rect x="42" y="76" width="80" height="8" rx="4" opacity=".6"/><rect x="42" y="92" width="36" height="8" rx="4" opacity=".4"/></g></svg></div><h3>Mission Control</h3><p>Ek dashboard me sab agents — live status, logs, stop/restart. Poora control tumhare haath me.</p></article>
-      <article class="scene"><span class="scene-num">08</span><div class="scene-art"><svg viewBox="0 0 200 140"><g fill="none" stroke="#ffb238" stroke-width="2"><rect x="40" y="24" width="120" height="92" rx="10"/><path d="M60 96l26-30 20 18 16-14 18 26"/></g><circle cx="128" cy="48" r="8" fill="#ff6a3d"/></svg></div><h3>Artifacts</h3><p>Live HTML previews, diagrams, documents — agents ka output dedicated panel me appear hota hai.</p></article>
-      <article class="scene"><span class="scene-num">09</span><div class="scene-art"><svg viewBox="0 0 200 140"><g fill="none" stroke="#ffb238" stroke-width="2"><path d="M100 30c-26 0-40 18-40 36 0 14 8 22 8 34h64c0-12 8-20 8-34 0-18-14-36-40-36z"/><path d="M80 112h40"/></g><circle cx="100" cy="64" r="6" fill="#ff6a3d"/></svg></div><h3>Second Brain</h3><p>Agent tumhari preferences aur project context yaad rakhta hai — agli baar phir se samjhana nahi padega.</p></article>
-      <article class="scene"><span class="scene-num">10</span><div class="scene-art"><svg viewBox="0 0 200 140"><g fill="#ffb238"><rect x="34" y="60" width="14" height="14" rx="3" opacity=".3"/><rect x="54" y="60" width="14" height="14" rx="3" opacity=".45"/><rect x="74" y="60" width="14" height="14" rx="3" opacity=".6"/><rect x="94" y="60" width="14" height="14" rx="3" opacity=".75"/><rect x="114" y="60" width="14" height="14" rx="3" opacity=".9"/><rect x="134" y="60" width="14" height="14" rx="3"/><rect x="154" y="60" width="14" height="14" rx="3" fill="#ff6a3d"/></g></svg></div><h3>Streaks</h3><p>Kal wapas aao — coding streak badhta hai, bonus AI requests milte hain. Consistency ka reward.</p></article>
-    </div>
-    <div class="journey-bar"><i></i></div>
-  </div>
-</section>
-
-<!-- ================= BENTO ================= -->
-<section class="sec" id="features">
+<section class="sec">
   <div class="wrap">
-    <div class="sec-head">
-      <span class="eyebrow reveal">What's inside</span>
-      <h2 class="h-l split">Not an assistant. <span class="serif grad">A team.</span></h2>
-      <p class="lead reveal">Sunday is built around agents that act — read, edit, run, browse — with a policy gate deciding what needs your approval.</p>
+    <div class="sec-top"><span class="label"><b>01</b> — What it is</span><span class="label">Sunday IDE</span></div>
+    <p class="statement reveal">An editor <span class="pill" style="--rot:-3deg"><i></i>Monaco</span> with an agent that reads your code, edits files and runs commands <span class="pill solid" style="--rot:2deg">checkpointed</span> on free models you choose <span class="pill" style="--rot:-2deg">OpenRouter · Groq · Ollama</span> <span class="dim">— so your attention goes to the work, not the bill.</span></p>
+    <div class="specs">
+      <div class="spec reveal"><span class="label">Agent</span><span class="big" data-count="9">9</span><h3>Workspace tools</h3><p>Read, write, edit, list, search, terminal, and git status, diff and log — all confined to your project folder.</p></div>
+      <div class="spec reveal" style="--d:.08s"><span class="label">Browser</span><span class="big" data-count="13">13</span><h3>Browser tools</h3><p>An opt-in agent browser for checking your app on localhost. Off until you switch it on.</p></div>
+      <div class="spec reveal" style="--d:.16s"><span class="label">Free tier</span><span class="big" data-count="200">200</span><h3>Requests a day</h3><p>Through the hosted gateway after sign-in. Chat only — agent tools need your own provider key.</p></div>
+      <div class="spec reveal" style="--d:.24s"><span class="label">Privacy</span><span class="big">0</span><h3>Analytics in the IDE</h3><p>No usage analytics, no crash reports. Prompts go only to the model provider you select.</p></div>
     </div>
-    <div class="bento">
-      <div class="tile w8 tall reveal" data-tilt="4">
-        <span class="tag">Orchestrator</span>
-        <div class="tile-art"><div class="lanes">
-          <div class="lane" style="--w:92%;--dl:0s"><span>agent-1 · auth/middleware.ts</span></div>
-          <div class="lane" style="--w:74%;--dl:.4s"><span>agent-2 · tests/auth.spec.ts</span></div>
-          <div class="lane" style="--w:58%;--dl:.8s"><span>agent-3 · docs/auth.md</span></div>
-          <div class="lane" style="--w:83%;--dl:1.2s"><span>verifier · review diff</span></div>
-        </div></div>
-        <h3>Parallel agents</h3>
-        <p>One task, decomposed into independent subtasks, each run by its own agent from a bounded pool — with conflict detection before anything merges.</p>
-        <a class="more" href="features.html#parallel-agents">How it works →</a>
+  </div>
+</section>
+
+<section class="device-sec" aria-label="Product preview">
+  <div class="wrap"><div class="sec-top"><span class="label"><b>02</b> — In the editor</span><span class="label">Illustrative session</span></div></div>
+  <div class="device" data-cursor="Watch">
+    <div class="dv-bar"><i></i><i></i><i></i><span>sunday — api/routes/login.ts</span></div>
+    <div class="dv-body">
+      <div class="dv-rail" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+      <div class="dv-code" aria-label="Code editor showing a login route with a new rate limiter">
+        <span class="ln"><span class="n">1</span><span class="k">import</span> { Router } <span class="k">from</span> <span class="s">'express'</span>;</span>
+        <span class="ln add"><span class="n">2</span><span class="k">import</span> { rateLimit } <span class="k">from</span> <span class="s">'../lib/rate-limit'</span>;</span>
+        <span class="ln"><span class="n">3</span></span>
+        <span class="ln"><span class="n">4</span><span class="k">const</span> router = <span class="f">Router</span>();</span>
+        <span class="ln add"><span class="n">5</span><span class="k">const</span> loginLimit = <span class="f">rateLimit</span>({ windowMs: <span class="s">60_000</span>, max: <span class="s">5</span> });</span>
+        <span class="ln"><span class="n">6</span></span>
+        <span class="ln add"><span class="n">7</span>router.<span class="f">post</span>(<span class="s">'/login'</span>, loginLimit, <span class="k">async</span> (req, res) =&gt; {</span>
+        <span class="ln"><span class="n">8</span>  <span class="k">const</span> { email, password } = req.body;</span>
+        <span class="ln"><span class="n">9</span>  <span class="k">const</span> user = <span class="k">await</span> auth.<span class="f">verify</span>(email, password);</span>
+        <span class="ln"><span class="n">10</span>  <span class="k">if</span> (!user) <span class="k">return</span> res.<span class="f">status</span>(<span class="s">401</span>).<span class="f">end</span>();</span>
+        <span class="ln"><span class="n">11</span>  res.<span class="f">json</span>({ token: <span class="f">sign</span>(user) });</span>
+        <span class="ln"><span class="n">12</span>});</span>
+        <span class="ln"><span class="n">13</span></span>
+        <span class="ln"><span class="n">14</span><span class="c">// 5 attempts per minute per IP, then 429</span></span>
       </div>
-      <div class="tile tall reveal" data-tilt="6" style="--d:.1s">
-        <span class="tag">Quality</span>
-        <div class="tile-art"><div class="bon"><i style="--h:60%"></i><i style="--h:82%"></i><i class="win" style="--h:100%"></i><i style="--h:48%"></i></div></div>
-        <h3>Best-of-N</h3>
-        <p>Hard refactor? Several approaches run side by side. You pick the winner.</p>
-      </div>
-      <div class="tile reveal" data-tilt="6">
-        <span class="tag">Web</span>
-        <h3>Browser agent</h3>
-        <p>An agent that opens pages, reads them and acts — and you can take over at any time.</p>
-      </div>
-      <div class="tile reveal" data-tilt="6" style="--d:.1s">
-        <span class="tag">Tools</span>
-        <h3>MCP &amp; skills</h3>
-        <p>Plug in Model Context Protocol servers and project-scoped skills, with trust gating.</p>
-      </div>
-      <div class="tile reveal" data-tilt="6" style="--d:.2s">
-        <span class="tag">Safety</span>
-        <h3>Policy gate</h3>
-        <p>Dangerous tools ask first. Content from the web or MCP can't silently trigger edits.</p>
-      </div>
-      <div class="tile w6 reveal" data-tilt="4">
-        <span class="tag">Output</span>
-        <h3>Artifacts &amp; Mission Control</h3>
-        <p>Live previews, diagrams and docs land in their own panel; every running agent shows status, logs and a stop button.</p>
-      </div>
-      <div class="tile w6 reveal" data-tilt="4" style="--d:.1s">
-        <span class="tag">Habit</span>
-        <h3>Streaks &amp; scheduled tasks</h3>
-        <p>Run agents on a schedule, keep a daily coding streak, and earn bonus free requests for showing up.</p>
-        <a class="more" href="features.html">All features →</a>
+      <div class="dv-chat">
+        <div class="msg me">Add rate limiting to POST /login — 5 tries a minute per IP — and a test for it.</div>
+        <div class="act"><b></b>read_file api/routes/login.ts</div>
+        <div class="act"><b></b>search "rateLimit"</div>
+        <div class="act"><b></b>edit_file login.ts +3 −1</div>
+        <div class="act"><b></b>write_file login.test.ts</div>
+        <div class="act"><b></b>run_terminal npm test</div>
+        <div class="act"><b></b>checkpoint saved</div>
+        <div class="msg">Done — two files changed and the new test passes. You can roll back to the checkpoint at any time.</div>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ================= MODELS ================= -->
-<section class="sec" id="models" style="padding-top:0">
-  <div class="wrap models">
-    <div>
-      <span class="eyebrow reveal">Sunday Auto</span>
-      <h2 class="h-l split" style="margin:22px 0">Free models <span class="serif grad">first.</span></h2>
-      <p class="lead reveal">Sunday reads the live model catalogue, ranks the free, tool-capable, long-context models by their published benchmark score, and fails over down the chain when one is rate-limited. Paid fallback is off until you switch it on.</p>
-      <div class="term reveal" style="margin-top:34px;--d:.15s">
-        <div class="term-top"><i></i><i></i><i></i>&nbsp;sunday models</div>
-        <div class="term-body" data-term='[{"cmd":"sunday models --auto"},{"html":"<span class=\"dim\">catalog · 344 models · 13 free · cached 6h</span>"},{"html":"<span class=\"ok\">1</span> nvidia/nemotron-3.5-super-vl <span class=\"dim\">free · 1M ctx · AA 14</span>"},{"html":"<span class=\"ok\">2</span> nvidia/nemotron-3-ultra <span class=\"dim\">free · 1M ctx · AA 12</span>"},{"html":"<span class=\"ok\">3</span> nvidia/nemotron-3.5-lightning <span class=\"dim\">free · 1M ctx · AA 6</span>"},{"html":"<span class=\"ok\">4</span> openrouter/free <span class=\"dim\">free router · last resort</span>"},{"html":"<span class=\"hl\">→</span> paid fallback <span class=\"dim\">off · sunday.models.allowPaidFallback</span>"}]'></div>
-      </div>
-      <p class="fineprint reveal">Example chain from the OpenRouter catalogue on 12 Dec 2026; the list updates itself. “AA” is the Artificial Analysis intelligence index — today’s free models score well below paid frontier models, so Sunday shows the number instead of hiding it. Needs a free OpenRouter key.</p>
-    </div>
-    <div class="orbit reveal" aria-hidden="true" style="--d:.2s">
-      <div class="orbit-ring" style="--in:0%;--sp:60s"><span class="orbit-chip free" style="left:50%;top:0"><span>Nemotron · 1M</span></span><span class="orbit-chip" style="left:50%;top:100%"><span>DeepSeek</span></span></div>
-      <div class="orbit-ring rev" style="--in:13%;--sp:44s"><span class="orbit-chip free" style="left:0;top:50%"><span>Free router</span></span><span class="orbit-chip" style="left:100%;top:50%"><span>Groq</span></span></div>
-      <div class="orbit-ring" style="--in:26%;--sp:30s"><span class="orbit-chip" style="left:50%;top:0"><span>Your keys</span></span></div>
-      <div class="orbit-core"></div>
-    </div>
-  </div>
-</section>
-
-<!-- ================= STATS ================= -->
-<section class="sec" style="padding-top:0" aria-label="Sunday in numbers">
-  <div class="wrap">
-    <div class="stats">
-      <div class="stat reveal"><b><span data-count="200">200</span></b><span>free hosted requests a day</span></div>
-      <div class="stat reveal" style="--d:.1s"><b><span data-count="1">1</span>M</b><span>token context on free models</span></div>
-      <div class="stat reveal" style="--d:.2s"><b><span data-count="3">3</span></b><span>platforms</span></div>
-      <div class="stat reveal" style="--d:.3s"><b><span data-count="100">100</span>%</b><span>open source</span></div>
-    </div>
-  </div>
-</section>
-
-<!-- ================= STACK ================= -->
-<section class="sec" style="padding-top:0">
-  <div class="wrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:50px;align-items:end">
-    <div>
-      <span class="eyebrow reveal">Your stack</span>
-      <h2 class="h-m split" style="margin-top:20px">Built on Code-OSS, so your languages and extensions come with you.</h2>
-    </div>
-    <div class="chips reveal">
-      <span class="chip">TypeScript</span><span class="chip">JavaScript</span><span class="chip">Python</span><span class="chip">Rust</span><span class="chip">Go</span><span class="chip">C#</span><span class="chip">C++</span><span class="chip">Java</span><span class="chip">PHP</span><span class="chip">Jupyter</span><span class="chip">HTML/CSS</span><span class="chip">YAML</span><span class="chip">MCP servers</span><span class="chip">Remote dev</span><span class="chip">Git</span>
-    </div>
-  </div>
-</section>
-
-<!-- ================= DOWNLOAD ================= -->
-<section class="sec dl" id="download">
-  <div class="dl-glow" aria-hidden="true"></div>
-  <div class="wrap">
-    <span class="eyebrow reveal">Free · Apache-2.0 · v2.1.2</span>
-    <h2 class="h-xl split" style="margin-top:20px">Take the day <span class="serif grad">off.</span></h2>
-    <div class="dl-grid">
-      <a class="dl-card reveal" data-tilt="8" data-cursor="Download" href="https://github.com/Vivek492005/Sunday/releases/download/sunday-ide-v2.1.2/Sunday-Setup.exe">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>
-        <strong>Windows</strong><em>64-bit installer · v2.1.2</em><span class="arrow">↗</span>
-      </a>
-      <a class="dl-card reveal" data-tilt="8" data-cursor="Download" style="--d:.1s" href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0/Sunday-mac.dmg">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-1.9-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.9C6 7.1 4.4 8 3.6 9.5c-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.5 1.3 0 1.7-.8 3.3-.8s2 .8 3.3.8c1.4 0 2.2-1.2 3-2.5.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.5-1-2.5-4.3zM14 5.5c.7-.8 1.2-2 1-3.1-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.4z"/></svg>
-        <strong>macOS</strong><em>Apple silicon · dmg · v1.0.0</em><span class="arrow">↗</span>
-      </a>
-      <a class="dl-card reveal" data-tilt="8" data-cursor="Download" style="--d:.2s" href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0/Sunday-linux.tar.gz">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
-        <strong>Linux</strong><em>x64 · tar.gz · v1.0.0</em><span class="arrow">↗</span>
-      </a>
-    </div>
-  </div>
-</section>
-
-<!-- ================= WHAT'S NEW ================= -->
 <section class="sec" style="padding-top:0">
   <div class="wrap">
-    <div class="sec-head" style="margin-bottom:50px">
-      <span class="eyebrow reveal">Recently shipped</span>
-      <h2 class="h-m split">What's new</h2>
-    </div>
-    <div class="news reveal">
-      <article><span class="n">01</span><h3>Sunday's own interface</h3><p>Sunday sign-in, the @sunday chat takeover, and Sunday commands grouped in the command palette.</p></article>
-      <article><span class="n">02</span><h3>Coding streaks</h3><p>Daily streaks with Streak Freeze and Vacation Mode. Longer streaks earn bonus free requests.</p></article>
-      <article><span class="n">03</span><h3>GitHub integration</h3><p>One-click repository import and GitHub sign-in alongside Google and Microsoft.</p></article>
-      <article><span class="n">04</span><h3>Beta auto-updates</h3><p>Prerelease updates via Help → Check for Updates.</p></article>
-      <article><span class="n">05</span><h3>Black-screen fix</h3><p>The startup black-screen crash is fixed, and installers have shorter file names.</p></article>
-      <article><span class="n">06</span><h3>Green CI everywhere</h3><p>Platform tests pass on Linux, macOS and Windows; a fast lane catches breakage in minutes.</p></article>
-    </div>
-    <p style="margin-top:26px"><a class="btn btn-ghost" href="release-notes.html">Full changelog <span class="arrow">→</span></a></p>
+    <div class="sec-top"><span class="label"><b>03</b> — How it works</span><span class="label">Four steps</span></div>
+    <h2 class="d2 split" style="margin-bottom:clamp(40px,6vw,80px)">From one sentence <span class="serif grad">to a checked change.</span></h2>
+
+    <article class="stack-card" style="--k:0">
+      <div class="txt">
+        <div><span class="label"><b>Step 01</b></span><h3>Ask</h3><p>Describe the change in plain words. Point at files with <code>@</code>-mentions, paste a screenshot, or switch the agent's mode before you send.</p></div>
+        <span class="step-n" aria-hidden="true">01</span>
+      </div>
+      <div class="art"><div class="prompt-box"><span class="ph">›</span> Add rate limiting to <span class="ph">@api/routes/login.ts</span> and cover it with a test.</div></div>
+    </article>
+
+    <article class="stack-card" style="--k:1">
+      <div class="txt">
+        <div><span class="label"><b>Step 02</b></span><h3>Plan</h3><p>Bigger jobs go to the Orchestrator, which splits the work into units for feature agents and hands the result to a Verifier. Units run one after another by default; parallel worktrees are opt-in.</p></div>
+        <span class="step-n" aria-hidden="true">02</span>
+      </div>
+      <div class="art"><div class="tree"><div><span>Orchestrator</span><span>3 units</span></div><div><span>Feature agent · routes</span><span>done</span></div><div><span>Feature agent · tests</span><span>done</span></div><div><span>Verifier</span><span>passed</span></div></div></div>
+    </article>
+
+    <article class="stack-card" style="--k:2">
+      <div class="txt">
+        <div><span class="label"><b>Step 03</b></span><h3>Edit &amp; run</h3><p>The agent edits files and runs commands in your workspace. Edits apply straight away, and each step is saved to a shadow-git checkpoint — so undo is one click, down to a single hunk.</p></div>
+        <span class="step-n" aria-hidden="true">03</span>
+      </div>
+      <div class="art"><div class="diff"><div class="h">login.ts</div><div class="m">- router.post('/login', async (req, res) =&gt; {</div><div class="p">+ const loginLimit = rateLimit({ max: 5 });</div><div class="p">+ router.post('/login', loginLimit, async …</div><div>&nbsp;  const { email, password } = req.body;</div></div></div>
+    </article>
+
+    <article class="stack-card" style="--k:3">
+      <div class="txt">
+        <div><span class="label"><b>Step 04</b></span><h3>Recover</h3><p>Loop Breaker watches for an agent going in circles — the same call or the same failure three times — and pauses so you can change strategy, switch model or step in.</p></div>
+        <span class="step-n" aria-hidden="true">04</span>
+      </div>
+      <div class="art"><div class="tree"><div><span>Loop Breaker</span><span class="bad">paused</span></div><div><span>edit_file login.ts</span><span class="bad">failed</span></div><div><span>edit_file login.ts</span><span class="bad">failed</span></div><div><span>edit_file login.ts</span><span class="bad">failed</span></div></div></div>
+    </article>
   </div>
 </section>
 
-<!-- ================= CONTACT ================= -->
-<section class="sec" id="contact" style="padding-top:0">
+<section class="sec" id="models">
   <div class="wrap">
-    <div class="sec-head" style="margin-bottom:40px">
-      <span class="eyebrow reveal">Say hi</span>
-      <h2 class="h-l split">Questions, ideas, <span class="serif grad">bugs?</span></h2>
-    </div>
-    <div class="contact reveal">
-      <a href="https://wa.me/917088343390" target="_blank" rel="noopener"><span><small>WhatsApp</small>70883 43390</span><span class="arrow">↗</span></a>
-      <a href="mailto:vivekbartwal.tech@gmail.com"><span><small>Email</small>vivekbartwal.tech@gmail.com</span><span class="arrow">↗</span></a>
-      <a href="https://www.linkedin.com/in/vivek-bartwal" target="_blank" rel="noopener"><span><small>LinkedIn</small>Vivek Bartwal</span><span class="arrow">↗</span></a>
+    <div class="sec-top"><span class="label"><b>04</b> — Models</span><a class="label link" href="models.html">All about models →</a></div>
+    <h2 class="d2 split">Free models first.<br /><span class="serif grad">Your keys, your call.</span></h2>
+    <p class="lede reveal" style="margin:26px 0 50px">Start with the free hosted tier, or bring keys from providers that offer free models. Provider keys live in your environment variables, not in a web form.</p>
+    <div class="elist">
+      <a class="erow" href="models.html#gateway"><span class="num">01</span><span class="name">Sunday gateway</span><span class="label">Sign in · Google or GitHub</span><span class="label">200 requests a day · chat</span><span class="tag free">Free</span></a>
+      <a class="erow" href="models.html#openrouter"><span class="num">02</span><span class="name">OpenRouter free models</span><span class="label">Your OpenRouter key</span><span class="label">The :free tier · rotates often</span><span class="tag free">Free</span></a>
+      <a class="erow" href="models.html#groq"><span class="num">03</span><span class="name">Groq</span><span class="label">Your Groq key</span><span class="label">Llama 3.3 70B · Llama 3.1 8B</span><span class="tag">Key</span></a>
+      <a class="erow" href="models.html#ollama"><span class="num">04</span><span class="name">Ollama</span><span class="label">On your machine</span><span class="label">Local autocomplete</span><span class="tag">Local</span></a>
+      <a class="erow" href="models.html#auto"><span class="num">05</span><span class="name">Sunday Auto</span><span class="label">In review</span><span class="label">Best free model, live, with failover</span><span class="tag">Soon</span></a>
     </div>
   </div>
 </section>
 
+<section class="sec">
+  <div class="wrap">
+    <div class="sec-top"><span class="label"><b>05</b> — Safety</span><a class="label link" href="docs.html#safety">The full safety model →</a></div>
+    <div class="safety">
+      <div class="shield reveal" aria-hidden="true">
+        <span class="ring" style="--in:6%;--sp:38s"></span>
+        <span class="ring" style="--in:18%;--sp:26s;animation-direction:reverse"></span>
+        <span class="ring" style="--in:30%;--sp:18s"></span>
+        <span class="core">POLICY<br />GATE</span>
+        <span class="chip blk" style="left:6%;top:14%">read .env → blocked</span>
+        <span class="chip okk" style="right:5%;top:30%">edit_file → checkpoint</span>
+        <span class="chip blk" style="left:3%;bottom:26%">injected text → flagged</span>
+        <span class="chip okk" style="right:8%;bottom:11%">terminal → asks first</span>
+      </div>
+      <div>
+        <h2 class="d2 split">Guardrails <span class="serif grad">you can read.</span></h2>
+        <ul class="rules">
+          <li class="reveal"><span class="num">01</span><div><strong>Risky tools ask first</strong><p>Terminal, MCP, browser and pull-request tools need your approval once per session.</p></div></li>
+          <li class="reveal"><span class="num">02</span><div><strong>Secrets stay out</strong><p>A credential gate guards <code>.env</code> files and keys, and secrets are redacted from what the agent sees.</p></div></li>
+          <li class="reveal"><span class="num">03</span><div><strong>Untrusted text is fenced</strong><p>Tool output is wrapped and checked by an injection firewall, so instructions hidden in a web page or file are flagged, not followed.</p></div></li>
+          <li class="reveal"><span class="num">04</span><div><strong>Your folder is the boundary</strong><p>Untrusted workspaces stay locked, paths can't leave the project root, and symlink escapes are refused.</p></div></li>
+        </ul>
+        <div class="callout reveal" style="margin-top:24px"><p>File edits apply without a prompt. Checkpoints are the safety net: every change can be rolled back.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="download">
+  <div class="wrap">
+    <div class="sec-top"><span class="label"><b>06</b> — Download</span><a class="label link" href="changelog.html">What's new →</a></div>
+    <h2 class="d2 split">Get Sunday.</h2>
+    <p class="lede reveal" style="margin-top:22px">Installers aren't code-signed yet, so your OS may warn you the first time. Uninstall an older version before installing a new one.</p>
+    <div class="dl-row">
+      <a class="dl-item" data-spot href="https://github.com/Vivek492005/Sunday/releases/download/sunday-ide-v2.1.2/Sunday-Setup.exe" data-cursor="Get it">
+        <span class="label">x64 · 106 MB</span><span class="go" aria-hidden="true">↓</span>
+        <span class="os">Windows</span><span class="meta">Sunday IDE v2.1.2 · Sunday's own interface</span>
+      </a>
+      <a class="dl-item" data-spot href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0-beta.1.a/Sunday-mac.dmg" data-cursor="Get it">
+        <span class="label">Apple silicon · 178 MB</span><span class="go" aria-hidden="true">↓</span>
+        <span class="os">macOS</span><span class="meta">v1.0.0-beta.1.a · VS Code–based build</span>
+      </a>
+      <a class="dl-item" data-spot href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0-beta.1.a/Sunday-linux.tar.gz" data-cursor="Get it">
+        <span class="label">x64 · 254 MB</span><span class="go" aria-hidden="true">↓</span>
+        <span class="os">Linux</span><span class="meta">v1.0.0-beta.1.a · VS Code–based build</span>
+      </a>
+    </div>
+    <p class="label reveal" style="margin-top:22px;line-height:2">Using VS Code? Add the agent as an extension: <a class="link" href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0-beta.1.a/sunday-agent.vsix">sunday-agent.vsix (539 KB)</a> · <a class="link" href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">All releases ↗</a> · <a class="link" href="docs.html#source">Build from source</a></p>
+  </div>
+</section>
 </main>
-
-<div class="modal" id="story" role="dialog" aria-modal="true" aria-label="The story of Sunday" inert>
-  <button class="modal-x" type="button" aria-label="Close video">✕</button>
-  <video controls preload="none" poster="sunday-logo.jpg" playsinline>
-    <source src="sunday-story.mp4" type="video/mp4" />
-  </video>
-</div>
-
-<!-- shell:footer -->
 <footer class="foot">
   <div class="wrap">
-    <div class="foot-grid">
-      <div>
-        <a class="brand" href="index.html"><span class="brand-sun"></span>Sunday</a>
-        <p class="lead" style="font-size:15px;margin-top:16px;max-width:34ch">The open-source, agent-first code editor. Let the agents work — you take Sunday off.</p>
+    <div class="foot-top">
+      <div class="foot-cta">
+        <h2 class="split">Let the agents work.<br /><span class="serif grad">Take Sunday off.</span></h2>
+        <a class="btn btn-sun btn-lg" href="index.html#download" data-magnetic>Download Sunday <span class="ar">→</span></a>
       </div>
-      <div><h4>Product</h4><ul>
+      <div><h4 class="label">Product</h4><ul>
         <li><a href="features.html">Features</a></li>
-        <li><a href="index.html#models">Models</a></li>
+        <li><a href="models.html">Models</a></li>
         <li><a href="index.html#download">Download</a></li>
-        <li><a href="release-notes.html">Changelog</a></li>
+        <li><a href="changelog.html">Changelog</a></li>
       </ul></div>
-      <div><h4>Learn</h4><ul>
-        <li><a href="docs.html">Docs</a></li>
-        <li><a href="learn.html">Tutorials</a></li>
-        <li><a href="blog.html">Blog</a></li>
-        <li><a href="events.html">Events</a></li>
+      <div><h4 class="label">Docs</h4><ul>
+        <li><a href="docs.html#install">Install</a></li>
+        <li><a href="docs.html#providers">Providers &amp; keys</a></li>
+        <li><a href="docs.html#settings">Settings</a></li>
+        <li><a href="docs.html#safety">Safety model</a></li>
       </ul></div>
-      <div><h4>Community</h4><ul>
+      <div><h4 class="label">Project</h4><ul>
         <li><a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></li>
-        <li><a href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">Releases ↗</a></li>
+        <li><a href="community.html">Community</a></li>
         <li><a href="https://github.com/Vivek492005/Sunday/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing ↗</a></li>
-        <li><a href="resources.html">Resources</a></li>
+        <li><a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy ↗</a></li>
       </ul></div>
     </div>
     <div class="foot-word" aria-hidden="true">Sunday</div>
-    <div class="foot-base">
-      <span>© <span data-year>2026</span> Sunday · Apache-2.0</span>
-      <span><a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a></span>
-    </div>
+  </div>
+  <div class="foot-base wrap">
+    <span class="label">© <span data-year>2026</span> Sunday contributors · Apache-2.0</span>
+    <span class="label"><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></span>
   </div>
 </footer>
-<script src="assets/site.js?v=3.0.0" defer></script>
-<!-- /shell:footer -->
-<script src="assets/sun.js?v=3.0.0" defer></script>
+<script src="assets/sun.js?v=44586277" defer></script>
+<script src="assets/site.js?v=ae191281" defer></script>
 </body>
 </html>

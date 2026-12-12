@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Community — Sunday</title>
+<meta name="description" content="Contribute to Sunday, share skills, report bugs and security issues, and find the project on GitHub." />
+<meta name="theme-color" content="#0a0a0f" />
+<link rel="canonical" href="https://vivek492005.github.io/Sunday/community.html" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Community — Sunday" />
+<meta property="og:description" content="Contribute to Sunday, share skills, report bugs and security issues, and find the project on GitHub." />
+<meta property="og:image" content="https://vivek492005.github.io/Sunday/sunday-logo.jpg" />
+<meta name="twitter:card" content="summary" />
+<link rel="icon" href="sunday-logo.webp" type="image/webp" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500&display=swap" />
+<link rel="stylesheet" href="assets/site.css?v=288fdd5c" />
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="curtain" aria-hidden="true"><i style="--k:0"></i><i style="--k:1"></i><i style="--k:2"></i><i style="--k:3"></i><i style="--k:4"></i></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="cursor" aria-hidden="true"><div class="cursor-ring"></div><div class="cursor-dot"></div><span class="cursor-label"></span></div>
+<div class="read-bar" aria-hidden="true"></div>
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="index.html" aria-label="Sunday home"><span class="brand-mark"></span>Sunday</a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="features.html">Features</a>
+      <a href="models.html">Models</a>
+      <a href="docs.html">Docs</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="community.html" aria-current="page">Community</a>
+    </nav>
+    <div class="nav-end">
+      <a class="btn btn-line" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a>
+      <a class="btn btn-sun" href="index.html#download" data-magnetic>Download</a>
+      <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menu"><span></span><span></span></button>
+    </div>
+  </div>
+</header>
+<div class="menu" id="menu" inert>
+  <ol>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="features.html">Features</a></li>
+    <li><a href="models.html">Models</a></li>
+    <li><a href="docs.html">Docs</a></li>
+    <li><a href="changelog.html">Changelog</a></li>
+    <li><a href="community.html">Community</a></li>
+  </ol>
+  <p class="label">Open source · Apache-2.0 · <a class="link" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></p>
+</div>
+<main id="main">
+<section class="phead">
+  <div class="wrap phead-grid">
+    <div>
+      <p class="label reveal"><b>●</b> Community</p>
+      <h1 class="split">Built in the open.<br /><span class="serif grad">Shaped by you.</span></h1>
+      <p class="lede reveal" style="--d:.3s">Sunday is Apache-2.0 open source. Report what breaks, share what works, and send code when you can.</p>
+    </div>
+    <div class="phead-meta reveal" style="--d:.4s">
+      <div><span class="label">Licence</span><span>Apache-2.0</span></div>
+      <div><span class="label">Home</span><span><a class="link" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">github.com/Vivek492005/Sunday</a></span></div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap layout">
+  <nav class="side" aria-label="On this page">
+    <p class="label">On this page</p>
+    <a href="#get-involved">Get involved</a>
+    <a href="#contribute">Contribute code</a>
+    <a href="#skills">Share a skill</a>
+    <a href="#security">Security</a>
+  </nav>
+  <article class="prose">
+    <h2 id="get-involved">Get involved</h2>
+    <div class="cards">
+      <a class="lcard" data-spot href="https://github.com/Vivek492005/Sunday/issues/new/choose" target="_blank" rel="noopener"><span class="ar">↗</span><strong>Report a bug</strong><span>Steps to reproduce, what you expected, and your Sunday version.</span></a>
+      <a class="lcard" data-spot href="https://github.com/Vivek492005/Sunday/issues" target="_blank" rel="noopener"><span class="ar">↗</span><strong>Suggest a feature</strong><span>Open an issue describing the problem first, then the idea.</span></a>
+      <a class="lcard" data-spot href="https://github.com/Vivek492005/Sunday/pulls" target="_blank" rel="noopener"><span class="ar">↗</span><strong>Review pull requests</strong><span>A second pair of eyes on open changes is always useful.</span></a>
+      <a class="lcard" data-spot href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener"><span class="ar">↗</span><strong>Test a release</strong><span>Try the newest build and report what you find.</span></a>
+    </div>
+
+    <h2 id="contribute">Contribute code</h2>
+    <p>Sunday is a pnpm monorepo. Read <a href="https://github.com/Vivek492005/Sunday/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">CONTRIBUTING.md</a> first; the short version:</p>
+    <ol class="steps">
+      <li><div><strong>Set up</strong><p>Node.js 22 or newer and pnpm, then install, build and test:</p><pre><code>pnpm install
+pnpm -r --workspace-concurrency=1 build
+pnpm -r --workspace-concurrency=1 test</code></pre></div></li>
+      <li><div><strong>Keep changes small</strong><p>One logical change per commit, on its own branch, with tests for what you changed.</p></div></li>
+      <li><div><strong>Open a pull request</strong><p>Fill in the template, link the issue, and say how you tested it. CI runs on Windows, macOS and Linux.</p></div></li>
+    </ol>
+    <p>Working on model quality? <code>pnpm --filter @sunday/eval eval</code> runs the 10-task evaluation harness without any API keys.</p>
+
+    <h2 id="skills">Share a skill</h2>
+    <p>Skills are reusable instructions for recurring jobs, written as a <code>SKILL.md</code> file. Sunday's community registry lives in the repository: add your skill under <code>community-skills/</code>, list it in <code>community-skills.json</code>, and open a pull request. Start from the example <a href="https://github.com/Vivek492005/Sunday/tree/main/community-skills" target="_blank" rel="noopener">hello-sunday</a> skill.</p>
+
+    <h2 id="security">Security</h2>
+    <p>Sunday treats the model as untrusted input and your machine as the trust boundary. Read the <a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">security policy</a> for the threat model.</p>
+    <div class="callout"><p>To report a vulnerability, open an issue titled <code>[security]</code>, or — for anything sensitive — open a blank issue and ask for a private contact channel. Include steps to reproduce and your Sunday version. The project aims to reply within 7 days.</p></div>
+  </article>
+</div>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-top">
+      <div class="foot-cta">
+        <h2 class="split">Let the agents work.<br /><span class="serif grad">Take Sunday off.</span></h2>
+        <a class="btn btn-sun btn-lg" href="index.html#download" data-magnetic>Download Sunday <span class="ar">→</span></a>
+      </div>
+      <div><h4 class="label">Product</h4><ul>
+        <li><a href="features.html">Features</a></li>
+        <li><a href="models.html">Models</a></li>
+        <li><a href="index.html#download">Download</a></li>
+        <li><a href="changelog.html">Changelog</a></li>
+      </ul></div>
+      <div><h4 class="label">Docs</h4><ul>
+        <li><a href="docs.html#install">Install</a></li>
+        <li><a href="docs.html#providers">Providers &amp; keys</a></li>
+        <li><a href="docs.html#settings">Settings</a></li>
+        <li><a href="docs.html#safety">Safety model</a></li>
+      </ul></div>
+      <div><h4 class="label">Project</h4><ul>
+        <li><a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></li>
+        <li><a href="community.html">Community</a></li>
+        <li><a href="https://github.com/Vivek492005/Sunday/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing ↗</a></li>
+        <li><a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy ↗</a></li>
+      </ul></div>
+    </div>
+    <div class="foot-word" aria-hidden="true">Sunday</div>
+  </div>
+  <div class="foot-base wrap">
+    <span class="label">© <span data-year>2026</span> Sunday contributors · Apache-2.0</span>
+    <span class="label"><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></span>
+  </div>
+</footer>
+<script src="assets/site.js?v=ae191281" defer></script>
+</body>
+</html>

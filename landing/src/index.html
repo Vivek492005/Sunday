@@ -1,0 +1,176 @@
+<!--meta {"title": "Sunday — the open-source, agent-first code editor", "description": "Sunday is an open-source desktop IDE where an AI agent reads, edits and runs your code — on free and low-cost models you choose.", "sun": true} -->
+<section class="hero" data-sun-host>
+  <div class="hero-stage">
+    <canvas class="sun-canvas" data-sun aria-hidden="true"></canvas>
+    <div class="hero-frame" aria-hidden="true">
+      <i class="tick a"></i><i class="tick b"></i><i class="tick c"></i><i class="tick d"></i>
+      <p class="corner tl label">Sunday<br />Agent-first IDE</p>
+      <p class="corner tr label">Open source<br />Apache-2.0</p>
+      <p class="corner bl label">Scroll <b data-hero-pct>000</b></p>
+      <p class="corner br label">Latest v2.1.2<br />Windows x64</p>
+    </div>
+    <div class="hero-copy">
+      <p class="label status reveal">v2.1.2 is out</p>
+      <h1 class="split">Code with agents.<br /><span class="serif grad">Rest on Sunday.</span></h1>
+      <p class="hero-sub reveal" style="--d:.35s">An open-source desktop IDE where an AI agent reads your project, edits files and runs commands — powered by free and low-cost models you pick.</p>
+      <div class="hero-cta reveal" style="--d:.5s">
+        <a class="btn btn-sun btn-lg" href="#download" data-magnetic>Download <span class="ar">↓</span></a>
+        <a class="btn btn-line btn-lg" href="docs.html">Read the docs</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap">
+    <div class="sec-top"><span class="label"><b>01</b> — What it is</span><span class="label">Sunday IDE</span></div>
+    <p class="statement reveal">An editor <span class="pill" style="--rot:-3deg"><i></i>Monaco</span> with an agent that reads your code, edits files and runs commands <span class="pill solid" style="--rot:2deg">checkpointed</span> on free models you choose <span class="pill" style="--rot:-2deg">OpenRouter · Groq · Ollama</span> <span class="dim">— so your attention goes to the work, not the bill.</span></p>
+    <div class="specs">
+      <div class="spec reveal"><span class="label">Agent</span><span class="big" data-count="9">9</span><h3>Workspace tools</h3><p>Read, write, edit, list, search, terminal, and git status, diff and log — all confined to your project folder.</p></div>
+      <div class="spec reveal" style="--d:.08s"><span class="label">Browser</span><span class="big" data-count="13">13</span><h3>Browser tools</h3><p>An opt-in agent browser for checking your app on localhost. Off until you switch it on.</p></div>
+      <div class="spec reveal" style="--d:.16s"><span class="label">Free tier</span><span class="big" data-count="200">200</span><h3>Requests a day</h3><p>Through the hosted gateway after sign-in. Chat only — agent tools need your own provider key.</p></div>
+      <div class="spec reveal" style="--d:.24s"><span class="label">Privacy</span><span class="big">0</span><h3>Analytics in the IDE</h3><p>No usage analytics, no crash reports. Prompts go only to the model provider you select.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="device-sec" aria-label="Product preview">
+  <div class="wrap"><div class="sec-top"><span class="label"><b>02</b> — In the editor</span><span class="label">Illustrative session</span></div></div>
+  <div class="device" data-cursor="Watch">
+    <div class="dv-bar"><i></i><i></i><i></i><span>sunday — api/routes/login.ts</span></div>
+    <div class="dv-body">
+      <div class="dv-rail" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+      <div class="dv-code" aria-label="Code editor showing a login route with a new rate limiter">
+        <span class="ln"><span class="n">1</span><span class="k">import</span> { Router } <span class="k">from</span> <span class="s">'express'</span>;</span>
+        <span class="ln add"><span class="n">2</span><span class="k">import</span> { rateLimit } <span class="k">from</span> <span class="s">'../lib/rate-limit'</span>;</span>
+        <span class="ln"><span class="n">3</span></span>
+        <span class="ln"><span class="n">4</span><span class="k">const</span> router = <span class="f">Router</span>();</span>
+        <span class="ln add"><span class="n">5</span><span class="k">const</span> loginLimit = <span class="f">rateLimit</span>({ windowMs: <span class="s">60_000</span>, max: <span class="s">5</span> });</span>
+        <span class="ln"><span class="n">6</span></span>
+        <span class="ln add"><span class="n">7</span>router.<span class="f">post</span>(<span class="s">'/login'</span>, loginLimit, <span class="k">async</span> (req, res) =&gt; {</span>
+        <span class="ln"><span class="n">8</span>  <span class="k">const</span> { email, password } = req.body;</span>
+        <span class="ln"><span class="n">9</span>  <span class="k">const</span> user = <span class="k">await</span> auth.<span class="f">verify</span>(email, password);</span>
+        <span class="ln"><span class="n">10</span>  <span class="k">if</span> (!user) <span class="k">return</span> res.<span class="f">status</span>(<span class="s">401</span>).<span class="f">end</span>();</span>
+        <span class="ln"><span class="n">11</span>  res.<span class="f">json</span>({ token: <span class="f">sign</span>(user) });</span>
+        <span class="ln"><span class="n">12</span>});</span>
+        <span class="ln"><span class="n">13</span></span>
+        <span class="ln"><span class="n">14</span><span class="c">// 5 attempts per minute per IP, then 429</span></span>
+      </div>
+      <div class="dv-chat">
+        <div class="msg me">Add rate limiting to POST /login — 5 tries a minute per IP — and a test for it.</div>
+        <div class="act"><b></b>read_file api/routes/login.ts</div>
+        <div class="act"><b></b>search "rateLimit"</div>
+        <div class="act"><b></b>edit_file login.ts +3 −1</div>
+        <div class="act"><b></b>write_file login.test.ts</div>
+        <div class="act"><b></b>run_terminal npm test</div>
+        <div class="act"><b></b>checkpoint saved</div>
+        <div class="msg">Done — two files changed and the new test passes. You can roll back to the checkpoint at any time.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-top"><span class="label"><b>03</b> — How it works</span><span class="label">Four steps</span></div>
+    <h2 class="d2 split" style="margin-bottom:clamp(40px,6vw,80px)">From one sentence <span class="serif grad">to a checked change.</span></h2>
+
+    <article class="stack-card" style="--k:0">
+      <div class="txt">
+        <div><span class="label"><b>Step 01</b></span><h3>Ask</h3><p>Describe the change in plain words. Point at files with <code>@</code>-mentions, paste a screenshot, or switch the agent's mode before you send.</p></div>
+        <span class="step-n" aria-hidden="true">01</span>
+      </div>
+      <div class="art"><div class="prompt-box"><span class="ph">›</span> Add rate limiting to <span class="ph">@api/routes/login.ts</span> and cover it with a test.</div></div>
+    </article>
+
+    <article class="stack-card" style="--k:1">
+      <div class="txt">
+        <div><span class="label"><b>Step 02</b></span><h3>Plan</h3><p>Bigger jobs go to the Orchestrator, which splits the work into units for feature agents and hands the result to a Verifier. Units run one after another by default; parallel worktrees are opt-in.</p></div>
+        <span class="step-n" aria-hidden="true">02</span>
+      </div>
+      <div class="art"><div class="tree"><div><span>Orchestrator</span><span>3 units</span></div><div><span>Feature agent · routes</span><span>done</span></div><div><span>Feature agent · tests</span><span>done</span></div><div><span>Verifier</span><span>passed</span></div></div></div>
+    </article>
+
+    <article class="stack-card" style="--k:2">
+      <div class="txt">
+        <div><span class="label"><b>Step 03</b></span><h3>Edit &amp; run</h3><p>The agent edits files and runs commands in your workspace. Edits apply straight away, and each step is saved to a shadow-git checkpoint — so undo is one click, down to a single hunk.</p></div>
+        <span class="step-n" aria-hidden="true">03</span>
+      </div>
+      <div class="art"><div class="diff"><div class="h">login.ts</div><div class="m">- router.post('/login', async (req, res) =&gt; {</div><div class="p">+ const loginLimit = rateLimit({ max: 5 });</div><div class="p">+ router.post('/login', loginLimit, async …</div><div>&nbsp;  const { email, password } = req.body;</div></div></div>
+    </article>
+
+    <article class="stack-card" style="--k:3">
+      <div class="txt">
+        <div><span class="label"><b>Step 04</b></span><h3>Recover</h3><p>Loop Breaker watches for an agent going in circles — the same call or the same failure three times — and pauses so you can change strategy, switch model or step in.</p></div>
+        <span class="step-n" aria-hidden="true">04</span>
+      </div>
+      <div class="art"><div class="tree"><div><span>Loop Breaker</span><span class="bad">paused</span></div><div><span>edit_file login.ts</span><span class="bad">failed</span></div><div><span>edit_file login.ts</span><span class="bad">failed</span></div><div><span>edit_file login.ts</span><span class="bad">failed</span></div></div></div>
+    </article>
+  </div>
+</section>
+
+<section class="sec" id="models">
+  <div class="wrap">
+    <div class="sec-top"><span class="label"><b>04</b> — Models</span><a class="label link" href="models.html">All about models →</a></div>
+    <h2 class="d2 split">Free models first.<br /><span class="serif grad">Your keys, your call.</span></h2>
+    <p class="lede reveal" style="margin:26px 0 50px">Start with the free hosted tier, or bring keys from providers that offer free models. Provider keys live in your environment variables, not in a web form.</p>
+    <div class="elist">
+      <a class="erow" href="models.html#gateway"><span class="num">01</span><span class="name">Sunday gateway</span><span class="label">Sign in · Google or GitHub</span><span class="label">200 requests a day · chat</span><span class="tag free">Free</span></a>
+      <a class="erow" href="models.html#openrouter"><span class="num">02</span><span class="name">OpenRouter free models</span><span class="label">Your OpenRouter key</span><span class="label">The :free tier · rotates often</span><span class="tag free">Free</span></a>
+      <a class="erow" href="models.html#groq"><span class="num">03</span><span class="name">Groq</span><span class="label">Your Groq key</span><span class="label">Llama 3.3 70B · Llama 3.1 8B</span><span class="tag">Key</span></a>
+      <a class="erow" href="models.html#ollama"><span class="num">04</span><span class="name">Ollama</span><span class="label">On your machine</span><span class="label">Local autocomplete</span><span class="tag">Local</span></a>
+      <a class="erow" href="models.html#auto"><span class="num">05</span><span class="name">Sunday Auto</span><span class="label">In review</span><span class="label">Best free model, live, with failover</span><span class="tag">Soon</span></a>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap">
+    <div class="sec-top"><span class="label"><b>05</b> — Safety</span><a class="label link" href="docs.html#safety">The full safety model →</a></div>
+    <div class="safety">
+      <div class="shield reveal" aria-hidden="true">
+        <span class="ring" style="--in:6%;--sp:38s"></span>
+        <span class="ring" style="--in:18%;--sp:26s;animation-direction:reverse"></span>
+        <span class="ring" style="--in:30%;--sp:18s"></span>
+        <span class="core">POLICY<br />GATE</span>
+        <span class="chip blk" style="left:6%;top:14%">read .env → blocked</span>
+        <span class="chip okk" style="right:5%;top:30%">edit_file → checkpoint</span>
+        <span class="chip blk" style="left:3%;bottom:26%">injected text → flagged</span>
+        <span class="chip okk" style="right:8%;bottom:11%">terminal → asks first</span>
+      </div>
+      <div>
+        <h2 class="d2 split">Guardrails <span class="serif grad">you can read.</span></h2>
+        <ul class="rules">
+          <li class="reveal"><span class="num">01</span><div><strong>Risky tools ask first</strong><p>Terminal, MCP, browser and pull-request tools need your approval once per session.</p></div></li>
+          <li class="reveal"><span class="num">02</span><div><strong>Secrets stay out</strong><p>A credential gate guards <code>.env</code> files and keys, and secrets are redacted from what the agent sees.</p></div></li>
+          <li class="reveal"><span class="num">03</span><div><strong>Untrusted text is fenced</strong><p>Tool output is wrapped and checked by an injection firewall, so instructions hidden in a web page or file are flagged, not followed.</p></div></li>
+          <li class="reveal"><span class="num">04</span><div><strong>Your folder is the boundary</strong><p>Untrusted workspaces stay locked, paths can't leave the project root, and symlink escapes are refused.</p></div></li>
+        </ul>
+        <div class="callout reveal" style="margin-top:24px"><p>File edits apply without a prompt. Checkpoints are the safety net: every change can be rolled back.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="download">
+  <div class="wrap">
+    <div class="sec-top"><span class="label"><b>06</b> — Download</span><a class="label link" href="changelog.html">What's new →</a></div>
+    <h2 class="d2 split">Get Sunday.</h2>
+    <p class="lede reveal" style="margin-top:22px">Installers aren't code-signed yet, so your OS may warn you the first time. Uninstall an older version before installing a new one.</p>
+    <div class="dl-row">
+      <a class="dl-item" data-spot href="https://github.com/Vivek492005/Sunday/releases/download/sunday-ide-v2.1.2/Sunday-Setup.exe" data-cursor="Get it">
+        <span class="label">x64 · 106 MB</span><span class="go" aria-hidden="true">↓</span>
+        <span class="os">Windows</span><span class="meta">Sunday IDE v2.1.2 · Sunday's own interface</span>
+      </a>
+      <a class="dl-item" data-spot href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0-beta.1.a/Sunday-mac.dmg" data-cursor="Get it">
+        <span class="label">Apple silicon · 178 MB</span><span class="go" aria-hidden="true">↓</span>
+        <span class="os">macOS</span><span class="meta">v1.0.0-beta.1.a · VS Code–based build</span>
+      </a>
+      <a class="dl-item" data-spot href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0-beta.1.a/Sunday-linux.tar.gz" data-cursor="Get it">
+        <span class="label">x64 · 254 MB</span><span class="go" aria-hidden="true">↓</span>
+        <span class="os">Linux</span><span class="meta">v1.0.0-beta.1.a · VS Code–based build</span>
+      </a>
+    </div>
+    <p class="label reveal" style="margin-top:22px;line-height:2">Using VS Code? Add the agent as an extension: <a class="link" href="https://github.com/Vivek492005/Sunday/releases/download/ide-v1.0.0-beta.1.a/sunday-agent.vsix">sunday-agent.vsix (539 KB)</a> · <a class="link" href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">All releases ↗</a> · <a class="link" href="docs.html#source">Build from source</a></p>
+  </div>
+</section>
