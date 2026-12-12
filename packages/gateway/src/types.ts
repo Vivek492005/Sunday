@@ -82,6 +82,12 @@ export interface ModelEntry {
   /** Advertises a native fill-in-the-middle endpoint (e.g. /completions with
    *  `suffix`). Default false — providers without it use the chat fallback. */
   supportsFim: boolean;
+  /** Live-catalog extras (optional; absent for static entries). */
+  free?: boolean;
+  /** Blended USD per million tokens. */
+  pricePerM?: number;
+  /** Artificial Analysis intelligence index as published by OpenRouter. */
+  intelligenceIndex?: number;
 }
 
 export interface ChatProvider {

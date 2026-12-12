@@ -41,6 +41,8 @@ export interface ValidationLimits {
   maxMessageChars: number;
   maxTokensCap: number;
   allowedModels: string[];
+  /** Opt-out of the free-only default when allowedModels is empty. */
+  allowAnyModel?: boolean;
 }
 
 const CHAT_ROLES = new Set(['system', 'user', 'assistant']);
@@ -93,7 +95,7 @@ export function parseChatRequest(body: unknown, limits: ValidationLimits): Valid
   if (typeof model !== 'string' || model.length === 0) {
     throw new ApiError(400, 'invalid_model', '`model` must be a non-empty string');
   }
-  if (limits.allowedModels.length > 0 && !limits.allowedModels.includes(model)) {
+  if (!isModelAllowed(model, limits.allowedModels, limits.allowAnyModel === true)) {
     throw new ApiError(403, 'model_not_allowed', `model '${model}' is not enabled on this gateway`);
   }
 
@@ -237,3 +239,18 @@ export function modelsListObject(models: Array<{ id: string }>): unknown {
 }
 
 export { CHAT_ROLES };
+
+/**
+ * Security (cost): with an explicit allowlist only those refs are served.
+ * With NO allowlist the gateway fails closed to $0 models — ids ending in
+ * `:free` or OpenRouter's `openrouter/free` router — so a caller can never
+ * pick an expensive model on the operator's key. Set
+ * SUNDAY_ALLOW_ANY_MODEL=1 to opt out deliberately.
+ */
+export function isModelAllowed(model: string, allowed: readonly string[], allowAny: boolean): boolean {
+  if (allowed.length > 0) return allowed.includes(model);
+  if (allowAny) return true;
+  // Strip a "provider:" prefix (e.g. "openrouter:nvidia/x:free").
+  const id = model.replace(/^(openrouter|sunday|groq|ollama):/, '');
+  return id.endsWith(':free') || id === 'openrouter/free';
+}

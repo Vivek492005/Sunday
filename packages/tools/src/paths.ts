@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { realpathSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 
 export class PathEscapeError extends Error {
   constructor(p: string) {
@@ -52,4 +52,57 @@ function canonicalizeNearest(abs: string): string {
       cur = parent;
     }
   }
+}
+
+function lstatOrUndefined(p: string): import('node:fs').Stats | undefined {
+  try {
+    return lstatSync(p);
+  } catch {
+    return undefined;
+  }
+}
+
+export class ProtectedPathError extends Error {
+  constructor(p: string) {
+    super(
+      `refusing to write protected path: ${p} — files that make git, the editor or Sunday run commands ` +
+        '(.git/, editor task/launch/settings files, MCP and hook configs, dev containers, git hooks) ' +
+        'can only be changed by the user. Ask the user to make this change.',
+    );
+    this.name = 'ProtectedPathError';
+  }
+}
+
+/**
+ * Workspace-relative paths the agent may never write. Each of these can make
+ * a *later, seemingly read-only* action execute code: `.git/config`
+ * (core.fsmonitor runs on `git status`), `.git/hooks/*`, VS Code tasks with
+ * `runOn: folderOpen`, MCP/hook configs that spawn processes, dev containers.
+ * Matching is case-insensitive (Windows/macOS file systems are).
+ */
+const PROTECTED_PATTERNS: RegExp[] = [
+  /(^|\/)\.git(\/|$)/i, // any .git dir or submodule .git file, at any depth
+  /^\.vscode\/(tasks|launch|settings)\.json$/i,
+  /^\.sunday\/(mcp|hooks)\.json$/i,
+  /^\.devcontainer(\/|$)/i,
+  /^\.husky(\/|$)/i,
+  /^\.githooks(\/|$)/i,
+];
+
+/** True when a workspace-relative path (any separator) is write-protected. */
+export function isProtectedPath(relPath: string): boolean {
+  const norm = relPath.replace(/\\/g, '/').replace(/^\.\//, '');
+  return PROTECTED_PATTERNS.some((re) => re.test(norm));
+}
+
+/**
+ * resolveWithinRoot() for *writes*: additionally refuses protected paths.
+ * The check runs on the canonical path relative to the real root, so
+ * `a/../.git/config` or a differently-cased `.GIT` cannot slip through.
+ */
+export function resolveWritableWithinRoot(root: string, p: string): string {
+  const canonical = resolveWithinRoot(root, p);
+  const rel = path.relative(realpathSync(root), canonical);
+  if (isProtectedPath(rel)) throw new ProtectedPathError(p);
+  return canonical;
 }
