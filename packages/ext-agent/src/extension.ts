@@ -195,6 +195,17 @@ export async function activate(
       ...(vscode.workspace.getConfiguration('sunday').get<boolean>('localModel.enabled', false)
         ? { [LOCAL_MODEL_ENABLED_ENV]: '1' }
         : {}),
+      // Live model catalog: "Sunday Auto" routes free models first (best
+      // published benchmark), with paid fallback only when the user opts in.
+      // Applies on the next sidecar (re)start.
+      ...(() => {
+        const mcfg = vscode.workspace.getConfiguration('sunday.models');
+        return {
+          SUNDAY_MODEL_STRATEGY: mcfg.get<string>('strategy', 'free-first'),
+          SUNDAY_ALLOW_PAID_FALLBACK: mcfg.get<boolean>('allowPaidFallback', false) ? '1' : '0',
+          SUNDAY_MAX_PAID_PRICE_PER_M: String(mcfg.get<number>('maxPaidPricePerM', 1)),
+        };
+      })(),
       // Sandbox execution for agent shell commands (Hardening phase):
       // sundayd reads SUNDAY_SANDBOX_MODE/DOCKER_IMAGE via sandboxConfigFromEnv.
       // Always stamped (default 'off'); applies on the next sidecar (re)start.

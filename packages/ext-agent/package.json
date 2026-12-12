@@ -415,6 +415,28 @@
           "description": "Use a local Ollama model (qwen2.5-coder:1.5b) for ghost-text completions when available. Completions silently fall back to API providers when Ollama is not running. Applies on the next sidecar (re)start.",
           "type": "boolean"
         },
+        "sunday.models.strategy": {
+          "default": "free-first",
+          "enum": ["free-first", "free-only", "best-value"],
+          "enumDescriptions": [
+            "Use the best free model (by published benchmark), falling back to other free models; paid models only if allowed below.",
+            "Only ever use $0 models.",
+            "Use the best benchmark-per-dollar paid model first, free models as fallback."
+          ],
+          "description": "How the 'Sunday Auto' model picks from the live OpenRouter catalog (needs an OpenRouter API key — free models need one too). Applies on the next sidecar restart.",
+          "type": "string"
+        },
+        "sunday.models.allowPaidFallback": {
+          "default": false,
+          "description": "With the free-first strategy, allow Sunday Auto to fall back to a cheap paid model when every free model is busy or unavailable. Off = never spend.",
+          "type": "boolean"
+        },
+        "sunday.models.maxPaidPricePerM": {
+          "default": 1,
+          "minimum": 0,
+          "description": "Highest blended price (USD per million tokens) Sunday Auto may pick for a paid model.",
+          "type": "number"
+        },
         "sunday.sandbox.mode": {
           "default": "off",
           "description": "Sandbox for agent-run shell commands. off = run on the host (current behavior); docker = disposable container with networking disabled; bubblewrap = Linux bwrap with an unshared network namespace. Applies on the next sidecar restart.",

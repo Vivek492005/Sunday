@@ -390,7 +390,14 @@ export class HostedGatewayServer {
           // Namespaced key id; the email hash (not the email) reaches logs.
           key = { id: `admin:${emailHash(admin.email).slice(0, 8)}` };
           keyId = key.id;
-        } else if (this.config.socialAuth && secret) {
+        }
+        // Security: local credentials (static API key, Sunday session JWT)
+        // are checked BEFORE third-party social verification, so those
+        // secrets are never forwarded to GitHub/Google/Microsoft.
+        const localKey = admin ? undefined : this.keys.verify(secret);
+        const localSessionUser =
+          admin || localKey || !secret ? undefined : this.accounts.verifySessionToken(secret);
+        if (!admin && !localKey && !localSessionUser && this.config.socialAuth && secret) {
           socialIdentity = (await this.social.verify(secret)) ?? undefined;
         }
 
@@ -403,14 +410,14 @@ export class HostedGatewayServer {
           // Microsoft UPNs are PII and don't belong in log stores).
           keyId = socialIdentity.key;
         } else {
-          const found = this.keys.verify(secret);
+          const found = localKey;
           if (found) {
             key = found;
             keyId = keyFingerprint(found.secret);
           } else {
             // Phase 9.a: Sunday session JWT. Namespaced like social ids so a
             // user id can never collide with a gateway API key id.
-            const userId = secret ? this.accounts.verifySessionToken(secret) : undefined;
+            const userId = localSessionUser;
             if (userId) {
               sessionUserId = userId;
               key = { id: `sess:${userId}` };
@@ -820,6 +827,7 @@ export class HostedGatewayServer {
           maxMessageChars: this.config.maxMessageChars,
           maxTokensCap: this.config.maxTokensCap,
           allowedModels: this.config.allowedModels,
+          allowAnyModel: this.config.allowAnyModel,
         });
         model = chatReq.model;
         promptTokensEst = chatReq.promptTokensEst;
@@ -830,10 +838,14 @@ export class HostedGatewayServer {
         // Streak bonus: the client reports its local streak length via the
         // X-Sunday-Streak-Days header; the bonus band sits strictly above
         // the base quota (v1 trusts the client; see streakBonus.ts).
-        if (socialIdentity && !isAdminSession) {
+        // Security: every per-user identity is quota-checked — social tokens
+        // AND Sunday session JWTs (the main Google sign-in path). Only
+        // operator-issued static API keys and admins are exempt.
+        const quotaKey = socialIdentity?.key ?? (sessionUserId ? `sess:${sessionUserId}` : undefined);
+        if (quotaKey && !isAdminSession) {
           const streakDays = parseStreakDays(req.headers['x-sunday-streak-days']);
           const streakBonus = getStreakBonus(streakDays);
-          const q = this.quota.tryConsumeWithBonus(socialIdentity.key, streakBonus);
+          const q = this.quota.tryConsumeWithBonus(quotaKey, streakBonus);
           quotaType = q.quotaType ?? 'base';
           res.setHeader('X-Quota-Limit', String(q.limit));
           res.setHeader('X-Quota-Base-Limit', String(this.config.dailyQuota));
