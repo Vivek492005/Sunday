@@ -1,30 +1,63 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="no-js">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Privacy Policy — Sunday</title>
 <meta name="description" content="Sunday's Privacy Policy: what data we collect, how we use it, and your rights." />
-<link rel="icon" href="sunday-logo.jpg" type="image/jpeg" />
-<link rel="stylesheet" href="styles.css" />
+<!-- shell:head -->
+<meta name="theme-color" content="#07070b" />
+<link rel="icon" href="sunday-logo.webp" type="image/webp" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500&display=swap" />
+<link rel="stylesheet" href="assets/site.css?v=3.0.0" />
+<!-- /shell:head -->
 </head>
 <body>
 
-<header class="vs-nav">
-  <div class="vs-nav-inner">
-    <a href="index.html" class="vs-brand">
-      <img src="sunday-logo.jpg" alt="Sunday" width="28" height="28" />
-      <span>Sunday</span>
-    </a>
-    <nav class="vs-nav-links">
-      <a href="index.html#download">Download</a>
-      <a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ⧉</a>
+<!-- shell:nav -->
+<a class="skip" href="#main">Skip to content</a>
+<div class="curtain" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="cursor" aria-hidden="true"><div class="cursor-ring"></div><div class="cursor-dot"></div><span class="cursor-label"></span></div>
+<header class="nav">
+  <div class="nav-bar">
+    <a class="brand" href="index.html" aria-label="Sunday home"><span class="brand-sun"></span>Sunday</a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="features.html">Features</a>
+      <a href="docs.html">Docs</a>
+      <a href="learn.html">Learn</a>
+      <a href="blog.html">Blog</a>
+      <a href="release-notes.html">Changelog</a>
+      <a href="events.html">Events</a>
+      <a href="resources.html">Resources</a>
     </nav>
+    <div class="nav-cta">
+      <a class="btn btn-ghost" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a>
+      <a class="btn btn-sun" href="index.html#download" data-magnetic>Download</a>
+    </div>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><span></span><span></span></button>
   </div>
 </header>
+<div class="menu" id="menu" inert>
+  <ul>
+    <li><a href="index.html"><span>Home</span></a></li>
+    <li><a href="features.html"><span>Features</span></a></li>
+    <li><a href="docs.html"><span>Docs</span></a></li>
+    <li><a href="learn.html"><span>Learn</span></a></li>
+    <li><a href="blog.html"><span>Blog</span></a></li>
+    <li><a href="release-notes.html"><span>Changelog</span></a></li>
+    <li><a href="events.html"><span>Events</span></a></li>
+    <li><a href="resources.html"><span>Resources</span></a></li>
+  </ul>
+  <p class="menu-foot">Open source · Apache-2.0 · <a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></p>
+</div>
+<!-- /shell:nav -->
+<div class="read-bar" aria-hidden="true"></div>
 
-<main class="vs-legal">
-  <h1>Privacy Policy</h1>
+<section class="page-hero"><div class="page-hero-inner"><span class="eyebrow reveal">Legal</span><h1 class="split">Privacy Policy</h1></div></section>
+<main class="vs-legal" id="main">
   <p class="vs-legal-updated">Last updated: October 8, 2026</p>
 
   <p>Sunday is built local-first: the IDE on your machine collects <strong>no telemetry, no analytics, and no crash reports</strong> — nothing phones home. This policy explains the limited cases where data does leave your machine, what our hosted gateway stores, and your rights.</p>
@@ -117,12 +150,42 @@
   <p class="vs-legal-note">This policy covers the Sunday IDE and the hosted gateway at <code>sunday-final-ide.onrender.com</code>. BYOK/local-model usage involves no Sunday-operated servers.</p>
 </main>
 
-<footer class="vs-footer">
-  <div class="vs-footer-inner">
-    <span>© 2026 Sunday · Apache-2.0</span>
-    <nav><a href="index.html">Home</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub</a></nav>
+<!-- shell:footer -->
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <a class="brand" href="index.html"><span class="brand-sun"></span>Sunday</a>
+        <p class="lead" style="font-size:15px;margin-top:16px;max-width:34ch">The open-source, agent-first code editor. Let the agents work — you take Sunday off.</p>
+      </div>
+      <div><h4>Product</h4><ul>
+        <li><a href="features.html">Features</a></li>
+        <li><a href="index.html#models">Models</a></li>
+        <li><a href="index.html#download">Download</a></li>
+        <li><a href="release-notes.html">Changelog</a></li>
+      </ul></div>
+      <div><h4>Learn</h4><ul>
+        <li><a href="docs.html">Docs</a></li>
+        <li><a href="learn.html">Tutorials</a></li>
+        <li><a href="blog.html">Blog</a></li>
+        <li><a href="events.html">Events</a></li>
+      </ul></div>
+      <div><h4>Community</h4><ul>
+        <li><a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></li>
+        <li><a href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">Releases ↗</a></li>
+        <li><a href="https://github.com/Vivek492005/Sunday/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing ↗</a></li>
+        <li><a href="resources.html">Resources</a></li>
+      </ul></div>
+    </div>
+    <div class="foot-word" aria-hidden="true">Sunday</div>
+    <div class="foot-base">
+      <span>© <span data-year>2026</span> Sunday · Apache-2.0</span>
+      <span><a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a></span>
+    </div>
   </div>
 </footer>
+<script src="assets/site.js?v=3.0.0" defer></script>
+<!-- /shell:footer -->
 
 </body>
 </html>
