@@ -46,6 +46,9 @@ function canonicalizeNearest(abs: string): string {
       return missing.length === 0 ? real : path.join(real, ...missing.reverse());
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+      // A dangling symlink also reports ENOENT. Walking past it would let a
+      // write create the link's target wherever it points, so refuse.
+      if (lstatOrUndefined(cur)?.isSymbolicLink()) throw new PathEscapeError(abs);
       const parent = path.dirname(cur);
       if (parent === cur) throw e; // filesystem root itself missing — rethrow
       missing.push(path.basename(cur));
