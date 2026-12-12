@@ -1,248 +1,229 @@
 <!DOCTYPE html>
 <html lang="en" class="no-js">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Documentation — Sunday</title>
-<meta name="description" content="Sunday documentation: getting started, architecture, providers, security, FAQ, and glossary.">
-<!-- shell:head -->
-<meta name="theme-color" content="#07070b" />
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Docs — Sunday</title>
+<meta name="description" content="Install Sunday, connect a model, tune the settings, understand the safety model and build from source." />
+<meta name="theme-color" content="#0a0a0f" />
+<link rel="canonical" href="https://vivek492005.github.io/Sunday/docs.html" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Docs — Sunday" />
+<meta property="og:description" content="Install Sunday, connect a model, tune the settings, understand the safety model and build from source." />
+<meta property="og:image" content="https://vivek492005.github.io/Sunday/sunday-logo.jpg" />
+<meta name="twitter:card" content="summary" />
 <link rel="icon" href="sunday-logo.webp" type="image/webp" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500&display=swap" />
-<link rel="stylesheet" href="assets/site.css?v=3.0.0" />
-<!-- /shell:head -->
+<link rel="stylesheet" href="assets/site.css?v=288fdd5c" />
 </head>
 <body>
-
-<!-- shell:nav -->
 <a class="skip" href="#main">Skip to content</a>
-<div class="curtain" aria-hidden="true"></div>
+<div class="curtain" aria-hidden="true"><i style="--k:0"></i><i style="--k:1"></i><i style="--k:2"></i><i style="--k:3"></i><i style="--k:4"></i></div>
 <div class="grain" aria-hidden="true"></div>
 <div class="cursor" aria-hidden="true"><div class="cursor-ring"></div><div class="cursor-dot"></div><span class="cursor-label"></span></div>
+<div class="read-bar" aria-hidden="true"></div>
 <header class="nav">
-  <div class="nav-bar">
-    <a class="brand" href="index.html" aria-label="Sunday home"><span class="brand-sun"></span>Sunday</a>
+  <div class="nav-in">
+    <a class="brand" href="index.html" aria-label="Sunday home"><span class="brand-mark"></span>Sunday</a>
     <nav class="nav-links" aria-label="Primary">
       <a href="features.html">Features</a>
+      <a href="models.html">Models</a>
       <a href="docs.html" aria-current="page">Docs</a>
-      <a href="learn.html">Learn</a>
-      <a href="blog.html">Blog</a>
-      <a href="release-notes.html">Changelog</a>
-      <a href="events.html">Events</a>
-      <a href="resources.html">Resources</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="community.html">Community</a>
     </nav>
-    <div class="nav-cta">
-      <a class="btn btn-ghost" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a>
+    <div class="nav-end">
+      <a class="btn btn-line" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a>
       <a class="btn btn-sun" href="index.html#download" data-magnetic>Download</a>
+      <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menu"><span></span><span></span></button>
     </div>
-    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><span></span><span></span></button>
   </div>
 </header>
 <div class="menu" id="menu" inert>
-  <ul>
-    <li><a href="index.html"><span>Home</span></a></li>
-    <li><a href="features.html"><span>Features</span></a></li>
-    <li><a href="docs.html"><span>Docs</span></a></li>
-    <li><a href="learn.html"><span>Learn</span></a></li>
-    <li><a href="blog.html"><span>Blog</span></a></li>
-    <li><a href="release-notes.html"><span>Changelog</span></a></li>
-    <li><a href="events.html"><span>Events</span></a></li>
-    <li><a href="resources.html"><span>Resources</span></a></li>
-  </ul>
-  <p class="menu-foot">Open source · Apache-2.0 · <a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></p>
+  <ol>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="features.html">Features</a></li>
+    <li><a href="models.html">Models</a></li>
+    <li><a href="docs.html">Docs</a></li>
+    <li><a href="changelog.html">Changelog</a></li>
+    <li><a href="community.html">Community</a></li>
+  </ol>
+  <p class="label">Open source · Apache-2.0 · <a class="link" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></p>
 </div>
-<!-- /shell:nav -->
-<div class="read-bar" aria-hidden="true"></div>
+<main id="main">
+<section class="phead">
+  <div class="wrap phead-grid">
+    <div>
+      <p class="label reveal"><b>●</b> Documentation</p>
+      <h1 class="split">Set up once.<br /><span class="serif grad">Then hand it off.</span></h1>
+      <p class="lede reveal" style="--d:.3s">From the installer to the architecture: everything you need to run Sunday and know what it is doing.</p>
+    </div>
+    <div class="phead-meta reveal" style="--d:.4s">
+      <div><span class="label">Version</span><span>Sunday IDE v2.1.2</span></div>
+      <div><span class="label">Reading time</span><span>About 12 minutes</span></div>
+    </div>
+  </div>
+</section>
 
-<section class="page-hero"><div class="page-hero-inner"><span class="eyebrow reveal">Documentation</span><h1 class="split">Documentation</h1><p class="reveal" style="--d:.25s">The complete guide to Sunday — from your first install to provider configuration, security, and the concepts behind agent-driven development.</p></div></section>
+<div class="wrap layout">
+  <nav class="side" aria-label="Documentation">
+    <p class="label">Contents</p>
+    <a href="#install">Install</a>
+    <a href="#first-run">First run</a>
+    <a href="#providers">Providers &amp; keys</a>
+    <a href="#settings">Settings</a>
+    <a href="#safety">Safety model</a>
+    <a href="#architecture">Architecture</a>
+    <a href="#source">Build from source</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+  <article class="prose">
+    <h2 id="install">Install</h2>
+    <ol class="steps">
+      <li><div><strong>Windows (x64) — v2.1.2</strong><p>Download <a href="https://github.com/Vivek492005/Sunday/releases/download/sunday-ide-v2.1.2/Sunday-Setup.exe">Sunday-Setup.exe</a> (106 MB) and run it. Uninstall any older Sunday first. The installer isn't code-signed yet, so SmartScreen may ask you to confirm.</p></div></li>
+      <li><div><strong>macOS (Apple silicon) and Linux (x64)</strong><p>The newest builds for these systems are the VS Code–based <a href="https://github.com/Vivek492005/Sunday/releases/tag/ide-v1.0.0-beta.1.a">v1.0.0-beta.1.a</a> release: <code>Sunday-mac.dmg</code> and <code>Sunday-linux.tar.gz</code>. They include the agent extension.</p></div></li>
+      <li><div><strong>Already using VS Code?</strong><p>Install only the agent, from the same release:</p><pre><code>code --install-extension sunday-agent.vsix</code></pre></div></li>
+    </ol>
+    <p>Check the SHA-256 checksum listed next to each file on the <a href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">releases page</a> before installing.</p>
 
-<main class="content" id="main">
+    <h2 id="first-run">First run</h2>
+    <ol class="steps">
+      <li><div><strong>Connect a model</strong><p>Sign in with Google or GitHub to use the free hosted tier, or set your own keys (next section) and skip sign-in.</p></div></li>
+      <li><div><strong>Open a folder and trust it</strong><p>Sunday keeps untrusted folders locked: the agent won't run tools there until you mark the workspace as trusted.</p></div></li>
+      <li><div><strong>Ask the agent</strong><p>Open the agent panel, describe a change and send it. Watch the plan and activity trace as it works, and use checkpoints to roll back.</p></div></li>
+      <li><div><strong>Edit inline</strong><p>Select code and press <code>Ctrl+I</code> to describe a change and review it as a diff.</p></div></li>
+    </ol>
 
-<div class="toc">
-  <strong>On this page</strong>
-  <ul>
-    <li><a href="#getting-started">Getting Started</a></li>
-    <li><a href="#architecture">Architecture overview</a></li>
-    <li><a href="#providers">Provider setup</a></li>
-    <li><a href="#pricing">Plans and pricing</a></li>
-    <li><a href="#security">Security model</a></li>
-    <li><a href="#faq">FAQ</a></li>
-    <li><a href="#glossary">Glossary</a></li>
-  </ul>
+    <h2 id="providers">Providers &amp; keys</h2>
+    <p>Sunday reads provider keys from environment variables. Set them, then restart Sunday so it picks them up.</p>
+    <pre><code># PowerShell (Windows): persists for new processes
+setx OPENROUTER_API_KEY "sk-or-..."
+setx GROQ_API_KEY "gsk_..."
+
+# bash / zsh: add to ~/.bashrc or ~/.zshrc
+export OPENROUTER_API_KEY="sk-or-..."
+export GROQ_API_KEY="gsk_..."</code></pre>
+    <div class="callout"><p>Never commit keys to a repository or paste them into chat. If a key leaks, revoke it on the provider's dashboard straight away.</p></div>
+    <p>Which provider does what, and the limits of each, are on the <a href="models.html">Models</a> page.</p>
+
+    <h2 id="settings">Settings</h2>
+    <p>Agent settings use the <code>sunday.</code> prefix. The IDE's own editor, terminal and appearance settings live in <code>~/.sunday-ide/settings.json</code>.</p>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>completion.enabled</code></td><td>true</td><td>Ghost-text completions, accepted with Tab</td></tr>
+        <tr><td><code>completion.model</code></td><td>groq:llama-3.1-8b-instant</td><td>Model used for completions, as <code>provider:model</code></td></tr>
+        <tr><td><code>completion.debounceMs</code></td><td>75</td><td>Pause in typing before a completion request</td></tr>
+        <tr><td><code>localModel.enabled</code></td><td>false</td><td>Completions from a local Ollama model when it's running</td></tr>
+        <tr><td><code>orchestration.parallel</code></td><td>false</td><td>Run orchestration units in parallel git worktrees</td></tr>
+        <tr><td><code>orchestration.maxParallel</code></td><td>3</td><td>Most feature agents at once when parallel is on</td></tr>
+        <tr><td><code>loopGuard.enabled</code></td><td>true</td><td>Loop Breaker on or off</td></tr>
+        <tr><td><code>loopGuard.threshold</code></td><td>3</td><td>Repeats that trip the breaker</td></tr>
+        <tr><td><code>loopGuard.windowSize</code></td><td>12</td><td>Recent tool calls the breaker looks at</td></tr>
+        <tr><td><code>loopGuard.action</code></td><td>pause</td><td><code>pause</code>, <code>escalate</code> (retry once with a stronger model) or <code>abort</code></td></tr>
+        <tr><td><code>browser.enabled</code></td><td>false</td><td>Turns on the agent browser tools</td></tr>
+        <tr><td><code>sandbox.mode</code></td><td>off</td><td><code>docker</code> (no network) or <code>bubblewrap</code> (Linux) for agent shell commands</td></tr>
+        <tr><td><code>backgroundAgents.enabled</code></td><td>false</td><td>Experimental background agents that open pull requests</td></tr>
+        <tr><td><code>nextEdit.enabled</code></td><td>false</td><td>Experimental next-edit suggestions</td></tr>
+        <tr><td><code>voice.inputEnabled</code></td><td>false</td><td>Experimental voice dictation in chat</td></tr>
+        <tr><td><code>sync.enabled</code></td><td>false</td><td>End-to-end encrypted session sync; passphrase is never stored</td></tr>
+        <tr><td><code>style.autoInfer</code></td><td>true</td><td>Learn the project's code style on the first session</td></tr>
+        <tr><td><code>update.checkOnStartup</code></td><td>true</td><td>Look for a new release shortly after start-up</td></tr>
+        <tr><td><code>engagement.quietMode</code></td><td>auto</td><td><code>auto</code>, <code>passive</code> or <code>active</code> streak and engagement prompts</td></tr>
+      </tbody>
+    </table></div>
+
+    <h2 id="safety">Safety model</h2>
+    <p>An agent that can edit files and run commands needs clear limits. This is what Sunday enforces, and where it doesn't.</p>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Tool</th><th>Asks first?</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Read, list, search, git status/diff/log</td><td>No</td><td>Read-only, inside the workspace</td></tr>
+        <tr><td>write_file, edit_file</td><td>No</td><td>Every change is checkpointed and can be rolled back</td></tr>
+        <tr><td>run_terminal</td><td>Yes, once per session</td><td>Optionally sandboxed with Docker or bubblewrap</td></tr>
+        <tr><td>MCP tools</td><td>Yes, once per session</td><td>Server secrets kept in the editor's secret storage</td></tr>
+        <tr><td>Browser tools</td><td>Yes, and off by default</td><td>Localhost allowed; <code>file://</code> and private addresses blocked</td></tr>
+        <tr><td>Pull-request tools</td><td>Yes, once per session</td><td>Used by background agents</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Always on</h3>
+    <ul>
+      <li><strong>Workspace confinement</strong> — paths are resolved and must stay inside the project root; symlinks that point outside are refused.</li>
+      <li><strong>Workspace trust</strong> — fails closed: if trust can't be confirmed, tools stay locked.</li>
+      <li><strong>Credential gate</strong> — reading <code>.env</code> files and key material is blocked, and secrets are redacted from tool output.</li>
+      <li><strong>Injection firewall</strong> — text from files, web pages and tools is marked as untrusted and checked against injection rules, so embedded instructions are flagged rather than obeyed.</li>
+    </ul>
+    <div class="callout"><p>File edits don't ask for approval. Use checkpoints — or a fresh git branch — as your safety net, and review the diff before you commit.</p></div>
+
+    <h2 id="architecture">Architecture</h2>
+    <p>The editor and the agent are separate processes that talk over JSON-RPC, so a crash in one doesn't take down the other.</p>
+    <div class="arch">
+      <div class="box hot"><b>Editor</b><span>sunday-ide (Electron + Monaco) or the VS Code extension</span></div>
+      <div class="box hot"><b>sundayd</b><span>Agent loop, policy gate, checkpoints, sessions</span></div>
+      <div class="box hot"><b>gateway</b><span>Model router, rate-limit scheduler, Relay failover</span></div>
+      <div class="wire">JSON-RPC over NDJSON · local socket or named pipe</div>
+      <div class="box"><b>browserd</b><span>Agent browser (Playwright), opt-in</span></div>
+      <div class="box"><b>context · orchestrator · mcp · skills</b><span>Retrieval, multi-agent plans, MCP client, skills</span></div>
+      <div class="box"><b>hosted-gateway</b><span>Sign-in and the free hosted tier</span></div>
+    </div>
+    <p>All packages live in one pnpm monorepo under <code>packages/</code>. Browse them on <a href="https://github.com/Vivek492005/Sunday/tree/main/packages" target="_blank" rel="noopener">GitHub</a>.</p>
+
+    <h2 id="source">Build from source</h2>
+    <p>You need <strong>Node.js 22 or newer</strong> and <strong>pnpm</strong>.</p>
+    <pre><code>git clone https://github.com/Vivek492005/Sunday.git
+cd Sunday
+pnpm install --frozen-lockfile
+pnpm -r --workspace-concurrency=1 build
+pnpm -r --workspace-concurrency=1 test</code></pre>
+    <p>Builds run one package at a time on purpose: building in parallel can run out of memory on small machines. To work on the IDE itself, run <code>pnpm dev</code> inside <code>packages/sunday-ide</code>.</p>
+
+    <h2 id="faq">FAQ</h2>
+    <div class="acc">
+      <details><summary>Is Sunday free?</summary><div class="ans"><p>Sunday is open source under the Apache-2.0 licence. The hosted tier is free within its daily limit. If you use your own keys, each provider's own pricing applies — many offer free models.</p></div></details>
+      <details><summary>Can I use it without internet?</summary><div class="ans"><p>The editor works offline. Model features need a provider, except local completions and local chat through Ollama, which run on your machine.</p></div></details>
+      <details><summary>Why does my OS warn me about the installer?</summary><div class="ans"><p>The installers aren't code-signed yet. Compare the file's SHA-256 checksum with the one on the releases page, then confirm the prompt.</p></div></details>
+      <details><summary>Where does my code go?</summary><div class="ans"><p>Only to the model provider you choose, when the agent sends it a request. The IDE has no usage analytics or crash reporting. See the <a href="privacy.html">privacy policy</a> for the hosted gateway.</p></div></details>
+      <details><summary>The agent keeps repeating itself. What now?</summary><div class="ans"><p>Loop Breaker should pause it after three repeats. Then try a model that supports tool calling, give a narrower instruction, or roll back to a checkpoint and start again.</p></div></details>
+      <details><summary>How do I report a security problem?</summary><div class="ans"><p>Follow the <a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">security policy</a>: open an issue titled <code>[security]</code>, or for anything sensitive, open a blank issue and ask for a private contact channel. Don't post working exploits publicly.</p></div></details>
+    </div>
+  </article>
 </div>
-
-<h2 id="getting-started"><span class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>Getting Started</h2>
-
-<h3>1. Install</h3>
-<p>Download the installer for your platform from the <a href="index.html#download">download section</a>:</p>
-<ul>
-  <li><strong>Windows:</strong> <code>Sunday-UserSetup.exe</code> (per-user install, recommended) or <code>Sunday-Setup.exe</code> (all users)</li>
-  <li><strong>macOS:</strong> <code>Sunday-mac.dmg</code> (Apple Silicon)</li>
-  <li><strong>Linux:</strong> <code>Sunday-linux.tar.gz</code></li>
-</ul>
-<p>Alternatively, install the <code>sunday-agent</code> extension into stock VS Code from the <code>.vsix</code> file via <strong>Extensions → … → Install from VSIX</strong>.</p>
-
-<h3>2. Sign in</h3>
-<p>On first launch, choose <strong>Sign in with GitHub, Google, or Microsoft</strong>. This creates your Sunday session and activates the free tier — <strong>200 AI requests per day</strong>, no API key, no credit card. Your credentials are stored in your OS keychain, never in plain files.</p>
-
-<h3>3. Run your first agent task</h3>
-<ol>
-  <li>Open a project folder (or create an empty one to experiment).</li>
-  <li>Open the Sunday Agent panel from the activity bar.</li>
-  <li>Type a task, for example: <code>Create a Python script that renames all .txt files in this folder with today's date prefix, and add a README explaining it.</code></li>
-  <li>Watch the agent plan, work, and report back. Review the diff before accepting.</li>
-</ol>
-<div class="note"><p><strong>New to agent workflows?</strong> The <a href="learn.html#first-task">5-minute tutorial</a> walks through this exact flow with screenshots of what to expect at each step.</p></div>
-
-<h2 id="architecture"><span class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg></span>Architecture overview</h2>
-<p>Sunday is a VS Code fork with four cooperating layers:</p>
-
-<h4>The IDE (this app)</h4>
-<p>The full editor: workbench, terminal, debugger, and all standard VS Code functionality, plus Sunday's agent panels (chat, swarm Kanban, Mission Control, Artifacts, Second Brain). Built from the VS Code open-source codebase and packaged per-platform via CI.</p>
-
-<h4>The extension (<code>sunday-agent</code>)</h4>
-<p>The agent brain that also runs inside stock VS Code. It handles prompt orchestration, tool calls (file edits, terminal commands, browser control), conflict detection between parallel agents, and the local memory store. Installable standalone from the <code>.vsix</code>.</p>
-
-<h4>The daemon (<code>sundayd</code>)</h4>
-<p>A small local background service that outlives the editor window. It owns scheduled tasks (cron for agents), long-running agent processes, and the Mission Control registry. Because it is separate from the UI process, a scheduled 3am task runs even with the IDE closed, and a renderer crash never takes your agents down with it.</p>
-
-<h4>The hosted gateway</h4>
-<p>The cloud service that makes zero-config possible. It holds provider API keys server-side, enforces per-plan quotas and rate limits, tracks coding streaks, and issues sessions on OAuth sign-in. Your code and prompts are proxied, never stored — see <a href="#security">Security model</a>.</p>
-
-<pre><code>You type a prompt
-      │
-      ▼
-┌─────────────┐   spawns/manages   ┌──────────┐
-│  IDE + ext  │ ◄────────────────► │ sundayd  │  (local daemon: schedule,
-│  (UI/panels) │                    │          │   long tasks, registry)
-└──────┬──────┘                    └──────────┘
-       │  inference requests
-       ▼
-┌──────────────┐
-│   Gateway    │ ──► Providers (OpenRouter / Groq / BYOK)
-│ (auth,quota) │
-└──────────────┘</code></pre>
-
-<h2 id="providers"><span class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>Provider setup</h2>
-<p>Sunday is <strong>API-first</strong>: no model runs on your machine. You have two ways to get inference:</p>
-
-<h4>Option A — Sunday hosted gateway (default, zero config)</h4>
-<p>Sign in and go. The gateway routes your requests across its provider pool (OpenRouter and Groq backends). Your plan's daily quota applies. This is the recommended path for almost everyone.</p>
-
-<h4>Option B — Bring your own key (BYOK)</h4>
-<p>Prefer your own provider account? Add your key in <strong>Settings → Sunday → Providers</strong>:</p>
-<ul>
-  <li><strong>OpenRouter</strong> — paste an OpenRouter API key; you get access to their full model catalog and pay OpenRouter directly.</li>
-  <li><strong>Groq</strong> — paste a Groq API key for their high-speed inference endpoints.</li>
-</ul>
-<p>With BYOK, requests bypass Sunday's quotas entirely — your only limits are your provider's. Keys are stored in the OS keychain, never in settings files or logs.</p>
-<div class="note"><p><strong>Ollama fallback:</strong> a local Ollama endpoint can be configured as a fallback provider for offline-capable models. It is opt-in and off by default.</p></div>
-
-<h2 id="pricing"><span class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>Plans and pricing</h2>
-<p>Billing is handled by <strong>Paddle</strong> (Merchant of Record — they handle GST/tax globally). Prices are GST-inclusive, India-first with UPI support.</p>
-<table>
-  <tr><th>Plan</th><th>Price</th><th>Requests/day</th><th>Agents</th><th>Browser</th></tr>
-  <tr><td><strong>Free</strong></td><td>₹0</td><td>200</td><td>1 agent</td><td>—</td></tr>
-  <tr><td><strong>Basic</strong></td><td>₹149/mo</td><td>500</td><td>2 sequential</td><td>5 sessions/day</td></tr>
-  <tr><td><strong>Smart</strong></td><td>₹349/mo</td><td>1,200</td><td>3 sequential</td><td>15 sessions/day</td></tr>
-  <tr><td><strong>Pro</strong></td><td>₹799/mo</td><td>3,000</td><td>4 parallel</td><td>Unlimited</td></tr>
-</table>
-<p>Streak bonuses stack on top of these quotas: +100/day at a 7-day streak, +500/day at 30 days. Account-switch protection (max 2 accounts per machine per 24h) keeps the free tier fair; paid plans bypass it.</p>
-
-<h2 id="security"><span class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1 1 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span>Security model</h2>
-<ul>
-  <li><strong>OAuth sign-in:</strong> GitHub, Google, or Microsoft. Sunday never sees your password; sessions are short-lived and refreshable.</li>
-  <li><strong>Key storage:</strong> provider keys and session tokens live in the OS keychain (Windows Credential Manager, macOS Keychain, Linux Secret Service).</li>
-  <li><strong>Gateway privacy:</strong> prompts are proxied to providers, never stored. Rate-limit counters are the only persisted per-user data, kept in durable storage.</li>
-  <li><strong>Agent sandboxing:</strong> file edits are scoped to your open workspace; terminal commands run with your user privileges and are shown before execution in confirm mode. The browser agent runs in an isolated Chromium profile.</li>
-  <li><strong>Anti-abuse:</strong> max 2 distinct accounts per machine per 24 hours on the free tier; anomaly detection on request patterns.</li>
-  <li><strong>Open source:</strong> the client, extension, and daemon are Apache-2.0. You can audit exactly what runs on your machine.</li>
-</ul>
-
-<h2 id="faq"><span class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>FAQ</h2>
-
-<div class="faq-item"><h4>Is Sunday really free?</h4><p>Yes. The free tier gives you 200 AI requests per day through the Sunday hosted gateway — real models, no credit card, no expiry. Paid plans exist for higher limits, parallel agents, and browser sessions.</p></div>
-
-<div class="faq-item"><h4>Do I need my own API key?</h4><p>No. Sign in with GitHub, Google, or Microsoft and the hosted gateway handles inference. You can optionally add your own OpenRouter or Groq key (BYOK) if you prefer to pay a provider directly and bypass Sunday quotas.</p></div>
-
-<div class="faq-item"><h4>How is Sunday different from VS Code + an AI extension?</h4><p>Sunday is a full fork, which lets it integrate agents at the workbench level: parallel agent orchestration with conflict detection, a persistent daemon for scheduled tasks, Mission Control, and deep Second Brain memory. An extension alone can't own scheduling, cross-agent coordination, or workbench-level UI the same way.</p></div>
-
-<div class="faq-item"><h4>What happens when I hit my daily quota?</h4><p>Requests pause until the quota resets at midnight (your timezone). Streak bonuses (+100/day at 7 days, +500/day at 30 days) raise your effective limit. Upgrading a plan or adding a BYOK key removes the cap immediately.</p></div>
-
-<div class="faq-item"><h4>Can I use Sunday offline?</h4><p>The editor itself works offline like any VS Code fork. AI features need inference — either the hosted gateway/BYOK (online) or a locally configured Ollama endpoint as fallback.</p></div>
-
-<div class="faq-item"><h4>Which platforms are supported?</h4><p>Windows (x64), macOS (Apple Silicon), and Linux (x64). The <code>sunday-agent</code> VSIX also runs inside stock VS Code on any platform VS Code supports.</p></div>
-
-<div class="faq-item"><h4>How do updates work?</h4><p>Sunday checks for updates on startup. One click installs them. Beta-channel installs automatically receive prerelease builds, so testers get fixes fast.</p></div>
-
-<div class="faq-item"><h4>Is my code sent to the cloud?</h4><p>Only the context needed for inference is sent to the model provider — the same as any AI coding assistant. The gateway proxies requests without storing prompts or code. Second Brain memories stay on your machine unless you enable sync.</p></div>
-
-<div class="faq-item"><h4>Can I contribute?</h4><p>Absolutely — Sunday is Apache-2.0. See the <a href="resources.html#contributing">contribution guide</a> and the <a href="https://github.com/Vivek492005/Sunday">GitHub repo</a>. Good first issues are labeled for newcomers.</p></div>
-
-<div class="faq-item"><h4>Who builds Sunday?</h4><p>Sunday is built by Vivek Bartwal. Reach out via <a href="resources.html#support">the support channels</a> — WhatsApp, email, or LinkedIn.</p></div>
-
-<h2 id="glossary"><span class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>Glossary</h2>
-<dl class="glossary">
-  <dt>Agent</dt><dd>An autonomous worker that plans and executes a coding task: reading files, editing code, running commands, and reporting results.</dd>
-  <dt>Orchestrator</dt><dd>The planning layer that decomposes your prompt into subtasks, assigns agents, and merges their results.</dd>
-  <dt>Swarm</dt><dd>A set of parallel agents working on cards of a Kanban board generated from a single prompt.</dd>
-  <dt>Second Brain</dt><dd>Sunday's persistent memory store: your preferences, conventions, and project facts, recalled automatically per task.</dd>
-  <dt>Artifact</dt><dd>A rendered output produced by an agent — HTML preview, diagram, or document — shown in the Artifacts panel.</dd>
-  <dt>Mission Control</dt><dd>The dashboard listing every running agent with live logs and pause/resume/stop controls.</dd>
-  <dt>Best-of-N</dt><dd>A mode where N agents solve the same task with different strategies so you can compare and pick the winner.</dd>
-  <dt>sundayd</dt><dd>The local background daemon that owns scheduled tasks and long-running agents independent of the UI.</dd>
-  <dt>Gateway</dt><dd>Sunday's hosted service: authentication, quotas, streak tracking, and provider routing for zero-config inference.</dd>
-  <dt>BYOK</dt><dd>"Bring your own key" — using your personal OpenRouter/Groq API key instead of the hosted gateway quota.</dd>
-  <dt>Streak</dt><dd>Consecutive days of coding activity. Longer streaks earn bonus daily AI requests.</dd>
-  <dt>Takeover mode</dt><dd>Browser-agent feature letting you grab control of the automated browser mid-task, then hand it back.</dd>
-  <dt>Conflict detection</dt><dd>The mechanism that prevents two parallel agents from overwriting each other's edits to the same code region.</dd>
-</dl>
-
-<div class="card" style="margin-top: 48px; text-align: center;">
-  <h3 style="color: #fff; margin-bottom: 8px;">Still stuck?</h3>
-  <p>Ask in the community or contact the founder directly — see <a href="resources.html#support">support channels</a>.</p>
-</div>
-
 </main>
-
-<!-- shell:footer -->
 <footer class="foot">
   <div class="wrap">
-    <div class="foot-grid">
-      <div>
-        <a class="brand" href="index.html"><span class="brand-sun"></span>Sunday</a>
-        <p class="lead" style="font-size:15px;margin-top:16px;max-width:34ch">The open-source, agent-first code editor. Let the agents work — you take Sunday off.</p>
+    <div class="foot-top">
+      <div class="foot-cta">
+        <h2 class="split">Let the agents work.<br /><span class="serif grad">Take Sunday off.</span></h2>
+        <a class="btn btn-sun btn-lg" href="index.html#download" data-magnetic>Download Sunday <span class="ar">→</span></a>
       </div>
-      <div><h4>Product</h4><ul>
+      <div><h4 class="label">Product</h4><ul>
         <li><a href="features.html">Features</a></li>
-        <li><a href="index.html#models">Models</a></li>
+        <li><a href="models.html">Models</a></li>
         <li><a href="index.html#download">Download</a></li>
-        <li><a href="release-notes.html">Changelog</a></li>
+        <li><a href="changelog.html">Changelog</a></li>
       </ul></div>
-      <div><h4>Learn</h4><ul>
-        <li><a href="docs.html">Docs</a></li>
-        <li><a href="learn.html">Tutorials</a></li>
-        <li><a href="blog.html">Blog</a></li>
-        <li><a href="events.html">Events</a></li>
+      <div><h4 class="label">Docs</h4><ul>
+        <li><a href="docs.html#install">Install</a></li>
+        <li><a href="docs.html#providers">Providers &amp; keys</a></li>
+        <li><a href="docs.html#settings">Settings</a></li>
+        <li><a href="docs.html#safety">Safety model</a></li>
       </ul></div>
-      <div><h4>Community</h4><ul>
+      <div><h4 class="label">Project</h4><ul>
         <li><a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></li>
-        <li><a href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">Releases ↗</a></li>
+        <li><a href="community.html">Community</a></li>
         <li><a href="https://github.com/Vivek492005/Sunday/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing ↗</a></li>
-        <li><a href="resources.html">Resources</a></li>
+        <li><a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy ↗</a></li>
       </ul></div>
     </div>
     <div class="foot-word" aria-hidden="true">Sunday</div>
-    <div class="foot-base">
-      <span>© <span data-year>2026</span> Sunday · Apache-2.0</span>
-      <span><a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a></span>
-    </div>
+  </div>
+  <div class="foot-base wrap">
+    <span class="label">© <span data-year>2026</span> Sunday contributors · Apache-2.0</span>
+    <span class="label"><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></span>
   </div>
 </footer>
-<script src="assets/site.js?v=3.0.0" defer></script>
-<!-- /shell:footer -->
-
+<script src="assets/site.js?v=ae191281" defer></script>
 </body>
 </html>

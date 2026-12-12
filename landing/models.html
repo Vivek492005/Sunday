@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Models — Sunday</title>
+<meta name="description" content="Which models Sunday can use, what each provider powers, the free hosted tier, and how Sunday Auto picks a model." />
+<meta name="theme-color" content="#0a0a0f" />
+<link rel="canonical" href="https://vivek492005.github.io/Sunday/models.html" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Models — Sunday" />
+<meta property="og:description" content="Which models Sunday can use, what each provider powers, the free hosted tier, and how Sunday Auto picks a model." />
+<meta property="og:image" content="https://vivek492005.github.io/Sunday/sunday-logo.jpg" />
+<meta name="twitter:card" content="summary" />
+<link rel="icon" href="sunday-logo.webp" type="image/webp" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500&display=swap" />
+<link rel="stylesheet" href="assets/site.css?v=288fdd5c" />
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="curtain" aria-hidden="true"><i style="--k:0"></i><i style="--k:1"></i><i style="--k:2"></i><i style="--k:3"></i><i style="--k:4"></i></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="cursor" aria-hidden="true"><div class="cursor-ring"></div><div class="cursor-dot"></div><span class="cursor-label"></span></div>
+<div class="read-bar" aria-hidden="true"></div>
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="index.html" aria-label="Sunday home"><span class="brand-mark"></span>Sunday</a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="features.html">Features</a>
+      <a href="models.html" aria-current="page">Models</a>
+      <a href="docs.html">Docs</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="community.html">Community</a>
+    </nav>
+    <div class="nav-end">
+      <a class="btn btn-line" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a>
+      <a class="btn btn-sun" href="index.html#download" data-magnetic>Download</a>
+      <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menu"><span></span><span></span></button>
+    </div>
+  </div>
+</header>
+<div class="menu" id="menu" inert>
+  <ol>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="features.html">Features</a></li>
+    <li><a href="models.html">Models</a></li>
+    <li><a href="docs.html">Docs</a></li>
+    <li><a href="changelog.html">Changelog</a></li>
+    <li><a href="community.html">Community</a></li>
+  </ol>
+  <p class="label">Open source · Apache-2.0 · <a class="link" href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></p>
+</div>
+<main id="main">
+<section class="phead">
+  <div class="wrap phead-grid">
+    <div>
+      <p class="label reveal"><b>●</b> Models</p>
+      <h1 class="split">Pick a model.<br /><span class="serif grad">Or let Sunday pick.</span></h1>
+      <p class="lede reveal" style="--d:.3s">Sunday is built around free and low-cost models. Here is what each provider powers, what the limits are, and how automatic routing will work.</p>
+    </div>
+    <div class="phead-meta reveal" style="--d:.4s">
+      <div><span class="label">Providers</span><span>Sunday gateway · OpenRouter · Groq · Ollama</span></div>
+      <div><span class="label">Keys</span><span>Environment variables only</span></div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap layout">
+  <nav class="side" aria-label="On this page">
+    <p class="label">On this page</p>
+    <a href="#overview">Overview</a>
+    <a href="#gateway">Sunday gateway</a>
+    <a href="#openrouter">OpenRouter</a>
+    <a href="#groq">Groq</a>
+    <a href="#ollama">Ollama</a>
+    <a href="#auto">Sunday Auto</a>
+    <a href="#failover">Failover</a>
+    <a href="#choosing">Choosing a model</a>
+  </nav>
+  <article class="prose">
+    <h2 id="overview">Overview</h2>
+    <p>You can mix providers: the agent can chat through one and autocomplete through another. All four are optional — use whichever fits your budget and privacy needs.</p>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Provider</th><th>How you connect</th><th>Powers</th><th>Limits</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Sunday gateway</strong></td><td>Sign in with Google or GitHub</td><td>Chat</td><td>200 requests a day, 60 a minute; no agent tools</td></tr>
+        <tr><td><strong>OpenRouter</strong></td><td><code>OPENROUTER_API_KEY</code></td><td>Chat; agent tools with models that support tool calling</td><td>Set by OpenRouter; free models are rate-limited</td></tr>
+        <tr><td><strong>Groq</strong></td><td><code>GROQ_API_KEY</code></td><td>Chat and autocomplete</td><td>Set by Groq</td></tr>
+        <tr><td><strong>Ollama</strong></td><td>Installed on your machine</td><td>Autocomplete and local chat</td><td>Your hardware</td></tr>
+      </tbody>
+    </table></div>
+
+    <h2 id="gateway">Sunday gateway</h2>
+    <p>The quickest start: sign in and chat, with no keys at all. The hosted gateway gives every account <strong>200 requests a day</strong> (and up to 60 a minute). Keeping a daily coding streak can add bonus requests at milestones.</p>
+    <div class="callout"><p>The free hosted tier is chat only. To let the agent edit files and run commands, add your own OpenRouter or Groq key.</p></div>
+
+    <h2 id="openrouter">OpenRouter</h2>
+    <p>OpenRouter gives one key access to many model families, including a rotating set of models priced at zero (their ids end in <code>:free</code>). Sunday v2.1.2 lists 12 of them.</p>
+    <p>Free models change often — some appear and others are retired within weeks — and they are rate-limited. Not every free model supports tool calling, which the agent needs for editing and running code.</p>
+    <pre><code># PowerShell (Windows) — then restart Sunday
+setx OPENROUTER_API_KEY "sk-or-..."
+
+# bash / zsh
+export OPENROUTER_API_KEY="sk-or-..."</code></pre>
+
+    <h2 id="groq">Groq</h2>
+    <p>Groq serves open models with very low latency, which suits autocomplete. Sunday's default completion model is <code>groq:llama-3.1-8b-instant</code>; Llama 3.3 70B Versatile is available for chat.</p>
+    <pre><code># PowerShell
+setx GROQ_API_KEY "gsk_..."
+
+# bash / zsh
+export GROQ_API_KEY="gsk_..."</code></pre>
+
+    <h2 id="ollama">Ollama</h2>
+    <p>For code that must not leave your machine, install <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> and enable <code>sunday.localModel.enabled</code>. Completions then come from <code>qwen2.5-coder:1.5b</code> running locally; if the model isn't available, completions quietly fall back to your configured provider.</p>
+
+    <h2 id="auto">Sunday Auto</h2>
+    <div class="callout"><p><strong>In review.</strong> Sunday Auto is being added in pull request #16 and is not part of v2.1.2 yet. The details below describe that change.</p></div>
+    <p>Sunday Auto is one model choice that routes across a <strong>live catalog</strong>. Instead of a hard-coded list that goes stale, Sunday reads OpenRouter's public model list — context length, price, tool support and published benchmark scores — caches it on disk, and falls back to the cache when you're offline.</p>
+    <p>Free models are ranked by the <a href="https://artificialanalysis.ai" target="_blank" rel="noopener">Artificial Analysis</a> indices exactly as OpenRouter publishes them. Models without a published score are ranked last, never given an invented one.</p>
+    <h3>Three strategies</h3>
+    <p>Choose one with <code>SUNDAY_MODEL_STRATEGY</code>. Paid models are only ever used if you also set <code>SUNDAY_ALLOW_PAID_FALLBACK=1</code> — that setting is your consent, so there's no silent spending.</p>
+    <div class="switch" data-switch="strat" role="group" aria-label="Routing strategy">
+      <button type="button" data-show="ff" aria-pressed="true">free-first</button>
+      <button type="button" data-show="fo" aria-pressed="false">free-only</button>
+      <button type="button" data-show="bv" aria-pressed="false">best-value</button>
+    </div>
+    <ol class="chain" data-panel-of="strat" data-panel="ff">
+      <li style="--k:0"><b>1</b>Best free model by benchmark<em>free</em></li>
+      <li style="--k:1"><b>2</b>Next free models, in rank order<em>free</em></li>
+      <li style="--k:2" class="paid"><b>3</b>A cheap paid model — only with paid fallback on<em>paid · opt-in</em></li>
+    </ol>
+    <ol class="chain" data-panel-of="strat" data-panel="fo" hidden>
+      <li style="--k:0"><b>1</b>Best free model by benchmark<em>free</em></li>
+      <li style="--k:1"><b>2</b>Next free models, in rank order<em>free</em></li>
+      <li style="--k:2"><b>—</b>Never a paid model, whatever the settings<em>stops</em></li>
+    </ol>
+    <ol class="chain" data-panel-of="strat" data-panel="bv" hidden>
+      <li style="--k:0" class="paid"><b>1</b>Best benchmark-per-dollar paid model<em>paid</em></li>
+      <li style="--k:1"><b>2</b>Best free model as the fallback<em>free</em></li>
+      <li style="--k:2"><b>3</b>Next free models<em>free</em></li>
+    </ol>
+    <p class="label" style="margin-top:6px">Default: free-first. To skip the catalog fetch entirely, set <code>SUNDAY_MODEL_CATALOG=off</code>.</p>
+
+    <h2 id="failover">Failover</h2>
+    <p>Free tiers run out. When a provider answers with a rate limit (429), a server error (5xx), or says a model is gone, Sunday's router moves to the next model in the chain and tells you it switched — the Relay — then carries on where it stopped.</p>
+
+    <h2 id="choosing">Choosing a model</h2>
+    <ul>
+      <li><strong>For agent work</strong>, pick a model that supports tool calling. A model that can only chat can't edit files or run tests.</li>
+      <li><strong>For big repositories</strong>, a larger context window lets the model see more code at once — but retrieval means you rarely need the largest.</li>
+      <li><strong>For autocomplete</strong>, speed matters more than size: a small, fast model feels better than a slow, clever one.</li>
+      <li><strong>Keep a second key.</strong> Free limits are tight; two providers mean failover has somewhere to go.</li>
+      <li><strong>Check benchmarks yourself.</strong> Published scores are a starting point. Try a model on your own code before relying on it.</li>
+    </ul>
+  </article>
+</div>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-top">
+      <div class="foot-cta">
+        <h2 class="split">Let the agents work.<br /><span class="serif grad">Take Sunday off.</span></h2>
+        <a class="btn btn-sun btn-lg" href="index.html#download" data-magnetic>Download Sunday <span class="ar">→</span></a>
+      </div>
+      <div><h4 class="label">Product</h4><ul>
+        <li><a href="features.html">Features</a></li>
+        <li><a href="models.html">Models</a></li>
+        <li><a href="index.html#download">Download</a></li>
+        <li><a href="changelog.html">Changelog</a></li>
+      </ul></div>
+      <div><h4 class="label">Docs</h4><ul>
+        <li><a href="docs.html#install">Install</a></li>
+        <li><a href="docs.html#providers">Providers &amp; keys</a></li>
+        <li><a href="docs.html#settings">Settings</a></li>
+        <li><a href="docs.html#safety">Safety model</a></li>
+      </ul></div>
+      <div><h4 class="label">Project</h4><ul>
+        <li><a href="https://github.com/Vivek492005/Sunday" target="_blank" rel="noopener">GitHub ↗</a></li>
+        <li><a href="community.html">Community</a></li>
+        <li><a href="https://github.com/Vivek492005/Sunday/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing ↗</a></li>
+        <li><a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy ↗</a></li>
+      </ul></div>
+    </div>
+    <div class="foot-word" aria-hidden="true">Sunday</div>
+  </div>
+  <div class="foot-base wrap">
+    <span class="label">© <span data-year>2026</span> Sunday contributors · Apache-2.0</span>
+    <span class="label"><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></span>
+  </div>
+</footer>
+<script src="assets/site.js?v=ae191281" defer></script>
+</body>
+</html>

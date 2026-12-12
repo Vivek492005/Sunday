@@ -27,10 +27,10 @@
   /* ---- year ------------------------------------------------------------- */
   $$('[data-year]').forEach((el) => { el.textContent = new Date().getFullYear(); });
 
-  /* ---- page curtain: bars lift on load, drop before internal navigation -- */
+  /* ---- page curtain: CSS lifts the bars on load; JS drops them before ---- */
+  /* ---- an internal navigation so pages hand over without a flash.     ---- */
   const curtain = $('.curtain');
   if (curtain && !reduce) {
-    curtain.classList.add('is-out');
     document.addEventListener('click', (e) => {
       const a = e.target.closest('a[href]');
       if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -39,12 +39,11 @@
       if (url.origin !== location.origin || !/(\.html|\/)$/.test(url.pathname)) return;
       if (url.pathname === location.pathname) return;            // same page or hash link
       e.preventDefault();
-      curtain.classList.remove('is-out');
       curtain.classList.add('is-in');
       setTimeout(() => { location.href = url.href; }, 520);
     });
     addEventListener('pageshow', (e) => {
-      if (e.persisted) { curtain.classList.remove('is-in'); curtain.classList.add('is-out'); }
+      if (e.persisted) curtain.classList.remove('is-in');
     });
   }
 

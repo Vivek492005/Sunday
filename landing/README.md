@@ -4,7 +4,7 @@ Static marketing site for Sunday — the agent-first coding IDE.
 
 ## Preview locally
 
-No build step needed. Any static server works:
+The committed pages are ready to serve. Any static server works:
 
 ```sh
 # Python
@@ -72,28 +72,30 @@ Then set Pages source to the `gh-pages` branch.
 
 | File | Purpose |
 |---|---|
-| `index.html` | Home: WebGL sun hero, 3D editor, pinned horizontal journey, bento features, Sunday Auto models, download, changelog, contact |
-| `features.html`, `docs.html`, `learn.html`, `blog.html`, `release-notes.html`, `events.html`, `resources.html`, `privacy.html`, `terms.html` | Inner pages; content only, shell is shared |
-| `assets/site.css` | Design system: tokens, nav, footer, motion, home sections, inner-page prose |
-| `assets/site.js` | Cursor, page transitions, split-text reveal, magnetic buttons, 3D tilt, scroll-linked editor and journey, terminal typing, TOC scroll-spy |
-| `assets/sun.js` | The hero: one fragment shader (ray-traced sun, corona, orbiting agents, perspective grid). No libraries |
-| `scripts/shell.mjs` | Stamps the shared head, nav and footer into every page |
+| `src/*.html` | Page sources: the content of each page, with a `<!--meta {...} -->` header |
+| `src/_privacy.body`, `src/_terms.body` | Legal text, kept verbatim and wrapped in the legal layout |
+| `*.html` | **Generated** by `scripts/build.mjs` — edit `src/`, not these |
+| `blog.html`, `learn.html`, `events.html`, `resources.html`, `release-notes.html` | Generated redirect stubs so old links keep working |
+| `assets/site.css` | Design system v2: tokens, shell, home sections, inner-page components |
+| `assets/site.js` | Curtain transitions, cursor, split-text reveal, scroll effects, device demo, scroll-spy, copy buttons, switchers |
+| `assets/sun.js` | The hero: one fragment shader (sunset over contour terrain). No libraries |
+| `scripts/build.mjs` | Wraps every page source in the shared head, nav and footer |
 | `.nojekyll` | Tells GitHub Pages to serve files as-is |
 
-## Changing the nav or footer
+## Editing pages
 
-Edit `NAV` / `footer()` in `scripts/shell.mjs`, then:
+Edit a file in `src/` (or the nav/footer in `scripts/build.mjs`), then:
 
 ```sh
-node landing/scripts/shell.mjs
+node landing/scripts/build.mjs
 ```
 
-Bump `VERSION` there when you change `assets/*` so browsers fetch the new files.
+Commit both the source and the generated page. Asset URLs carry a content hash, so browsers fetch new CSS/JS automatically.
 
 ## Notes
 
-- **No build, no framework.** Static files; the only external request is Google Fonts (Inter Tight, Instrument Serif, JetBrains Mono).
-- **Motion:** every effect respects `prefers-reduced-motion` (the sun renders one still frame, the journey becomes a vertical list). The custom cursor only appears on mouse/trackpad devices.
+- **No framework.** A small Node script assembles static files; the only external request is Google Fonts (Inter Tight, Instrument Serif, JetBrains Mono).
+- **Motion:** every effect respects `prefers-reduced-motion` (the sun renders one still frame and scroll effects are off). The custom cursor only appears on mouse/trackpad devices.
 - **WebGL fallback:** without WebGL the hero shows a CSS gradient sun.
 - **Performance:** the shader renders at a capped resolution (~1.6 MP) and pauses when the hero is off-screen or the tab is hidden.
 - Keep this directory **out of the release VSIX** — it's marketing, not product.
