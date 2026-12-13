@@ -266,6 +266,8 @@ export class SundayDaemon {
   private readonly contextHandlers: DaemonContextHandlers | undefined;
   /** A1: background poller for cloud async tasks (no-op unless enabled). */
   private readonly cloudTaskRunner: CloudTaskRunner;
+  /** A1: `sunday.cloudTasks.enabled` as last sent by a client via daemon/configure. */
+  private cloudTasksEnabledByClient: boolean | undefined;
   /**
    * Group B4: agent mode for this daemon's loops (auto/architect/
    * implementer/reviewer). Stamped by the extension via SUNDAY_AGENT_MODE
@@ -401,14 +403,21 @@ export class SundayDaemon {
       // Sunday hosted credential (IDE sign-in token), stamped by the
       // extension into SUNDAY_API_TOKEN via daemon/configure. Never logged.
       authToken: () => process.env.SUNDAY_API_TOKEN?.trim() || undefined,
-      enabled: () =>
-        opts.cloudTasks?.enabled ?? process.env.SUNDAY_CLOUD_TASKS_ENABLED === '1',
+      enabled: () => this.isCloudTasksEnabled(opts.cloudTasks?.enabled),
       execute: (prompt) => this.runBackgroundPrompt(prompt),
       onTaskFinished: (t) =>
         this.transport.notify('cloudtask/event', { taskId: t.id, status: t.status }),
       log: (m) => console.error(`[sundayd] ${m}`),
     });
     this.cloudTaskRunner.start();
+  }
+
+  /**
+   * A1: whether the cloud task poller may run. A constructor option wins
+   * (tests, embedders), then the client's setting, then the env flag.
+   */
+  isCloudTasksEnabled(fromOptions?: boolean): boolean {
+    return fromOptions ?? this.cloudTasksEnabledByClient ?? process.env.SUNDAY_CLOUD_TASKS_ENABLED === '1';
   }
 
   async start(): Promise<void> {
@@ -661,6 +670,11 @@ export class SundayDaemon {
         // Never logged — treated like any other credential.
         if (p.sundayApiToken) {
           process.env.SUNDAY_API_TOKEN = p.sundayApiToken;
+        }
+        // A1: the user's cloud-tasks setting. Before this the extension never
+        // sent it, so tasks stayed queued unless SUNDAY_CLOUD_TASKS_ENABLED=1.
+        if (p.cloudTasksEnabled !== undefined) {
+          this.cloudTasksEnabledByClient = p.cloudTasksEnabled;
         }
         // browserEnabled / sandboxMode are accepted for forward-compat;
         // per-workspace enforcement of those lands with the browser +

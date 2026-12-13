@@ -32,6 +32,11 @@ export const daemonConfigureParamsSchema = z.object({
    * the user copying API keys. Never logged.
    */
   sundayApiToken: z.string().min(1).optional(),
+  /**
+   * A1: the client's `sunday.cloudTasks.enabled` setting. Daemon-wide: the
+   * last client to send it wins. Omitted = keep the current value.
+   */
+  cloudTasksEnabled: z.boolean().optional(),
 });
 export type DaemonConfigureParams = z.infer<typeof daemonConfigureParamsSchema>;
 

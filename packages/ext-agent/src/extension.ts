@@ -289,6 +289,29 @@ export async function activate(
   // Fire-and-forget: must not block activation.
   void configureSundayHosted();
 
+  // A1: the daemon runs queued cloud tasks only when the user turns on
+  // sunday.cloudTasks.enabled. Send it on start and whenever it changes.
+  const pushCloudTasksSetting = async () => {
+    try {
+      const enabled = vscode.workspace.getConfiguration('sunday').get<boolean>('cloudTasks.enabled', false);
+      const rpc = await manager.ensureReady();
+      await rpc.request(
+        'daemon/configure',
+        { workspaceRoot: wsRoot ?? process.cwd(), cloudTasksEnabled: enabled },
+        { timeoutMs: 15000 },
+      );
+      log(`Cloud tasks ${enabled ? 'enabled' : 'disabled'} in sundayd`);
+    } catch (e) {
+      log(`Cloud tasks setting not sent: ${(e as Error).message}`);
+    }
+  };
+  void pushCloudTasksSetting();
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('sunday.cloudTasks.enabled')) void pushCloudTasksSetting();
+    }),
+  );
+
   const refreshBridge = () => {
     const rpc = manager.getRpc();
     if (rpc && !bridge) {

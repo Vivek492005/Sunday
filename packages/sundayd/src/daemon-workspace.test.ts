@@ -117,3 +117,34 @@ describe('mcp/secrets/provide', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('daemon/configure cloudTasksEnabled (A1)', () => {
+  const saved = process.env.SUNDAY_CLOUD_TASKS_ENABLED;
+  afterEach(() => {
+    if (saved === undefined) delete process.env.SUNDAY_CLOUD_TASKS_ENABLED;
+    else process.env.SUNDAY_CLOUD_TASKS_ENABLED = saved;
+  });
+
+  it('turns the cloud task poller on and off from the client setting', async () => {
+    delete process.env.SUNDAY_CLOUD_TASKS_ENABLED;
+    const daemon = makeDaemon();
+    const ws = mkdtempSync(join(tmpdir(), 'ws-ct-'));
+    expect(daemon.isCloudTasksEnabled()).toBe(false);
+    await daemon.handleRequest(createRequest('1', 'daemon/configure', { workspaceRoot: ws, cloudTasksEnabled: true }));
+    expect(daemon.isCloudTasksEnabled()).toBe(true);
+    // A configure call without the field keeps the current value.
+    await daemon.handleRequest(createRequest('2', 'daemon/configure', { workspaceRoot: ws, trusted: true }));
+    expect(daemon.isCloudTasksEnabled()).toBe(true);
+    await daemon.handleRequest(createRequest('3', 'daemon/configure', { workspaceRoot: ws, cloudTasksEnabled: false }));
+    expect(daemon.isCloudTasksEnabled()).toBe(false);
+  });
+
+  it('the client setting overrides the env flag both ways', async () => {
+    process.env.SUNDAY_CLOUD_TASKS_ENABLED = '1';
+    const daemon = makeDaemon();
+    const ws = mkdtempSync(join(tmpdir(), 'ws-ct-'));
+    expect(daemon.isCloudTasksEnabled()).toBe(true);
+    await daemon.handleRequest(createRequest('1', 'daemon/configure', { workspaceRoot: ws, cloudTasksEnabled: false }));
+    expect(daemon.isCloudTasksEnabled()).toBe(false);
+  });
+});
