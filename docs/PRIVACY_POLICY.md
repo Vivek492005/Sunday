@@ -1,8 +1,8 @@
 # Sunday — Privacy Policy
 
-**Last updated: October 8, 2026**
+**Last updated: December 13, 2026**
 
-Sunday is built local-first: the IDE on your machine collects **no telemetry, no analytics, and no crash reports** — nothing phones home. This policy explains the limited cases where data does leave your machine, what our hosted gateway stores, and your rights.
+Sunday is built local-first: the IDE on your machine collects **no telemetry, no analytics, and no crash reports**. The only request it makes on its own is one update check at startup, which you can turn off (section 2.4). This policy explains the limited cases where data does leave your machine, what our hosted gateway stores, and your rights.
 
 ## 1. Summary
 
@@ -36,7 +36,7 @@ To provide the free tier, we store the minimum necessary:
 
 ### 2.4 Update checks
 
-If enabled, the IDE periodically asks the gateway whether a newer version exists. This check sends only your **platform (Windows/macOS/Linux) and current version number** — no personal data, no account identifier. You can disable it in settings (`sunday.update.checkOnStartup`) or check manually from the Help menu.
+The desktop app (from v2.2.0) and the VS Code extension each make **one update check about 30 seconds after startup**. It sends only your platform (Windows/macOS/Linux) and current version number to the Sunday gateway, which may fall back to GitHub's public releases API: no personal data, no account identifier. Turn it off in the desktop app under **Settings → Privacy → Check for updates on startup**, by setting the environment variable `SUNDAY_NO_UPDATE_CHECK=1`, or in the extension with `sunday.update.checkOnStartup`. With it off, nothing is sent until you check by hand.
 
 ## 3. How we use the data
 

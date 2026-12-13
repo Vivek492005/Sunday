@@ -278,6 +278,17 @@ try {
   const paletteClosed = await waitFor(`!document.querySelector('.sunday-palette-item')`, 3000);
   record('command palette opens and closes', paletteOpen && paletteClosed, `${paletteCount} commands`);
 
+  // 9b. Privacy: the startup update check is on by default and can be turned
+  // off; the choice is saved to ~/.sunday-ide/settings.json.
+  const upd = await evaluate(`(async () => { const s = window.sunday.settings;
+    const before = (await s.get()).checkForUpdatesOnStartup;
+    await s.set({ checkForUpdatesOnStartup: false });
+    const after = (await s.get()).checkForUpdatesOnStartup;
+    return { before, after }; })()`);
+  const savedFile = join(home, '.sunday-ide', 'settings.json');
+  const updSaved = existsSync(savedFile) ? JSON.parse(readFileSync(savedFile, "utf8")).checkForUpdatesOnStartup : undefined;
+  record('update check can be turned off and is saved', upd?.before === true && upd?.after === false && updSaved === false, JSON.stringify({ ...upd, saved: updSaved }));
+
   // 10. Integrated terminal runs a command
   const ptyOut = await evaluate(`(async () => {
     const p = window.sunday.pty; let buf = '';

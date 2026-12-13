@@ -39,6 +39,24 @@ import { spawn } from 'node:child_process';
 // ---------------------------------------------------------------------------
 
 export const DEFAULT_GATEWAY_URL = 'https://sunday-final-ide.onrender.com';
+
+/** Environment switch that turns the startup update check off. */
+export const NO_UPDATE_CHECK_ENV = 'SUNDAY_NO_UPDATE_CHECK';
+
+/**
+ * Whether the one automatic update check ~30s after startup may run.
+ * Off when the user unticked "Check for updates on startup" in Settings,
+ * or when SUNDAY_NO_UPDATE_CHECK=1 (or true) is set. Checking by hand from
+ * the update dialog or command palette is never affected.
+ */
+export function shouldCheckOnStartup(
+  settings: { checkForUpdatesOnStartup?: boolean },
+  env: Record<string, string | undefined>,
+): boolean {
+  const flag = (env[NO_UPDATE_CHECK_ENV] ?? '').trim().toLowerCase();
+  if (flag === '1' || flag === 'true') return false;
+  return settings.checkForUpdatesOnStartup !== false;
+}
 export const GITHUB_LATEST_URL =
   'https://api.github.com/repos/Vivek492005/Sunday/releases/latest';
 

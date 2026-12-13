@@ -14,6 +14,7 @@ import {
   compareSemver,
   normalizeTag,
   pickPlatformAsset,
+  shouldCheckOnStartup,
   checkForUpdates,
   downloadUpdate,
   installUpdate,
@@ -571,5 +572,25 @@ describe('downloadUpdate / installUpdate', () => {
       ),
     ).rejects.toThrow('no longer exists');
     expect(spawnImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('shouldCheckOnStartup', () => {
+  it('checks by default', () => {
+    expect(shouldCheckOnStartup({}, {})).toBe(true);
+    expect(shouldCheckOnStartup({ checkForUpdatesOnStartup: true }, {})).toBe(true);
+  });
+  it('is off when the setting is unticked', () => {
+    expect(shouldCheckOnStartup({ checkForUpdatesOnStartup: false }, {})).toBe(false);
+  });
+  it('is off when SUNDAY_NO_UPDATE_CHECK is 1 or true, whatever the setting', () => {
+    for (const v of ['1', 'true', ' TRUE ']) {
+      expect(shouldCheckOnStartup({ checkForUpdatesOnStartup: true }, { SUNDAY_NO_UPDATE_CHECK: v })).toBe(false);
+    }
+  });
+  it('ignores other values of the environment switch', () => {
+    for (const v of ['', '0', 'false', 'no']) {
+      expect(shouldCheckOnStartup({}, { SUNDAY_NO_UPDATE_CHECK: v })).toBe(true);
+    }
   });
 });

@@ -228,6 +228,8 @@ export interface SundaySettings {
   editorTabSize: number;
   editorWordWrap: boolean;
   terminalFontSize: number;
+  /** One automatic update check ~30s after startup. */
+  checkForUpdatesOnStartup: boolean;
   /** LSP servers: { "<monacoLanguageId>": ["command", ...args] } */
   lspServers: Record<string, string[]>;
 }

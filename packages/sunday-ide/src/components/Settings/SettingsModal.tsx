@@ -14,7 +14,7 @@ interface SettingDef {
   key: keyof SundaySettings;
   label: string;
   hint: string;
-  section: 'Appearance' | 'Editor' | 'Terminal';
+  section: 'Appearance' | 'Editor' | 'Terminal' | 'Privacy';
   control: 'theme' | 'number' | 'text' | 'toggle';
   min?: number;
   max?: number;
@@ -46,9 +46,14 @@ const SETTINGS_DEFS: SettingDef[] = [
     key: 'terminalFontSize', label: 'Terminal font size', hint: 'In pixels',
     section: 'Terminal', control: 'number', min: 8, max: 28, step: 0.5,
   },
+  {
+    key: 'checkForUpdatesOnStartup', label: 'Check for updates on startup',
+    hint: 'Once, 30 seconds after launch. Sends only your platform and version. Off means no automatic network request.',
+    section: 'Privacy', control: 'toggle',
+  },
 ];
 
-const SECTIONS = ['Appearance', 'Editor', 'Terminal'] as const;
+const SECTIONS = ['Appearance', 'Editor', 'Terminal', 'Privacy'] as const;
 
 export function SettingsModal() {
   const { state, dispatch } = useIde();

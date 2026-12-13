@@ -26,8 +26,13 @@ these cases — all of them caused by an explicit user action:
 ## What never happens
 
 - **No telemetry.** There is no analytics, usage reporting, or crash
-  reporting — nothing phones home, ever.
-- **No update checks.** Sunday never checks for new versions on its own.
+  reporting.
+- **One update check, which you can turn off.** About 30 seconds after
+  startup, Sunday asks whether a newer version exists, sending only your
+  platform and version number. Turn it off under **Settings → Privacy →
+  Check for updates on startup**, or set `SUNDAY_NO_UPDATE_CHECK=1`
+  (extension: `sunday.update.checkOnStartup`). This is the only request
+  Sunday makes on its own.
 - **No license/activation calls.** There is no license server.
 - **Idle means silent.** Booting sundayd, opening the extension, indexing
   the workspace, loading skills/rules/MCP config — none of this touches
@@ -59,8 +64,8 @@ You can run Sunday with no hosted provider at all:
   provider keys configured, model calls fail with a clear "missing API
   key" error instead of falling back to some default cloud.
 
-What degrades offline: nothing phones home regardless, so "offline" is
-the default posture — only the provider calls you trigger need the
+What degrades offline: nothing (with the update check off, Sunday
+makes no request on its own), so "offline" is the default posture — only the provider calls you trigger need the
 network, and with a local model even those stay on loopback.
 
 ## Evidence: the idle-silent test

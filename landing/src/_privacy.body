@@ -1,6 +1,6 @@
-  <p class="vs-legal-updated">Last updated: October 8, 2026</p>
+  <p class="vs-legal-updated">Last updated: December 13, 2026</p>
 
-  <p>Sunday is built local-first: the IDE on your machine collects <strong>no telemetry, no analytics, and no crash reports</strong> — nothing phones home. This policy explains the limited cases where data does leave your machine, what our hosted gateway stores, and your rights.</p>
+  <p>Sunday is built local-first: the IDE on your machine collects <strong>no telemetry, no analytics, and no crash reports</strong>. The only request it makes on its own is one update check at startup, which you can turn off (section 2.4). This policy explains the limited cases where data does leave your machine, what our hosted gateway stores, and your rights.</p>
 
   <h2>1. Summary</h2>
   <table class="vs-legal-table">
@@ -32,7 +32,7 @@
   </ul>
 
   <h3>2.4 Update checks</h3>
-  <p>If enabled, the IDE periodically asks the gateway whether a newer version exists. This check sends only your <strong>platform (Windows/macOS/Linux) and current version number</strong> — no personal data, no account identifier. You can disable it in settings (<code>sunday.update.checkOnStartup</code>) or check manually from the Help menu.</p>
+  <p>The desktop app (from v2.2.0) and the VS Code extension each make <strong>one update check about 30 seconds after startup</strong>. It sends only your platform (Windows/macOS/Linux) and current version number to the Sunday gateway, which may fall back to GitHub's public releases API: no personal data, no account identifier. Turn it off in the desktop app under <strong>Settings → Privacy → Check for updates on startup</strong>, by setting the environment variable <code>SUNDAY_NO_UPDATE_CHECK=1</code>, or in the extension with <code>sunday.update.checkOnStartup</code>. With it off, nothing is sent until you check by hand.</p>
 
   <h2>3. How we use the data</h2>
   <ul>

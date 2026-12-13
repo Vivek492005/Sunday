@@ -173,6 +173,7 @@ import {
   downloadUpdate,
   installUpdate,
   DEFAULT_GATEWAY_URL,
+  shouldCheckOnStartup,
 } from './updateManager.js';
 
 ipcMain.handle('sunday:update:check', async () =>
@@ -951,6 +952,8 @@ export interface SundaySettings {
   editorTabSize: number;
   editorWordWrap: boolean;
   terminalFontSize: number;
+  /** One update check ~30s after startup (see docs/PRIVACY.md). */
+  checkForUpdatesOnStartup: boolean;
 }
 
 export const DEFAULT_SETTINGS: SundaySettings = {
@@ -960,6 +963,7 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   editorTabSize: 2,
   editorWordWrap: false,
   terminalFontSize: 13,
+  checkForUpdatesOnStartup: true,
 };
 
 const SUNDAY_HOME = path.join(os.homedir(), '.sunday-ide');
@@ -1696,14 +1700,20 @@ if (!HEADLESS_MODE) {
     // Auto-update: one delayed startup check (~30s, so it never competes
     // with first paint). Only a FOUND update is pushed to the renderer;
     // failures are silent here — the dialog/palette surface them on demand.
+    // Skipped entirely when the user turned it off in Settings or set
+    // SUNDAY_NO_UPDATE_CHECK=1: then Sunday makes no request at all.
     setTimeout(() => {
-      void checkForUpdates({
-        gatewayUrl: DEFAULT_GATEWAY_URL,
-        currentVersion: app.getVersion(),
-        platform: process.platform,
-      })
+      void readSettings()
+        .then((s) => {
+          if (!shouldCheckOnStartup(s, process.env)) return undefined;
+          return checkForUpdates({
+            gatewayUrl: DEFAULT_GATEWAY_URL,
+            currentVersion: app.getVersion(),
+            platform: process.platform,
+          });
+        })
         .then((result) => {
-          if (result.available) {
+          if (result?.available) {
             mainWindow?.webContents.send('sunday:update:available', result);
           }
         })

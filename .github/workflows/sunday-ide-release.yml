@@ -44,7 +44,8 @@ jobs:
           notes="docs/releases/${GITHUB_REF_NAME#v}.md"
           [ -f "$notes" ] || { echo "::error::missing $notes"; exit 1; }
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "Release $GITHUB_REF_NAME already exists; reusing it."
+            echo "Release $GITHUB_REF_NAME already exists; reusing it and refreshing its notes."
+            gh release edit "$GITHUB_REF_NAME" --notes-file "$notes"
           else
             gh release create "$GITHUB_REF_NAME" --draft \
               --title "Sunday ${GITHUB_REF_NAME#v}" --notes-file "$notes"
