@@ -11,3 +11,6 @@ packages/hosted-gateway/data/
 # Copilot extension test simulation cache (test artifacts — never commit)
 vscode/extensions/copilot/test/simulation/cache/
 dist-electron/
+
+# Raw eval runs (publish summaries under packages/eval/published/)
+packages/eval/eval-results/
