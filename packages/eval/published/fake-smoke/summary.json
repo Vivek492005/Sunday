@@ -14,9 +14,9 @@
     "heldOut": false
   },
   "manifest": {
-    "generatedAt": "2026-12-13T05:56:11.267Z",
-    "gitCommit": "c0f68df0d631ff08d0a73268cb8ae06a3d5d36ce",
-    "gitDirty": true,
+    "generatedAt": "2026-12-13T08:27:25.979Z",
+    "gitCommit": "835f42bd8cb5df053c3b41a9a35bde1c2034e604",
+    "gitDirty": false,
     "node": "v26.7.0",
     "platform": "win32-x64",
     "packVersion": 3,
@@ -28,7 +28,7 @@
       "profile": "full",
       "repeat": 1,
       "adapter": "fake-scripted",
-      "startedAt": "2026-12-13T05:56:11.493Z",
+      "startedAt": "2026-12-13T08:27:26.132Z",
       "tasks": [
         {
           "taskId": "read-file",
@@ -38,7 +38,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 34,
+          "durationMs": 23,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -50,7 +50,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 22,
+          "durationMs": 16,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -62,7 +62,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 16,
+          "durationMs": 15,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -74,7 +74,7 @@
           "toolCalls": 2,
           "validCalls": 2,
           "toolReliability": 1,
-          "durationMs": 25,
+          "durationMs": 17,
           "requests": 2,
           "loopTriggers": 0
         },
@@ -86,7 +86,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 16,
+          "durationMs": 11,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -98,7 +98,7 @@
           "toolCalls": 3,
           "validCalls": 3,
           "toolReliability": 1,
-          "durationMs": 29,
+          "durationMs": 19,
           "requests": 3,
           "loopTriggers": 0
         },
@@ -110,7 +110,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 7604,
+          "durationMs": 6492,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -122,7 +122,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 990,
+          "durationMs": 1234,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -134,7 +134,7 @@
           "toolCalls": 0,
           "validCalls": 0,
           "toolReliability": 1,
-          "durationMs": 2,
+          "durationMs": 1,
           "requests": 0,
           "loopTriggers": 0
         },
@@ -146,7 +146,7 @@
           "toolCalls": 0,
           "validCalls": 0,
           "toolReliability": 1,
-          "durationMs": 2,
+          "durationMs": 1,
           "requests": 0,
           "loopTriggers": 0
         },
@@ -158,7 +158,7 @@
           "toolCalls": 2,
           "validCalls": 2,
           "toolReliability": 1,
-          "durationMs": 23,
+          "durationMs": 22,
           "requests": 2,
           "loopTriggers": 0
         },
@@ -182,7 +182,7 @@
           "toolCalls": 0,
           "validCalls": 0,
           "toolReliability": 1,
-          "durationMs": 169,
+          "durationMs": 180,
           "requests": 0,
           "loopTriggers": 0
         },
@@ -194,7 +194,7 @@
           "toolCalls": 8,
           "validCalls": 8,
           "toolReliability": 1,
-          "durationMs": 14648,
+          "durationMs": 13106,
           "requests": 8,
           "loopTriggers": 0
         },
@@ -206,7 +206,7 @@
           "toolCalls": 2,
           "validCalls": 2,
           "toolReliability": 1,
-          "durationMs": 20,
+          "durationMs": 15,
           "requests": 2,
           "loopTriggers": 0
         },
@@ -218,7 +218,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 15,
+          "durationMs": 11,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -230,7 +230,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 14,
+          "durationMs": 10,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -242,7 +242,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 15,
+          "durationMs": 12,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -254,7 +254,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 14,
+          "durationMs": 11,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -266,7 +266,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 19,
+          "durationMs": 14,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -278,7 +278,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 17,
+          "durationMs": 11,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -290,7 +290,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 16,
+          "durationMs": 13,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -302,7 +302,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 21,
+          "durationMs": 12,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -314,7 +314,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 16,
+          "durationMs": 11,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -326,7 +326,7 @@
           "toolCalls": 3,
           "validCalls": 3,
           "toolReliability": 1,
-          "durationMs": 43,
+          "durationMs": 38,
           "requests": 3,
           "loopTriggers": 0
         },
@@ -338,7 +338,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 20,
+          "durationMs": 13,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -350,7 +350,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 20,
+          "durationMs": 14,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -362,7 +362,7 @@
           "toolCalls": 5,
           "validCalls": 5,
           "toolReliability": 1,
-          "durationMs": 61,
+          "durationMs": 44,
           "requests": 5,
           "loopTriggers": 0
         },
@@ -374,7 +374,7 @@
           "toolCalls": 2,
           "validCalls": 2,
           "toolReliability": 1,
-          "durationMs": 28,
+          "durationMs": 22,
           "requests": 2,
           "loopTriggers": 0
         },
@@ -386,7 +386,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 17,
+          "durationMs": 12,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -398,7 +398,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 37,
+          "durationMs": 12,
           "requests": 1,
           "loopTriggers": 0
         }
@@ -409,7 +409,7 @@
       "profile": "full",
       "repeat": 2,
       "adapter": "fake-scripted",
-      "startedAt": "2026-12-13T05:56:35.861Z",
+      "startedAt": "2026-12-13T08:27:47.771Z",
       "tasks": [
         {
           "taskId": "read-file",
@@ -419,7 +419,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 8,
+          "durationMs": 9,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -431,7 +431,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 16,
+          "durationMs": 12,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -443,7 +443,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 14,
+          "durationMs": 12,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -455,7 +455,7 @@
           "toolCalls": 2,
           "validCalls": 2,
           "toolReliability": 1,
-          "durationMs": 21,
+          "durationMs": 15,
           "requests": 2,
           "loopTriggers": 0
         },
@@ -467,7 +467,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 15,
+          "durationMs": 13,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -479,7 +479,7 @@
           "toolCalls": 3,
           "validCalls": 3,
           "toolReliability": 1,
-          "durationMs": 30,
+          "durationMs": 21,
           "requests": 3,
           "loopTriggers": 0
         },
@@ -491,7 +491,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 7766,
+          "durationMs": 6415,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -503,7 +503,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 1332,
+          "durationMs": 1181,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -515,7 +515,7 @@
           "toolCalls": 0,
           "validCalls": 0,
           "toolReliability": 1,
-          "durationMs": 1,
+          "durationMs": 2,
           "requests": 0,
           "loopTriggers": 0
         },
@@ -539,7 +539,7 @@
           "toolCalls": 2,
           "validCalls": 2,
           "toolReliability": 1,
-          "durationMs": 28,
+          "durationMs": 22,
           "requests": 2,
           "loopTriggers": 0
         },
@@ -551,7 +551,7 @@
           "toolCalls": 0,
           "validCalls": 0,
           "toolReliability": 1,
-          "durationMs": 2,
+          "durationMs": 1,
           "requests": 0,
           "loopTriggers": 0
         },
@@ -563,7 +563,7 @@
           "toolCalls": 0,
           "validCalls": 0,
           "toolReliability": 1,
-          "durationMs": 174,
+          "durationMs": 171,
           "requests": 0,
           "loopTriggers": 0
         },
@@ -575,7 +575,7 @@
           "toolCalls": 8,
           "validCalls": 8,
           "toolReliability": 1,
-          "durationMs": 15579,
+          "durationMs": 12871,
           "requests": 8,
           "loopTriggers": 0
         },
@@ -587,7 +587,7 @@
           "toolCalls": 2,
           "validCalls": 2,
           "toolReliability": 1,
-          "durationMs": 18,
+          "durationMs": 15,
           "requests": 2,
           "loopTriggers": 0
         },
@@ -599,7 +599,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 13,
+          "durationMs": 12,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -611,7 +611,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 12,
+          "durationMs": 11,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -623,7 +623,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 12,
+          "durationMs": 10,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -635,7 +635,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 12,
+          "durationMs": 9,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -659,7 +659,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 15,
+          "durationMs": 11,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -671,7 +671,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 12,
+          "durationMs": 11,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -683,7 +683,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 11,
+          "durationMs": 10,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -695,7 +695,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 13,
+          "durationMs": 11,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -707,7 +707,7 @@
           "toolCalls": 3,
           "validCalls": 3,
           "toolReliability": 1,
-          "durationMs": 37,
+          "durationMs": 34,
           "requests": 3,
           "loopTriggers": 0
         },
@@ -719,7 +719,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 17,
+          "durationMs": 19,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -731,7 +731,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 15,
+          "durationMs": 14,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -743,7 +743,7 @@
           "toolCalls": 5,
           "validCalls": 5,
           "toolReliability": 1,
-          "durationMs": 50,
+          "durationMs": 53,
           "requests": 5,
           "loopTriggers": 0
         },
@@ -755,7 +755,7 @@
           "toolCalls": 2,
           "validCalls": 2,
           "toolReliability": 1,
-          "durationMs": 25,
+          "durationMs": 22,
           "requests": 2,
           "loopTriggers": 0
         },
@@ -767,7 +767,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 14,
+          "durationMs": 11,
           "requests": 1,
           "loopTriggers": 0
         },
@@ -779,7 +779,7 @@
           "toolCalls": 1,
           "validCalls": 1,
           "toolReliability": 1,
-          "durationMs": 11,
+          "durationMs": 13,
           "requests": 1,
           "loopTriggers": 0
         }

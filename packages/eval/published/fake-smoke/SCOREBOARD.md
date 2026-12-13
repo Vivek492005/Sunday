@@ -1,6 +1,6 @@
 # Sunday Eval Scoreboard
 
-> Generated 2026-12-13T05:56:11.267Z · task pack v3 · 54 task-runs pooled
+> Generated 2026-12-13T08:27:25.979Z · task pack v3 · 54 task-runs pooled
 
 Public, reproducible model benchmark for Sunday agents: every model runs
 the same versioned task pack with fixed seeds and hidden checkers.
@@ -11,7 +11,7 @@ loop-trigger rate replays each transcript through the F2 LoopGuard.
 
 | Model | Profile | Runs | Tasks | Pass rate | 95% interval | Tool reliability | Median time | Cost / success | Loop-trigger rate |
 |---|---|---|---|---|---|---|---|---|---|
-| fake-scripted | full | 2 | 27 | 100.0% (range 100.0%–100.0%) | 87.5%–100.0% | 100.0% | 18ms | 1.7 req | 0.0% |
+| fake-scripted | full | 2 | 27 | 100.0% (range 100.0%–100.0%) | 87.5%–100.0% | 100.0% | 14ms | 1.7 req | 0.0% |
 
 ## Per-category pass rates
 
@@ -52,7 +52,7 @@ _Pass rates pool repeats; the range in brackets is the spread between repeats._
 | Adapter | fake |
 | Models | `fake-scripted` |
 | Profiles × repeats | full × 2 |
-| Git commit | `c0f68df0d631` (uncommitted changes) |
+| Git commit | `835f42bd8cb5` |
 | Node / platform | v26.7.0 / win32-x64 |
 | Task pack | v3, sha256 `9e899767f4e82ae1` |
 
