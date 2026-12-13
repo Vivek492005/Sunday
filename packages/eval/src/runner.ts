@@ -10,17 +10,20 @@ import { join } from 'node:path';
 import { TASKS } from './tasks.js';
 import { countLoopTriggers } from './loopCounting.js';
 import { judgeTask, splitCounts, taskKind } from './scoring.js';
-import type { BenchmarkReport, ModelAdapter, ScoreMetadata, TaskResult } from './types.js';
+import type { BenchmarkReport, EvalTask, ModelAdapter, ScoreMetadata, TaskResult } from './types.js';
 
 export interface RunOptions {
   /** Subset of task ids; default = all. */
   tasks?: string[];
+  /** Run exactly these tasks instead of the public pack (e.g. public + held-out). */
+  taskList?: EvalTask[];
   /** Where to write report.json + RESULTS.md. Default: ./eval-results/<timestamp> */
   outDir?: string;
 }
 
 export async function runBenchmark(adapter: ModelAdapter, opts: RunOptions = {}): Promise<BenchmarkReport> {
-  const tasks = opts.tasks ? TASKS.filter((t) => opts.tasks!.includes(t.id)) : TASKS;
+  const pool = opts.taskList ?? TASKS;
+  const tasks = opts.tasks ? pool.filter((t) => opts.tasks!.includes(t.id)) : pool;
   if (tasks.length === 0) throw new Error('no eval tasks selected');
 
   const startedAt = new Date().toISOString();

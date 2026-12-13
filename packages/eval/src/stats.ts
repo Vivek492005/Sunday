@@ -91,6 +91,22 @@ export function taskBootstrapCI(outcomes: TaskOutcomes, seed = 1): Interval {
   return bootstrapMeanCI([...perTaskRates(outcomes).values()], { seed });
 }
 
+/**
+ * Pass-rate interval at the task level. One repeat: Wilson over tasks. With
+ * repeats: the union of the task bootstrap and a Wilson interval over the
+ * distinct tasks (k = sum of per-task pass rates). The bootstrap collapses to
+ * zero width when every task passes (or fails); Wilson keeps the honest
+ * small-sample width there, and the union keeps the between-repeat spread.
+ */
+export function taskLevelCI(outcomes: TaskOutcomes, seed = 1): Interval {
+  const rates = [...perTaskRates(outcomes).values()];
+  const repeated = [...outcomes.values()].some((p) => p.length > 1);
+  const w = wilson(rates.reduce((a, b) => a + b, 0), rates.length);
+  if (!repeated) return w;
+  const b = taskBootstrapCI(outcomes, seed);
+  return { low: Math.min(w.low, b.low), high: Math.max(w.high, b.high) };
+}
+
 /** Two-sided exact binomial (sign) test, p = 0.5: McNemar on discordant pairs. */
 export function mcnemarExact(onlyA: number, onlyB: number): number {
   const n = onlyA + onlyB;

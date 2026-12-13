@@ -7,3 +7,4 @@ export * from './taskPack.js';
 export * from './loopCounting.js';
 export * from './scoreboard.js';
 export * from './routerFeed.js';
+export * from './publish.js';

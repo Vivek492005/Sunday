@@ -12,8 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
   pairedComparison,
-  taskBootstrapCI,
-  wilson,
+  taskLevelCI,
   type Interval,
   type PairedComparison,
   type TaskOutcomes,
@@ -61,8 +60,8 @@ export interface ModelScore {
   distinctTasks: number;
   /** 95% interval for the pass rate (see `ciMethod`). */
   passRateCI: Interval;
-  /** `wilson` for one run; `task-bootstrap` when tasks have repeats. */
-  ciMethod: 'wilson' | 'task-bootstrap';
+  /** `wilson` for one run; `wilson+task-bootstrap` (union) with repeats. */
+  ciMethod: 'wilson' | 'wilson+task-bootstrap';
   /** How many runs were pooled. */
   runs: number;
   packVersion: number;
@@ -174,9 +173,7 @@ export function aggregateModelRuns(runs: ScoreboardRun[]): ModelScore {
   // Repeats of one task are correlated, so the interval resamples tasks.
   const outcomes = taskOutcomes(runs);
   const repeated = [...outcomes.values()].some((p) => p.length > 1);
-  const passRateCI = repeated
-    ? taskBootstrapCI(outcomes)
-    : wilson([...outcomes.values()].filter((p) => p[0]).length, outcomes.size);
+  const passRateCI = taskLevelCI(outcomes);
 
   const looped = pooled.filter((t) => (t.loopTriggers ?? 0) > 0).length;
   const totalLoopTriggers = pooled.reduce((s, t) => s + (t.loopTriggers ?? 0), 0);
@@ -197,7 +194,7 @@ export function aggregateModelRuns(runs: ScoreboardRun[]): ModelScore {
     profile,
     distinctTasks: outcomes.size,
     passRateCI,
-    ciMethod: repeated ? 'task-bootstrap' : 'wilson',
+    ciMethod: repeated ? 'wilson+task-bootstrap' : 'wilson',
     runs: runs.length,
     packVersion,
     total,
@@ -354,9 +351,10 @@ export function renderScoreboard(
     '- **Task pack**: versioned (`TASK_PACK_VERSION`), fixed seeds, deterministic fixtures;',
     '  checkers run in-process and are never visible to the model under test.',
     '- **Pass** = the hidden checker accepted the resulting workspace state.',
-    '- **95% interval**: Wilson score interval for a single run. With repeats, a',
-    '  bootstrap over tasks (10,000 resamples, fixed seed), because repeats of one',
-    '  task are not independent samples.',
+    '- **95% interval**: Wilson score interval over tasks for a single run. With',
+    '  repeats, the union of a bootstrap over tasks (10,000 resamples, fixed seed)',
+    '  and Wilson over the distinct tasks: repeats of one task are not independent',
+    '  samples, and the bootstrap alone collapses when every task passes.',
     '- **Sunday vs bare**: per-task difference of mean pass rate, bootstrap interval',
     '  over tasks, and an exact McNemar test on the first repeat of each task.',
     '- **Tool reliability** = fraction of tool calls that were schema-valid and error-free.',

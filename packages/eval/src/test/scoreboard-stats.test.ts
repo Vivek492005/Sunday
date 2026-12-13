@@ -36,7 +36,7 @@ describe('scoreboard intervals', () => {
 
     const rep = [1, 2, 3].map(() => run('m', 'full', (i) => i < 10));
     const [many] = buildScoreboard(rep);
-    expect(many.ciMethod).toBe('task-bootstrap');
+    expect(many.ciMethod).toBe('wilson+task-bootstrap');
     expect(many.distinctTasks).toBe(N);
     expect(many.total).toBe(3 * N);
   });

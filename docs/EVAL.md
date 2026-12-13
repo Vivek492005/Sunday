@@ -40,6 +40,51 @@ every agent task (set up the fixture, do nothing, run the checker) and fails if
 any checker passes. A new task that measures the fixture instead of the agent
 cannot be added by accident.
 
+## Publishing a run (E8)
+
+One command runs a config and writes a reviewable result:
+
+```sh
+pnpm --filter @sunday/eval build
+pnpm --filter @sunday/eval eval:publish -- --config configs/fake-smoke.json
+pnpm --filter @sunday/eval eval:publish -- --render published/fake-smoke --check
+```
+
+A config (`packages/eval/configs/<name>.json`) pins what runs:
+
+```json
+{
+  "name": "2027-01-live",
+  "adapter": "live",
+  "models": ["<exact model id>", "<exact model id>", "<exact model id>"],
+  "profiles": ["full", "bare"],
+  "repeats": 5,
+  "tasks": "all",
+  "heldOut": true
+}
+```
+
+The output (`packages/eval/published/<name>/`) is `summary.json` (per-task
+outcomes and a manifest with the git commit, Node version and a hash of the
+task pack including its checker code) and `SCOREBOARD.md`, rendered from the
+summary alone. Live runs are sampled, so re-running a config gives new numbers
+within the reported intervals; the table itself is exactly re-derivable, and a
+test fails if any published table does not match its data.
+
+### Held-out tasks (leakage check)
+
+The public task pack may be in newer models' training data. Keep about 8
+freshly written tasks **outside this repository** and point
+`SUNDAY_EVAL_HELDOUT_DIR` at their folder. It must contain `tasks.mjs`
+exporting `TASKS` in the same shape as `packages/eval/src/tasks.ts`
+(including a `script`, which proves the task is solvable).
+
+- The loader refuses a folder inside the repository.
+- Held-out results are published under opaque ids (`heldout-<hash>`), with
+  no titles or prompts, and a hash of the held-out pack in the manifest.
+- `SCOREBOARD.md` shows public and held-out pass rates side by side. A much
+  lower held-out rate suggests the public pack leaked.
+
 ## Bare baseline profile (E3)
 
 To measure what Sunday adds, run the same model twice on the same tasks:

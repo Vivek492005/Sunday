@@ -19,7 +19,10 @@ export interface TaskPackInfo {
 }
 
 /** Throw unless the task pack satisfies every F12 structural invariant. */
-export function validateTaskPack(tasks: EvalTask[]): TaskPackInfo {
+export function validateTaskPack(
+  tasks: EvalTask[],
+  opts: { requireAllCategories?: boolean } = {},
+): TaskPackInfo {
   if (tasks.length === 0) throw new Error('task pack is empty');
   if (!Number.isInteger(TASK_PACK_VERSION) || TASK_PACK_VERSION < 1) {
     throw new Error(`invalid TASK_PACK_VERSION: ${TASK_PACK_VERSION}`);
@@ -46,7 +49,9 @@ export function validateTaskPack(tasks: EvalTask[]): TaskPackInfo {
   }
 
   const counts = categoryCounts(tasks);
-  const missing = REQUIRED_TASK_CATEGORIES.filter((c) => (counts[c] ?? 0) === 0);
+  // A small held-out pack need not cover every category; the public pack must.
+  const missing =
+    opts.requireAllCategories === false ? [] : REQUIRED_TASK_CATEGORIES.filter((c) => (counts[c] ?? 0) === 0);
   if (missing.length > 0) {
     throw new Error(`task pack missing required categories: ${missing.join(', ')}`);
   }

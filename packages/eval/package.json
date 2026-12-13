@@ -20,6 +20,7 @@
     "build": "tsc -p tsconfig.json",
     "eval": "node dist/cli.js run",
     "eval:live-baseline": "node dist/live-baseline.js",
+    "eval:publish": "node dist/cli.js publish",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint src"

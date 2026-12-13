@@ -14,7 +14,13 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FakeModelAdapter, SundaydAdapter, isLiveRequested } from './adapters.js';
+import {
+  FakeModelAdapter,
+  LiveBaselineAdapter,
+  SundaydAdapter,
+  detectProviderKeys,
+  isLiveRequested,
+} from './adapters.js';
 import { parseSandboxOption } from './sandboxOption.js';
 import { runBenchmark } from './runner.js';
 import { TASKS } from './tasks.js';
@@ -28,6 +34,15 @@ import {
   type ScoreboardTask,
 } from './scoreboard.js';
 import { writeQualityFeed } from './routerFeed.js';
+import {
+  HELDOUT_ENV,
+  checkPublished,
+  executeConfig,
+  loadHeldOutTasks,
+  parseRunConfig,
+  renderPublished,
+  writePublished,
+} from './publish.js';
 
 const [, , cmd, ...rest] = process.argv;
 
@@ -42,6 +57,8 @@ function usage(): void {
   console.log('usage:');
   console.log('  sunday-eval run [--live] [--tasks id1,id2] [--out dir] [--sandbox off|docker|bubblewrap] [--sandbox-image <image>]');
   console.log('  sunday-eval scoreboard --runs <dir> --out <markdown> [--feed <json>]');
+  console.log('  sunday-eval publish --config configs/<name>.json [--out published/<name>]');
+  console.log('  sunday-eval publish --render published/<name> [--check]');
   console.log(`available tasks: ${TASKS.map((t) => t.id).join(', ')}`);
   console.log('');
   console.log('sandbox (F12): eval task scripts are dev-authored; by default their');
@@ -169,7 +186,58 @@ async function runScoreboard(): Promise<void> {
   }
 }
 
+/** E8: run a config into published/<name>, or re-render / check a published table. */
+async function runPublish(): Promise<void> {
+  const render = flag('--render');
+  if (render) {
+    if (rest.includes('--check')) {
+      const problem = checkPublished(render);
+      if (problem) {
+        console.error(problem);
+        process.exit(1);
+      }
+      console.log(`publish: ${render}/SCOREBOARD.md matches its data`);
+      return;
+    }
+    const { readFileSync: read, writeFileSync: write } = await import('node:fs');
+    const summary = JSON.parse(read(join(render, 'summary.json'), 'utf8'));
+    write(join(render, 'SCOREBOARD.md'), renderPublished(summary));
+    console.log(`publish: re-rendered ${render}/SCOREBOARD.md`);
+    return;
+  }
+  const configPath = flag('--config');
+  if (!configPath) {
+    console.error('publish: --config <file> or --render <published dir> is required');
+    process.exit(1);
+  }
+  const config = parseRunConfig(JSON.parse(readFileSync(configPath, 'utf8')));
+  const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+  if (config.adapter === 'live' && detectProviderKeys().length === 0) {
+    console.error('publish: live runs need OPENROUTER_API_KEY or GROQ_API_KEY in the environment');
+    process.exit(1);
+  }
+  const heldOutTasks = config.heldOut ? await loadHeldOutTasks(process.env[HELDOUT_ENV] ?? '', repoRoot) : undefined;
+  const cliPath = fileURLToPath(new URL('../../sundayd/dist/cli.js', import.meta.url));
+  const summary = await executeConfig(config, {
+    repoRoot,
+    heldOutTasks,
+    rawDir: join(process.cwd(), 'eval-results', `publish-${config.name}-${Date.now()}`),
+    makeAdapter: (model, profile) =>
+      config.adapter === 'live'
+        ? new LiveBaselineAdapter(cliPath, { model, profile, taskTimeoutMs: config.taskTimeoutMs })
+        : new FakeModelAdapter(),
+  });
+  const out = flag('--out') ?? join('published', config.name);
+  writePublished(out, summary);
+  if (summary.manifest.gitDirty) console.log('publish: note — the checkout had uncommitted changes (recorded in the manifest)');
+  console.log(`publish: ${summary.runs.length} run(s) → ${out}/summary.json and SCOREBOARD.md`);
+}
+
 async function main(): Promise<void> {
+  if (cmd === 'publish') {
+    await runPublish();
+    return;
+  }
   if (cmd === 'scoreboard') {
     await runScoreboard();
     return;

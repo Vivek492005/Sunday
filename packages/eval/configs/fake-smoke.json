@@ -1,0 +1,10 @@
+{
+  "name": "fake-smoke",
+  "description": "Scripted adapter, all public tasks, 2 repeats. Tests the harness and checkers, not a model.",
+  "adapter": "fake",
+  "models": ["fake-scripted"],
+  "profiles": ["full"],
+  "repeats": 2,
+  "tasks": "all",
+  "heldOut": false
+}
