@@ -54,6 +54,34 @@ SUNDAY_SMOKE=1 xvfb-run -a ./node_modules/.bin/electron --no-sandbox .
 
 Set `SUNDAY_SMOKE_SHOT=/path/shot.png` to also capture a screenshot.
 
+### End-to-end feature check
+
+`pnpm --filter sunday-ide feature-check` launches the built app against a
+throwaway git workspace and an isolated home folder, then drives it with real
+mouse and keyboard input over the Chrome DevTools Protocol. Each result is
+checked against the files on disk:
+
+| Check | What it proves |
+|---|---|
+| app shell renders | window, activity rail and status bar mount |
+| open folder | the workspace tree shows `src/` and `README.md` |
+| open file | clicking a file opens a tab and Monaco shows its text |
+| unsaved marker | typing sets the tab's dirty dot |
+| Ctrl+S | the edit is on disk |
+| search | the Search view finds text across files |
+| source control | the modified file is listed |
+| git stage and commit | the commit is in `git log` |
+| command palette | Ctrl+Shift+P opens it with commands; Escape closes it |
+| terminal | a pty runs `echo` and returns the output |
+| importer | detects `CLAUDE.md` and plans `AGENTS.md` (no write) |
+| policy | `rm -rf /` is denied, `git status` is allowed |
+| console | no errors or uncaught exceptions |
+
+Run `pnpm --filter sunday-ide build` first. Exit code 0 means every check
+passed; `--keep` leaves the temp folders for inspection. The only test seam
+replaces the native Open Folder dialog, which automation cannot click.
+Verified on Windows; Linux needs a display (`xvfb-run -a`).
+
 ## Roadmap
 
 **Wave 2 — done:** Sunday Agent panel (chat, 4 modes, model picker, F1

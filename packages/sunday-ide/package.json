@@ -41,6 +41,7 @@
     "lint": "eslint src electron scripts",
     "start": "electron .",
     "test": "vitest run",
+    "feature-check": "node scripts/feature-check.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
     "package:win": "electron-builder --win --config electron-builder.yml"
   },
