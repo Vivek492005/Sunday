@@ -357,14 +357,15 @@ This is a pnpm monorepo. Each package is independently versioned and tested.
 ### Prerequisites
 
 - **Node.js** ≥ 22
-- **pnpm** ≥ 10
+- **pnpm** 9 (the repo pins `pnpm@9.15.0`; `corepack enable` picks it up)
 - **Git**
 
 ### Setup
 
 ```sh
-# Clone
-git clone https://github.com/Vivek492005/Sunday.git
+# Clone (on Windows, keep long paths on: the deepest file is 193 characters
+# below the repo root, so most clone folders hit the 260-character limit)
+git clone -c core.longpaths=true https://github.com/Vivek492005/Sunday.git
 cd Sunday
 
 # Install (frozen lockfile for reproducibility)

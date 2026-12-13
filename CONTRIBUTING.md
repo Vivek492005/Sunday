@@ -2,7 +2,9 @@
 
 ## Setup
 
-Node ≥ 22, pnpm 9.
+Node ≥ 22, pnpm 9 (pinned to 9.15.0 in `package.json`). On Windows, clone with
+`git clone -c core.longpaths=true …`: some vendored VS Code paths are 193
+characters deep, and a normal clone fails at the 260-character path limit.
 
 ```sh
 pnpm install
@@ -35,6 +37,6 @@ Build sequentially: parallel `tsc` runs OOM on small VMs.
 
 ## Benchmarks
 
-`pnpm --filter @sunday/eval eval` runs the 10-task harness (no API keys needed).
+`pnpm --filter @sunday/eval eval` runs the 33-task harness (no API keys needed).
 For live-model numbers: `SUNDAY_EVAL_LIVE=1` with provider keys configured.
 Record per-model baselines in the release notes.
