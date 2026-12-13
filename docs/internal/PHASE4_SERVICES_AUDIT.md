@@ -119,7 +119,7 @@ Startup +30s (if sunday.update.checkOnStartup) or manual `sunday.checkForUpdates
 
 | # | Issue | Severity | File:Line |
 |---|-------|----------|------------|
-| 1 | **Version source was wrong until today.** `currentVersion` comes from the extension's own `packageJSON.version` (extension.ts:97). The beta.3→beta.5 bump (commit b3f2b5f2, 2026-10-12) fixed this, but it proves version bumps are manual and error-prone. Recommend a CI check that `package.json` version matches the release tag. | P1 (fixed, needs guard) | extension.ts:97 |
+| 1 | **Version source was wrong until today.** `currentVersion` comes from the extension's own `packageJSON.version` (extension.ts:97). The beta.3→beta.5 bump (commit dccdb1c5, 2026-10-12) fixed this, but it proves version bumps are manual and error-prone. Recommend a CI check that `package.json` version matches the release tag. | P1 (fixed, needs guard) | extension.ts:97 |
 | 2 | **No signature/hash verification on download.** The installer downloads the asset from `downloadUrl` and runs it. If the gateway is compromised (or DNS hijacked), arbitrary code execution. At minimum, verify a SHA256 hash from the gateway response. | P0 | update/installer.ts:40-50 |
 | 3 | **Windows installer flow untested in this audit.** `installWindows()` spawns the installer and quits the IDE — needs real-machine verification (can't test on this Linux VM). | P1 | update/installer.ts |
 | 4 | **Beta channel depends on gateway correctly parsing versions.** The gateway's `normalizeTag` maps `ide-v1.0.0-beta.5` → `1.0.0-beta.5`. If a future tag format changes, beta users stop getting updates silently. | P2 | hosted-gateway/src/server.ts:457 |

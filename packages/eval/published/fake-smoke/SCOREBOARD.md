@@ -52,7 +52,7 @@ _Pass rates pool repeats; the range in brackets is the spread between repeats._
 | Adapter | fake |
 | Models | `fake-scripted` |
 | Profiles × repeats | full × 2 |
-| Git commit | `835f42bd8cb5` |
+| Git commit | `70bb9280e066` |
 | Node / platform | v26.7.0 / win32-x64 |
 | Task pack | v3, sha256 `9e899767f4e82ae1` |
 

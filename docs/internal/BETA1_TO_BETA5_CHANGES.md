@@ -1,6 +1,6 @@
 # Beta.1 → Beta.5: Change Analysis & Integration Plan
 
-**Range:** `81c32c25` (Beta.1, working) → `9957a85f` (current HEAD)
+**Range:** `38496ee8` (Beta.1, working) → `a6b3fbdc` (current HEAD)
 **Total commits:** 144
 **Date of analysis:** 2026-10-09
 
@@ -28,56 +28,56 @@
 ## 2. User-Facing Features Added Since Beta.1
 
 ### 🔥 Engagement / Gamification
-- **Coding streaks** (`26833d89`) — streak tracking for meaningful actions (commits,
+- **Coding streaks** (`c6e24362`) — streak tracking for meaningful actions (commits,
   30+ min active edits, merged PRs, successful AI tasks); status bar `🔥 N`;
   Streak Freeze (1 per 7 days, max 3); Vacation Mode (14 days/year);
   milestone progress + at-risk notifications
-- **Streak bonus quota** (`94423919`) — sends `X-Sunday-Streak-Days` header;
+- **Streak bonus quota** (`4f6e6b34`) — sends `X-Sunday-Streak-Days` header;
   gateway bonus tiers: 7d → +100/day, 14d → +200/day, 30d → +500/day
 
 ### 🔐 Auth & Admin
-- **Separate admin gateway** (`b432119c`) — `POST /admin/login|logout|refresh`,
+- **Separate admin gateway** (`f124bffe`) — `POST /admin/login|logout|refresh`,
   `GET /admin/me`; allowlist via `SUNDAY_ADMIN_EMAILS`; 8h sessions; audit logs
-- **Account-switch protection** (`059ca326`) — max 2 distinct accounts per
+- **Account-switch protection** (`567fc59f`) — max 2 distinct accounts per
   provider per machine per 24h (anti-Sybil); paid bypass
-- **Sunday session issuance** (`a44572d5`) — Google sign-in exchanges token for
+- **Sunday session issuance** (`ca997a37`) — Google sign-in exchanges token for
   Sunday gateway session; auto-refresh; Google-only fallback when gateway down
-- **Account status bar UI** (`1347c587`) — Sunday account status bar shell
-- **GitHub sign-in option** (`cec5c1b7`) — sign-in menu offers Google + GitHub
-- **One-click repo import** (`7d388bab`) — `sunday.github.cloneRepo`
+- **Account status bar UI** (`bb9f28a8`) — Sunday account status bar shell
+- **GitHub sign-in option** (`a1d43057`) — sign-in menu offers Google + GitHub
+- **One-click repo import** (`b82269b5`) — `sunday.github.cloneRepo`
 
 ### 🔄 Auto-Update
-- **Beta channel support** (`20669ffa`) — beta installs check `/releases` list
+- **Beta channel support** (`e91ceb70`) — beta installs check `/releases` list
   (not `/releases/latest`); `normalizeTag()` maps `ide-v1.0.0-beta.N`;
   stable users never offered betas
-- **Auto-update endpoint** (`974cf306`, `b4073212`, `42bbe055`) — gateway
+- **Auto-update endpoint** (`02bed0da`, `2c73bf57`, `e855d6c4`) — gateway
   `GET /updates/check` with retry + rate-limit handling
-- **IDE auto-update UI** (`a606d80a`) — check, notify, one-click install
+- **IDE auto-update UI** (`8ce3adb1`) — check, notify, one-click install
 
 ### 🤖 Agent Features (extension)
-- Mission-control dashboard (`623d17a2`), scheduler/cron tasks (`fe5e70e6`),
+- Mission-control dashboard (`e7cc837d`), scheduler/cron tasks (`919ffb7d`),
   personalization B1–B5 (AGENTS.md, style inference, templates, modes, memory
-  learning — `0a7cbdbb`, `d8d4b0e7`, `6671eff0`, `2c978515`, `1b500608`),
-  artifacts panel (`739481d5`), best-of-n (`551ee599`), cloud tasks (`bef743e5`),
-  E2E session sync (`7a6b0411`, `4b56866d`), usage dashboard (`a13c88bd`,
-  `297fdbfa`), entitlements (`72f72a18`, `f089d55f`, `094755d2`),
-  swarm/orchestrator (`17006d9f`), proactive mode (`0e4824fb`),
-  learning loop (`ed144a25`), Second Brain (`1e925edb`),
-  repo onboarding (`5ea296be`), design-to-code (`6a05a0f7`),
-  F1–F4 views (`9612b9d5`)
-- **Zero-config AI** (`24cca38f`, `8d3249f3`) — hosted gateway, GitHub/Google/MS
+  learning — `12613795`, `023f9d49`, `4f2dfb3d`, `1eb1e63c`, `a4731868`),
+  artifacts panel (`10118a5e`), best-of-n (`3a8f9f49`), cloud tasks (`8be8a619`),
+  E2E session sync (`92750e82`, `8050f64d`), usage dashboard (`bf612140`,
+  `610a0b7e`), entitlements (`a3e3f50a`, `5d603349`, `9386c9d9`),
+  swarm/orchestrator (`c1e289e4`), proactive mode (`bbe3fcb2`),
+  learning loop (`ee53aded`), Second Brain (`e9c84860`),
+  repo onboarding (`c10be5e5`), design-to-code (`8127693c`),
+  F1–F4 views (`ccb2c407`)
+- **Zero-config AI** (`3f904200`, `309a1599`) — hosted gateway, GitHub/Google/MS
   OAuth free tier (200 req/day)
 
 ### 🖥️ IDE / Workbench
-- Open VSX as extension gallery (`79fb99f7`)
-- Sunday logo app icons (`c2ec2a8b`)
-- Google OAuth client ID baked in (`4ea67042`, `b01a6877`)
-- Extension activation hardening (`3ca80ecb`) — defensive try/catch around
+- Open VSX as extension gallery (`8136ff1e`)
+- Sunday logo app icons (`1b134649`)
+- Google OAuth client ID baked in (`639c12a7`, `545da720`)
+- Extension activation hardening (`45c3491f`) — defensive try/catch around
   streak + GitHub command registration
 
 ### 🔧 CI / Release Process
-- `skip_extension` diagnostic flag (`9957a85f`)
-- Disabled CI auto-upload of release assets — manual releases only (`3755b9f9`)
+- `skip_extension` diagnostic flag (`a6b3fbdc`)
+- Disabled CI auto-upload of release assets — manual releases only (`46a300df`)
 - Build-before-test, Windows path fixes, secret-scan exclusions
 
 ---
@@ -88,11 +88,11 @@ Only 12 commits touch `vscode/`. Ranked by black-screen risk:
 
 ### 🔴 HIGH RISK
 
-**`dd29d944` — "IDE: remove defaultChatAgent" (Oct 7)**
+**`d7ab19b7` — "IDE: remove defaultChatAgent" (Oct 7)**
 - File: `vscode/product.json` (69 deletions — entire `defaultChatAgent` block)
 - **This is the black-screen root cause** (see §4).
 
-**`ef386522` — added `vscode/extensions/sunday-google-auth/` (Oct 7)**
+**`650059df` — added `vscode/extensions/sunday-google-auth/` (Oct 7)**
 - New built-in extension compiled into the fork (package.json, extension.ts).
 - Risk: a malformed new built-in extension can break packaging/startup.
 - Assessment: package.json is valid; extension builds clean in CI.
@@ -102,25 +102,25 @@ Only 12 commits touch `vscode/`. Ranked by black-screen risk:
 
 ### 🟡 MEDIUM RISK
 
-**`a44572d5` — Sunday session issuance (Phase 9.a)**
+**`ca997a37` — Sunday session issuance (Phase 9.a)**
 - `vscode/extensions/sunday-google-auth/`: new `session.ts`, `tsconfig.json`,
   `package-lock.json`; rewrote parts of `extension.ts`.
 - Risk: auth-provider bugs surface at sign-in, not at window open. No
   startup path touched. LOW for black screen, MEDIUM for sign-in regressions.
 
-**`1347c587` — Sunday Account status bar UI shell**
+**`bb9f28a8` — Sunday Account status bar UI shell**
 - Touches `sunday-google-auth` package.json + extension.ts.
 - Status-bar contribution activates on window load. A throw in the
   status-bar provider could spam errors but not black-screen (extension host
   is a separate process). LOW for black screen.
 
-**`8291c957` — "remove stale Copilot refs from product.json"**
+**`e257596c` — "remove stale Copilot refs from product.json"**
 - Emptied `trustedExtensionAuthAccess.github`, `builtInExtensionsEnabledWithAutoUpdates`,
   set `voiceWsUrl: ""`.
 - Risk: empty arrays / empty string are valid values; no unguarded
   dereference found for these keys. LOW.
 
-**`79fb99f7` — Open VSX gallery config**
+**`8136ff1e` — Open VSX gallery config**
 - Rewrote `product.json` (tabs→spaces) + gallery URLs.
 - Content-equivalent; valid JSON. LOW.
 
@@ -128,11 +128,11 @@ Only 12 commits touch `vscode/`. Ranked by black-screen risk:
 
 | Commit | Change | Why safe |
 |---|---|---|
-| `5c4835db` | Removed broken copilot `.sqlite` test cache files | Deletions of test fixtures only |
-| `c2ec2a8b` | Sunday logo icons (ico/icns/png) | Binary assets; installer picks them up, no code path |
-| `cd9f4524` | Revoke refresh token on Google sign-out | Sign-out flow only |
-| `4ea67042` / `b01a6877` | Google OAuth client ID updates | String constant changes |
-| `059ca326` | Account-switch: `vscode.env.machineId` passed in sign-in flow | Sign-in flow only; guarded by server response |
+| `c94acf1c` | Removed broken copilot `.sqlite` test cache files | Deletions of test fixtures only |
+| `1b134649` | Sunday logo icons (ico/icns/png) | Binary assets; installer picks them up, no code path |
+| `1316c2dd` | Revoke refresh token on Google sign-out | Sign-out flow only |
+| `639c12a7` / `545da720` | Google OAuth client ID updates | String constant changes |
+| `567fc59f` | Account-switch: `vscode.env.machineId` passed in sign-in flow | Sign-in flow only; guarded by server response |
 
 ---
 
@@ -140,7 +140,7 @@ Only 12 commits touch `vscode/`. Ranked by black-screen risk:
 
 ### The crash chain
 
-1. **Commit `dd29d944`** (Oct 7, 07:16 UTC) deleted the entire `defaultChatAgent`
+1. **Commit `d7ab19b7`** (Oct 7, 07:16 UTC) deleted the entire `defaultChatAgent`
    block (69 lines) from `vscode/product.json`, intending to "disable Copilot setup".
 
 2. In `vscode` 1.140.0 source, `defaultChatAgent` is declared **non-optional**:
@@ -164,9 +164,9 @@ Only 12 commits touch `vscode/`. Ranked by black-screen risk:
 
 ### Confirming evidence
 
-- ✅ Beta.1 rebuild (`81c32c25`, has `defaultChatAgent`) **opens** on the user's PC.
-- ✅ Beta.2/3 (`a8832d67`, `3ca80ecb`) **black** — both lack the block.
-- ✅ Beta.4 (`9957a85f`, `skip_extension=true`, **no sunday-agent bundled at all**)
+- ✅ Beta.1 rebuild (`38496ee8`, has `defaultChatAgent`) **opens** on the user's PC.
+- ✅ Beta.2/3 (`b9494a0d`, `45c3491f`) **black** — both lack the block.
+- ✅ Beta.4 (`a6b3fbdc`, `skip_extension=true`, **no sunday-agent bundled at all**)
   **still black** — exonerates `packages/ext-agent` completely; the fault is in
   fork config, i.e. `product.json`.
 - ✅ Other unguarded dereferences exist too (`chatWidget.ts:1638-1639`,
@@ -174,7 +174,7 @@ Only 12 commits touch `vscode/`. Ranked by black-screen risk:
 - ✅ `git log` confirms no `vscode/src/` changes in range — the workbench bundle
   is byte-identical; only its **configuration** changed.
 
-### Why the earlier "extension hardening" (`3ca80ecb`) couldn't fix it
+### Why the earlier "extension hardening" (`45c3491f`) couldn't fix it
 
 That commit wrapped the *sunday-agent* extension's activation in try/catch.
 But the crash is in the **workbench's own accounts service**, before/without any
@@ -191,7 +191,7 @@ base, with the root cause fixed and guarded against recurrence.
 ### Step 1 — The fix (required, ~5 min)
 
 Restore the `defaultChatAgent` block in `vscode/product.json`, taken verbatim
-from Beta.1 (`git show 81c32c25:vscode/product.json`), **but repointed at Sunday**:
+from Beta.1 (`git show 38496ee8:vscode/product.json`), **but repointed at Sunday**:
 
 ```json
 "defaultChatAgent": {
@@ -218,7 +218,7 @@ will reintroduce the black screen — treat this block as load-bearing.
 - [ ] Diff `vscode/product.json` Beta.1 ↔ HEAD key-by-key (ignoring whitespace);
       every removed key gets a `grep` in `vscode/src` for unguarded use.
 - [ ] Confirm `trustedExtensionAuthAccess`, `builtInExtensionsEnabledWithAutoUpdates`,
-      `voiceWsUrl` removals (from `8291c957`) are safe — done in this analysis: safe.
+      `voiceWsUrl` removals (from `e257596c`) are safe — done in this analysis: safe.
 - [x] Verify `vscode/extensions/sunday-google-auth/dist/extension.js` is produced
       by the fork build (check CI build log for the extension compile step).
       → 2026-10-10 ROOT CAUSE FOUND: it was never produced. The extension was
@@ -246,7 +246,7 @@ channel, GitHub import, agent features, daemon, gateway) live in
 2. Trigger `sunday-ide` workflow (full build, **with** extension bundling —
    do NOT use `skip_extension`; Beta.4 already proved the extension is innocent).
 3. Create `ide-v1.0.0-beta.5` prerelease; upload the 5 standard assets
-   (manual upload — CI auto-upload stays disabled per `3755b9f9`).
+   (manual upload — CI auto-upload stays disabled per `46a300df`).
 4. User installs `Sunday-UserSetup-1.0.0-beta.5-win-x64.exe` on Windows and
    confirms the main window opens.
 

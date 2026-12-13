@@ -3,12 +3,12 @@
 //
 // Permanent guard for vscode/product.json critical keys.
 //
-// Incident: commit dd29d944 ("IDE: remove defaultChatAgent") deleted the ENTIRE
+// Incident: commit d7ab19b7 ("IDE: remove defaultChatAgent") deleted the ENTIRE
 // `defaultChatAgent` block (69 lines) from vscode/product.json. The build stayed
 // green and the packaged IDE opened to a black/loading screen on every machine
 // (Beta.1/Beta.2/Beta.3, incl. an extension-free Beta.4 diagnostic). The cause was
 // only found after the user re-tested repeatedly and issued a 100%-or-dissatisfied
-// ultimatum. The fix (4730690f) restored the exact original block.
+// ultimatum. The fix (b55f390e) restored the exact original block.
 //
 // This script fails the IDE build in seconds if a future cleanup deletes or
 // corrupts any critical product.json key, instead of shipping another black
@@ -85,7 +85,7 @@ function fail(errors) {
   for (const e of errors) console.error(`  - ${e}`);
   console.error('');
   console.error('Refusing to build: a broken product.json ships a black-screen IDE.');
-  console.error('See incident dd29d944 -> fix 4730690f. If this change is intentional,');
+  console.error('See incident d7ab19b7 -> fix b55f390e. If this change is intentional,');
   console.error('update REQUIRED_TOP_LEVEL / REQUIRED_CHAT_AGENT in scripts/verify-product-json.mjs');
   console.error('in the same commit.');
   process.exit(1);

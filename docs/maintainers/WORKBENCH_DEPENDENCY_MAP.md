@@ -2,9 +2,9 @@
 
 **Purpose:** Before ANY future change to `vscode/src/vs/workbench/` code, consult this map.
 It exists because of a real incident: removing `agentSessions.contribution.js` (Beta.4, commit
-`2c954f94`) killed the `IAgentSessionsService` registration → `MainThreadChatSessions`
+`4a6e6c09`) killed the `IAgentSessionsService` registration → `MainThreadChatSessions`
 constructor DI failed → extension host threw `Missing proxy instance MainThreadChatSessions` →
-**every extension command/view/API died** in the shipped build. Reverted in `fdd2495f`.
+**every extension command/view/API died** in the shipped build. Reverted in `ed8fdb71`.
 
 **How to use this doc:** Find the area you want to change → check its Danger rating →
 follow the Change Checklist (§6) → verify with the grep patterns.
@@ -261,7 +261,7 @@ take 4+ chat services each — they are the canaries for any chat-area removal.
 
 | Area | Why safe | Files |
 |---|---|---|
-| New view container in activity bar | Additive via extension `package.json` `contributes.viewsContainers`; per-extension processing, can't break others. Proven: `93a9d952` (Sunday IDE Agent). | extension `package.json`; handler `api/browser/viewsExtensionPoint.ts:252` |
+| New view container in activity bar | Additive via extension `package.json` `contributes.viewsContainers`; per-extension processing, can't break others. Proven: `131cfaba` (Sunday IDE Agent). | extension `package.json`; handler `api/browser/viewsExtensionPoint.ts:252` |
 | New commands/menus via extension | Additive to `CommandRegistry`/`MenuRegistry`; malformed entry rejected per-extension only. | extension `package.json`; `api/common/extHostCommands.ts` |
 | `ThemeSettingDefaults` | Fallback IDs only; nothing asserts their values. Caveat: ID must exist among installed themes or picker silently unpins. Changed in-fork already. | `workbench/services/themes/common/workbenchThemeService.ts:42-52` |
 | `product.json` `nameShort`/`nameLong` | Runtime-read cosmetic strings; doesn't move `dataFolderName`. | `vscode/product.json` |

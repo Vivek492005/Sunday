@@ -19,7 +19,7 @@
 }
 ```
 
-- ✅ Config unchanged since commit `79fb99f7` (Open VSX setup)
+- ✅ Config unchanged since commit `8136ff1e` (Open VSX setup)
 - ✅ `controlUrl: ""` is standard for Open VSX (VSCodium uses the same)
 - ✅ Our `sunday-agent` extension (publisher: `sunday`, id: `sunday.sunday-agent`) is bundled via `sync-builtin.sh` — installable
 - ✅ Extension install/enable/disable flows use standard workbench code — untouched
@@ -30,7 +30,7 @@
 
 ## 2. Settings/Keybindings — ✅ PASS
 
-- ✅ **Zero changes** to `vscode/src/vs/workbench/contrib/preferences/` since the Beta.4 revert (`fdd2495f`)
+- ✅ **Zero changes** to `vscode/src/vs/workbench/contrib/preferences/` since the Beta.4 revert (`ed8fdb71`)
 - ✅ P2/P3 branding changed only `markdownDescription` strings in `terminalConfiguration.ts` and similar — setting IDs (`terminal.integrated.detectLocale`, etc.) are **untouched**
 - ✅ The preferences contribution, settings editor, and keybinding systems have no functional modifications
 
@@ -40,7 +40,7 @@
 
 ## 3. DANGER-Zone Modules — ✅ PASS (display strings only)
 
-Checked all 8 DANGER modules for functional changes since `fdd2495f`:
+Checked all 8 DANGER modules for functional changes since `ed8fdb71`:
 
 | Module | Files touched | Change type |
 |---|---|---|

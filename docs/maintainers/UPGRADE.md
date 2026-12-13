@@ -17,11 +17,11 @@ What *was* measured (this pass):
 ### Fork-vs-upstream divergence: effectively zero
 
 Fetched upstream `1.140.0` (shallow, ~310 MB) and diffed against the
-original vendor commit `1772f2e` (the fork snapshot, before P-001/P-002):
+original vendor commit `177a13a` (the fork snapshot, before P-001/P-002):
 
 ```
 diff -rq --exclude=.git --exclude=.github --exclude=node_modules \
-  upstream-1.140.0  vendor-1772f2e/vscode
+  upstream-1.140.0  vendor-177a13a/vscode
 ```
 
 **4 differences found, 0 unregistered drift:**
@@ -102,12 +102,12 @@ upstream cuts one (1.141.0 does not exist yet as of 2026-10-04).
 What we *could* measure locally (still useful as a cheap check):
 
 ```sh
-git diff --numstat 1772f2e HEAD -- vscode/ | wc -l   # → 23
+git diff --numstat 177a13a HEAD -- vscode/ | wc -l   # → 23
 ```
 
 23 files under `vscode/` have changed **since the vendor commit**
-`1772f2e` — all of them the P-001/P-002 branding work (commit
-`486bf5b6`), all registered in `patches/PATCHES.md`.
+`177a13a` — all of them the P-001/P-002 branding work (commit
+`bc5422f2`), all registered in `patches/PATCHES.md`.
 
 ## Rehearsal runbook
 
@@ -201,6 +201,6 @@ silently (waivers need an ADR per the release gates).
   upstream directly. The first rehearsal should preferably re-vendor from
   upstream + re-applied patches, which also establishes the true
   baseline the budget rows above are missing.
-- `git log` on the vendor commit (`1772f2e`) is the local anchor for
+- `git log` on the vendor commit (`177a13a`) is the local anchor for
   "changed since vendoring" checks; the upstream tag fetch in step 1 is
   the anchor for "diverged from upstream" checks. Don't confuse the two.

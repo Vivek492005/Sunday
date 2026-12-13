@@ -262,9 +262,9 @@ jobs:
       - uses: actions/checkout@v4
 
       # Permanent guard: fail in seconds if a cleanup deleted critical
-      # vscode/product.json keys. Incident dd29d944 removed the entire
+      # vscode/product.json keys. Incident d7ab19b7 removed the entire
       # defaultChatAgent block and shipped a black-screen IDE on all three
-      # platforms (fix: 4730690f). This must never ship silently again.
+      # platforms (fix: b55f390e). This must never ship silently again.
       - name: Verify product.json critical keys
         run: node scripts/verify-product-json.mjs
 

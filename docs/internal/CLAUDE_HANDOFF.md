@@ -45,7 +45,7 @@ import './agentSessions/agentSessions.contribution.js';
 
 **The painful part:** TypeScript compiled cleanly. CI was green. 11 artifact checks passed. But the shipped build was completely broken. The user discovered it on their real Windows machine.
 
-**The fix:** Reverted the import (commit `fdd2495f`). Lesson: **compile success ≠ runtime success.**
+**The fix:** Reverted the import (commit `ed8fdb71`). Lesson: **compile success ≠ runtime success.**
 
 ### Why we didn't see it coming
 We had only read ~50-60 files out of 19,000+. We didn't understand the dependency chains. We treated VS Code like a UI we could edit, but it's a tightly coupled system where:
@@ -85,16 +85,16 @@ The user proposed building a new IDE UI "from scratch" while reusing VS Code fun
 - **Phase 4 (100%):** Services audit, P0 security fix (auto-updater hash verification), P1 fixes (PlanId, timeout, URL consolidation, version guard)
 
 ### Key Commits (all on main)
-- `fdd2495f` — Revert: restored agentSessions (fixed Beta.4)
-- `ce97c304` — Removed Copilot extension from build packaging
-- `dda954f6` — P0 branding (chat/agent surfaces)
-- `4a830574` — P1 branding (welcome/getting started)
-- `f522589b` — P2/P3 branding (settings, misc)
-- `e5d2cc5d` — Theme polish
-- `e29658d2` — Activity/status bar polish
-- `0f7e3a00` — Agent robustness
-- `c19b3250` — Auto-updater hash verification (P0 security)
-- `bbbff91d` — P1 fixes (PlanId, timeout, URLs, version guard)
+- `ed8fdb71` — Revert: restored agentSessions (fixed Beta.4)
+- `73b694bc` — Removed Copilot extension from build packaging
+- `0cfc6e9b` — P0 branding (chat/agent surfaces)
+- `91962db4` — P1 branding (welcome/getting started)
+- `3bd96436` — P2/P3 branding (settings, misc)
+- `3e73793f` — Theme polish
+- `a3a30532` — Activity/status bar polish
+- `e64f6059` — Agent robustness
+- `83bd1b0f` — Auto-updater hash verification (P0 security)
+- `40e8ff51` — P1 fixes (PlanId, timeout, URLs, version guard)
 
 ### Key Documents
 - `docs/maintainers/WORKBENCH_DEPENDENCY_MAP.md` — 100 contrib folders, 78 proxies, danger zones
