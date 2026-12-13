@@ -1416,7 +1416,9 @@ const smokeErrors: string[] = [];
  * verification where no human can look at the screen.
  */
 async function runSmokeCheck(win: BrowserWindow): Promise<void> {
-  win.webContents.on('console-message', (_e, _level, message) => {
+  // The message lives on the event object; the positional (level, message)
+  // arguments are deprecated in current Electron and will be removed.
+  win.webContents.on('console-message', ({ message }) => {
     if (/error/i.test(message)) smokeErrors.push(message);
   });
   win.webContents.on('render-process-gone', (_e, details) => {

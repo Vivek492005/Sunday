@@ -68,7 +68,7 @@ export function EditorArea() {
       tabCompletion: 'on',
       wordBasedSuggestions: 'matchingDocuments',
       parameterHints: { enabled: true, cycle: true },
-      hover: { enabled: true },
+      hover: { enabled: 'on' },
       links: true,
       colorDecorators: true,
       bracketPairColorization: { enabled: true },

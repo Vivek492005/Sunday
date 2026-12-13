@@ -4,11 +4,11 @@
  * 100% Sunday's own. Defines the `sunday-dark` editor theme from Sunday tokens.
  */
 import * as monaco from 'monaco-editor';
-import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
-import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker';
-import cssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker';
-import htmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker';
-import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker';
+import editorWorker from 'monaco-editor/editor/editor.worker?worker';
+import jsonWorker from 'monaco-editor/language/json/json.worker?worker';
+import cssWorker from 'monaco-editor/language/css/css.worker?worker';
+import htmlWorker from 'monaco-editor/language/html/html.worker?worker';
+import tsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
 
 self.MonacoEnvironment = {
   getWorker(_: unknown, label: string) {
@@ -95,8 +95,13 @@ export function ensureLanguageServices(): void {
   if (languageConfigured) return;
   languageConfigured = true;
 
-  const ts = monaco.languages.typescript;
-  const compilerOptions: monaco.languages.typescript.CompilerOptions = {
+  // Monaco 0.55+ moved the TypeScript API from monaco.languages.typescript to
+  // the top-level monaco.typescript namespace, which no longer exports the
+  // option types; derive them from the setters instead.
+  const ts = monaco.typescript;
+  type CompilerOptions = Parameters<typeof ts.typescriptDefaults.setCompilerOptions>[0];
+  type DiagnosticsOptions = Parameters<typeof ts.typescriptDefaults.setDiagnosticsOptions>[0];
+  const compilerOptions: CompilerOptions = {
     target: ts.ScriptTarget.ES2020,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.NodeJs,
@@ -117,7 +122,7 @@ export function ensureLanguageServices(): void {
 
   // Report ALL semantic + syntactic errors (real red squiggles like VS Code),
   // but don't demand a full program — suggestions stay enabled.
-  const diagnostics: monaco.languages.typescript.DiagnosticsOptions = {
+  const diagnostics: DiagnosticsOptions = {
     noSemanticValidation: false,
     noSyntaxValidation: false,
     noSuggestionDiagnostics: false,
@@ -130,7 +135,7 @@ export function ensureLanguageServices(): void {
   ts.javascriptDefaults.setEagerModelSync(true);
 
   // JSON: allow comments + trailing commas off by default; keep validation on.
-  monaco.languages.json.jsonDefaults.setDiagnosticsOptions({
+  monaco.json.jsonDefaults.setDiagnosticsOptions({
     validate: true,
     allowComments: true,
     trailingCommas: 'error',
