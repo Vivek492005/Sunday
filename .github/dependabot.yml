@@ -5,6 +5,11 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    # One PR per week for all minor and patch bumps instead of one PR each.
+    # Major versions still get their own PR, since they can break things.
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
     ignore:
       # Runtime floor is Node 22 (CI, README). Newer @types/node majors would
       # type-check APIs that do not exist at runtime, so take only 22.x updates.
