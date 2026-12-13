@@ -30,8 +30,6 @@
                 anchor="right"
                 factoryClass="com.sunday.agent.toolwindow.SundayToolWindowFactory"
                 icon="/icons/sunday.svg"/>
-
-    <projectService serviceClass="com.sunday.agent.services.SundayProjectService"/>
   </extensions>
 
   <actions>
