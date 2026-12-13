@@ -50,7 +50,7 @@ export const RunCommandActionSchema = z.object({
   command: z.string().min(1).max(500),
   args: z.array(z.string().max(2000)).max(30).default([]),
   /** Extra env vars (secrets are stripped by the runner). */
-  env: z.record(z.string().max(5000)).optional(),
+  env: z.record(z.string(), z.string().max(5000)).optional(),
   /** Per-action timeout override (ms). Runner default applies otherwise. */
   timeoutMs: z.number().int().min(100).max(120000).optional(),
   /** When true, a non-zero exit blocks the triggering tool/event. */

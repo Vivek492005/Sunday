@@ -6,7 +6,7 @@ import { contentPartSchema } from './content.js';
 export const toolDefinitionSchema = z.object({
   name: z.string().regex(/^[a-z][a-z0-9_]*$/, 'tool name must be snake_case'),
   description: z.string().min(1),
-  parameters: z.record(z.unknown()),
+  parameters: z.record(z.string(), z.unknown()),
   dangerous: z.boolean().optional(), // needs explicit user approval (§9.6)
 });
 export type ToolDefinition = z.infer<typeof toolDefinitionSchema>;
@@ -14,7 +14,7 @@ export type ToolDefinition = z.infer<typeof toolDefinitionSchema>;
 export const toolCallSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
-  arguments: z.record(z.unknown()),
+  arguments: z.record(z.string(), z.unknown()),
 });
 export type ToolCall = z.infer<typeof toolCallSchema>;
 
