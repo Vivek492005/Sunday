@@ -102,6 +102,7 @@ jobs:
         run: node scripts/package-vsix.mjs --out dist-package
 
       - name: Electron smoke test (VS Code + VSIX) — release evidence
+        timeout-minutes: 15
         # SUNDAY-CI 2026-10-05: Re-enabled after fixing the hang.
         # Root cause: suite.mjs exported run() but never invoked it,
         # so @vscode/test-electron's runTests waited forever.

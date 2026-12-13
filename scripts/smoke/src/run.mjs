@@ -28,7 +28,6 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(HERE, '..', '..');
 
 function arg(name, def) {
   const i = process.argv.indexOf(name);
@@ -41,9 +40,12 @@ if (!vsixPath) {
   console.error('usage: node src/run.mjs --vsix <path/to.vsix> [--vscode-version 1.140.0]');
   process.exit(2);
 }
-const vsixAbs = resolve(ROOT, vsixPath);
+// Relative paths are resolved from the current folder, like any CLI argument.
+// (They used to be resolved from scripts/, so the CI path ../../dist-package
+// pointed outside the repo and the extension was never installed.)
+const vsixAbs = resolve(process.cwd(), vsixPath);
 
-const { downloadAndUnzipVSCode, runTests } = await import('@vscode/test-electron');
+const { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath, runTests } = await import('@vscode/test-electron');
 
 console.log(`[smoke] downloading VS Code ${vscodeVersion}…`);
 const executablePath = await downloadAndUnzipVSCode(vscodeVersion);
@@ -60,17 +62,30 @@ writeFileSync(join(workspaceDir, '.vscode', 'settings.json'), JSON.stringify({
 writeFileSync(join(workspaceDir, 'README.md'), '# Sunday smoke workspace\n');
 console.log(`[smoke] workspace at ${workspaceDir}`);
 
+// SUNDAY-CI: install through the CLI wrapper (bin/code.cmd on Windows), not
+// Code.exe itself: on Windows Code.exe --install-extension opens a normal
+// window and never exits, which hung the release job for 30+ minutes.
+// The same user-data and extensions folders are then passed to the test
+// launch, so the suite runs against the extension that was just installed.
+const userDataDir = mkdtempSync(join(tmpdir(), 'sunday-smoke-user-'));
+const extensionsDir = mkdtempSync(join(tmpdir(), 'sunday-smoke-exts-'));
+const [cli, ...cliArgs] = resolveCliArgsFromVSCodeExecutablePath(executablePath);
 console.log(`[smoke] installing ${vsixAbs}…`);
 try {
-  execFileSync(executablePath, [
+  execFileSync(cli, [
+    ...cliArgs,
     '--install-extension', vsixAbs,
-    '--user-data-dir', mkdtempSync(join(tmpdir(), 'sunday-smoke-user-')),
-    '--extensions-dir', mkdtempSync(join(tmpdir(), 'sunday-smoke-exts-')),
-  ], { stdio: 'inherit' });
+    '--user-data-dir', userDataDir,
+    '--extensions-dir', extensionsDir,
+  ], { stdio: 'inherit', timeout: 180_000, shell: process.platform === 'win32' });
 } catch (err) {
+  if (err.code === 'ETIMEDOUT' || err.signal) {
+    console.error('[smoke] extension install did not finish within 180s');
+    process.exit(1);
+  }
   // --install-extension exits non-zero in some VS Code builds even on success;
-  // verify by listing instead of trusting the exit code.
-  console.log(`[smoke] install exit: ${err.status} (verifying…)`);
+  // the suite below checks the extension really activates.
+  console.log(`[smoke] install exit: ${err.status} (the suite will verify)`);
 }
 
 console.log('[smoke] launching VS Code with smoke suite…');
@@ -87,6 +102,8 @@ try {
       extensionTestsPath: join(HERE, 'suite.mjs'),
       launchArgs: [
         workspaceDir,
+        `--user-data-dir=${userDataDir}`,
+        `--extensions-dir=${extensionsDir}`,
         '--no-sandbox',
         '--disable-gpu',
         '--disable-dev-shm-usage',
@@ -98,6 +115,8 @@ try {
     timeoutPromise,
   ]);
   console.log('[smoke] suite completed without throwing — see SMOKE RESULT above');
+  // Exit explicitly: a leftover VS Code helper process must not keep the job alive.
+  process.exit(0);
 } catch (err) {
   console.error(`[smoke] suite failed: ${err.message}`);
   process.exit(1);
