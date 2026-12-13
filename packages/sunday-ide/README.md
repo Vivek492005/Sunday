@@ -56,6 +56,10 @@ Set `SUNDAY_SMOKE_SHOT=/path/shot.png` to also capture a screenshot.
 
 ### End-to-end feature check
 
+To check a packaged build (what a release ships), point it at the app binary:
+`node scripts/feature-check.mjs --packaged dist-installer/win-unpacked/Sunday.exe`.
+
+
 `pnpm --filter sunday-ide feature-check` launches the built app against a
 throwaway git workspace and an isolated home folder, then drives it with real
 mouse and keyboard input over the Chrome DevTools Protocol. Each result is

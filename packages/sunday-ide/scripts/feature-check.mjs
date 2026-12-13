@@ -8,6 +8,11 @@
 //
 //   pnpm --filter sunday-ide build        # the check runs the built app
 //   node packages/sunday-ide/scripts/feature-check.mjs [--keep]
+//   node packages/sunday-ide/scripts/feature-check.mjs --packaged <path to Sunday.exe / Sunday binary>
+//
+// --packaged runs the same checks against a packaged app (for example
+// dist-installer/win-unpacked/Sunday.exe, or the installed copy), which is
+// how a release build is verified before it is published.
 //
 // Exit code 0 when every check passes. --keep leaves the temp folders for
 // inspection. The only test seam is in the main process: the native "Open
@@ -57,12 +62,18 @@ git('commit', '-q', '-m', 'fixture');
 
 // ---------------------------------------------------------------- launch
 // The electron package exports its binary path (Electron.app on macOS).
-const exe = createRequire(join(IDE, 'package.json'))('electron');
+const pkgIdx = process.argv.indexOf('--packaged');
+const packaged = pkgIdx > 0 ? process.argv[pkgIdx + 1] : null;
+if (pkgIdx > 0 && (!packaged || !existsSync(packaged))) {
+  console.error(`--packaged needs the path to an existing app binary, got: ${packaged}`);
+  process.exit(2);
+}
+const exe = packaged ?? createRequire(join(IDE, 'package.json'))('electron');
 if (!existsSync(exe)) {
   console.error(`Electron binary missing at ${exe}. Run: node node_modules/electron/install.js (in packages/sunday-ide)`);
   process.exit(2);
 }
-if (!existsSync(join(IDE, 'dist', 'index.html')) || !existsSync(join(IDE, 'dist-electron', 'main.cjs'))) {
+if (!packaged && (!existsSync(join(IDE, 'dist', 'index.html')) || !existsSync(join(IDE, 'dist-electron', 'main.cjs')))) {
   console.error('Build output missing. Run: pnpm --filter sunday-ide build');
   process.exit(2);
 }
@@ -76,8 +87,13 @@ const env = {
 };
 // Chromium crashes at startup (0x80000003) if these folders do not exist yet.
 for (const d of [env.APPDATA, env.LOCALAPPDATA, env.XDG_CONFIG_HOME]) mkdirSync(d, { recursive: true });
-const app = spawn(exe, [`--inspect=${MAIN_PORT}`, '.', `--remote-debugging-port=${RENDERER_PORT}`], {
-  cwd: IDE,
+// A packaged app carries its own code, so it takes no app-folder argument.
+const appArgs = packaged
+  ? [`--inspect=${MAIN_PORT}`, `--remote-debugging-port=${RENDERER_PORT}`]
+  : [`--inspect=${MAIN_PORT}`, '.', `--remote-debugging-port=${RENDERER_PORT}`];
+if (packaged) console.log(`Checking packaged app: ${packaged}`);
+const app = spawn(exe, appArgs, {
+  cwd: packaged ? dirname(exe) : IDE,
   env,
   stdio: ['ignore', 'pipe', 'pipe'],
 });
