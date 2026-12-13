@@ -461,7 +461,7 @@
       nodes.forEach((n) => n.classList.toggle('hot', +n.dataset.k === k));
       items.forEach((el) => el.classList.toggle('hot', +el.dataset.k === k));
       const n = nodes.find((x) => +x.dataset.k === k), it = items.find((x) => +x.dataset.k === k);
-      title.textContent = n.textContent.replace(/^\d+/, '').trim();
+      title.textContent = n.dataset.name;
       text.textContent = it ? it.dataset.ev : '';
       hud.classList.remove('flash'); void hud.offsetWidth; hud.classList.add('flash');
     };
@@ -503,7 +503,7 @@
         t += dt; spin = (spin + dt * .008) % 360; since += dt;
         const r = orbit.getBoundingClientRect(), vh = innerHeight;
         const p = clamp((vh - r.top) / (vh * .9));
-        orbit.style.setProperty('--tilt', (14 + 48 * (1 - Math.pow(1 - p, 3))).toFixed(2) + 'deg');
+        orbit.style.setProperty('--tilt', (12 + 44 * (1 - Math.pow(1 - p, 3))).toFixed(2) + 'deg');
         plane.style.setProperty('--spin', spin.toFixed(2) + 'deg');
         if (!hold && since > 2600) pick((cur + 1) % nodes.length);
         drawStars(t);
@@ -515,7 +515,7 @@
   const iso = $('[data-iso]');
   if (iso) {
     const fit = $('.iso-fit', iso), blks = $$('.iso-blk', iso), legend = $$('.iso-legend li');
-    const scale = () => fit.style.setProperty('--s', Math.min(iso.clientWidth / 880, iso.clientHeight / 700).toFixed(3));
+    const scale = () => fit.style.setProperty('--s', Math.min(iso.clientWidth / 820, iso.clientHeight / 660).toFixed(3));
     scale(); addEventListener('resize', scale, { passive: true });
     let hot = -1, hold = false, timer = 0;
     const light = (k) => {
@@ -594,7 +594,7 @@
       ctx.clearRect(0, 0, W, H);
       const n = Math.round(now.lines), cols = 46, rot = t * .00008 * now.speed + .6;
       const [c1, c2] = COLORS[target.color];
-      const cr = Math.cos(rot), sr = Math.sin(rot), f = W * .9;
+      const cr = Math.cos(rot), sr = Math.sin(rot), f = W * 1.45;
       for (let i = 0; i < n; i++) {
         const z0 = -1 + (2 * i) / (n - 1);
         ctx.beginPath();
@@ -602,8 +602,8 @@
           const x0 = -1 + (2 * j) / (cols - 1);
           const ph = t * .0012 * now.speed;
           const y = now.amplitude * .2 * (Math.sin(x0 * 3 + ph) + .6 * Math.cos(z0 * 2.6 - ph * .8) + now.chaos * Math.sin((x0 + z0) * 7 + ph * 1.7));
-          const x = x0 * cr - z0 * sr, z = x0 * sr + z0 * cr + 3.2;
-          const px = W / 2 + (x * f) / z, py = H * .52 + ((y - .15) * f) / z + (z - 3.2) * H * .09;
+          const x = x0 * cr - z0 * sr, z = x0 * sr + z0 * cr + 3;
+          const px = W / 2 + (x * f) / z, py = H * .5 + ((y - .1) * f) / z + (z - 3) * H * .16;
           j ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
         }
         ctx.strokeStyle = i % 2 ? c1 : c2;
