@@ -13,6 +13,8 @@
 
 import * as crypto from 'node:crypto';
 import * as vscode from 'vscode';
+import type { OrchestrationEvent, OrchestrationPhase } from '@sunday/protocol';
+import type { HostBridge } from './hostBridge.js';
 
 export const SWARM_VIEW_TYPE = 'sunday.swarmView';
 
@@ -73,6 +75,78 @@ export const SWARM_COLUMNS: Array<{ key: 'queued' | 'running' | 'review' | 'merg
   { key: 'merged', label: 'Merged' },
 ];
 
+/** Map an orchestrator phase onto a board column. 'conflicted' is run-level: no card moves. */
+export function swarmStatusForPhase(phase: OrchestrationPhase): SwarmUnitStatus | undefined {
+  switch (phase) {
+    case 'planned':
+    case 'queued':
+      return 'queued';
+    case 'started':
+      return 'running';
+    case 'verifying':
+      return 'review';
+    case 'merged':
+      return 'merged';
+    case 'failed':
+      return 'failed';
+    case 'conflicted':
+      return undefined;
+  }
+}
+
+type SwarmBridge = Pick<HostBridge, 'onOrchestrateEvent' | 'orchestrateStatus'>;
+
+/**
+ * Feeds the board from real orchestrator runs (`orchestrate/event`), so a
+ * prompt split by "Sunday: Run Orchestration" shows up as cards. Unit titles
+ * come from `orchestrate/status`, fetched once per run. Events are handled
+ * in arrival order.
+ */
+export class SwarmFeed {
+  private detach: (() => void) | undefined;
+  private readonly titles = new Map<string, string>();
+  private readonly loadedRuns = new Set<string>();
+  private queue: Promise<void> = Promise.resolve();
+
+  constructor(private readonly push: (evt: SwarmEvent) => void) {}
+
+  attach(bridge: SwarmBridge | undefined): void {
+    this.detach?.();
+    this.detach = undefined;
+    if (!bridge) return;
+    this.detach = bridge.onOrchestrateEvent((n) => {
+      this.queue = this.queue.then(() => this.handle(bridge, n)).catch(() => undefined);
+    });
+  }
+
+  /** Resolves once every event received so far has been applied (for tests). */
+  settled(): Promise<void> {
+    return this.queue;
+  }
+
+  private async handle(bridge: SwarmBridge, n: OrchestrationEvent): Promise<void> {
+    if (!n.unitId) return; // run-level event
+    const status = swarmStatusForPhase(n.phase);
+    if (!status) return;
+    if (!this.loadedRuns.has(n.runId)) {
+      this.loadedRuns.add(n.runId);
+      try {
+        const st = await bridge.orchestrateStatus(n.runId);
+        for (const u of st.units ?? []) this.titles.set(`${n.runId}/${u.id}`, u.title);
+      } catch {
+        // Titles are cosmetic: fall back to unit ids.
+      }
+    }
+    const key = `${n.runId}/${n.unitId}`;
+    this.push({ unitId: key, title: this.titles.get(key) ?? n.unitId, status, detail: n.detail });
+  }
+
+  dispose(): void {
+    this.detach?.();
+    this.detach = undefined;
+  }
+}
+
 export interface SwarmWebviewDeps {
   /** Injected: called when the user hits "Stop all" in the board header. */
   onStopAll: () => void;
@@ -84,6 +158,8 @@ export class SwarmViewProvider implements vscode.WebviewViewProvider {
 
   private view: vscode.WebviewView | undefined;
   private readonly disposables: vscode.Disposable[] = [];
+  /** Host-side copy of the board, replayed when the view is (re)opened. */
+  private state: SwarmState = emptySwarmState();
 
   constructor(private readonly deps: SwarmWebviewDeps) {}
 
@@ -104,6 +180,7 @@ export class SwarmViewProvider implements vscode.WebviewViewProvider {
 
   /** Feed a swarm event into the board (host side; pushes to the webview). */
   pushSwarmEvent(evt: SwarmEvent): void {
+    this.state = applySwarmEvent(this.state, evt);
     if (this.view) {
       void this.view.webview.postMessage({ type: 'sunday/swarm/event', event: evt });
     }
@@ -121,7 +198,15 @@ export class SwarmViewProvider implements vscode.WebviewViewProvider {
   private onMessage(msg: unknown): void {
     const m = msg as { command?: unknown } & Record<string, unknown>;
     if (!m || typeof m.command !== 'string') return;
-    if (m.command === 'stopAll') {
+    if (m.command === 'ready') {
+      // The webview script is listening: replay what happened while it was closed.
+      for (const u of this.state.units) {
+        void this.view?.webview.postMessage({
+          type: 'sunday/swarm/event',
+          event: { unitId: u.unitId, title: u.title, status: u.status, detail: u.detail },
+        });
+      }
+    } else if (m.command === 'stopAll') {
       this.deps.log?.('swarm view: user hit "Stop all"');
       this.deps.onStopAll();
     } else {
@@ -251,20 +336,20 @@ window.addEventListener('message', (event) => {
   applyEvent(evt);
 });
 render();
+vscodeApi.postMessage({ command: 'ready' });
 </script>
 </body></html>`;
   }
 }
 
 /**
- * Register the `sunday.swarmView` webview view. The returned disposable is the
- * provider itself, so the caller can cast it to `SwarmViewProvider` and feed
- * events via `pushSwarmEvent`.
+ * Register the `sunday.swarmView` webview view and return its provider, so the
+ * caller can feed events via `pushSwarmEvent`.
  */
 export function registerSwarmWebview(
   context: vscode.ExtensionContext,
   deps: { onStopAll?: () => void } = {},
-): vscode.Disposable {
+): SwarmViewProvider {
   const provider = new SwarmViewProvider({
     onStopAll: deps.onStopAll ?? (() => {}),
     log: (msg) => console.log(msg),
@@ -274,5 +359,5 @@ export function registerSwarmWebview(
     provider,
   );
   context.subscriptions.push(registration);
-  return registration;
+  return provider;
 }

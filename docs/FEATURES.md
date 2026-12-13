@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 4 · Tested 33 · Experimental 4 · Partial 3
+**Counts:** Beta 4 · Tested 34 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -136,6 +136,13 @@ Runs up to 8 attempts in separate worktrees with varied temperatures and prompts
 
 - **Package:** `packages/sundayd`, `packages/orchestrator`, `packages/ext-agent`
 - **Tests:** [bestofn-methods.test.ts](../packages/sundayd/src/bestofn-methods.test.ts), [best-of-n.test.ts](../packages/orchestrator/src/best-of-n.test.ts), [bestOfNView.test.ts](../packages/ext-agent/src/bestOfNView.test.ts)
+
+### One-prompt swarm
+
+A Kanban board (Queued, Running, Review, Merged, Failed) that follows real orchestrator runs: when "Sunday: Run Orchestration" splits a goal into units, each unit's events move its card. Stop all stops the active run after asking. The split itself is the orchestrator's planner, the same one Mission Control shows.
+
+- **Package:** `packages/ext-agent`, `packages/orchestrator`
+- **Tests:** [swarmWebview.test.ts](../packages/ext-agent/src/swarmWebview.test.ts), [swarmFeed.test.ts](../packages/ext-agent/src/swarmFeed.test.ts)
 
 ### Scheduled tasks
 
@@ -373,17 +380,6 @@ IntelliJ Platform plugin in Kotlin, built with Gradle.
 - **Tests:** [DaemonPathsTest.kt](../packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/DaemonPathsTest.kt), [JsonRpcTest.kt](../packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/JsonRpcTest.kt)
 - **Gaps:**
   - Only a chat tool window and three actions (open chat, send selection, explain) exist so far; version 0.1.0.
-
-### One-prompt swarm
-
-A Kanban webview meant to show one prompt split into parallel subtasks.
-
-- **Package:** `packages/ext-agent`, `packages/orchestrator`
-- **Tests:** [swarmWebview.test.ts](../packages/ext-agent/src/swarmWebview.test.ts), [decompose.test.ts](../packages/orchestrator/src/decompose.test.ts)
-- **Gaps:**
-  - UI only: nothing calls pushSwarmEvent, so the board never fills, and decompose() is used only in tests.
-  - Stop-all is not connected to anything.
-  - Mission Control (orchestration) is the working equivalent today.
 
 ### Proactive mode
 

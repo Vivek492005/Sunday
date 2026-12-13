@@ -35,13 +35,13 @@ import { registerGitCommitMessage } from './gitCommit.js';
 import { registerTerminalExplain } from './terminalExplain.js';
 import { registerDesignToCode } from './design-to-code.js';
 import { registerOnboardRepo } from './onboarding/index.js';
-import { registerOrchestrationCommands } from './orchestrationCommands.js';
+import { ORCHESTRATION_STOP_ALL_COMMAND, registerOrchestrationCommands } from './orchestrationCommands.js';
 import { getCachedView } from './entitlements/provider.js';
 import { BROWSER_PLAN_MESSAGE, browserAllowedByView } from './entitlements/browserGating.js';
 import { canUseBrowserAgent } from './entitlements/types.js';
 import { registerMemoryPanel } from './memoryPanel.js';
 import { FileRuleStore, registerRulesView } from './rulesView.js';
-import { registerSwarmWebview } from './swarmWebview.js';
+import { registerSwarmWebview, SwarmFeed } from './swarmWebview.js';
 import { registerUsageCommands } from './usage/usagePanel.js';
 import { registerBurnMeter } from './usage/burnMeter.js';
 import {
@@ -235,6 +235,10 @@ export async function activate(
 
   let bridge: HostBridge | undefined;
   let chatProvider: ChatViewProvider | undefined;
+  // Swarm board: fed from orchestrator events once a bridge exists.
+  const swarmFeed = new SwarmFeed((evt) => swarmProvider?.pushSwarmEvent(evt));
+  let swarmProvider: ReturnType<typeof registerSwarmWebview> | undefined;
+  context.subscriptions.push({ dispose: () => swarmFeed.dispose() });
   let managerProvider: ManagerViewProvider | undefined;
   let managerPanel: ManagerPanelManager | undefined;
   let mcpProvider: McpViewProvider | undefined;
@@ -328,6 +332,7 @@ export async function activate(
     managerPanel?.notifyBridgeChanged();
     mcpProvider?.notifyBridgeChanged();
     browserProvider?.notifyBridgeChanged();
+    swarmFeed.attach(bridge);
   };
 
   // -- status bar: sidecar health ------------------------------------------------
@@ -400,6 +405,7 @@ export async function activate(
       managerProvider?.notifyBridgeChanged();
       managerPanel?.notifyBridgeChanged();
       mcpProvider?.notifyBridgeChanged();
+      swarmFeed.attach(bridge);
     }
     return bridge;
   };
@@ -853,7 +859,12 @@ export async function activate(
   } catch (err) {
     log(`feature views (memory/rules) skipped: ${(err as Error).message}`);
   }
-  context.subscriptions.push(registerSwarmWebview(context));
+  // "Stop all" on the board stops the active orchestrator run (asks first).
+  swarmProvider = registerSwarmWebview(context, {
+    onStopAll: () => void vscode.commands.executeCommand(ORCHESTRATION_STOP_ALL_COMMAND),
+  });
+  context.subscriptions.push(swarmProvider);
+  swarmFeed.attach(bridge);
   // Group D2: Sunday Usage dashboard (`sunday.usage.show`).
   context.subscriptions.push(registerUsageCommands(context, { log }));
   // F1 Cost & Quota Cockpit: burn meter status bar + budget commands.

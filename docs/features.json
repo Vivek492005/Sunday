@@ -230,8 +230,8 @@
     {
       "id": "swarm",
       "name": "One-prompt swarm",
-      "status": "partial",
-      "summary": "A Kanban webview meant to show one prompt split into parallel subtasks.",
+      "status": "tested",
+      "summary": "A Kanban board (Queued, Running, Review, Merged, Failed) that follows real orchestrator runs: when \"Sunday: Run Orchestration\" splits a goal into units, each unit's events move its card. Stop all stops the active run after asking. The split itself is the orchestrator's planner, the same one Mission Control shows.",
       "packages": [
         "packages/ext-agent",
         "packages/orchestrator"
@@ -239,14 +239,9 @@
       "evidence": {
         "tests": [
           "packages/ext-agent/src/swarmWebview.test.ts",
-          "packages/orchestrator/src/decompose.test.ts"
+          "packages/ext-agent/src/swarmFeed.test.ts"
         ]
-      },
-      "gaps": [
-        "UI only: nothing calls pushSwarmEvent, so the board never fills, and decompose() is used only in tests.",
-        "Stop-all is not connected to anything.",
-        "Mission Control (orchestration) is the working equivalent today."
-      ]
+      }
     },
     {
       "id": "scheduled-tasks",

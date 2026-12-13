@@ -105,7 +105,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Checkpoints | Tested | 4 | — |
 | Agent modes | Tested | 3 | 1 |
 | Best-of-N attempts | Tested | 3 | — |
-| One-prompt swarm | Partial | 2 | 3 |
+| One-prompt swarm | Tested | 2 | — |
 | Scheduled tasks | Tested | 2 | — |
 | Cloud async tasks | Tested | 4 | — |
 | Mission Control | Tested | 2 | 2 |
@@ -159,9 +159,9 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 - **Rules view** — browse, edit, and manage learned rules
 
 ### 👥 One-Prompt Swarm
-- **Decompose any task** — one prompt becomes a Kanban board of parallel subtasks
-- **Live Kanban UI** — watch subtasks move from queued → running → done
-- **Stop-all** — kill the entire swarm with one click
+- **One goal, many units** — "Sunday: Run Orchestration" splits a goal into units that run in their own worktrees
+- **Live Kanban board** — each unit's card moves from queued → running → review → merged as the orchestrator reports
+- **Stop all** — stop the active run from the board (Sunday asks first)
 
 ### 🔮 Proactive Mode
 - **Opt-in idle detection** — when you're away, the agent investigates failing tests and open issues
