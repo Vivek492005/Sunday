@@ -36,6 +36,10 @@ dependencies {
     // standalone unit-test compilation.
     testImplementation("com.google.code.gson:gson:2.10.1")
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.2")
+    // The IntelliJ test framework on the test classpath references JUnit 4
+    // (org.junit.rules.TestRule); without it no test class can start.
+    testRuntimeOnly("junit:junit:4.13.2")
 }
 
 tasks.test {

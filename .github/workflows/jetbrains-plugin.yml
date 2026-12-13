@@ -44,7 +44,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: jetbrains-plugin-test-reports
-          path: packages/jetbrains-plugin/build/reports/tests/
+          path: |
+            packages/jetbrains-plugin/build/reports/tests/
+            packages/jetbrains-plugin/build/test-results/
           if-no-files-found: ignore
       - name: Upload the plugin zip
         uses: actions/upload-artifact@v4
