@@ -107,6 +107,38 @@
       </div>
       <div class="art"><div class="tree"><div style="--i:0"><span>Loop Breaker</span><span class="bad">paused</span></div><div style="--i:1"><span>edit_file login.ts</span><span class="bad">failed</span></div><div style="--i:2"><span>edit_file login.ts</span><span class="bad">failed</span></div><div style="--i:3"><span>edit_file login.ts</span><span class="bad">failed</span></div></div></div>
     </article>
+
+    <div class="run-intro">
+      <h3 class="d3 split">It runs until <span class="serif grad">the tests pass.</span></h3>
+      <p class="reveal">The agent reads its own test output, fixes what failed and runs again. If it starts repeating itself, Loop Breaker pauses it for you.</p>
+    </div>
+    <div class="run" data-run>
+      <div class="run-head">
+        <span class="label"><b class="run-dot"></b>Illustrative run</span>
+        <ol class="run-rail" aria-label="Stages">
+          <li data-st="0">Plan</li><li data-st="1">Edit</li><li data-st="2">Test</li><li data-st="3">Fix</li><li data-st="4">Verify</li>
+        </ol>
+        <span class="label run-count"><b data-run-n>0</b> / 9 steps</span>
+      </div>
+      <div class="run-body">
+        <div class="run-log">
+          <p data-st="0"><i>›</i>plan <span>3 units — limiter, route, test</span></p>
+          <p data-st="1"><i>✎</i>edit_file <span>lib/rate-limit.ts +18</span></p>
+          <p data-st="1"><i>✎</i>edit_file <span>api/routes/login.ts +3 −1</span></p>
+          <p data-st="1"><i>✎</i>write_file <span>api/routes/login.test.ts +24</span></p>
+          <p data-st="2"><i>$</i>run_terminal <span>npm test</span></p>
+          <p data-st="2" class="bad"><i>✗</i>1 failing <span>expected 429, got 200</span></p>
+          <p data-st="3"><i>✎</i>edit_file <span>lib/rate-limit.ts — count per IP</span></p>
+          <p data-st="2"><i>$</i>run_terminal <span>npm test</span></p>
+          <p data-st="4" class="ok"><i>✓</i>4 passing <span>checkpoint saved</span></p>
+        </div>
+        <div class="run-side" aria-hidden="true">
+          <svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="52" /><circle class="val" cx="60" cy="60" r="52" pathLength="100" /></svg>
+          <span class="run-state" data-run-state>waiting</span>
+          <span class="label" data-run-tests>tests —</span>
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -122,6 +154,63 @@
       <a class="erow" style="--i:3" data-cursor="Open" href="models.html#ollama"><span class="num">04</span><span class="name">Ollama</span><span class="label">On your machine</span><span class="label">Local autocomplete</span><span class="tag">Local</span></a>
       <a class="erow" style="--i:4" data-cursor="Open" href="models.html#auto"><span class="num">05</span><span class="name">Sunday Auto</span><span class="label">Next release</span><span class="label">Best free model, live, with failover</span><span class="tag">Soon</span></a>
     </div>
+
+    <div class="setup reveal" data-setup>
+      <div class="setup-top">
+        <h3 class="d3">Set up in <span class="serif grad">three steps.</span></h3>
+        <div class="setup-tabs" role="group" aria-label="Provider">
+          <button type="button" data-prov="gw" aria-pressed="true"><i class="ic">◎</i>Gateway</button>
+          <button type="button" data-prov="or" aria-pressed="false"><i class="ic">◇</i>OpenRouter</button>
+          <button type="button" data-prov="gq" aria-pressed="false"><i class="ic">△</i>Groq</button>
+          <button type="button" data-prov="ol" aria-pressed="false"><i class="ic">□</i>Ollama</button>
+        </div>
+      </div>
+      <div class="setup-grid">
+        <ol class="setup-steps" data-of="gw">
+          <li><span class="chip-n">Step 01</span><strong>Install Sunday</strong><p>Use an installer from the download section below.</p></li>
+          <li><span class="chip-n">Step 02</span><strong>Sign in</strong><p>With Google or GitHub. No API key needed.</p></li>
+          <li><span class="chip-n">Step 03</span><strong>Start chatting</strong><p>200 requests a day, chat only. Add a provider key to let the agent edit and run code.</p></li>
+        </ol>
+        <ol class="setup-steps" data-of="or" hidden>
+          <li><span class="chip-n">Step 01</span><strong>Get a key</strong><p>Create one on openrouter.ai.</p></li>
+          <li><span class="chip-n">Step 02</span><strong>Set the variable</strong><p>Put it in <code>OPENROUTER_API_KEY</code>, then restart Sunday.</p></li>
+          <li><span class="chip-n">Step 03</span><strong>Pick a free model</strong><p>Free ids end in <code>:free</code>. They're rate-limited, and not all support tools.</p></li>
+        </ol>
+        <ol class="setup-steps" data-of="gq" hidden>
+          <li><span class="chip-n">Step 01</span><strong>Get a key</strong><p>Create one in the Groq console.</p></li>
+          <li><span class="chip-n">Step 02</span><strong>Set the variable</strong><p>Put it in <code>GROQ_API_KEY</code>, then restart Sunday.</p></li>
+          <li><span class="chip-n">Step 03</span><strong>Fast autocomplete</strong><p>The default completion model is <code>groq:llama-3.1-8b-instant</code>.</p></li>
+        </ol>
+        <ol class="setup-steps" data-of="ol" hidden>
+          <li><span class="chip-n">Step 01</span><strong>Install Ollama</strong><p>From ollama.com, on the same machine.</p></li>
+          <li><span class="chip-n">Step 02</span><strong>Pull the model</strong><p>Sunday's local completions use <code>qwen2.5-coder:1.5b</code>.</p></li>
+          <li><span class="chip-n">Step 03</span><strong>Turn it on</strong><p>Enable <code>sunday.localModel.enabled</code> in settings. Code stays on your machine.</p></li>
+        </ol>
+        <div class="code-card">
+          <div class="code-bar">
+            <div class="code-tabs" role="group" aria-label="Shell">
+              <button type="button" data-sh="ps" aria-pressed="true">PowerShell</button>
+              <button type="button" data-sh="sh" aria-pressed="false">bash / zsh</button>
+            </div>
+            <button type="button" class="code-copy" data-copy>Copy</button>
+          </div>
+<pre data-of="gw" data-sh="ps"><code><span class="c"># No key needed — sign in inside Sunday</span>
+<span class="c"># with Google or GitHub, then just ask.</span></code></pre>
+<pre data-of="gw" data-sh="sh" hidden><code><span class="c"># No key needed — sign in inside Sunday</span>
+<span class="c"># with Google or GitHub, then just ask.</span></code></pre>
+<pre data-of="or" data-sh="ps" hidden><code>setx OPENROUTER_API_KEY <span class="s">"sk-or-..."</span>
+<span class="c"># then restart Sunday</span></code></pre>
+<pre data-of="or" data-sh="sh" hidden><code><span class="k">export</span> OPENROUTER_API_KEY=<span class="s">"sk-or-..."</span>
+<span class="c"># then restart Sunday</span></code></pre>
+<pre data-of="gq" data-sh="ps" hidden><code>setx GROQ_API_KEY <span class="s">"gsk_..."</span>
+<span class="c"># then restart Sunday</span></code></pre>
+<pre data-of="gq" data-sh="sh" hidden><code><span class="k">export</span> GROQ_API_KEY=<span class="s">"gsk_..."</span>
+<span class="c"># then restart Sunday</span></code></pre>
+<pre data-of="ol" data-sh="ps" hidden><code>ollama pull qwen2.5-coder:1.5b</code></pre>
+<pre data-of="ol" data-sh="sh" hidden><code>ollama pull qwen2.5-coder:1.5b</code></pre>
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -129,34 +218,69 @@
   <div class="wrap">
     <div class="sec-top"><span class="label"><b>05</b> — Safety</span><a class="label link" href="docs.html#safety">The full safety model →</a></div>
     <div class="safety">
-      <div class="shield reveal" aria-hidden="true">
-        <span class="ring" style="--in:6%;--sp:38s"></span>
-        <span class="ring" style="--in:18%;--sp:26s;animation-direction:reverse"></span>
-        <span class="ring" style="--in:30%;--sp:18s"></span>
-        <span class="sweep"></span>
-        <span class="core">POLICY<br />GATE</span>
-        <span class="chip blk" style="--f:0;left:6%;top:14%">read .env → blocked</span>
-        <span class="chip okk" style="--f:1;right:5%;top:30%">edit_file → checkpoint</span>
-        <span class="chip blk" style="--f:2;left:3%;bottom:26%">injected text → flagged</span>
-        <span class="chip okk" style="--f:3;right:8%;bottom:11%">terminal → asks first</span>
+      <div class="orbit reveal" data-orbit>
+        <canvas class="stars" data-stars aria-hidden="true"></canvas>
+        <div class="orbit-scene">
+          <div class="orbit-plane" aria-hidden="true">
+            <span class="oring" style="--d:92%"></span>
+            <span class="oring" style="--d:66%"></span>
+            <span class="oring" style="--d:40%"></span>
+          </div>
+          <div class="orbit-plane nodes">
+            <button type="button" class="onode" data-k="0" style="--a:0deg;--rf:.46"><b>01</b>Approvals</button>
+            <button type="button" class="onode" data-k="1" style="--a:72deg;--rf:.33"><b>02</b>Credential gate</button>
+            <button type="button" class="onode" data-k="2" style="--a:144deg;--rf:.46"><b>03</b>Injection firewall</button>
+            <button type="button" class="onode" data-k="3" style="--a:216deg;--rf:.33"><b>04</b>Folder boundary</button>
+            <button type="button" class="onode ck" data-k="4" style="--a:288deg;--rf:.46"><b>05</b>Checkpoints</button>
+          </div>
+          <span class="core" aria-hidden="true">POLICY<br />GATE</span>
+        </div>
+        <div class="orbit-hud" aria-live="polite"><span class="label">Every tool call passes</span><b data-orbit-title>Approvals</b><span data-orbit-text>terminal → asks first</span></div>
+        <span class="label orbit-tag" aria-hidden="true">Orbit view</span>
       </div>
       <div>
         <h2 class="d2 split">Guardrails <span class="serif grad">you can read.</span></h2>
         <ul class="rules">
-          <li class="reveal"><span class="num">01</span><div><strong>Risky tools ask first</strong><p>Terminal, MCP, browser and pull-request tools need your approval once per session.</p></div></li>
-          <li class="reveal"><span class="num">02</span><div><strong>Secrets stay out</strong><p>A credential gate guards <code>.env</code> files and keys, and secrets are redacted from what the agent sees.</p></div></li>
-          <li class="reveal"><span class="num">03</span><div><strong>Untrusted text is fenced</strong><p>Tool output is wrapped and checked by an injection firewall, so instructions hidden in a web page or file are flagged, not followed.</p></div></li>
-          <li class="reveal"><span class="num">04</span><div><strong>Your folder is the boundary</strong><p>Untrusted workspaces stay locked, paths can't leave the project root, and symlink escapes are refused.</p></div></li>
+          <li class="reveal" data-k="0" data-ev="terminal → asks first"><span class="num">01</span><div><strong>Risky tools ask first</strong><p>Terminal, MCP, browser and pull-request tools need your approval once per session.</p></div></li>
+          <li class="reveal" data-k="1" data-ev="read .env → blocked"><span class="num">02</span><div><strong>Secrets stay out</strong><p>A credential gate guards <code>.env</code> files and keys, and secrets are redacted from what the agent sees.</p></div></li>
+          <li class="reveal" data-k="2" data-ev="injected text → flagged"><span class="num">03</span><div><strong>Untrusted text is fenced</strong><p>Tool output is wrapped and checked by an injection firewall, so instructions hidden in a web page or file are flagged, not followed.</p></div></li>
+          <li class="reveal" data-k="3" data-ev="../../etc → refused"><span class="num">04</span><div><strong>Your folder is the boundary</strong><p>Untrusted workspaces stay locked, paths can't leave the project root, and symlink escapes are refused.</p></div></li>
         </ul>
-        <div class="callout reveal" style="margin-top:24px"><p>File edits apply without a prompt. Checkpoints are the safety net: every change can be rolled back.</p></div>
+        <div class="callout reveal" data-k="4" data-ev="edit_file → checkpoint" style="margin-top:24px"><p>File edits apply without a prompt. Checkpoints are the safety net: every change can be rolled back.</p></div>
       </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="ask">
+  <div class="wrap">
+    <div class="sec-top"><span class="label"><b>06</b> — Change by asking</span><span class="label">A toy, not a feature</span></div>
+    <div class="ask-grid">
+      <div>
+        <h2 class="d2 split">Say it. <span class="serif grad">It changes.</span></h2>
+        <p class="lede reveal" style="margin-top:22px">In Sunday you describe a change and the agent writes the code. This sketch plays with the same idea on a small scale: tell it what you want.</p>
+        <p class="label reveal ask-note">No model here — a few words map to the sketch's settings. Try calmer, wilder, denser, taller, faster, flat or warm.</p>
+      </div>
+      <figure class="ask" data-ask>
+        <canvas class="ask-canvas" data-wave aria-label="An amber wireframe surface that changes shape when you type a request"></canvas>
+        <form class="ask-form" data-ask-form>
+          <input type="text" name="q" autocomplete="off" spellcheck="false" aria-label="Describe a change to the sketch" placeholder="what if it was calmer?" />
+          <button type="submit" class="btn btn-sun">Ask ↵</button>
+          <button type="button" class="ask-code-btn" data-ask-code aria-pressed="false" aria-label="Show the settings as code">&lt;/&gt;</button>
+        </form>
+        <div class="ask-chips" aria-label="Suggestions">
+          <button type="button" data-q="calmer">calmer</button><button type="button" data-q="wilder">wilder</button><button type="button" data-q="denser">denser</button><button type="button" data-q="taller and faster">taller &amp; faster</button><button type="button" data-q="reset">reset</button>
+        </div>
+        <pre class="ask-code" data-ask-out hidden></pre>
+        <figcaption class="label" data-ask-reply>Waiting for a request.</figcaption>
+      </figure>
     </div>
   </div>
 </section>
 
 <section class="sec" id="download">
   <div class="wrap">
-    <div class="sec-top"><span class="label"><b>06</b> — Download</span><a class="label link" href="changelog.html">What's new →</a></div>
+    <div class="sec-top"><span class="label"><b>07</b> — Download</span><a class="label link" href="changelog.html">What's new →</a></div>
     <h2 class="d2 split">Get Sunday.</h2>
     <p class="lede reveal" style="margin-top:22px">Installers aren't code-signed yet, so your OS may warn you the first time. Uninstall an older version before installing a new one.</p>
     <div class="dl-row">
