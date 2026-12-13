@@ -162,6 +162,12 @@ export class HostBridge {
     return this.call('checkpoint/restore', params);
   }
 
+  checkpointChanges(
+    params: MethodParams<'checkpoint/changes'>,
+  ): Promise<MethodResult<'checkpoint/changes'>> {
+    return this.call('checkpoint/changes', params);
+  }
+
   worktreeAdd(params: MethodParams<'worktree/add'>): Promise<MethodResult<'worktree/add'>> {
     return this.call('worktree/add', params);
   }

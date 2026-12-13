@@ -41,7 +41,7 @@ Sunday takes the editor you already know — VS Code — and rebuilds it around 
 3. **Edits** files (with diff review before anything is applied)
 4. **Runs** terminal commands (with your approval)
 5. **Verifies** the result (with a built-in verifier agent)
-6. **Checkpoints** everything (shadow-git lets you undo any hunk)
+6. **Checkpoints** before it changes files (shadow-git lets you restore the workspace or single files)
 
 ### How it works
 
@@ -102,7 +102,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Zero-config free tier | Tested | 4 | 1 |
 | Bring your own keys (OpenRouter, Groq) | Tested | 3 | 1 |
 | Autonomous agent and orchestration | Tested | 5 | — |
-| Checkpoints | Partial | 1 | 2 |
+| Checkpoints | Tested | 4 | — |
 | Agent modes | Tested | 3 | 1 |
 | Best-of-N attempts | Tested | 3 | — |
 | One-prompt swarm | Partial | 2 | 3 |
@@ -233,7 +233,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 ### 🤖 Autonomous Agent
 - **Multi-step task execution** — describe a feature, the agent plans, codes, and verifies
 - **Hierarchical orchestration** — Orchestrator breaks work into parallel units → Feature Agents execute → Verifier checks (max 8 units, overlap detection, budget enforcement)
-- **Checkpointing** — shadow-git gives hunk-level undo for every agent change
+- **Checkpointing** — an automatic shadow-git snapshot before each agent turn that changes files; restore everything or pick single files
 
 ### 🧠 Editor Intelligence
 - **Ghost-text autocomplete** — Tab to accept, powered by fast/cheap models

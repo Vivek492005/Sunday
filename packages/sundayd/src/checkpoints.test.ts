@@ -138,3 +138,43 @@ describe('CheckpointManager', () => {
     expect(body).toContain('session: sess-42');
   });
 });
+
+describe('CheckpointManager: changes and single-file restore', () => {
+  it('lists files that changed or were deleted since the checkpoint', async () => {
+    const { mgr } = makeManager();
+    const root = makeRepo();
+    fs.writeFileSync(path.join(root, 'b.txt'), 'b1\n');
+    const { sha } = await mgr.create({ workspaceRoot: root });
+    fs.writeFileSync(path.join(root, 'a.txt'), 'changed\n');
+    fs.unlinkSync(path.join(root, 'b.txt'));
+    const { files } = await mgr.changes({ workspaceRoot: root, id: sha });
+    expect(files).toEqual(
+      expect.arrayContaining([
+        { path: 'a.txt', status: 'M' },
+        { path: 'b.txt', status: 'D' },
+      ]),
+    );
+    expect(files).toHaveLength(2);
+  });
+
+  it('restores only the chosen files', async () => {
+    const { mgr } = makeManager();
+    const root = makeRepo();
+    fs.writeFileSync(path.join(root, 'b.txt'), 'b1\n');
+    const { sha } = await mgr.create({ workspaceRoot: root });
+    fs.writeFileSync(path.join(root, 'a.txt'), 'agent edit\n');
+    fs.writeFileSync(path.join(root, 'b.txt'), 'keep me\n');
+    const res = await mgr.restore({ workspaceRoot: root, id: sha, paths: ['a.txt', 'later.txt'] });
+    expect(res.filesRestored).toBe(1);
+    expect(res.skipped).toEqual(['later.txt']);
+    expect(fs.readFileSync(path.join(root, 'a.txt'), 'utf8')).toBe('v1\n');
+    expect(fs.readFileSync(path.join(root, 'b.txt'), 'utf8')).toBe('keep me\n');
+  });
+
+  it('refuses paths outside the workspace', async () => {
+    const { mgr } = makeManager();
+    const root = makeRepo();
+    const { sha } = await mgr.create({ workspaceRoot: root });
+    await expect(mgr.restore({ workspaceRoot: root, id: sha, paths: ['../escape.txt'] })).rejects.toThrow(/outside the workspace/);
+  });
+});

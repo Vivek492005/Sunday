@@ -45,6 +45,24 @@ export interface CheckpointRestoreResult {
   id: string;
   sha: string;
   filesRestored: number;
+  /** Requested paths the checkpoint does not contain; left untouched. */
+  skipped?: string[];
+}
+
+export interface CheckpointChange {
+  /** Workspace-relative path, forward slashes. */
+  path: string;
+  /** git status letter: M (modified), D (deleted), A, T. */
+  status: string;
+}
+
+/** Workspace-relative, forward-slash path; throws for anything outside the root. */
+function safeRelative(root: string, p: string): string {
+  const rel = path.relative(root, path.resolve(root, p));
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error(`path is outside the workspace: ${p}`);
+  }
+  return rel.split(path.sep).join('/');
 }
 
 interface GitError extends Error {
@@ -201,13 +219,53 @@ export class CheckpointManager {
     return { checkpoints: parseLog(out) };
   }
 
-  async restore(params: { workspaceRoot: string; id: string }): Promise<CheckpointRestoreResult> {
+  /** Files whose current content differs from checkpoint `id` (tracked files only). */
+  async changes(params: { workspaceRoot: string; id: string }): Promise<{ files: CheckpointChange[] }> {
     const root = await assertWorkspaceRoot(params.workspaceRoot, this.baseDir);
     const shadow = this.shadowDir(root);
     return this.serialize(workspaceKey(root), async () => {
       await this.ensureShadowRepo(shadow);
+      const sha = (await git(['--git-dir', shadow, 'rev-parse', '--verify', `${params.id}^{commit}`])).trim();
+      const out = await git(
+        ['--git-dir', shadow, '--work-tree', root, 'diff', '--no-renames', '--name-status', '-z', sha, '--', '.'],
+        root,
+      );
+      const parts = out.split('\0').filter((s) => s.length > 0);
+      const files: CheckpointChange[] = [];
+      for (let i = 0; i + 1 < parts.length; i += 2) files.push({ status: parts[i], path: parts[i + 1] });
+      return { files };
+    });
+  }
+
+  async restore(params: { workspaceRoot: string; id: string; paths?: string[] }): Promise<CheckpointRestoreResult> {
+    const root = await assertWorkspaceRoot(params.workspaceRoot, this.baseDir);
+    const shadow = this.shadowDir(root);
+    // Validate before taking the lock: a bad path must fail without touching anything.
+    const rels = params.paths?.length ? params.paths.map((p) => safeRelative(root, p)) : undefined;
+    return this.serialize(workspaceKey(root), async () => {
+      await this.ensureShadowRepo(shadow);
       // Resolve full/short sha (or any rev) to a commit in the shadow repo.
       const sha = (await git(['--git-dir', shadow, 'rev-parse', '--verify', `${params.id}^{commit}`])).trim();
+      if (rels) {
+        // Single files: only paths the checkpoint contains can be put back.
+        const listed = await git(
+          ['--git-dir', shadow, '--work-tree', root, 'ls-tree', '-r', '--name-only', '-z', sha, '--', ...rels],
+          root,
+        );
+        const present = new Set(listed.split('\0').filter((s) => s.length > 0));
+        const restorable = rels.filter((r) => present.has(r));
+        const skipped = rels.filter((r) => !present.has(r));
+        let filesRestored = 0;
+        if (restorable.length > 0) {
+          const changed = await git(
+            ['--git-dir', shadow, '--work-tree', root, 'diff', '--no-renames', '--name-only', '-z', sha, '--', ...restorable],
+            root,
+          );
+          filesRestored = changed.split('\0').filter((s) => s.length > 0).length;
+          await git(['--git-dir', shadow, '--work-tree', root, 'checkout', sha, '--', ...restorable], root);
+        }
+        return { id: sha, sha, filesRestored, skipped };
+      }
       // Files that currently differ from the checkpoint — these are the ones
       // the restore will rewrite. `git diff <commit>` compares the work-tree
       // against the commit directly (index not involved). cwd=root so the

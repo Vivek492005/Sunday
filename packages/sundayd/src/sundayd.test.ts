@@ -23,6 +23,7 @@ import { registerOrchestrationMethods } from '@sunday/orchestrator';
 import { SessionStore, type StoredSession } from './sessions.js';
 import { PolicyGate } from './policy.js';
 import { AgentLoop } from './loop.js';
+import { CheckpointManager } from './checkpoints.js';
 
 // ---------------------------------------------------------------------------
 // Fakes
@@ -721,5 +722,37 @@ describe('relay visibility', () => {
     } finally {
       h.close();
     }
+  });
+});
+
+describe('automatic checkpoints through the daemon', () => {
+  it('a turn that writes leaves a checkpoint that restores the old content', async () => {
+    const ckptDir = await fs.mkdtemp(path.join(os.tmpdir(), 'sundayd-ckpt-'));
+    const WRITE_TURN: ChatChunk[][] = [
+      [
+        { type: 'tool-call', call: { id: 'w1', name: 'write_file', arguments: { path: 'notes.txt', content: 'agent version\n' } } },
+        { type: 'done', finishReason: 'tool_calls' },
+      ],
+      [{ type: 'done', finishReason: 'stop' }],
+    ];
+    const h = await makeHarness(new MockProvider(WRITE_TURN.map((s) => [...s])), { checkpointsDir: ckptDir });
+    const ws = path.join(h.dir, 'ws');
+    await fs.mkdir(ws);
+    await fs.writeFile(path.join(ws, 'notes.txt'), 'my version\n');
+    const sid = await createSession(h, { cwd: ws });
+
+    const id = h.call('chat/send', { sessionId: sid, message: 'rewrite notes.txt' });
+    await waitFor(() => !!response(h, id));
+    const turnId = response(h, id)!.result.turnId as string;
+    await waitFor(() => events(h, turnId).some((e) => e.type === 'turn-end'));
+    expect(await fs.readFile(path.join(ws, 'notes.txt'), 'utf8')).toBe('agent version\n');
+
+    const mgr = new CheckpointManager(ckptDir);
+    const { checkpoints } = await mgr.list(ws);
+    expect(checkpoints).toHaveLength(1);
+    expect(checkpoints[0].label).toMatch(/^Before agent changes/);
+    await mgr.restore({ workspaceRoot: ws, id: checkpoints[0].id, paths: ['notes.txt'] });
+    expect(await fs.readFile(path.join(ws, 'notes.txt'), 'utf8')).toBe('my version\n');
+    h.close();
   });
 });

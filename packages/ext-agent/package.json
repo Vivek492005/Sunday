@@ -25,6 +25,11 @@
       },
       {
         "category": "Sunday",
+        "command": "sunday.checkpoint.restoreFiles",
+        "title": "Restore Files from Checkpoint…"
+      },
+      {
+        "category": "Sunday",
         "command": "sunday.manager.openWindow",
         "title": "Sunday Manager: Open in New Window"
       },

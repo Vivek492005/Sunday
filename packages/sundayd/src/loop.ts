@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ErrorCode, type ChatEvent, type ContentPart, type ToolCall } from '@sunday/protocol';
 import { ProviderRegistry, Router, type RelayAttempt } from '@sunday/gateway';
 import type { SandboxConfig, ToolRegistry } from '@sunday/tools';
-import { canUseTool, modeDenialMessage, type AgentMode } from '@sunday/tools';
+import { canUseTool, modeDenialMessage, WRITE_TOOLS, type AgentMode } from '@sunday/tools';
 import { redactSecrets } from '@sunday/skills';
 import { PolicyGate } from './policy.js';
 import { wrapUntrustedToolOutput } from './untrusted.js';
@@ -96,6 +96,13 @@ export interface AgentLoopOptions {
    * SUNDAY_EVAL=1 (see eval-profile.ts); embedders should never set it.
    */
   ablate?: ReadonlySet<'firewall' | 'taint' | 'fallback'>;
+  /**
+   * Automatic checkpoints: awaited once per turn, right before the first
+   * file-changing tool (write_file, edit_file, run_terminal) runs, after every
+   * gate has allowed it. Turns that only read never call it. Errors are
+   * swallowed: a failed snapshot must not block the user's change.
+   */
+  beforeFirstWrite?: (sessionId: string, turnId: string) => Promise<void>;
   hooks?: {
     enabled?: boolean;
     workspaceRoot?: string;
@@ -169,6 +176,7 @@ export class AgentLoop {
   private readonly workspaceTrustedOverride: boolean | undefined;
   private readonly ablate: ReadonlySet<string>;
   private readonly onSessionEvent: AgentLoopOptions['onSessionEvent'];
+  private readonly beforeFirstWrite: AgentLoopOptions['beforeFirstWrite'];
 
   constructor(
     private readonly deps: AgentLoopDeps,
@@ -186,6 +194,7 @@ export class AgentLoop {
     this.hooksOpts = opts.hooks;
     this.workspaceTrustedOverride = opts.workspaceTrusted;
     this.ablate = opts.ablate ?? new Set();
+    this.beforeFirstWrite = opts.beforeFirstWrite;
   }
 
   /**
@@ -233,6 +242,15 @@ export class AgentLoop {
     // F8 User Hooks: per-turn manager (trust-checked, consent-checked).
     const hooks = this.hookManagerFor(cwd);
     const hookBase = { cwd, workspaceRoot: hooks?.workspaceRoot ?? cwd, sessionId: session.id, turnId };
+    // Automatic checkpoint: at most one per turn, before the first write.
+    let snapshotTaken = false;
+    const beforeWrite = this.beforeFirstWrite
+      ? async () => {
+          if (snapshotTaken) return;
+          snapshotTaken = true;
+          await this.beforeFirstWrite!(session.id, turnId).catch(() => undefined);
+        }
+      : undefined;
     // F8: session.start — annotations feed the opening context.
     const startHooks = await this.fireHook(hooks, 'session.start', { ...hookBase });
     if (startHooks?.annotations.length) {
@@ -347,6 +365,7 @@ export class AgentLoop {
               taint,
               { hooks, hookBase },
               modelRef,
+              beforeWrite,
             );
             emit({ type: 'tool-result', result });
             session.messages.push({ role: 'tool', toolCallId: call.id, content: result.content });
@@ -450,6 +469,7 @@ export class AgentLoop {
     taint: TaintState,
     hookCtx?: { hooks: HookManager | null; hookBase: Omit<HookContext, 'event'> },
     modelRef?: string,
+    beforeWrite?: () => Promise<void>,
   ): Promise<{ toolCallId: string; content: ContentPart[]; isError: boolean }> {
     // F8 User Hooks: pre_tool (+ pre_edit/pre_commit) run before anything
     // else. Args are deep-cloned so modify_input actions can't corrupt the
@@ -579,6 +599,8 @@ export class AgentLoop {
         }
       }
     }
+    // Every gate allowed the call: snapshot the workspace before the first write.
+    if (beforeWrite && WRITE_TOOLS.has(call.name)) await beforeWrite();
     // F8: dispatch with the (possibly hook-modified) args.
     const r = await this.deps.tools.call(call.name, mutableArgs, {
       cwd,

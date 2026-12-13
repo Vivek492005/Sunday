@@ -172,20 +172,21 @@
     {
       "id": "checkpoints",
       "name": "Checkpoints",
-      "status": "partial",
-      "summary": "A shadow git repository per workspace stores snapshots you can restore.",
+      "status": "tested",
+      "summary": "Before the agent's first file change in each turn, Sunday snapshots the workspace into a shadow git repository outside your repo (SUNDAY_AUTO_CHECKPOINT=0 turns this off). Restore the whole tree from the manager view, or pick single files with \"Sunday: Restore Files from Checkpoint…\". Files created after a checkpoint are left alone. Undo is per file, not per hunk.",
       "packages": [
-        "packages/sundayd"
+        "packages/sundayd",
+        "packages/ext-agent",
+        "packages/protocol"
       ],
       "evidence": {
         "tests": [
-          "packages/sundayd/src/checkpoints.test.ts"
+          "packages/sundayd/src/checkpoints.test.ts",
+          "packages/sundayd/src/auto-checkpoint.test.ts",
+          "packages/sundayd/src/sundayd.test.ts",
+          "packages/ext-agent/src/checkpointRestoreFiles.test.ts"
         ]
-      },
-      "gaps": [
-        "Checkpoints are created by hand (manager view or session/checkpoint), not on every agent change.",
-        "Restore puts back the whole tree; there is no hunk-level undo."
-      ]
+      }
     },
     {
       "id": "agent-modes",

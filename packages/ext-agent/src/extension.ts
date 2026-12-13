@@ -95,6 +95,7 @@ import { UpdateService, type UpdateInfo } from './update/updateService.js';
 import { UpdateInstaller } from './update/installer.js';
 import { randomUUID } from 'node:crypto';
 import { DAEMON_BOOT_TOKEN_ENV } from '@sunday/protocol';
+import { describeStatus, restoreFilesFromCheckpoint } from './checkpointRestoreFiles.js';
 
 const EXT_ID = 'sunday.sunday-agent';
 
@@ -583,6 +584,38 @@ export async function activate(
     // "Open IDE Agent" — user request 2026-10-11: prominent top-bar button
     vscode.commands.registerCommand('sunday.agent.open', () => {
       void vscode.commands.executeCommand('sunday.chatView.focus');
+    }),
+    vscode.commands.registerCommand('sunday.checkpoint.restoreFiles', async () => {
+      const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      if (!workspaceRoot) {
+        vscode.window.showInformationMessage('Open a folder to restore files from a checkpoint.');
+        return;
+      }
+      const b = await getBridgeForCommands();
+      if (!b) return;
+      try {
+        await restoreFilesFromCheckpoint({
+          bridge: b,
+          workspaceRoot,
+          pickCheckpoint: async (items) =>
+            (
+              await vscode.window.showQuickPick(
+                items.map((i) => ({ label: i.label, detail: i.detail, id: i.id })),
+                { title: 'Restore files from which checkpoint?', matchOnDetail: true },
+              )
+            )?.id,
+          pickFiles: async (files) =>
+            (
+              await vscode.window.showQuickPick(
+                files.map((f) => ({ label: f.path, description: describeStatus(f.status) })),
+                { title: 'Files to put back (others keep their current content)', canPickMany: true },
+              )
+            )?.map((p) => p.label),
+          info: (m) => void vscode.window.showInformationMessage(m),
+        });
+      } catch (err) {
+        vscode.window.showErrorMessage(`Restore failed: ${(err as Error).message}`);
+      }
     }),
     vscode.commands.registerCommand('sunday.manager.open', () => {
       // P-030 Stage 1: reveal the editor-area panel (create-or-reveal).

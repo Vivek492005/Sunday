@@ -23,6 +23,7 @@ export function createManagerHandlers(
     'checkpoint/create': async (params) => checkpoints.create(parseParams('checkpoint/create', params)),
     'checkpoint/list': async (params) => checkpoints.list(parseParams('checkpoint/list', params).workspaceRoot),
     'checkpoint/restore': async (params) => checkpoints.restore(parseParams('checkpoint/restore', params)),
+    'checkpoint/changes': async (params) => checkpoints.changes(parseParams('checkpoint/changes', params)),
     'worktree/add': async (params) => worktrees.add(parseParams('worktree/add', params)),
     'worktree/list': async (params) => worktrees.list(parseParams('worktree/list', params).repoRoot),
     'worktree/remove': async (params) => worktrees.remove(parseParams('worktree/remove', params)),

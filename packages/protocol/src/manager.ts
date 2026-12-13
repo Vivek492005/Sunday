@@ -44,11 +44,20 @@ export const MANAGER_METHODS = {
     params: z.object({
       workspaceRoot: z.string().min(1),
       id: z.string().min(1),
+      /** Restore only these workspace-relative files; omit for the whole tree. */
+      paths: z.array(z.string().min(1)).max(500).optional(),
     }),
     result: z.object({
       id: z.string().min(1),
       sha: z.string().min(1),
       filesRestored: z.number().int().nonnegative(),
+      skipped: z.array(z.string()).optional(),
+    }),
+  },
+  'checkpoint/changes': {
+    params: z.object({ workspaceRoot: z.string().min(1), id: z.string().min(1) }),
+    result: z.object({
+      files: z.array(z.object({ path: z.string(), status: z.string() })),
     }),
   },
   'worktree/add': {

@@ -34,7 +34,7 @@ First public dev preview.
 - Rate-limit scheduler with priorities and fairness
 
 **Multi-agent**
-- Agent Manager: shadow-git checkpoints (hunk-level undo), git worktrees, manager UI
+- Agent Manager: shadow-git checkpoints (whole-tree restore), git worktrees, manager UI
 - Hierarchical orchestration: Orchestrator → Feature Agents → Verifier (max 8 units, overlap-checked plans, budget enforcement, 2 retries)
 
 **Browser**

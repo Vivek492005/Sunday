@@ -125,6 +125,8 @@ export interface DaemonSubAgentOptions {
 
 export interface DaemonOptions {
   sessionsDir?: string;
+  /** Where shadow-git checkpoints live. Defaults to ~/.sunday/workspaces. */
+  checkpointsDir?: string;
   defaultModel?: string;
   /**
    * Part B: model ref used for ghost-text inline completions when the
@@ -207,6 +209,11 @@ export interface DaemonOptions {
 }
 
 /** Text of the last assistant message in a session ('' when none). */
+/** Automatic checkpoints: on by default; off in eval runs and with SUNDAY_AUTO_CHECKPOINT=0. */
+export function autoCheckpointEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.SUNDAY_AUTO_CHECKPOINT !== '0' && env.SUNDAY_EVAL !== '1';
+}
+
 function lastAssistantText(s: StoredSession): string {
   for (let i = s.messages.length - 1; i >= 0; i--) {
     const m = s.messages[i]!;
@@ -312,7 +319,7 @@ export class SundayDaemon {
     input?: NodeJS.ReadableStream,
     output?: NodeJS.WritableStream,
   ) {
-    this.sessions = new SessionStore(opts.sessionsDir ?? defaultSessionsDir());
+    this.sessions = new SessionStore(opts.sessionsDir ?? defaultSessionsDir(), opts.checkpointsDir);
     this.evalProfile = evalProfileFromEnv();
     this.ablations = evalAblationsFromEnv();
     const tools = opts.tools ?? createDefaultTools();
@@ -399,6 +406,16 @@ export class SundayDaemon {
         // F6: tool calls/results feed the session event log (best-effort).
         onSessionEvent: (sessionId, type, payload) => {
           void this.sessions.logEvent(sessionId, type, payload).catch(() => undefined);
+        },
+        // Automatic checkpoint before the agent's first change in a turn,
+        // so every agent edit can be undone from the manager view.
+        beforeFirstWrite: async (sessionId, turnId) => {
+          if (!autoCheckpointEnabled()) return;
+          const { checkpointId } = await this.sessions.createCheckpoint(
+            sessionId,
+            `Before agent changes (turn ${turnId.slice(0, 8)})`,
+          );
+          console.error(`[sundayd] auto checkpoint ${checkpointId}`);
         },
       },
     );
