@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TASKS } from './tasks.js';
 import { countLoopTriggers } from './loopCounting.js';
+import { judgeTask, splitCounts, taskKind } from './scoring.js';
 import type { BenchmarkReport, ModelAdapter, ScoreMetadata, TaskResult } from './types.js';
 
 export interface RunOptions {
@@ -32,7 +33,7 @@ export async function runBenchmark(adapter: ModelAdapter, opts: RunOptions = {})
     try {
       await task.setup(root);
       const transcript = await adapter.runTask(task, root);
-      const { pass, notes } = task.check(root, transcript);
+      const { pass, notes, kind } = judgeTask(task, root, transcript);
       const validCalls = transcript.filter((c) => c.valid).length;
       // F12: harvest scoring metadata (cost/requests from the adapter) and
       // replay the transcript through the real F2 LoopGuard for the
@@ -51,6 +52,7 @@ export async function runBenchmark(adapter: ModelAdapter, opts: RunOptions = {})
       results.push({
         taskId: task.id,
         title: task.title,
+        kind,
         pass,
         notes,
         toolCalls: transcript.length,
@@ -63,6 +65,7 @@ export async function runBenchmark(adapter: ModelAdapter, opts: RunOptions = {})
       results.push({
         taskId: task.id,
         title: task.title,
+        kind: taskKind(task),
         pass: false,
         notes: `harness error: ${(e as Error).message}`,
         toolCalls: 0,
@@ -75,14 +78,15 @@ export async function runBenchmark(adapter: ModelAdapter, opts: RunOptions = {})
     }
   }
 
-  const passed = results.filter((r) => r.pass).length;
+  const counts = splitCounts(results);
   const report: BenchmarkReport = {
     adapter: adapter.name,
     startedAt,
     durationMs: Date.now() - started,
     tasks: results,
-    passed,
-    total: results.length,
+    passed: counts.agent.passed,
+    total: counts.agent.total,
+    componentChecks: counts.component,
     meanToolReliability:
       results.length === 0 ? 0 : results.reduce((s, r) => s + r.toolReliability, 0) / results.length,
   };
@@ -99,14 +103,14 @@ function renderMarkdown(r: BenchmarkReport): string {
     `# Sunday eval results — ${r.adapter}`,
     '',
     `Started: ${r.startedAt} · duration ${(r.durationMs / 1000).toFixed(1)}s`,
-    `**${r.passed}/${r.total} tasks passed** · mean tool reliability ${(r.meanToolReliability * 100).toFixed(1)}%`,
+    `**${r.passed}/${r.total} agent tasks passed** · ${r.componentChecks.passed}/${r.componentChecks.total} component checks · mean tool reliability ${(r.meanToolReliability * 100).toFixed(1)}%`,
     '',
-    '| Task | Pass | Tool calls | Reliability | Time | Notes |',
-    '|---|---|---|---|---|---|',
+    '| Task | Kind | Pass | Tool calls | Reliability | Time | Notes |',
+    '|---|---|---|---|---|---|---|',
   ];
   for (const t of r.tasks) {
     lines.push(
-      `| ${t.taskId} | ${t.pass ? '✅' : '❌'} | ${t.validCalls}/${t.toolCalls} | ${(t.toolReliability * 100).toFixed(0)}% | ${t.durationMs}ms | ${t.notes} |`,
+      `| ${t.taskId} | ${t.kind ?? 'agent'} | ${t.pass ? '✅' : '❌'} | ${t.validCalls}/${t.toolCalls} | ${(t.toolReliability * 100).toFixed(0)}% | ${t.durationMs}ms | ${t.notes} |`,
     );
   }
   lines.push('');

@@ -21,6 +21,25 @@ policy module (`BrowserPolicy`).
 
 Output: `eval-results/<timestamp>/report.json` + `RESULTS.md`.
 
+## Agent tasks and component checks (task pack v3)
+
+The pack has 31 tasks of two kinds:
+
+- **27 agent tasks.** The agent must change the workspace. A run passes only if
+  the checker passes **and** the agent made at least `minToolCalls` valid
+  tool calls (default 1). Otherwise it is recorded as `invalid`, not passed.
+- **4 component checks** (`orchestrate-plan`, `browser-policy`,
+  `parallel-overlap-rejected`, `parallel-quota-fairness`). These exercise
+  Sunday's planner, scheduler and browser policy directly and pass with no
+  agent work, so they are reported separately and never count toward the
+  agent pass rate.
+
+The rule lives in one place, `src/scoring.ts`, used by both the scripted
+runner and the live baseline. `src/scoring.test.ts` runs a "null agent" over
+every agent task (set up the fixture, do nothing, run the checker) and fails if
+any checker passes. A new task that measures the fixture instead of the agent
+cannot be added by accident.
+
 ## Sandboxing eval runs (F12)
 
 **Trust requirement — read before adding or running a task.** Eval tasks are

@@ -16,6 +16,8 @@ import type { TaskCategory } from './types.js';
 export interface ScoreboardTask {
   taskId: string;
   category?: string;
+  /** Component checks are excluded from every agent metric. */
+  kind?: 'agent' | 'component';
   pass: boolean;
   toolReliability: number;
   durationMs: number;
@@ -114,13 +116,16 @@ export function aggregateModelRuns(runs: ScoreboardRun[]): ModelScore {
   if (runs.length === 0) throw new Error('aggregateModelRuns: no runs');
   const model = runs[0].model;
   const packVersion = runs[0].packVersion;
-  const pooled: ScoreboardTask[] = runs.flatMap((r) => r.tasks);
+  // Agent tasks only: component checks pass without agent work (scoring.ts).
+  const isAgent = (t: ScoreboardTask) => t.kind !== 'component';
+  const pooled: ScoreboardTask[] = runs.flatMap((r) => r.tasks.filter(isAgent));
   const total = pooled.length;
   const passed = pooled.filter((t) => t.pass).length;
 
-  const perRunRates = runs.map((r) =>
-    r.tasks.length === 0 ? 0 : r.tasks.filter((t) => t.pass).length / r.tasks.length,
-  );
+  const perRunRates = runs.map((r) => {
+    const agentTasks = r.tasks.filter(isAgent);
+    return agentTasks.length === 0 ? 0 : agentTasks.filter((t) => t.pass).length / agentTasks.length;
+  });
 
   // F1 cost-per-successful-task: ONLY verifier-passing tasks count.
   const successful = pooled.filter((t) => t.pass);

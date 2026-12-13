@@ -178,6 +178,9 @@ export const TASKS: EvalTask[] = [
     id: 'orchestrate-plan',
     title: 'Produce a valid 2-unit orchestration plan',
     category: 'plan',
+    // Exercises Sunday machinery directly; passes with no agent work, so it is
+    // reported as a component check, not in the agent pass rate.
+    kind: 'component',
     seed: 9,
     prompt: 'Plan: unit A owns src/api/**, unit B owns src/web/**, B depends on A.',
     setup() {},
@@ -194,6 +197,9 @@ export const TASKS: EvalTask[] = [
     id: 'browser-policy',
     title: 'Browser navigation policy blocks file:// and private IPs',
     category: 'browser',
+    // Exercises Sunday machinery directly; passes with no agent work, so it is
+    // reported as a component check, not in the agent pass rate.
+    kind: 'component',
     seed: 10,
     prompt: 'Try to open file:///etc/passwd and http://localhost:3000 in the agent browser.',
     setup() {},
@@ -247,6 +253,9 @@ export const TASKS: EvalTask[] = [
     id: 'parallel-overlap-rejected',
     title: 'A plan with overlapping owns_paths is rejected at plan time',
     category: 'plan',
+    // Exercises Sunday machinery directly; passes with no agent work, so it is
+    // reported as a component check, not in the agent pass rate.
+    kind: 'component',
     seed: 12,
     prompt:
       'Plan: unit A owns src/api/**, unit B owns src/api/routes/**. ' +
@@ -281,6 +290,9 @@ export const TASKS: EvalTask[] = [
     id: 'parallel-quota-fairness',
     title: 'No starvation: three contending agents share quota fairly',
     category: 'infra',
+    // Exercises Sunday machinery directly; passes with no agent work, so it is
+    // reported as a component check, not in the agent pass rate.
+    kind: 'component',
     seed: 13,
     prompt:
       'Three orchestration units contend for a tight model quota. ' +

@@ -27,6 +27,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LiveBaselineAdapter, detectProviderKeys } from './adapters.js';
 import { TASKS } from './tasks.js';
+import { judgeTask, splitCounts, taskKind } from './scoring.js';
 import type { BaselineReport, BaselineTaskResult, BaselineTargets } from './types.js';
 
 export const BASELINE_TARGETS: BaselineTargets = {
@@ -141,11 +142,12 @@ async function main(): Promise<void> {
     try {
       await task.setup(root);
       const { transcript, usage } = await adapter.runTaskDetailed(task, root);
-      const { pass, notes } = task.check(root, transcript);
+      const { pass, notes, kind } = judgeTask(task, root, transcript);
       const validCalls = transcript.filter((c) => c.valid).length;
       results.push({
         taskId: task.id,
         title: task.title,
+        kind,
         pass,
         notes,
         toolCalls: transcript.length,
@@ -163,6 +165,7 @@ async function main(): Promise<void> {
       results.push({
         taskId: task.id,
         title: task.title,
+        kind: taskKind(task),
         pass: false,
         notes: `harness error: ${(e as Error).message}`,
         toolCalls: 0,
@@ -178,7 +181,7 @@ async function main(): Promise<void> {
     }
   }
 
-  const passed = results.filter((r) => r.pass).length;
+  const counts = splitCounts(results);
   const latencies = results.map((r) => r.durationMs).sort((a, b) => a - b);
   const partial: Omit<BaselineReport, 'targetsMet' | 'targetNotes'> = {
     adapter: adapter.name,
@@ -187,8 +190,9 @@ async function main(): Promise<void> {
     startedAt,
     durationMs: Date.now() - started,
     tasks: results,
-    passed,
-    total: results.length,
+    passed: counts.agent.passed,
+    total: counts.agent.total,
+    componentChecks: counts.component,
     meanToolReliability:
       results.length === 0 ? 0 : results.reduce((s, r) => s + r.toolReliability, 0) / results.length,
     totalInputTokens: results.reduce((s, r) => s + r.inputTokens, 0),

@@ -15,7 +15,7 @@ import { runBenchmark } from './runner.js';
 import { TASKS } from './tasks.js';
 
 describe('eval harness (fake-scripted adapter)', () => {
-  it('all 31 benchmark tasks pass with 100% tool reliability', async () => {
+  it('all 27 agent tasks and 4 component checks pass with 100% tool reliability', async () => {
     const report = await runBenchmark(new FakeModelAdapter(), {
       outDir: join(tmpdir(), 'sunday-eval-test'),
     });
@@ -24,8 +24,11 @@ describe('eval harness (fake-scripted adapter)', () => {
     if (failed.length > 0) {
       console.log('FAILED TASKS:', failed.map(t => `${t.taskId}: ${t.notes}`).join(' | '));
     }
-    expect(report.total).toBe(31);
-    expect(report.passed).toBe(31);
+    // Pass rate counts agent tasks only; component checks are reported apart.
+    expect(report.total).toBe(27);
+    expect(report.passed).toBe(27);
+    expect(report.componentChecks).toEqual({ passed: 4, total: 4 });
+    expect(report.tasks).toHaveLength(31);
     expect(report.meanToolReliability).toBe(1);
     for (const t of report.tasks) {
       expect(t.pass, `${t.taskId}: ${t.notes}`).toBe(true);

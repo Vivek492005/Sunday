@@ -37,6 +37,6 @@ Build sequentially: parallel `tsc` runs OOM on small VMs.
 
 ## Benchmarks
 
-`pnpm --filter @sunday/eval eval` runs the 33-task harness (no API keys needed).
+`pnpm --filter @sunday/eval eval` runs the 31-task harness (27 agent tasks, 4 component checks) (no API keys needed).
 For live-model numbers: `SUNDAY_EVAL_LIVE=1` with provider keys configured.
 Record per-model baselines in the release notes.

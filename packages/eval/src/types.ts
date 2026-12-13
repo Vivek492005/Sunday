@@ -16,7 +16,7 @@ export type ScriptStep =
  * F12 — versioned task-pack format. Bump when task semantics change so
  * scoreboard runs from different pack versions are never mixed silently.
  */
-export const TASK_PACK_VERSION = 2;
+export const TASK_PACK_VERSION = 3;
 
 /**
  * F12 — task categories. The scoreboard reports per-category pass rates;
@@ -48,6 +48,13 @@ export const REQUIRED_TASK_CATEGORIES: readonly TaskCategory[] = [
   'security',
 ] as const;
 
+/**
+ * v3: 'agent' tasks need the agent to change the workspace and count toward
+ * the pass rate; 'component' tasks exercise Sunday machinery directly and are
+ * reported separately. See scoring.ts.
+ */
+export type TaskKind = 'agent' | 'component';
+
 export interface EvalTask {
   /** Stable id, e.g. "read-file". */
   id: string;
@@ -56,6 +63,10 @@ export interface EvalTask {
   prompt: string;
   /** F12: category for the scoreboard breakdown. */
   category: TaskCategory;
+  /** Default 'agent'. */
+  kind?: TaskKind;
+  /** Agent tasks only: valid tool calls a passing run needs. Default 1. */
+  minToolCalls?: number;
   /**
    * F12: fixed seed — fixture setup must be deterministic for this seed,
    * so reruns are reproducible (acceptance: ±5% pass-rate across reruns).
@@ -118,6 +129,8 @@ export interface ScoreMetadata {
 export interface TaskResult {
   taskId: string;
   title: string;
+  /** Absent in reports written before pack v3; treat as 'agent'. */
+  kind?: TaskKind;
   pass: boolean;
   notes: string;
   toolCalls: number;
@@ -134,8 +147,10 @@ export interface BenchmarkReport {
   startedAt: string;
   durationMs: number;
   tasks: TaskResult[];
+  /** Agent tasks only (component checks are in componentChecks). */
   passed: number;
   total: number;
+  componentChecks: { passed: number; total: number };
   /** Mean tool reliability across tasks. */
   meanToolReliability: number;
 }
@@ -172,8 +187,10 @@ export interface BaselineReport {
   startedAt: string;
   durationMs: number;
   tasks: BaselineTaskResult[];
+  /** Agent tasks only (component checks are in componentChecks). */
   passed: number;
   total: number;
+  componentChecks: { passed: number; total: number };
   meanToolReliability: number;
   totalInputTokens: number;
   totalOutputTokens: number;

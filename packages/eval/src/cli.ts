@@ -73,6 +73,12 @@ interface StoredReport {
 }
 
 /** Find the task category for a report task id (reports may predate categories). */
+function kindFor(taskId: string): 'agent' | 'component' {
+  // Classify by the current task definitions, so reports written before
+  // pack v3 (no `kind` field) are split the same way.
+  return TASKS.find((t) => t.id === taskId)?.kind ?? 'agent';
+}
+
 function categoryFor(taskId: string): string | undefined {
   const t = TASKS.find((t) => t.id === taskId);
   return t?.category as string | undefined;
@@ -93,6 +99,7 @@ function reportToRun(file: string, report: StoredReport): ScoreboardRun | null {
     return {
       taskId: t.taskId,
       category: categoryFor(t.taskId),
+      kind: kindFor(t.taskId),
       pass: t.pass === true,
       toolReliability: typeof t.toolReliability === 'number' ? t.toolReliability : 0,
       durationMs: typeof t.durationMs === 'number' ? t.durationMs : 0,
