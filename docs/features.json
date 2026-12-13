@@ -1,0 +1,882 @@
+{
+  "$comment": "Source of truth for docs/FEATURES.md and the README status table. Edit here, then run: node scripts/features.mjs",
+  "features": [
+    {
+      "id": "sunday-ide",
+      "name": "Sunday IDE shell (packages/sunday-ide)",
+      "status": "beta",
+      "summary": "Standalone Electron, React and Monaco editor with explorer, search, source control, terminal, command palette and an agent panel backed by sundayd.",
+      "packages": [
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-ide/electron/agentBackend.test.ts",
+          "packages/sunday-ide/electron/daemonClient.test.ts",
+          "packages/sunday-ide/electron/missionService.test.ts"
+        ],
+        "checks": [
+          "app shell renders",
+          "open folder shows the workspace tree",
+          "clicking a file opens it in the editor",
+          "typing marks the file unsaved",
+          "Ctrl+S saves to disk",
+          "search finds text across files",
+          "command palette opens and closes",
+          "no console errors or uncaught exceptions"
+        ]
+      },
+      "gaps": [
+        "Two products share the name: the downloadable Sunday IDE installers are built from the vendored VS Code fork (vscode/), while this package is a separate Electron shell (version 2.1.2). The feature-check covers this package, not the fork.",
+        "The agent mode picker has no effect: realAgentSend drops the mode before chat/send."
+      ]
+    },
+    {
+      "id": "vscode-extension",
+      "name": "VS Code extension",
+      "status": "tested",
+      "summary": "The main frontend: chat, manager, MCP, memory, rules, browser and home views, plus about 60 commands, talking to the sundayd sidecar.",
+      "packages": [
+        "packages/ext-agent",
+        "packages/ui-chat",
+        "packages/ui-manager"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/sidecar.test.ts",
+          "packages/ext-agent/src/hostBridge.test.ts",
+          "packages/ext-agent/src/chatView.test.ts"
+        ]
+      },
+      "flag": {
+        "name": "sunday.sidecar.autoStart",
+        "default": true
+      }
+    },
+    {
+      "id": "cli",
+      "name": "CLI (sunday)",
+      "status": "tested",
+      "summary": "`sunday chat`, `sunday status` and `sunday sessions` over the daemon socket.",
+      "packages": [
+        "packages/sunday-cli"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-cli/src/cli.test.ts",
+          "packages/sunday-cli/src/client.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "jetbrains-plugin",
+      "name": "JetBrains plugin",
+      "status": "partial",
+      "summary": "IntelliJ Platform plugin in Kotlin, built with Gradle.",
+      "packages": [
+        "packages/jetbrains-plugin"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/DaemonPathsTest.kt",
+          "packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/JsonRpcTest.kt"
+        ]
+      },
+      "gaps": [
+        "Only a chat tool window and three actions (open chat, send selection, explain) exist so far; version 0.1.0."
+      ]
+    },
+    {
+      "id": "hosted-gateway",
+      "name": "Hosted gateway",
+      "status": "tested",
+      "summary": "OpenAI-compatible API (/v1/models, /v1/chat/completions) with sign-in, daily quota, usage, sync, update checks and cloud tasks.",
+      "packages": [
+        "packages/hosted-gateway"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/hosted-gateway/src/server.test.ts",
+          "packages/hosted-gateway/src/openai-api.test.ts",
+          "packages/hosted-gateway/src/quota.test.ts",
+          "packages/hosted-gateway/src/rate-limit.test.ts"
+        ]
+      },
+      "gaps": [
+        "Whether the public deployment is up cannot be checked from the repo."
+      ]
+    },
+    {
+      "id": "free-tier",
+      "name": "Zero-config free tier",
+      "status": "tested",
+      "summary": "Sign in and use the hosted gateway with a daily request quota (200 by default), no API keys needed.",
+      "packages": [
+        "packages/hosted-gateway",
+        "packages/gateway",
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/hosted-gateway/src/quota.test.ts",
+          "packages/hosted-gateway/src/social-auth.test.ts",
+          "packages/gateway/src/gateway.test.ts",
+          "packages/sunday-ide/electron/accountManager.test.ts"
+        ]
+      },
+      "gaps": [
+        "The Google sign-in client lives in the vendored vscode/ tree, outside the tested packages."
+      ]
+    },
+    {
+      "id": "byok-providers",
+      "name": "Bring your own keys (OpenRouter, Groq)",
+      "status": "tested",
+      "summary": "Provider adapters with failover and a visible relay, using your own OpenRouter or Groq keys.",
+      "packages": [
+        "packages/gateway"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/gateway/src/gateway.test.ts",
+          "packages/gateway/src/relay-matrix.test.ts",
+          "packages/gateway/src/honest-routing.test.ts"
+        ]
+      },
+      "gaps": [
+        "Keys are read only from the OPENROUTER_API_KEY and GROQ_API_KEY environment variables; no frontend has a screen to enter them."
+      ]
+    },
+    {
+      "id": "orchestration",
+      "name": "Autonomous agent and orchestration",
+      "status": "tested",
+      "summary": "An orchestrator splits work into up to 8 units, feature agents run them, and a verifier checks the result, with overlap rejection and budget caps.",
+      "packages": [
+        "packages/orchestrator",
+        "packages/sundayd"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/orchestrator/src/parallel.test.ts",
+          "packages/orchestrator/src/planner.test.ts",
+          "packages/sundayd/src/orchestration-integration.test.ts",
+          "packages/orchestrator/src/entitlement-caps.test.ts",
+          "packages/eval/src/eval.test.ts#eval task: orchestrate-plan (real planner)"
+        ],
+        "evalTasks": [
+          "parallel-disjoint-refactors"
+        ]
+      }
+    },
+    {
+      "id": "checkpoints",
+      "name": "Checkpoints",
+      "status": "partial",
+      "summary": "A shadow git repository per workspace stores snapshots you can restore.",
+      "packages": [
+        "packages/sundayd"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sundayd/src/checkpoints.test.ts"
+        ]
+      },
+      "gaps": [
+        "Checkpoints are created by hand (manager view or session/checkpoint), not on every agent change.",
+        "Restore puts back the whole tree; there is no hunk-level undo."
+      ]
+    },
+    {
+      "id": "agent-modes",
+      "name": "Agent modes",
+      "status": "tested",
+      "summary": "Architect (read-only), Implementer and Reviewer modes, enforced as a tool allowlist in the agent loop.",
+      "packages": [
+        "packages/tools",
+        "packages/ext-agent",
+        "packages/sundayd"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/tools/src/modes.test.ts",
+          "packages/ext-agent/src/modes.test.ts",
+          "packages/sundayd/src/loop-modes.test.ts"
+        ]
+      },
+      "gaps": [
+        "Works in the VS Code extension only; in the Sunday IDE the mode picker is ignored."
+      ]
+    },
+    {
+      "id": "best-of-n",
+      "name": "Best-of-N attempts",
+      "status": "tested",
+      "summary": "Runs up to 8 attempts in separate worktrees with varied temperatures and prompts, then lets you pick the winner side by side.",
+      "packages": [
+        "packages/sundayd",
+        "packages/orchestrator",
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sundayd/src/bestofn-methods.test.ts",
+          "packages/orchestrator/src/best-of-n.test.ts",
+          "packages/ext-agent/src/bestOfNView.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "swarm",
+      "name": "One-prompt swarm",
+      "status": "partial",
+      "summary": "A Kanban webview meant to show one prompt split into parallel subtasks.",
+      "packages": [
+        "packages/ext-agent",
+        "packages/orchestrator"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/swarmWebview.test.ts",
+          "packages/orchestrator/src/decompose.test.ts"
+        ]
+      },
+      "gaps": [
+        "UI only: nothing calls pushSwarmEvent, so the board never fills, and decompose() is used only in tests.",
+        "Stop-all is not connected to anything.",
+        "Mission Control (orchestration) is the working equivalent today."
+      ]
+    },
+    {
+      "id": "scheduled-tasks",
+      "name": "Scheduled tasks",
+      "status": "tested",
+      "summary": "Cron schedules for agent runs, checked every minute; a run that would overlap one still in flight is skipped.",
+      "packages": [
+        "packages/sundayd",
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sundayd/src/scheduler.test.ts#prevents overlapping runs of the same schedule",
+          "packages/ext-agent/src/scheduler.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "cloud-async-tasks",
+      "name": "Cloud async tasks",
+      "status": "partial",
+      "summary": "Submit a task to the gateway, then get notified when it finishes.",
+      "packages": [
+        "packages/ext-agent",
+        "packages/sundayd",
+        "packages/hosted-gateway"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/cloudTasks.test.ts",
+          "packages/sundayd/src/task-runner.test.ts",
+          "packages/hosted-gateway/src/agent-tasks.test.ts"
+        ]
+      },
+      "flag": {
+        "name": "sunday.cloudTasks.enabled",
+        "default": false
+      },
+      "gaps": [
+        "Turning the setting on is not enough: the daemon runs tasks only when SUNDAY_CLOUD_TASKS_ENABLED=1 is set, and the extension does not pass the setting through, so tasks stay queued."
+      ]
+    },
+    {
+      "id": "mission-control",
+      "name": "Mission Control",
+      "status": "tested",
+      "summary": "One dashboard for running work, refreshed every 2 seconds, with Stop and Restart.",
+      "packages": [
+        "packages/ext-agent",
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/mission-control/missionControl.test.ts",
+          "packages/sunday-ide/electron/missionService.test.ts"
+        ]
+      },
+      "gaps": [
+        "The browser-sessions section is always empty (no session-list call exists).",
+        "Only the active orchestration run is shown."
+      ]
+    },
+    {
+      "id": "proactive-mode",
+      "name": "Proactive mode",
+      "status": "partial",
+      "summary": "Meant to look into failing tests and open issues while you are away, with an audit log.",
+      "packages": [
+        "packages/ext-agent",
+        "packages/sundayd"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/proactiveMode.test.ts",
+          "packages/sundayd/src/proactive.test.ts"
+        ]
+      },
+      "gaps": [
+        "Today it only counts diagnostics when you save a .ts or .js file and shows them in the status bar.",
+        "The idle check and audit log (ProactiveEngine) are not used outside tests.",
+        "Its setting, sunday.proactive.enabled, is read in code but not declared in the extension settings."
+      ]
+    },
+    {
+      "id": "agents-md",
+      "name": "AGENTS.md support",
+      "status": "tested",
+      "summary": "AGENTS.md is read for every session and passed to the model as clearly marked, untrusted repository instructions; the nearest file wins.",
+      "packages": [
+        "packages/context",
+        "packages/sundayd",
+        "packages/skills"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/context/src/agents-md.test.ts",
+          "packages/sundayd/src/system-prompt.test.ts",
+          "packages/ext-agent/src/agentsMd.test.ts",
+          "packages/skills/src/rules.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "style-inference",
+      "name": "Style inference",
+      "status": "tested",
+      "summary": "Infers indentation, quotes and naming once per project and adds them to the prompt.",
+      "packages": [
+        "packages/context",
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/context/src/style-infer.test.ts",
+          "packages/ext-agent/src/styleInfer.test.ts"
+        ]
+      },
+      "flag": {
+        "name": "sunday.style.autoInfer",
+        "default": true
+      },
+      "gaps": [
+        "\"Auto-applied\" means the prompt asks for the style; no formatter enforces it."
+      ]
+    },
+    {
+      "id": "second-brain-memory",
+      "name": "Second Brain memory",
+      "status": "partial",
+      "summary": "A local memory store with panels to list, search, save and remove entries.",
+      "packages": [
+        "packages/skills",
+        "packages/ext-agent",
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/skills/src/second-brain.test.ts",
+          "packages/ext-agent/src/memoryPanel.test.ts",
+          "packages/sunday-ide/electron/memoryService.test.ts"
+        ]
+      },
+      "gaps": [
+        "No automatic extraction: extractMemories() is not called outside tests.",
+        "Search is word overlap, not semantic.",
+        "These memories never reach the prompt; only the separate .sunday/memory.md (written by the approval-gated remember tool) does."
+      ]
+    },
+    {
+      "id": "self-improving-rules",
+      "name": "Self-improving agent (learned rules)",
+      "status": "partial",
+      "summary": "Meant to turn your corrections into rules that every later session follows.",
+      "packages": [
+        "packages/sundayd",
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sundayd/src/rule-extractor.test.ts",
+          "packages/ext-agent/src/rulesView.test.ts"
+        ]
+      },
+      "gaps": [
+        "The rule extractor is not called outside tests, so no rules are learned.",
+        "Rules in ~/.sunday/rules.md are never injected: the loader reads .sunday/rules/*.md instead.",
+        "Deleting a rule in the Rules view does nothing."
+      ]
+    },
+    {
+      "id": "ghost-text-autocomplete",
+      "name": "Ghost-text autocomplete",
+      "status": "tested",
+      "summary": "Inline completions from a fast model, with caching, debounce and an optional local Ollama model tried first.",
+      "packages": [
+        "packages/ext-agent",
+        "packages/sundayd",
+        "packages/gateway"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/inlineCompletion.test.ts",
+          "packages/sundayd/src/completion.test.ts",
+          "packages/sundayd/src/completion-fallback.test.ts",
+          "packages/gateway/src/fim.test.ts"
+        ]
+      },
+      "flag": {
+        "name": "sunday.completion.enabled",
+        "default": true
+      }
+    },
+    {
+      "id": "inline-edit",
+      "name": "Inline edit (Ctrl+I)",
+      "status": "tested",
+      "summary": "Select code, describe the change, and review it in a diff before applying.",
+      "packages": [
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/inlineEdit.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "code-actions",
+      "name": "Code actions",
+      "status": "tested",
+      "summary": "Fix, Explain and Generate Tests, each sending a prepared prompt to chat.",
+      "packages": [
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/codeActions.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "smart-mentions",
+      "name": "Smart mentions",
+      "status": "tested",
+      "summary": "@file, @folder, @symbol, @selection, @terminal, @diagnostics, @git-diff, @web and @docs in chat.",
+      "packages": [
+        "packages/ext-agent",
+        "packages/ui-chat"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/mentions.test.ts",
+          "packages/ui-chat/src/mentionQuery.test.ts"
+        ]
+      },
+      "gaps": [
+        "@web inserts the URL but does not fetch the page.",
+        "@docs resolves only to a local skill file, not external documentation."
+      ]
+    },
+    {
+      "id": "next-edit",
+      "name": "Next-edit suggestions",
+      "status": "experimental",
+      "summary": "After a rename, offers the next occurrence as a CodeLens (a heuristic; no model involved).",
+      "packages": [
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/nextEdit.test.ts"
+        ]
+      },
+      "flag": {
+        "name": "sunday.nextEdit.enabled",
+        "default": false
+      }
+    },
+    {
+      "id": "commit-message-generation",
+      "name": "Commit message generation",
+      "status": "tested",
+      "summary": "Writes a commit message from the staged diff into the source control box.",
+      "packages": [
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/gitCommit.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "design-to-code",
+      "name": "Design-to-code",
+      "status": "tested",
+      "summary": "Turns a design image into framework-matched code, shown for review before applying.",
+      "packages": [
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/design-to-code.test.ts"
+        ]
+      },
+      "gaps": [
+        "The image comes from a file picker; pasting is not supported.",
+        "The result opens in a preview editor, not a diff."
+      ]
+    },
+    {
+      "id": "artifacts",
+      "name": "Artifacts",
+      "status": "tested",
+      "summary": "Agent-made HTML (sandboxed iframe) and Markdown documents in a panel.",
+      "packages": [
+        "packages/tools",
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/tools/src/artifact.test.ts",
+          "packages/ext-agent/src/artifacts/artifactsPanel.test.ts"
+        ]
+      },
+      "gaps": [
+        "Mermaid diagrams are shown as source; no Mermaid renderer is bundled."
+      ]
+    },
+    {
+      "id": "voice-input",
+      "name": "Voice input",
+      "status": "experimental",
+      "summary": "Speak your prompt through the Web Speech API in the chat panel.",
+      "packages": [
+        "packages/ui-chat",
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ui-chat/src/voice.test.ts",
+          "packages/ext-agent/src/voice.test.ts"
+        ]
+      },
+      "flag": {
+        "name": "sunday.voice.inputEnabled",
+        "default": false
+      }
+    },
+    {
+      "id": "project-templates",
+      "name": "Project templates",
+      "status": "tested",
+      "summary": "sunday.initProject scaffolds React + TypeScript, Node API, Python CLI or Next.js.",
+      "packages": [
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/templates/initProject.test.ts",
+          "packages/ext-agent/src/templates/scaffold.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "onboarding-wizard",
+      "name": "Repo onboarding wizard",
+      "status": "tested",
+      "summary": "Detects the stack, creates .env from .env.example and runs install and dev commands after approval, with a checklist.",
+      "packages": [
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/onboarding/index.test.ts",
+          "packages/ext-agent/src/onboarding/detect.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "pr-automation",
+      "name": "PR automation",
+      "status": "tested",
+      "summary": "Branch, commit staged changes, push and open a PR (gh or the REST API), and fetch review comments.",
+      "packages": [
+        "packages/tools"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/tools/src/pr.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "terminal-integration",
+      "name": "Terminal integration",
+      "status": "beta",
+      "summary": "Run commands after approval, optionally sandboxed; explain a failed command on request.",
+      "packages": [
+        "packages/tools",
+        "packages/ext-agent",
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/tools/src/tools.test.ts",
+          "packages/tools/src/sandbox.test.ts",
+          "packages/ext-agent/src/terminalExplain.test.ts"
+        ],
+        "checks": [
+          "terminal runs a command"
+        ],
+        "evalTasks": [
+          "terminal-run"
+        ]
+      },
+      "gaps": [
+        "Error explanation is a manual command, not automatic."
+      ]
+    },
+    {
+      "id": "terminal-command-generation",
+      "name": "Terminal command generation",
+      "status": "partial",
+      "summary": "Meant to turn a plain-language request into an approval-gated shell command.",
+      "packages": [
+        "packages/tools"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/tools/src/gen-command.test.ts"
+        ]
+      },
+      "gaps": [
+        "Always fails at runtime: the agent loop does not pass the model completer the tool needs.",
+        "No command or UI starts it."
+      ]
+    },
+    {
+      "id": "git-integration",
+      "name": "Git integration",
+      "status": "beta",
+      "summary": "Status, diff and log tools for the agent; stage, unstage, commit and diff in the IDE.",
+      "packages": [
+        "packages/tools",
+        "packages/ext-agent",
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/tools/src/tools.test.ts",
+          "packages/ext-agent/src/gitCommit.test.ts",
+          "packages/sunday-ide/src/services/gitParse.test.ts"
+        ],
+        "checks": [
+          "source control lists the modified file",
+          "git stage and commit"
+        ],
+        "evalTasks": [
+          "git-status"
+        ]
+      }
+    },
+    {
+      "id": "mcp",
+      "name": "MCP support",
+      "status": "tested",
+      "summary": "Model Context Protocol servers over stdio and Streamable HTTP, with namespaced tools, trust gating and pinned tool lists.",
+      "packages": [
+        "packages/mcp",
+        "packages/sundayd",
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/mcp/src/mcp.test.ts",
+          "packages/mcp/src/tool-pinning.test.ts",
+          "packages/mcp/src/env-scrub.test.ts",
+          "packages/sundayd/src/workspace-mcp.test.ts",
+          "packages/ext-agent/src/mcpView.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "skills",
+      "name": "Skills",
+      "status": "tested",
+      "summary": "Reusable prompt and script bundles, gated in untrusted workspaces, with a community marketplace and optional checksum pins.",
+      "packages": [
+        "packages/skills",
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/skills/src/skills.test.ts",
+          "packages/ext-agent/src/skills-marketplace/registry.test.ts",
+          "packages/ext-agent/src/skills-marketplace/installer.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "agent-browser",
+      "name": "Agent browser",
+      "status": "experimental",
+      "summary": "A managed Playwright browser with browser_* tools, a live view, takeover mode and a policy that blocks file:// and private IPs.",
+      "packages": [
+        "packages/browserd",
+        "packages/sundayd",
+        "packages/ext-agent"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/browserd/src/server.test.ts",
+          "packages/browserd/src/policy.test.ts",
+          "packages/sundayd/src/browser-tools.test.ts",
+          "packages/ext-agent/src/browserPanel.test.ts",
+          "packages/eval/src/eval.test.ts#eval task: browser-policy (real policy module)"
+        ],
+        "evalTasks": [
+          "browser-seeded-ui-bug"
+        ]
+      },
+      "flag": {
+        "name": "sunday.browser.enabled",
+        "default": false
+      },
+      "gaps": [
+        "There are 17 browser_* tools, not 13 as the README says.",
+        "The 2 fps screencast rate is not verified.",
+        "The browser eval task uses deterministic stubs, not a real browser."
+      ]
+    },
+    {
+      "id": "session-sync",
+      "name": "Session sync",
+      "status": "experimental",
+      "summary": "Sessions encrypted on your device (AES-GCM, key from your passphrase) and stored through the gateway.",
+      "packages": [
+        "packages/ext-agent",
+        "packages/hosted-gateway"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/sync.test.ts",
+          "packages/hosted-gateway/src/sync.test.ts"
+        ]
+      },
+      "flag": {
+        "name": "sunday.sync.enabled",
+        "default": false
+      }
+    },
+    {
+      "id": "usage-dashboard",
+      "name": "Usage dashboard",
+      "status": "tested",
+      "summary": "Per-model token use and a 7-day chart drawn as inline SVG, from the gateway (needs sign-in).",
+      "packages": [
+        "packages/ext-agent",
+        "packages/hosted-gateway"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/usage/usagePanel.test.ts",
+          "packages/ext-agent/src/usage/gatewayClient.test.ts",
+          "packages/hosted-gateway/src/usage.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "auto-update",
+      "name": "Auto-update",
+      "status": "tested",
+      "summary": "Checks for updates on startup and from the Help menu, then downloads and runs the installer.",
+      "packages": [
+        "packages/ext-agent",
+        "packages/sunday-ide",
+        "packages/hosted-gateway"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/update/updateService.test.ts",
+          "packages/ext-agent/src/update/installer.test.ts",
+          "packages/sunday-ide/electron/updateManager.test.ts",
+          "packages/hosted-gateway/src/updates.test.ts"
+        ]
+      },
+      "flag": {
+        "name": "sunday.update.checkOnStartup",
+        "default": true
+      }
+    },
+    {
+      "id": "policy-gate",
+      "name": "Policy gate",
+      "status": "beta",
+      "summary": "Dangerous tool calls need approval, sub-agents are gated too, and destructive commands are classified and denied.",
+      "packages": [
+        "packages/sundayd",
+        "packages/browserd"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sundayd/src/policy.test.ts",
+          "packages/sundayd/src/policy-bypass.test.ts",
+          "packages/sundayd/src/permission-intel.test.ts",
+          "packages/browserd/src/policy.test.ts"
+        ],
+        "checks": [
+          "policy denies rm -rf / and allows git status"
+        ],
+        "evalTasks": [
+          "browser-policy"
+        ]
+      }
+    },
+    {
+      "id": "injection-firewall",
+      "name": "Prompt-injection firewall",
+      "status": "tested",
+      "summary": "Checks every tool call against untrusted content (taint tracking) before it runs; a 20-payload red-team test is part of the suite.",
+      "packages": [
+        "packages/sundayd"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sundayd/src/injection-firewall.test.ts",
+          "packages/sundayd/src/taint.test.ts",
+          "packages/sundayd/src/untrusted.test.ts",
+          "packages/sundayd/src/security-hardening.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "loop-breaker",
+      "name": "Loop breaker",
+      "status": "tested",
+      "summary": "Pauses the agent when it repeats the same call, the same failure, or spends without progress.",
+      "packages": [
+        "packages/ext-agent",
+        "packages/sundayd"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/loopGuard/loopGuard.test.ts",
+          "packages/sundayd/src/loop-guard.test.ts"
+        ]
+      },
+      "gaps": [
+        "The sunday.loopGuard.* settings have no effect: the daemon reads only SUNDAY_LOOPGUARD_* environment variables, which the extension does not set."
+      ]
+    }
+  ]
+}

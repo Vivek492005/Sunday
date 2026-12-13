@@ -29,6 +29,10 @@ jobs:
         run: node scripts/check-file-sizes.mjs --limit-kb 1024
       - name: Relative links in Markdown resolve
         run: node scripts/check-doc-links.mjs
+      - name: Feature inventory tests
+        run: node --test scripts/features.test.mjs
+      - name: Feature inventory evidence exists and generated docs are current
+        run: node scripts/features.mjs --check
 
   windows-clone:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
