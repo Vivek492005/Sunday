@@ -80,6 +80,9 @@ describe('daemon crash recovery contract', () => {
         expect(entries[i].seq).toBe(i + 1);
         expect(entries[i].checksum).toBeTruthy();
       }
+      // Release the abandoned handle only after recovery was checked; newer
+      // Node versions treat a handle closed by the garbage collector as an error.
+      await log.close();
       await fs.rm(dir, { recursive: true, force: true });
     }
   });
