@@ -2,11 +2,17 @@
 
 All notable changes to Sunday. Versions follow semver.
 
-Full release notes: [1.0.0](docs/releases/1.0.0.md) ·
+Full release notes: [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
 [1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
 [1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
+
+## 2.2.0 — 2026-12-13
+
+Sunday's own desktop app for Windows, macOS and Linux, plus automatic
+checkpoints, Second Brain, learned rules, a working Swarm board and
+proactive mode. Full notes: [docs/releases/2.2.0.md](docs/releases/2.2.0.md).
 
 ## 1.0.0-beta.1 — 2026-10-06
 

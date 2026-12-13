@@ -156,4 +156,8 @@ jobs:
             Start-Sleep -Seconds 30
           }
           if ($LASTEXITCODE -ne 0) { throw "Release $tag was not created by sunday-ide-release.yml" }
-          gh release upload $tag --clobber $vsix $exe
+          # Also upload under fixed names, so /releases/latest/download/ links
+          # on the website and README keep working from release to release.
+          Copy-Item $vsix dist-package/sunday-agent.vsix -Force
+          Copy-Item $exe Sunday-Agent-Setup.exe -Force
+          gh release upload $tag --clobber $vsix $exe dist-package/sunday-agent.vsix Sunday-Agent-Setup.exe
