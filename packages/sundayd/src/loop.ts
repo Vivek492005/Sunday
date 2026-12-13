@@ -339,10 +339,15 @@ export class AgentLoop {
           const pre = guard?.preCall(call.name, call.arguments);
           let tripped: LoopGuardTrigger | undefined = pre?.trigger;
           if (!tripped) {
-            const result = await this.executeCall(call, parseError, cwd, opts.signal, taint, {
-              hooks,
-              hookBase,
-            });
+            const result = await this.executeCall(
+              call,
+              parseError,
+              cwd,
+              opts.signal,
+              taint,
+              { hooks, hookBase },
+              modelRef,
+            );
             emit({ type: 'tool-result', result });
             session.messages.push({ role: 'tool', toolCallId: call.id, content: result.content });
             // F6: record the tool result in the session event log.
@@ -417,6 +422,26 @@ export class AgentLoop {
     }
   }
 
+  /**
+   * One plain model reply (no tools, no history) through the turn's router,
+   * for tools such as generate_command. Text deltas are joined; tool calls
+   * are ignored because none are offered.
+   */
+  private async completeOnce(model: string, prompt: string, signal: AbortSignal | undefined): Promise<string> {
+    const routed = await this.router.chat({
+      model,
+      messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
+      tools: [],
+      signal,
+    });
+    let text = '';
+    for await (const chunk of routed.stream) {
+      throwIfAborted(signal);
+      if (chunk.type === 'text-delta') text += chunk.delta;
+    }
+    return text;
+  }
+
   private async executeCall(
     call: ToolCall,
     parseError: string | undefined,
@@ -424,6 +449,7 @@ export class AgentLoop {
     signal: AbortSignal | undefined,
     taint: TaintState,
     hookCtx?: { hooks: HookManager | null; hookBase: Omit<HookContext, 'event'> },
+    modelRef?: string,
   ): Promise<{ toolCallId: string; content: ContentPart[]; isError: boolean }> {
     // F8 User Hooks: pre_tool (+ pre_edit/pre_commit) run before anything
     // else. Args are deep-cloned so modify_input actions can't corrupt the
@@ -560,6 +586,9 @@ export class AgentLoop {
       // Hardening: sandbox config rides on the context; run_terminal is the
       // only tool that reads it (single decision point in terminal.ts).
       sandbox: this.sandbox,
+      // generate_command (and any tool that needs one plain model reply)
+      // uses the turn's own model through the same router, with no tools.
+      ...(modelRef ? { complete: (prompt: string) => this.completeOnce(modelRef, prompt, signal) } : {}),
     });
     // F8: post_tool (+ post_edit) — annotations appended to the result so
     // the model sees them; a post block can't un-execute, so it's surfaced
