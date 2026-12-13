@@ -214,8 +214,13 @@ export function pickPlatformAsset(
     case 'win32': {
       const exact = assets.find((a) => lower(a) === 'sunday-setup.exe');
       if (exact) return toOut(exact);
+      // Never the agent installer (Sunday-Agent-Setup-*.exe), which ships in
+      // the same release from v2.2.0 on: it is a different product.
       const setupExes = assets.filter(
-        (a) => lower(a).endsWith('.exe') && lower(a).includes('setup'),
+        (a) =>
+          lower(a).endsWith('.exe') &&
+          lower(a).includes('setup') &&
+          !lower(a).includes('agent'),
       );
       if (setupExes.length === 0) return null;
       // Prefer a plain Setup installer over a UserSetup one when both exist.

@@ -181,6 +181,27 @@ describe('pickPlatformAsset', () => {
     expect(pickPlatformAsset([ASSETS[0]], 'linux')).toBeNull();
   });
 
+  it('picks the right file from a real v2.2.0 release on every platform', () => {
+    const url = (n: string) => ({ name: n, browser_download_url: `https://example.com/${n}` });
+    const release = [
+      'Sunday-Agent-Setup-1.0.0.exe',
+      'sunday-agent-1.0.0.vsix',
+      'Sunday-linux.AppImage',
+      'Sunday-linux.tar.gz',
+      'Sunday-mac.dmg',
+      'Sunday-Setup.exe',
+      'SHA256SUMS-desktop.txt',
+    ].map(url);
+    expect(pickPlatformAsset(release, 'win32')?.name).toBe('Sunday-Setup.exe');
+    expect(pickPlatformAsset(release, 'darwin')?.name).toBe('Sunday-mac.dmg');
+    expect(pickPlatformAsset(release, 'linux')?.name).toBe('Sunday-linux.tar.gz');
+  });
+
+  it('never offers the agent installer as a Windows app update', () => {
+    const agentOnly = [{ name: 'Sunday-Agent-Setup-1.0.0.exe', browser_download_url: 'https://example.com/a' }];
+    expect(pickPlatformAsset(agentOnly, 'win32')).toBeNull();
+  });
+
   it('returns null for empty assets and unknown platforms', () => {
     expect(pickPlatformAsset([], 'win32')).toBeNull();
     expect(pickPlatformAsset(ASSETS, 'freebsd')).toBeNull();
