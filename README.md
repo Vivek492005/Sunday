@@ -109,7 +109,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Scheduled tasks | Tested | 2 | — |
 | Cloud async tasks | Tested | 4 | — |
 | Mission Control | Tested | 2 | 2 |
-| Proactive mode | Partial | 2 | 3 |
+| Proactive mode | Tested | 3 | — |
 | AGENTS.md support | Tested | 4 | — |
 | Style inference | Tested | 2 | 1 |
 | Second Brain memory | Tested | 4 | — |
@@ -164,9 +164,10 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 - **Stop all** — stop the active run from the board (Sunday asks first)
 
 ### 🔮 Proactive Mode
-- **Opt-in idle detection** — when you're away, the agent investigates failing tests and open issues
-- **Audit log** — every proactive action is logged for your review
-- **Your control** — enable/disable anytime, nothing runs without your permission
+- **Checks on save** — .ts/.js files are checked when you save and the problem count shows in the status bar
+- **Idle offer** — after you have been away for a while, if there are errors, Sunday offers once to look into them
+- **Audit log** — every check and offer is recorded; open it with "Sunday: Show Proactive Log"
+- **Your control** — off by default; nothing is sent to the agent unless you click Ask Sunday
 
 ### ☁️ Cloud Async Tasks
 - **Fire and forget** — submit a task, get notified when it's done

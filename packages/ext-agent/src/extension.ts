@@ -914,7 +914,7 @@ export async function activate(
   for (const d of registerSyncCommands({ context, log })) context.subscriptions.push(d);
   // Group D4: community skills marketplace (`sunday.skills.browse`).
   context.subscriptions.push(registerMarketplaceCommands(context, { log }));
-  context.subscriptions.push(registerProactiveMode(context));
+  context.subscriptions.push(registerProactiveMode(context, { ensureBridge, getCwd: partBCwd, log }));
 
   // -- Personalization (Group B): AGENTS.md watcher + style inference -------
   // Group B1: file watcher + `sunday.agentsMd.reload`; the daemon injects

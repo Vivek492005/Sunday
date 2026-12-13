@@ -14,6 +14,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { parseParams } from '@sunday/protocol';
 
 export interface ProactiveConfig {
   /** Master switch for proactive behavior. */
@@ -143,4 +144,20 @@ export function lintTargetFor(filePath: string): 'lint' | 'typecheck' | null {
   if (ext === '.ts' || ext === '.tsx') return 'typecheck';
   if (ext === '.js' || ext === '.jsx' || ext === '.mjs') return 'lint';
   return null;
+}
+
+/** Register `proactive/log` and `proactive/history` on the daemon. Record and read only. */
+export function registerProactiveMethods(
+  addMethod: (name: string, handler: (params: unknown) => Promise<unknown>) => void,
+  engine: ProactiveEngine = new ProactiveEngine(),
+): ProactiveEngine {
+  addMethod('proactive/log', async (params) => {
+    const p = parseParams('proactive/log', params);
+    return { action: await engine.logAction(p) };
+  });
+  addMethod('proactive/history', async (params) => {
+    const p = parseParams('proactive/history', params);
+    return { actions: await engine.history(p.limit ?? 50) };
+  });
+  return engine;
 }

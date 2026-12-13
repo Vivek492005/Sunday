@@ -20,6 +20,7 @@ export * from './orchestrate.js';
 export * from './background.js';
 export * from './bestofn.js';
 export * from './scheduler.js';
+export * from './proactive.js';
 export * from './mcp.js';
 export * from './policy.js';
 export * from './daemon-paths.js';
@@ -40,6 +41,7 @@ import { ORCHESTRATE_METHODS, ORCHESTRATE_NOTIFICATIONS } from './orchestrate.js
 import { BACKGROUND_METHODS, BACKGROUND_NOTIFICATIONS } from './background.js';
 import { BESTOFN_METHODS } from './bestofn.js';
 import { SCHEDULER_METHODS } from './scheduler.js';
+import { PROACTIVE_METHODS } from './proactive.js';
 import { MCP_METHODS } from './mcp.js';
 import { POLICY_METHODS } from './policy.js';
 import { DAEMON_METHODS } from './daemon.js';
@@ -59,6 +61,7 @@ export const METHODS = {
   ...BACKGROUND_METHODS,
   ...BESTOFN_METHODS,
   ...SCHEDULER_METHODS,
+  ...PROACTIVE_METHODS,
   ...MCP_METHODS,
   ...POLICY_METHODS,
   ...DAEMON_METHODS,

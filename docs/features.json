@@ -306,8 +306,8 @@
     {
       "id": "proactive-mode",
       "name": "Proactive mode",
-      "status": "partial",
-      "summary": "Meant to look into failing tests and open issues while you are away, with an audit log.",
+      "status": "tested",
+      "summary": "Opt-in (sunday.proactive.enabled). Checks .ts/.js files on save and shows the problem count; checks that find problems are recorded in ~/.sunday/proactive.log. After sunday.proactive.idleMinutes without activity, if the Problems panel has errors, it offers once to have Sunday look; nothing is sent unless you click Ask Sunday. \"Sunday: Show Proactive Log\" lists the record. It never edits files or runs tests on its own.",
       "packages": [
         "packages/ext-agent",
         "packages/sundayd"
@@ -315,14 +315,10 @@
       "evidence": {
         "tests": [
           "packages/ext-agent/src/proactiveMode.test.ts",
-          "packages/sundayd/src/proactive.test.ts"
+          "packages/sundayd/src/proactive.test.ts",
+          "packages/sundayd/src/proactive-methods.test.ts"
         ]
-      },
-      "gaps": [
-        "Today it only counts diagnostics when you save a .ts or .js file and shows them in the status bar.",
-        "The idle check and audit log (ProactiveEngine) are not used outside tests.",
-        "Its setting, sunday.proactive.enabled, is read in code but not declared in the extension settings."
-      ]
+      }
     },
     {
       "id": "agents-md",

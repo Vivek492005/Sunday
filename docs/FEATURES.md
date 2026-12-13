@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 4 · Tested 34 · Experimental 4 · Partial 2
+**Counts:** Beta 4 · Tested 35 · Experimental 4 · Partial 1
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -168,6 +168,13 @@ One dashboard for running work, refreshed every 2 seconds, with Stop and Restart
 - **Gaps:**
   - The browser-sessions section is always empty (no session-list call exists).
   - Only the active orchestration run is shown.
+
+### Proactive mode
+
+Opt-in (sunday.proactive.enabled). Checks .ts/.js files on save and shows the problem count; checks that find problems are recorded in ~/.sunday/proactive.log. After sunday.proactive.idleMinutes without activity, if the Problems panel has errors, it offers once to have Sunday look; nothing is sent unless you click Ask Sunday. "Sunday: Show Proactive Log" lists the record. It never edits files or runs tests on its own.
+
+- **Package:** `packages/ext-agent`, `packages/sundayd`
+- **Tests:** [proactiveMode.test.ts](../packages/ext-agent/src/proactiveMode.test.ts), [proactive.test.ts](../packages/sundayd/src/proactive.test.ts), [proactive-methods.test.ts](../packages/sundayd/src/proactive-methods.test.ts)
 
 ### AGENTS.md support
 
@@ -380,15 +387,4 @@ IntelliJ Platform plugin in Kotlin, built with Gradle.
 - **Tests:** [DaemonPathsTest.kt](../packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/DaemonPathsTest.kt), [JsonRpcTest.kt](../packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/JsonRpcTest.kt)
 - **Gaps:**
   - Only a chat tool window and three actions (open chat, send selection, explain) exist so far; version 0.1.0.
-
-### Proactive mode
-
-Meant to look into failing tests and open issues while you are away, with an audit log.
-
-- **Package:** `packages/ext-agent`, `packages/sundayd`
-- **Tests:** [proactiveMode.test.ts](../packages/ext-agent/src/proactiveMode.test.ts), [proactive.test.ts](../packages/sundayd/src/proactive.test.ts)
-- **Gaps:**
-  - Today it only counts diagnostics when you save a .ts or .js file and shows them in the status bar.
-  - The idle check and audit log (ProactiveEngine) are not used outside tests.
-  - Its setting, sunday.proactive.enabled, is read in code but not declared in the extension settings.
 

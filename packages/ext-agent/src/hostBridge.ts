@@ -298,6 +298,16 @@ export class HostBridge {
     return this.call('scheduler/run-now', params, 10 * 60 * 1000);
   }
 
+  // -- proactive mode audit log ---------------------------------------------------
+
+  proactiveLog(params: MethodParams<'proactive/log'>): Promise<MethodResult<'proactive/log'>> {
+    return this.call('proactive/log', params);
+  }
+
+  proactiveHistory(params: MethodParams<'proactive/history'>): Promise<MethodResult<'proactive/history'>> {
+    return this.call('proactive/history', params);
+  }
+
   /** Subscribe to `orchestrate/event` notifications. Returns an unsubscribe fn. */
   onOrchestrateEvent(listener: (n: OrchestrationEvent) => void): () => void {
     this.orchestrateListeners.add(listener);

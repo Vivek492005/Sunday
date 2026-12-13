@@ -30,6 +30,11 @@
       },
       {
         "category": "Sunday",
+        "command": "sunday.proactive.showLog",
+        "title": "Show Proactive Log"
+      },
+      {
+        "category": "Sunday",
         "command": "sunday.manager.openWindow",
         "title": "Sunday Manager: Open in New Window"
       },
@@ -491,6 +496,18 @@
           ],
           "default": "stable",
           "description": "Update channel for Sunday IDE releases."
+        },
+        "sunday.proactive.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Proactive mode: check .ts/.js files on save, record problems in ~/.sunday/proactive.log, and offer (once per idle stretch) to have Sunday look at errors. Nothing is sent to the agent unless you click Ask Sunday."
+        },
+        "sunday.proactive.idleMinutes": {
+          "type": "number",
+          "default": 5,
+          "minimum": 1,
+          "maximum": 240,
+          "description": "Minutes without typing or moving the cursor before proactive mode offers help."
         },
         "sunday.cloudTasks.enabled": {
           "type": "boolean",
