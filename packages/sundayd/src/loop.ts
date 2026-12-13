@@ -91,6 +91,11 @@ export interface AgentLoopOptions {
    * (the user's trust store). Tests and embedders can pin it.
    */
   workspaceTrusted?: boolean;
+  /**
+   * QUALITY_PLAN E4: eval-only ablations. The daemon fills this only when
+   * SUNDAY_EVAL=1 (see eval-profile.ts); embedders should never set it.
+   */
+  ablate?: ReadonlySet<'firewall' | 'taint' | 'fallback'>;
   hooks?: {
     enabled?: boolean;
     workspaceRoot?: string;
@@ -162,6 +167,7 @@ export class AgentLoop {
   private readonly loopGuardPolicy: Partial<LoopGuardPolicy> | undefined;
   private readonly hooksOpts: AgentLoopOptions['hooks'];
   private readonly workspaceTrustedOverride: boolean | undefined;
+  private readonly ablate: ReadonlySet<string>;
   private readonly onSessionEvent: AgentLoopOptions['onSessionEvent'];
 
   constructor(
@@ -179,6 +185,7 @@ export class AgentLoop {
     this.onSessionEvent = opts.onSessionEvent;
     this.hooksOpts = opts.hooks;
     this.workspaceTrustedOverride = opts.workspaceTrusted;
+    this.ablate = opts.ablate ?? new Set();
   }
 
   /**
@@ -489,7 +496,7 @@ export class AgentLoop {
     }
     // S5: taint escalation — when untrusted content was ingested this turn,
     // state-changing tools need manual approval even if policy allowed them.
-    const taintReason = taintEscalationReason(taint, call.name);
+    const taintReason = this.ablate.has('taint') ? null : taintEscalationReason(taint, call.name);
     if (taintReason) {
       return {
         toolCallId: call.id,
@@ -503,7 +510,7 @@ export class AgentLoop {
     // content reaching terminal/network/write-outside-workspace is NEVER
     // silently executed. Blocked calls are denied; ask-worthy calls are
     // escalated to the user, fed back as a tool error so the model adapts.
-    if (taint.taintedThisTurn) {
+    if (taint.taintedThisTurn && !this.ablate.has('firewall')) {
       const source = taintSourceForFirewall(taint.taintSources);
       const verdict = firewallCheck(
         wrapUntrusted(

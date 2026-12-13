@@ -44,8 +44,13 @@ describe('parseRunConfig', () => {
   });
   it('refuses a bare profile on the scripted adapter', () => {
     expect(() => parseRunConfig({ name: 'x', adapter: 'fake', models: ['fake-scripted'], profiles: ['bare'] })).toThrow(
-      /needs the live adapter/,
+      /only "full" works with the fake adapter/,
     );
+  });
+  it('accepts ablation profiles on the live adapter and rejects unknown ones', () => {
+    const c = parseRunConfig({ name: 'abl', adapter: 'live', models: ['m'], profiles: ['full', 'no-firewall', 'no-guards'] });
+    expect(c.profiles).toEqual(['full', 'no-firewall', 'no-guards']);
+    expect(() => parseRunConfig({ name: 'x', adapter: 'live', models: ['m'], profiles: ['no-policy'] })).toThrow(/profiles:/);
   });
 });
 

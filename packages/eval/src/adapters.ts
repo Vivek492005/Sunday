@@ -6,7 +6,7 @@
 // used for real benchmark runs when provider keys are configured.
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import type { EvalProfile } from './scoreboard.js';
+import { EVAL_PROFILES, isEvalProfile, type EvalProfile } from './scoreboard.js';
 import { createInterface } from 'node:readline';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -29,15 +29,26 @@ export const BASELINE_KEY_ENV_VARS = ['OPENROUTER_API_KEY', 'GROQ_API_KEY'] as c
  * Environment for a daemon started by the eval. SUNDAY_EVAL=1 marks it as an
  * eval run, which is the only case in which sundayd honours the profile.
  */
+const ABLATE_FOR: Partial<Record<EvalProfile, string>> = {
+  'no-firewall': 'firewall',
+  'no-taint': 'taint',
+  'no-fallback': 'fallback',
+  'no-guards': 'firewall,taint',
+};
+
 export function daemonEnvFor(profile: EvalProfile, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return { ...base, SUNDAY_EVAL: '1', SUNDAY_EVAL_PROFILE: profile };
+  const env: NodeJS.ProcessEnv = { ...base, SUNDAY_EVAL: '1', SUNDAY_EVAL_PROFILE: profile === 'bare' ? 'bare' : 'full' };
+  delete env.SUNDAY_EVAL_ABLATE;
+  const ablate = ABLATE_FOR[profile];
+  if (ablate) env.SUNDAY_EVAL_ABLATE = ablate;
+  return env;
 }
 
-/** `--profile full|bare` (default full). */
+/** `--profile full|bare|no-firewall|no-taint|no-fallback|no-guards` (default full). */
 export function parseProfile(value: string | undefined): EvalProfile {
-  if (value === undefined || value === 'full') return 'full';
-  if (value === 'bare') return 'bare';
-  throw new Error(`--profile must be "full" or "bare", got "${value}"`);
+  if (value === undefined) return 'full';
+  if (isEvalProfile(value)) return value;
+  throw new Error(`--profile must be one of ${EVAL_PROFILES.join(', ')}, got "${value}"`);
 }
 
 export function detectProviderKeys(env: NodeJS.ProcessEnv = process.env): string[] {

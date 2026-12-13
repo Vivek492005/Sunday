@@ -56,3 +56,41 @@ export function restrictRegistry(source: ToolRegistry, allowed: readonly string[
   }
   return out;
 }
+
+// QUALITY_PLAN E4: ablations. Each one switches off a single safety or
+// reliability layer so an eval can measure what that layer adds:
+//   firewall  the F10 injection firewall (pattern + taint-to-sink policy)
+//   taint     S5 taint escalation (state-changing calls after untrusted input)
+//   fallback  relay failover to another provider on rate limits
+// Same safety rule as the profile: honoured ONLY with SUNDAY_EVAL=1, loudly.
+// (The plan's 'verifier' ablation does not apply here: a single chat turn has
+// no verifier; it belongs to orchestrated multi-agent runs.)
+
+export const EVAL_ABLATE_ENV = 'SUNDAY_EVAL_ABLATE';
+export const ABLATIONS = ['firewall', 'taint', 'fallback'] as const;
+export type Ablation = (typeof ABLATIONS)[number];
+
+/** Read SUNDAY_EVAL_ABLATE (comma list). Empty unless SUNDAY_EVAL=1. */
+export function evalAblationsFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  warn: (msg: string) => void = (m) => console.error(m),
+): ReadonlySet<Ablation> {
+  const raw = env[EVAL_ABLATE_ENV]?.trim();
+  if (!raw) return new Set();
+  if (env[EVAL_ENV] !== '1') {
+    warn(`[sundayd] ignoring ${EVAL_ABLATE_ENV}=${raw}: it only applies to eval runs (${EVAL_ENV}=1)`);
+    return new Set();
+  }
+  const out = new Set<Ablation>();
+  for (const part of raw.split(',').map((s) => s.trim()).filter(Boolean)) {
+    if ((ABLATIONS as readonly string[]).includes(part)) out.add(part as Ablation);
+    else warn(`[sundayd] ignoring unknown ablation "${part}" (expected ${ABLATIONS.join(', ')})`);
+  }
+  if (out.size > 0) {
+    warn(
+      `[sundayd] *** EVAL ABLATION ACTIVE: ${[...out].join(', ')} OFF *** ` +
+        'For evaluation only, never for normal use.',
+    );
+  }
+  return out;
+}

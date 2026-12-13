@@ -27,9 +27,11 @@ import { TASKS } from './tasks.js';
 import { TASK_PACK_VERSION } from './types.js';
 import {
   buildScoreboard,
+  compareAblations,
   compareProfiles,
   estimateTaskCostUsd,
   writeScoreboard,
+  type EvalProfile,
   type ScoreboardRun,
   type ScoreboardTask,
 } from './scoreboard.js';
@@ -86,7 +88,7 @@ interface StoredTask {
 
 interface StoredReport {
   adapter?: string;
-  profile?: 'full' | 'bare';
+  profile?: EvalProfile;
   model?: string;
   startedAt?: string;
   tasks?: StoredTask[];
@@ -171,7 +173,7 @@ async function runScoreboard(): Promise<void> {
     process.exit(1);
   }
   const scores = buildScoreboard(runs);
-  writeScoreboard(scores, out, { comparisons: compareProfiles(runs) });
+  writeScoreboard(scores, out, { comparisons: compareProfiles(runs), ablations: compareAblations(runs) });
   console.log(`scoreboard: ${scores.length} model(s), ${runs.length} run(s) → ${out}`);
   if (feed) {
     writeQualityFeed(scores, feed);

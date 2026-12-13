@@ -106,6 +106,29 @@ policy gate stay on: switching those off is the E4 ablation, not a baseline.
 The eval sets both; on its own the variable changes nothing, and
 `packages/sundayd/src/eval-profile.test.ts` proves it through a real daemon.
 
+## Ablations (E4)
+
+An ablation runs Sunday as shipped with **one layer switched off**, so a
+paired comparison against `full` shows what that layer adds.
+
+| Profile | What is off |
+|---|---|
+| `no-firewall` | F10 injection firewall (pattern + taint-to-sink policy) |
+| `no-taint` | S5 taint escalation (state-changing calls after untrusted input) |
+| `no-fallback` | Relay failover to another provider on rate limits |
+| `no-guards` | Firewall and taint together |
+
+Use them like any profile: `--profile no-firewall` on the live baseline, or
+`"profiles": ["full", "no-firewall"]` in a publish config. The scoreboard
+adds an **Ablations (paired, vs full)** table; "layer helps" appears only when
+the 95% interval excludes zero. Ablated scores never feed the model router.
+
+**Safety rule:** the daemon reads `SUNDAY_EVAL_ABLATE` only when
+`SUNDAY_EVAL=1` is also set, prints a loud warning when it is active, and
+ignores it otherwise. `packages/sundayd/src/eval-ablation.test.ts` proves the
+variable alone changes nothing. The plan's `verifier` ablation is not offered:
+a single chat turn has no verifier (it belongs to orchestrated runs).
+
 ## Intervals and paired comparisons (E7)
 
 The scoreboard never prints a bare percentage.

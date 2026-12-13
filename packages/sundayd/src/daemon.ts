@@ -53,7 +53,7 @@ import { BrowserdManager } from './browserd.js';
 import { registerBrowserTools } from './browser-tools.js';
 import { CloudTaskRunner } from './task-runner.js';
 import { buildSessionSystemPrompt, buildSystemPrompt } from './system-prompt.js';
-import { evalProfileFromEnv, restrictRegistry, type EvalProfile } from './eval-profile.js';
+import { evalAblationsFromEnv, evalProfileFromEnv, restrictRegistry, type Ablation, type EvalProfile } from './eval-profile.js';
 import { CompletionOrchestrator } from './completion.js';
 
 /** Part B: default inline-completion model (fast/cheap). */
@@ -274,6 +274,8 @@ export class SundayDaemon {
   private readonly agentMode: AgentMode;
   /** QUALITY_PLAN E3: `bare` only in eval runs (SUNDAY_EVAL=1); see eval-profile.ts. */
   private readonly evalProfile: EvalProfile;
+  /** QUALITY_PLAN E4: eval-only ablations (empty unless SUNDAY_EVAL=1). */
+  private readonly ablations: ReadonlySet<Ablation>;
   /** Phase 4: dynamically registered method handlers (manager methods).
    *  Wired via `registerManagerMethods(daemon)` in manager.ts. */
   private readonly extraHandlers = new Map<string, (params: unknown) => Promise<unknown>>();
@@ -295,6 +297,7 @@ export class SundayDaemon {
   ) {
     this.sessions = new SessionStore(opts.sessionsDir ?? defaultSessionsDir());
     this.evalProfile = evalProfileFromEnv();
+    this.ablations = evalAblationsFromEnv();
     const tools = opts.tools ?? createDefaultTools();
     this.tools = this.evalProfile === 'bare' ? restrictRegistry(tools) : tools;
     this.providers = opts.providers ?? createDefaultProviders();
@@ -312,7 +315,7 @@ export class SundayDaemon {
       // for automatic relay (explicit provider: pins still work).
       failover: {
         // A bare eval baseline gets no relay to another provider.
-        enabled: this.evalProfile !== 'bare',
+        enabled: this.evalProfile !== 'bare' && !this.ablations.has('fallback'),
         on: ['rate-limit'] as const,
         optOut: (process.env.SUNDAY_RELAY_FAILOVER_OPTOUT ?? '')
           .split(',')
@@ -375,7 +378,7 @@ export class SundayDaemon {
           ),
       },
       {
-        router: this.router, policy, defaultModel: this.defaultModel, maxIterations: opts.maxIterations, sandbox: this.sandbox, agentMode: this.agentMode, loopGuard: loopGuardPolicyFromEnv(),
+        router: this.router, policy, defaultModel: this.defaultModel, maxIterations: opts.maxIterations, sandbox: this.sandbox, agentMode: this.agentMode, loopGuard: loopGuardPolicyFromEnv(), ablate: this.ablations,
         // F6: tool calls/results feed the session event log (best-effort).
         onSessionEvent: (sessionId, type, payload) => {
           void this.sessions.logEvent(sessionId, type, payload).catch(() => undefined);
@@ -467,7 +470,7 @@ export class SundayDaemon {
       { tools: opts.tools, providers: this.providers },
       { event: (_sessionId, _turnId, event) => opts.onEvent(event) },
       {
-        router: this.router, policy: this.policyGate, defaultModel: this.defaultModel, maxIterations: opts.maxIterations, sandbox: this.sandbox, agentMode: this.agentMode, loopGuard: loopGuardPolicyFromEnv(),
+        router: this.router, policy: this.policyGate, defaultModel: this.defaultModel, maxIterations: opts.maxIterations, sandbox: this.sandbox, agentMode: this.agentMode, loopGuard: loopGuardPolicyFromEnv(), ablate: this.ablations,
         // F6: tool calls/results feed the session event log (best-effort).
         onSessionEvent: (sessionId, type, payload) => {
           void this.sessions.logEvent(sessionId, type, payload).catch(() => undefined);

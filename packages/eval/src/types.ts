@@ -183,7 +183,7 @@ export interface BaselineReport {
   /** Model override used, if any (SUNDAY_EVAL_MODEL). */
   model?: string;
   /** `full` = Sunday as shipped; `bare` = basic tools only (QUALITY_PLAN E3). */
-  profile?: 'full' | 'bare';
+  profile?: import('./scoreboard.js').EvalProfile;
   /** Provider key env vars that were present (names only — never values). */
   providerKeys: string[];
   startedAt: string;

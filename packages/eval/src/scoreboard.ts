@@ -19,8 +19,18 @@ import {
 } from './stats.js';
 import type { TaskCategory } from './types.js';
 
-/** `full` = Sunday as shipped; `bare` = same model, basic tools only (E3). */
-export type EvalProfile = 'full' | 'bare';
+/**
+ * `full` = Sunday as shipped; `bare` = same model, basic tools only (E3).
+ * `no-*` = Sunday with one layer switched off (E4 ablations):
+ * no-firewall, no-taint, no-fallback (relay), no-guards (firewall + taint).
+ */
+export const EVAL_PROFILES = ['full', 'bare', 'no-firewall', 'no-taint', 'no-fallback', 'no-guards'] as const;
+export type EvalProfile = (typeof EVAL_PROFILES)[number];
+export const ABLATION_PROFILES: readonly EvalProfile[] = ['no-firewall', 'no-taint', 'no-fallback', 'no-guards'];
+
+export function isEvalProfile(value: unknown): value is EvalProfile {
+  return typeof value === 'string' && (EVAL_PROFILES as readonly string[]).includes(value);
+}
 
 /** One task's scored outcome, as read from a stored report.json. */
 export interface ScoreboardTask {
@@ -220,6 +230,29 @@ export interface ProfileComparison extends PairedComparison {
  * Sunday (`full`) vs `bare` for every model that ran both, paired by task.
  * Only these comparisons may back a "Sunday helps" claim.
  */
+export interface AblationComparison extends PairedComparison {
+  model: string;
+  variant: EvalProfile;
+}
+
+/**
+ * Sunday (`full`) vs each ablated variant (E4), paired by task. A positive
+ * difference means the switched-off layer was helping on this task pack.
+ */
+export function compareAblations(runs: ScoreboardRun[]): AblationComparison[] {
+  const models = [...new Set(runs.map((r) => r.model))].sort();
+  const out: AblationComparison[] = [];
+  for (const model of models) {
+    const full = runs.filter((r) => r.model === model && (r.profile ?? 'full') === 'full');
+    if (!full.length) continue;
+    for (const variant of ABLATION_PROFILES) {
+      const ablated = runs.filter((r) => r.model === model && r.profile === variant);
+      if (ablated.length) out.push({ model, variant, ...pairedComparison(taskOutcomes(full), taskOutcomes(ablated)) });
+    }
+  }
+  return out;
+}
+
 export function compareProfiles(runs: ScoreboardRun[]): ProfileComparison[] {
   const models = [...new Set(runs.map((r) => r.model))].sort();
   const out: ProfileComparison[] = [];
@@ -281,7 +314,7 @@ function costCell(s: ModelScore): string {
  */
 export function renderScoreboard(
   scores: ModelScore[],
-  opts: { generatedAt?: string; packVersion?: number; comparisons?: ProfileComparison[] } = {},
+  opts: { generatedAt?: string; packVersion?: number; comparisons?: ProfileComparison[]; ablations?: AblationComparison[] } = {},
 ): string {
   const generatedAt = opts.generatedAt ?? new Date().toISOString();
   const packVersion = opts.packVersion ?? scores[0]?.packVersion ?? 0;
@@ -333,6 +366,26 @@ export function renderScoreboard(
       );
     }
   }
+  const ablations = opts.ablations ?? [];
+  if (ablations.length) {
+    lines.push(
+      '',
+      '## Ablations (paired, vs full)',
+      '',
+      'Same model, same tasks, one layer switched off. A positive difference means that layer was helping.',
+      'A difference counts only when its 95% interval excludes zero.',
+      '',
+      '| Model | Switched off | Tasks | Full | Ablated | Difference | 95% interval | McNemar p | Verdict |',
+      '|---|---|---|---|---|---|---|---|---|',
+    );
+    for (const a of ablations) {
+      const verdict = !a.significant ? 'no clear difference' : a.diff > 0 ? 'layer helps' : 'layer hurts';
+      lines.push(
+        `| ${a.model} | ${a.variant.replace(/^no-/, '')} | ${a.tasks} | ${pct(a.rateA)} | ${pct(a.rateB)} | ${signedPct(a.diff)} | ` +
+          `${signedPct(a.ci.low)} to ${signedPct(a.ci.high)} | ${a.mcnemarP.toFixed(3)} | ${verdict} |`,
+      );
+    }
+  }
   lines.push('', '## Per-category pass rates', '');
   const allCats = [...new Set(scores.flatMap((s) => Object.keys(s.byCategory)))].sort();
   lines.push(`| Model | ${allCats.join(' | ')} |`);
@@ -342,7 +395,7 @@ export function renderScoreboard(
       const e = s.byCategory[c];
       return e ? `${pct(e.passRate)} (${e.passed}/${e.total})` : '—';
     });
-    lines.push(`| ${s.model}${s.profile === 'bare' ? ' (bare)' : ''} | ${cells.join(' | ')} |`);
+    lines.push(`| ${s.model}${s.profile === 'full' ? '' : ` (${s.profile})`} | ${cells.join(' | ')} |`);
   }
   lines.push(
     '',
@@ -376,7 +429,7 @@ export function renderScoreboard(
 export function writeScoreboard(
   scores: ModelScore[],
   outPath: string,
-  opts: { generatedAt?: string; packVersion?: number; comparisons?: ProfileComparison[] } = {},
+  opts: { generatedAt?: string; packVersion?: number; comparisons?: ProfileComparison[]; ablations?: AblationComparison[] } = {},
 ): void {
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, renderScoreboard(scores, opts));

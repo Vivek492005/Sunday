@@ -27,7 +27,10 @@ import { pathToFileURL } from 'node:url';
 import { runBenchmark } from './runner.js';
 import {
   buildScoreboard,
+  compareAblations,
   compareProfiles,
+  EVAL_PROFILES,
+  isEvalProfile,
   renderScoreboard,
   taskOutcomes,
   type EvalProfile,
@@ -70,8 +73,8 @@ export function parseRunConfig(raw: unknown): RunConfig {
     errors.push('models: a non-empty list of model ids');
   }
   const profiles = c.profiles ?? ['full'];
-  if (!Array.isArray(profiles) || profiles.length === 0 || !profiles.every((p) => p === 'full' || p === 'bare')) {
-    errors.push('profiles: a list of "full" and/or "bare"');
+  if (!Array.isArray(profiles) || profiles.length === 0 || !profiles.every((p) => isEvalProfile(p))) {
+    errors.push(`profiles: a list from ${EVAL_PROFILES.join(', ')}`);
   }
   const repeats = c.repeats ?? 1;
   if (!Number.isInteger(repeats) || (repeats as number) < 1 || (repeats as number) > 20) errors.push('repeats: 1 to 20');
@@ -84,8 +87,8 @@ export function parseRunConfig(raw: unknown): RunConfig {
   const heldOut = c.heldOut ?? false;
   if (typeof heldOut !== 'boolean') errors.push('heldOut: true or false');
   if (c.adapter === 'fake') {
-    if (Array.isArray(profiles) && profiles.includes('bare')) {
-      errors.push('profiles: "bare" needs the live adapter (the scripted adapter ignores profiles)');
+    if (Array.isArray(profiles) && profiles.some((p) => p !== 'full')) {
+      errors.push('profiles: only "full" works with the fake adapter (the scripted adapter ignores profiles)');
     }
     if (Array.isArray(models) && (models.length !== 1 || models[0] !== 'fake-scripted')) {
       errors.push('models: the fake adapter only has "fake-scripted"');
@@ -311,6 +314,7 @@ export function renderPublished(summary: PublishedSummary): string {
     generatedAt: manifest.generatedAt,
     packVersion: manifest.packVersion,
     comparisons: compareProfiles(publicRuns),
+    ablations: compareAblations(publicRuns),
   });
   const lines: string[] = [board.trimEnd(), ''];
 

@@ -53,8 +53,8 @@ export function buildModelQualityFeed(
   return {
     generatedAt,
     packVersion: scores[0]?.packVersion ?? 0,
-    // The router tunes Sunday as shipped, so bare-baseline scores never feed it.
-    entries: scores.filter((s) => s.profile !== 'bare').map((s) => ({
+    // The router tunes Sunday as shipped: bare and ablated scores never feed it.
+    entries: scores.filter((s) => s.profile === 'full').map((s) => ({
       model: s.model,
       passRate: s.passRate,
       runs: s.runs,
