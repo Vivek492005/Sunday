@@ -307,15 +307,14 @@ jobs:
           # NOTE: SUNDAY_VERSION is read in a later step; glob instead.
           vsix=$(ls dist-package/sunday-agent-*.vsix 2>/dev/null | head -1)
           if [ -z "$vsix" ]; then echo "FATAL: no VSIX found in dist-package/"; ls -la dist-package/ || true; exit 1; fi
-          tmpdir="$(mktemp -d)"
-          unzip -q "$vsix" -d "$tmpdir"
-          if [ ! -f "$tmpdir/extension/sundayd/sundayd.mjs" ]; then
+          # Python's zipfile works on every runner; Git Bash on Windows has no unzip.
+          py=$(command -v python3 || command -v python)
+          if ! "$py" -c "import sys,zipfile; sys.exit(0 if 'extension/sundayd/sundayd.mjs' in zipfile.ZipFile(sys.argv[1]).namelist() else 1)" "$vsix"; then
             echo "FATAL: $vsix missing extension/sundayd/sundayd.mjs"
-            ls -la "$tmpdir/extension/" || true
+            "$py" -m zipfile -l "$vsix" | head -40 || true
             exit 1
           fi
           echo "VSIX OK: $vsix contains sundayd/sundayd.mjs"
-          rm -rf "$tmpdir"
 
       - name: Read Sunday version
         run: |

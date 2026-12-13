@@ -13,6 +13,7 @@
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_DOCKER_IMAGE, setSandboxProbeForTests } from '@sunday/tools';
 import { FakeModelAdapter } from './adapters.js';
@@ -75,7 +76,12 @@ describe('eval sandbox availability (fail fast)', () => {
   });
 });
 
-describe.skipIf(process.platform !== 'linux')('eval sandboxed run (bubblewrap, live)', () => {
+// Live bwrap tests need the binary: present on ubuntu-latest, absent on some
+// images (the fork build's ubuntu-24.04 runner). Skip there instead of failing;
+// the fail-fast tests above still cover the missing-binary message.
+const HAS_BWRAP = process.platform === 'linux' && spawnSync('bwrap', ['--version'], { stdio: 'ignore' }).status === 0;
+
+describe.skipIf(!HAS_BWRAP)('eval sandboxed run (bubblewrap, live)', () => {
   it('runs the terminal task sandboxed and returns output', async () => {
     const root = tempRoot('sunday-eval-sandbox-');
     try {
