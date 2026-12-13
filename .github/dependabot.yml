@@ -5,3 +5,8 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    ignore:
+      # Runtime floor is Node 22 (CI, README). Newer @types/node majors would
+      # type-check APIs that do not exist at runtime, so take only 22.x updates.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
