@@ -117,8 +117,8 @@ export GROQ_API_KEY="gsk_..."</code></pre>
     <p>All packages live in one pnpm monorepo under <code>packages/</code>. Browse them on <a href="https://github.com/Vivek492005/Sunday/tree/main/packages" target="_blank" rel="noopener">GitHub</a>.</p>
 
     <h2 id="source">Build from source</h2>
-    <p>You need <strong>Node.js 22 or newer</strong> and <strong>pnpm</strong>.</p>
-    <pre><code>git clone https://github.com/Vivek492005/Sunday.git
+    <p>You need <strong>Node.js 22 or newer</strong> and <strong>pnpm 9</strong>. On Windows, keep <code>core.longpaths</code> on as shown: some files sit deep in the tree, and a normal clone stops at Windows' 260-character path limit.</p>
+    <pre><code>git clone -c core.longpaths=true https://github.com/Vivek492005/Sunday.git
 cd Sunday
 pnpm install --frozen-lockfile
 pnpm -r --workspace-concurrency=1 build

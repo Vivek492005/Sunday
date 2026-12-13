@@ -1,0 +1,48 @@
+name: Repo health
+
+# Cheap checks that keep the repo small and cloneable.
+# - size guard: on every push and PR (seconds).
+# - Windows clone: weekly and on demand. A full clone is ~100 MB, so it does
+#   not run on every push.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '30 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  file-sizes:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: No tracked file over 1 MB outside vscode/
+        run: node scripts/check-file-sizes.mjs --limit-kb 1024
+
+  windows-clone:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - name: Clone into a deep folder, as documented in the README
+        shell: pwsh
+        run: |
+          # A realistic user folder (~60 characters) so the deepest repo path
+          # (193 characters) goes past Windows' 260-character limit.
+          $dir = "C:\Users\runneradmin\Documents\GitHub\some-projects\Sunday"
+          New-Item -ItemType Directory -Force (Split-Path $dir) | Out-Null
+          git clone --quiet -c core.longpaths=true "https://github.com/${{ github.repository }}.git" $dir
+          if ($LASTEXITCODE -ne 0) { throw "clone failed" }
+          Set-Location $dir
+          $dirty = git status --porcelain
+          if ($dirty) { Write-Output $dirty; throw "checkout incomplete: files missing or modified" }
+          $count = (git ls-files | Measure-Object -Line).Lines
+          Write-Output "Clone OK: $count files checked out under $dir"
