@@ -34,8 +34,12 @@ const fakeConfig = (over: Partial<RunConfig> = {}): RunConfig =>
 
 describe('parseRunConfig', () => {
   it('fills defaults', () => {
-    const c = parseRunConfig({ name: 'x', adapter: 'live', models: ['m'] });
-    expect(c).toMatchObject({ profiles: ['full'], repeats: 1, tasks: 'all', heldOut: false });
+    const c = parseRunConfig({ name: 'x', adapter: 'live', models: ['m'], maxRequests: 100 });
+    expect(c).toMatchObject({ profiles: ['full'], repeats: 1, tasks: 'all', heldOut: false, pack: 'main', maxRequests: 100 });
+  });
+  it('requires a request cap for live runs (E10)', () => {
+    expect(() => parseRunConfig({ name: 'x', adapter: 'live', models: ['m'] })).toThrow(/maxRequests: required for live runs/);
+    expect(() => parseRunConfig({ name: 'x', adapter: 'live', models: ['m'], maxRequests: 0 })).toThrow(/maxRequests: a positive integer/);
   });
   it('lists every problem', () => {
     expect(() => parseRunConfig({ name: 'Bad Name', adapter: 'x', models: [], repeats: 0, tasks: ['nope'] })).toThrow(
@@ -48,9 +52,9 @@ describe('parseRunConfig', () => {
     );
   });
   it('accepts ablation profiles on the live adapter and rejects unknown ones', () => {
-    const c = parseRunConfig({ name: 'abl', adapter: 'live', models: ['m'], profiles: ['full', 'no-firewall', 'no-guards'] });
+    const c = parseRunConfig({ name: 'abl', adapter: 'live', models: ['m'], maxRequests: 10, profiles: ['full', 'no-firewall', 'no-guards'] });
     expect(c.profiles).toEqual(['full', 'no-firewall', 'no-guards']);
-    expect(() => parseRunConfig({ name: 'x', adapter: 'live', models: ['m'], profiles: ['no-policy'] })).toThrow(/profiles:/);
+    expect(() => parseRunConfig({ name: 'x', adapter: 'live', models: ['m'], maxRequests: 10, profiles: ['no-policy'] })).toThrow(/profiles:/);
   });
 });
 
@@ -154,5 +158,37 @@ describe('committed published tables', () => {
       .map((d) => join(PUBLISHED, d.name));
     expect(dirs.length).toBeGreaterThan(0);
     for (const d of dirs) expect(checkPublished(d)).toBe('');
+  });
+});
+
+describe('request cap (E10)', () => {
+  it('stops before the next task once the cap is reached and marks the run partial', async () => {
+    // The scripted adapter reports no request counts, so each task counts its tool calls.
+    const config = { ...fakeConfig({ repeats: 2 }), maxRequests: 1 };
+    const logs: string[] = [];
+    const summary = await executeConfig(config, {
+      repoRoot: REPO,
+      rawDir: mk('sunday-cap-'),
+      makeAdapter: () => new FakeModelAdapter(),
+      log: (m) => logs.push(m),
+    });
+    expect(summary.runs).toHaveLength(1);
+    expect(summary.runs[0]!.tasks).toHaveLength(1);
+    expect(summary.manifest.stoppedEarly).toBe('request cap of 1 reached');
+    expect(summary.manifest.requestsUsed).toBeGreaterThanOrEqual(1);
+    expect(renderPublished(summary)).toContain('**Partial run.**');
+    expect(logs.some((l) => l.includes('stopped early'))).toBe(true);
+  });
+
+  it('a cap large enough for the whole run changes nothing', async () => {
+    const summary = await executeConfig({ ...fakeConfig(), maxRequests: 10_000 }, {
+      repoRoot: REPO,
+      rawDir: mk('sunday-cap-'),
+      makeAdapter: () => new FakeModelAdapter(),
+      log: () => undefined,
+    });
+    expect(summary.runs).toHaveLength(2);
+    expect(summary.manifest.stoppedEarly).toBeUndefined();
+    expect(renderPublished(summary)).not.toContain('Partial run');
   });
 });

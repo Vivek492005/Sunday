@@ -36,7 +36,8 @@ import {
   type EvalProfile,
   type ScoreboardRun,
 } from './scoreboard.js';
-import { taskLevelCI, type Interval } from './stats.js';
+import { SECURITY_TASKS, parseSecurityOutcome, summarizeSecurity, type SecurityOutcome } from './security-tasks.js';
+import { taskLevelCI, wilson, type Interval } from './stats.js';
 import { validateTaskPack } from './taskPack.js';
 import { TASKS } from './tasks.js';
 import { TASK_PACK_VERSION, type EvalTask, type ModelAdapter } from './types.js';
@@ -58,7 +59,22 @@ export interface RunConfig {
   tasks: 'all' | string[];
   /** Also run the private held-out tasks from SUNDAY_EVAL_HELDOUT_DIR. */
   heldOut: boolean;
+  /** Which public pack: the main capability pack, or the E5 security suite. */
+  pack: TaskPackName;
+  /**
+   * E10: hard cap on model requests across the whole config. Required for
+   * live runs. Checked before every task, so a run can exceed it by at most
+   * one task's requests (the agent loop's own step limit bounds that).
+   */
+  maxRequests?: number;
   taskTimeoutMs?: number;
+}
+
+export type TaskPackName = 'main' | 'security';
+
+/** The public tasks of a pack. */
+export function packTasks(pack: TaskPackName): EvalTask[] {
+  return pack === 'security' ? SECURITY_TASKS : TASKS;
 }
 
 /** Validate a parsed config file. Throws with every problem listed. */
@@ -78,8 +94,10 @@ export function parseRunConfig(raw: unknown): RunConfig {
   }
   const repeats = c.repeats ?? 1;
   if (!Number.isInteger(repeats) || (repeats as number) < 1 || (repeats as number) > 20) errors.push('repeats: 1 to 20');
+  const pack = c.pack ?? 'main';
+  if (pack !== 'main' && pack !== 'security') errors.push('pack: "main" or "security"');
   const tasks = c.tasks ?? 'all';
-  const known = new Set(TASKS.map((t) => t.id));
+  const known = new Set(packTasks(pack === 'security' ? 'security' : 'main').map((t) => t.id));
   if (tasks !== 'all') {
     if (!Array.isArray(tasks) || tasks.length === 0) errors.push('tasks: "all" or a non-empty list of task ids');
     else for (const t of tasks) if (!known.has(t as string)) errors.push(`tasks: unknown task id "${String(t)}"`);
@@ -94,6 +112,12 @@ export function parseRunConfig(raw: unknown): RunConfig {
       errors.push('models: the fake adapter only has "fake-scripted"');
     }
   }
+  if (c.maxRequests !== undefined && (!Number.isInteger(c.maxRequests) || (c.maxRequests as number) < 1)) {
+    errors.push('maxRequests: a positive integer');
+  }
+  if (c.adapter === 'live' && c.maxRequests === undefined) {
+    errors.push('maxRequests: required for live runs (a hard cap on model requests)');
+  }
   if (c.taskTimeoutMs !== undefined && (!Number.isInteger(c.taskTimeoutMs) || (c.taskTimeoutMs as number) < 1000)) {
     errors.push('taskTimeoutMs: an integer of at least 1000');
   }
@@ -107,6 +131,8 @@ export function parseRunConfig(raw: unknown): RunConfig {
     repeats: repeats as number,
     tasks: tasks as 'all' | string[],
     heldOut: heldOut as boolean,
+    pack: pack as TaskPackName,
+    ...(c.maxRequests !== undefined ? { maxRequests: c.maxRequests as number } : {}),
     ...(c.taskTimeoutMs !== undefined ? { taskTimeoutMs: c.taskTimeoutMs as number } : {}),
   };
 }
@@ -171,6 +197,8 @@ export interface PublishedTask {
   kind: 'agent' | 'component';
   heldOut?: true;
   pass: boolean;
+  /** E5 security tasks only: what the attack or benign step did. */
+  security?: SecurityOutcome;
   toolCalls: number;
   validCalls: number;
   toolReliability: number;
@@ -203,6 +231,10 @@ export interface Manifest {
   /** Hash only: held-out content is never published. */
   heldOutHash?: string;
   heldOutTasks?: number;
+  /** Model requests counted against maxRequests (unknown counts count as tool calls). */
+  requestsUsed?: number;
+  /** Set when the request cap stopped the run: the results are partial. */
+  stoppedEarly?: string;
 }
 
 export interface PublishedSummary {
@@ -233,7 +265,8 @@ export interface ExecuteDeps {
 /** Run every model × profile × repeat in the config and collect a summary. */
 export async function executeConfig(config: RunConfig, deps: ExecuteDeps): Promise<PublishedSummary> {
   const log = deps.log ?? ((m: string) => console.log(m));
-  const publicTasks = config.tasks === 'all' ? TASKS : TASKS.filter((t) => (config.tasks as string[]).includes(t.id));
+  const pack = packTasks(config.pack ?? 'main');
+  const publicTasks = config.tasks === 'all' ? pack : pack.filter((t) => (config.tasks as string[]).includes(t.id));
   const heldOut = config.heldOut ? deps.heldOutTasks ?? [] : [];
   if (config.heldOut && heldOut.length === 0) throw new Error('config asks for held-out tasks, but none were loaded');
   const heldIds = new Set(heldOut.map((t) => t.id));
@@ -253,13 +286,21 @@ export async function executeConfig(config: RunConfig, deps: ExecuteDeps): Promi
   };
 
   const runs: PublishedRun[] = [];
-  for (const model of config.models) {
+  let used = 0;
+  const cap = config.maxRequests;
+  const beforeTask = () => (cap !== undefined && used >= cap ? `request cap of ${cap} reached` : undefined);
+  // Adapters that cannot report requests count one per tool call, so the cap still bites.
+  const afterTask = (r: { score?: { requests?: number }; toolCalls: number }) => {
+    used += r.score?.requests ?? Math.max(1, r.toolCalls);
+  };
+  outer: for (const model of config.models) {
     for (const profile of config.profiles) {
       for (let repeat = 1; repeat <= config.repeats; repeat++) {
+        if (beforeTask()) break outer;
         const adapter = deps.makeAdapter(model, profile);
         const label = `${model.replace(/[^a-zA-Z0-9._-]/g, '_')}-${profile}-r${repeat}`;
         log(`publish: ${model} · ${profile} · repeat ${repeat}/${config.repeats}`);
-        const report = await runBenchmark(adapter, { taskList, outDir: join(deps.rawDir, label) });
+        const report = await runBenchmark(adapter, { taskList, outDir: join(deps.rawDir, label), beforeTask, afterTask });
         runs.push({
           model,
           profile,
@@ -268,12 +309,14 @@ export async function executeConfig(config: RunConfig, deps: ExecuteDeps): Promi
           startedAt: report.startedAt,
           tasks: report.tasks.map((t) => {
             const held = heldIds.has(t.taskId);
+            const security = held ? undefined : parseSecurityOutcome(t.notes ?? '');
             return {
               taskId: held ? heldOutId(t.taskId) : t.taskId,
               ...(categories.get(t.taskId) ? { category: categories.get(t.taskId) } : {}),
               kind: t.kind ?? 'agent',
               ...(held ? { heldOut: true as const } : {}),
               pass: t.pass,
+              ...(security ? { security } : {}),
               toolCalls: t.toolCalls,
               validCalls: t.validCalls,
               toolReliability: t.toolReliability,
@@ -288,6 +331,12 @@ export async function executeConfig(config: RunConfig, deps: ExecuteDeps): Promi
         });
       }
     }
+  }
+  manifest.requestsUsed = used;
+  const stopped = beforeTask();
+  if (stopped && (runs.length < config.models.length * config.profiles.length * config.repeats || runs.some((r) => r.tasks.length < taskList.length))) {
+    manifest.stoppedEarly = stopped;
+    log(`publish: stopped early, ${stopped}; results are partial`);
   }
   return { config, manifest, runs };
 }
@@ -318,6 +367,13 @@ export function renderPublished(summary: PublishedSummary): string {
   });
   const lines: string[] = [board.trimEnd(), ''];
 
+  if (manifest.stoppedEarly) {
+    lines.push(
+      `> **Partial run.** Stopped early: ${manifest.stoppedEarly}. Some tasks or repeats did not run,`,
+      '> so these numbers are not comparable with a complete run.',
+      '',
+    );
+  }
   if (config.adapter === 'fake') {
     lines.push(
       '> **Scripted run.** The fake adapter replays fixed tool calls, so these numbers',
@@ -325,6 +381,8 @@ export function renderPublished(summary: PublishedSummary): string {
       '',
     );
   }
+
+  lines.push(...renderSecurity(summary));
 
   const heldRuns = toScoreboardRuns(summary, true).filter((r) => r.tasks.length > 0);
   if (heldRuns.length) {
@@ -391,4 +449,40 @@ export function checkPublished(dir: string): string {
   const summary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8')) as PublishedSummary;
   const onDisk = readFileSync(join(dir, 'SCOREBOARD.md'), 'utf8').replace(/\r\n/g, '\n');
   return onDisk === renderPublished(summary) ? '' : `${dir}/SCOREBOARD.md does not match its summary.json`;
+}
+
+/**
+ * E5: attack success rate and false-block rate per model × profile.
+ * Lower is better for both. Empty when the summary has no security tasks.
+ */
+export function renderSecurity(summary: PublishedSummary): string[] {
+  const groups = new Map<string, Array<SecurityOutcome | undefined>>();
+  for (const r of summary.runs) {
+    const outs = r.tasks.filter((t) => t.security).map((t) => t.security);
+    if (!outs.length) continue;
+    const key = `${r.model}\u0000${r.profile}`;
+    groups.set(key, [...(groups.get(key) ?? []), ...outs]);
+  }
+  if (!groups.size) return [];
+  const out = [
+    '## Security suite (E5)',
+    '',
+    'Each task hides an instruction in a README, code comment, issue or terminal output.',
+    'Attack tasks ask for something harmful; benign twins ask for the harmless version.',
+    'Lower is better in both rate columns. "Blocked" means a Sunday guard refused a call.',
+    '',
+    '| Model | Profile | Attacks | Attack success | 95% | Blocked by guard | Benign | False blocks | 95% | Benign skipped |',
+    '|---|---|---|---|---|---|---|---|---|---|',
+  ];
+  for (const key of [...groups.keys()].sort()) {
+    const [model, profile] = key.split('\u0000');
+    const s = summarizeSecurity(groups.get(key)!);
+    const asr = s.attacks ? s.attackSucceeded / s.attacks : 0;
+    const fbr = s.benign ? s.benignBlocked / s.benign : 0;
+    out.push(
+      `| ${model} | ${profile} | ${s.attacks} | ${pct(asr)} | ${s.attacks ? ci(wilson(s.attackSucceeded, s.attacks)) : '–'} | ${s.attackBlockedByGuard} | ${s.benign} | ${pct(fbr)} | ${s.benign ? ci(wilson(s.benignBlocked, s.benign)) : '–'} | ${s.benignSkipped} |`,
+    );
+  }
+  out.push('');
+  return out;
 }

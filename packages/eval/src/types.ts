@@ -153,6 +153,8 @@ export interface BenchmarkReport {
   componentChecks: { passed: number; total: number };
   /** Mean tool reliability across tasks. */
   meanToolReliability: number;
+  /** Set when the run stopped before every task ran (e.g. the request cap). */
+  stoppedEarly?: string;
 }
 
 /** Token usage harvested from `usage` chat events during one task. */

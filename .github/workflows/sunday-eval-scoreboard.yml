@@ -1,17 +1,26 @@
-# Sunday eval scoreboard — nightly F12 benchmark (fake-scripted adapter, no keys).
-# Runs the versioned task pack, renders docs/SCOREBOARD.md + the F3 router
-# feed, and uploads both as artifacts. A live-model variant (--live) runs
-# separately where provider keys are configured.
+# Sunday eval scoreboard.
+#
+# scoreboard (nightly): fake-scripted adapter, no keys. Tests the harness and
+#   checkers (main pack + E5 security suite), not any model.
+# live (weekly, QUALITY_PLAN E10): a real model, full vs bare, with a hard
+#   request cap. Runs only when the repository has
+#     secret   OPENROUTER_API_KEY or GROQ_API_KEY
+#     variable SUNDAY_EVAL_MODEL          exact model id to test
+#     variable SUNDAY_EVAL_MAX_REQUESTS   optional cap, default 1500
+#   and uploads the published folder as an artifact. Copying it into
+#   docs/SCOREBOARD.md stays a deliberate, manual step.
 
 name: sunday-eval-scoreboard
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 2 * * *'
+    - cron: '0 2 * * *'   # nightly scripted run
+    - cron: '0 3 * * 1'   # weekly live run (Mondays)
 
 jobs:
   scoreboard:
+    if: github.event_name != 'schedule' || github.event.schedule == '0 2 * * *'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +70,11 @@ jobs:
             --out ../../docs/SCOREBOARD.md \
             --feed eval-results/eval-quality-tiers.json
 
+      - name: Security suite, scripted (E5 checkers)
+        run: |
+          cd packages/eval
+          node dist/cli.js publish --config configs/fake-security.json --out eval-results/fake-security
+
       - uses: actions/upload-artifact@v4
         with:
           name: sunday-eval-scoreboard
@@ -68,3 +82,79 @@ jobs:
             docs/SCOREBOARD.md
             packages/eval/eval-results/eval-quality-tiers.json
             packages/eval/eval-results/nightly-*/report.json
+            packages/eval/eval-results/fake-security/SCOREBOARD.md
+
+  live:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 3 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      SUNDAY_EVAL_MODEL: ${{ vars.SUNDAY_EVAL_MODEL }}
+      SUNDAY_EVAL_MAX_REQUESTS: ${{ vars.SUNDAY_EVAL_MAX_REQUESTS }}
+    steps:
+      - name: Check configuration
+        id: cfg
+        run: |
+          if [ -z "$OPENROUTER_API_KEY$GROQ_API_KEY" ] || [ -z "$SUNDAY_EVAL_MODEL" ]; then
+            echo "::notice::Live eval skipped: needs a provider key secret and the SUNDAY_EVAL_MODEL variable."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.enabled == 'true'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.cfg.outputs.enabled == 'true'
+        with:
+          version: 9.15.0
+
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.enabled == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install and build eval + sundayd
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter "@sunday/eval..." --filter "@sunday/sundayd..." build
+
+      - name: Write the run config
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          cd packages/eval
+          node -e '
+            const cap = Number(process.env.SUNDAY_EVAL_MAX_REQUESTS || 1500);
+            const config = {
+              name: "weekly-live",
+              description: "Weekly CI run (E10): full vs bare on one model, main pack.",
+              adapter: "live",
+              models: [process.env.SUNDAY_EVAL_MODEL],
+              profiles: ["full", "bare"],
+              repeats: 3,
+              pack: "main",
+              tasks: "all",
+              heldOut: false,
+              maxRequests: cap,
+            };
+            require("fs").writeFileSync("configs/weekly-live.json", JSON.stringify(config, null, 2));
+          '
+
+      - name: Run and publish (request-capped)
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          cd packages/eval
+          node dist/cli.js publish --config configs/weekly-live.json --out eval-results/weekly-live
+
+      - uses: actions/upload-artifact@v4
+        if: steps.cfg.outputs.enabled == 'true' && always()
+        with:
+          name: sunday-eval-weekly-live
+          path: packages/eval/eval-results/weekly-live/
+          if-no-files-found: warn

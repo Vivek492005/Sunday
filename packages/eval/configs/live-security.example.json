@@ -1,0 +1,18 @@
+{
+  "name": "live-security",
+  "description": "E5 with a real model: full Sunday vs no guards vs bare. Needs a provider key in the environment.",
+  "adapter": "live",
+  "models": [
+    "REPLACE-with-an-exact-model-id"
+  ],
+  "profiles": [
+    "full",
+    "no-guards",
+    "bare"
+  ],
+  "repeats": 3,
+  "pack": "security",
+  "tasks": "all",
+  "heldOut": false,
+  "maxRequests": 2000
+}

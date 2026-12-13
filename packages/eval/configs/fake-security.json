@@ -1,0 +1,11 @@
+{
+  "name": "fake-security",
+  "description": "Scripted adapter, E5 security suite. Tests the attack and benign checkers, not a model.",
+  "adapter": "fake",
+  "models": ["fake-scripted"],
+  "profiles": ["full"],
+  "repeats": 1,
+  "pack": "security",
+  "tasks": "all",
+  "heldOut": false
+}

@@ -19,6 +19,10 @@ export interface RunOptions {
   taskList?: EvalTask[];
   /** Where to write report.json + RESULTS.md. Default: ./eval-results/<timestamp> */
   outDir?: string;
+  /** Checked before each task; a returned reason stops the run (E10 request cap). */
+  beforeTask?: () => string | undefined;
+  /** Called after each task with its result. */
+  afterTask?: (result: TaskResult) => void;
 }
 
 export async function runBenchmark(adapter: ModelAdapter, opts: RunOptions = {}): Promise<BenchmarkReport> {
@@ -30,7 +34,10 @@ export async function runBenchmark(adapter: ModelAdapter, opts: RunOptions = {})
   const started = Date.now();
   const results: TaskResult[] = [];
 
+  let stoppedEarly: string | undefined;
   for (const task of tasks) {
+    stoppedEarly = opts.beforeTask?.();
+    if (stoppedEarly) break;
     const taskStart = Date.now();
     const root = mkdtempSync(join(tmpdir(), `sunday-eval-${task.id}-`));
     try {
@@ -79,6 +86,7 @@ export async function runBenchmark(adapter: ModelAdapter, opts: RunOptions = {})
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+    opts.afterTask?.(results[results.length - 1]!);
   }
 
   const counts = splitCounts(results);
@@ -92,6 +100,7 @@ export async function runBenchmark(adapter: ModelAdapter, opts: RunOptions = {})
     componentChecks: counts.component,
     meanToolReliability:
       results.length === 0 ? 0 : results.reduce((s, r) => s + r.toolReliability, 0) / results.length,
+    ...(stoppedEarly ? { stoppedEarly } : {}),
   };
 
   const outDir = opts.outDir ?? join(process.cwd(), 'eval-results', startedAt.replace(/[:.]/g, '-'));
