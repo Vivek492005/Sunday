@@ -72,7 +72,7 @@
       "id": "jetbrains-plugin",
       "name": "JetBrains plugin",
       "status": "partial",
-      "summary": "IntelliJ Platform plugin in Kotlin, built with Gradle.",
+      "summary": "IntelliJ Platform plugin in Kotlin. CI builds it against IntelliJ IDEA 2024.3 and runs its 19 unit tests on every change (.github/workflows/jetbrains-plugin.yml).",
       "packages": [
         "packages/jetbrains-plugin"
       ],

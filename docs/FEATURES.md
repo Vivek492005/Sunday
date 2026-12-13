@@ -381,7 +381,7 @@ Sessions encrypted on your device (AES-GCM, key from your passphrase) and stored
 
 ### JetBrains plugin
 
-IntelliJ Platform plugin in Kotlin, built with Gradle.
+IntelliJ Platform plugin in Kotlin. CI builds it against IntelliJ IDEA 2024.3 and runs its 19 unit tests on every change (.github/workflows/jetbrains-plugin.yml).
 
 - **Package:** `packages/jetbrains-plugin`
 - **Tests:** [DaemonPathsTest.kt](../packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/DaemonPathsTest.kt), [JsonRpcTest.kt](../packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/JsonRpcTest.kt)
