@@ -1,7 +1,7 @@
 # Sunday architecture (condensed)
 
 > Full design doc uses the old product name AURORA; the rename mapping is in
-> [NAMING.md](NAMING.md). This file describes the system as built.
+> [NAMING.md](maintainers/NAMING.md). This file describes the system as built.
 
 ## Pieces
 

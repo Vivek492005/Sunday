@@ -4,7 +4,7 @@
 
 **Status:** PLAN ONLY — no site code written yet. This document is the complete build spec for whoever implements it.
 
-**Source of truth for copy:** [`README.md`](../../README.md), [`docs/PROJECT_BLUEPRINT.md`](../PROJECT_BLUEPRINT.md), [`docs/releases/1.0-beta-draft.md`](../releases/1.0-beta-draft.md).
+**Source of truth for copy:** [`README.md`](../../README.md), [`docs/internal/PROJECT_BLUEPRINT.md`](PROJECT_BLUEPRINT.md), [`docs/releases/1.0-beta-draft.md`](../releases/1.0-beta-draft.md).
 
 ---
 
@@ -141,7 +141,7 @@
 | Aspect | Spec |
 |---|---|
 | **Purpose** | Route technical visitors deeper. |
-| **Cards** | **Architecture** → `docs/ARCHITECTURE.md` · **Security** → `docs/SECURITY.md` · **Project blueprint** → `docs/PROJECT_BLUEPRINT.md` · **Contributing** → `CONTRIBUTING.md`. Each with a 1-line description. |
+| **Cards** | **Architecture** → `docs/ARCHITECTURE.md` · **Security** → `docs/SECURITY.md` · **Project blueprint** → `docs/internal/PROJECT_BLUEPRINT.md` · **Contributing** → `CONTRIBUTING.md`. Each with a 1-line description. |
 | **Visual** | Compact horizontal cards, doc glyph (📄), arrow on hover. |
 | **Interactive** | Hover slide arrow. Links go to GitHub (rendered markdown) until docs are hosted. |
 

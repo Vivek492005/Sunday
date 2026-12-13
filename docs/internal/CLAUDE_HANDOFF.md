@@ -66,7 +66,7 @@ The user proposed building a new IDE UI "from scratch" while reusing VS Code fun
 **Why Option A:** VS Code's shell and functionality are inseparable. Settings, extensions, editor, chat, and services are not clean modules. Option A lets us achieve "Sunday is VS Code + Sunday features" without a rewrite.
 
 ### The New Rules (non-negotiable)
-1. **Dependency audit before workbench changes** — check `docs/WORKBENCH_DEPENDENCY_MAP.md` first
+1. **Dependency audit before workbench changes** — check `docs/maintainers/WORKBENCH_DEPENDENCY_MAP.md` first
 2. **ADD > REMOVE** — build new, don't delete old (unless map says safe)
 3. **Verify in built artifacts** — open the package, check inside, then release
 4. **Long hard test after every phase** — no phase is "done" without comprehensive verification
@@ -97,8 +97,8 @@ The user proposed building a new IDE UI "from scratch" while reusing VS Code fun
 - `bbbff91d` — P1 fixes (PlanId, timeout, URLs, version guard)
 
 ### Key Documents
-- `docs/WORKBENCH_DEPENDENCY_MAP.md` — 100 contrib folders, 78 proxies, danger zones
-- `docs/SAFE_CHANGE_GUIDELINES.md` — 6-step checklist before removing anything
+- `docs/maintainers/WORKBENCH_DEPENDENCY_MAP.md` — 100 contrib folders, 78 proxies, danger zones
+- `docs/maintainers/SAFE_CHANGE_GUIDELINES.md` — 6-step checklist before removing anything
 - `docs/PHASE1_CORE_IDE_AUDIT.md` — 15 modules with danger ratings
 - `docs/PHASE1_BRANDING_AUDIT.md` — 189 files, P0-P3 fix list
 - `docs/PHASE4_SERVICES_AUDIT.md` — Sign-in, gateway, quota, update, streaks audit
@@ -174,8 +174,8 @@ vscode/build/                # Build system (gulp)
 ## 7. How to Work on This Project
 
 ### Before touching `vscode/src/vs/workbench/`:
-1. Read `docs/WORKBENCH_DEPENDENCY_MAP.md` §4 (danger zones)
-2. Run the 6-step checklist from `docs/SAFE_CHANGE_GUIDELINES.md`
+1. Read `docs/maintainers/WORKBENCH_DEPENDENCY_MAP.md` §4 (danger zones)
+2. Run the 6-step checklist from `docs/maintainers/SAFE_CHANGE_GUIDELINES.md`
 3. If removing anything: STOP and verify with grep that no service/proxy depends on it
 
 ### Before any release:

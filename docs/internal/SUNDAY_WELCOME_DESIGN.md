@@ -38,7 +38,7 @@ Source: `vscode/src/vs/workbench/contrib/welcomeGettingStarted/`
 
 ### What is SAFE to change (display-only)
 
-Per `docs/SAFE_CHANGE_GUIDELINES.md` and the Phase 5 audit: all of the above
+Per `docs/maintainers/SAFE_CHANGE_GUIDELINES.md` and the Phase 5 audit: all of the above
 are strings/layout/content. The DANGER is in service registration, which we do
 **not** touch here — `gettingStarted.contribution.ts` registrations stay.
 

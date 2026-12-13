@@ -46,7 +46,7 @@ Sep 2026 ───────────────────────�
 
 ### Key deliverables
 - Standalone repo `Vivek492005/Sunday` created (not a GitHub fork — full ownership feel)
-- **AURORA → SUNDAY rename** across the product (`aurora.*` → `sunday.*`, `~/.aurora` → `~/.sunday`, `aurorad` → `sundayd`); naming map in `docs/NAMING.md`
+- **AURORA → SUNDAY rename** across the product (`aurora.*` → `sunday.*`, `~/.aurora` → `~/.sunday`, `aurorad` → `sundayd`); naming map in `docs/maintainers/NAMING.md`
 - VS Code 1.140.0 source vendored under `vscode/` (~310MB, 19,324 files) from the fork's `sunday/main` branch — commit `1772f2e`
 - Product workspace scaffold: 13 packages (`protocol`, `gateway`, `sundayd`, `tools`, `context`, `browserd`, `ext-agent`, `ui-chat`, `ui-manager`, `eval`, `orchestrator`, `mcp`, `skills`) — commit `7eb1d758`
 - Phase 1a–1f: protocol (versioned JSON-RPC), gateway (OpenRouter + Groq, SSE), tools (filesystem/search/terminal/git), context (repo map, TF-IDF indexer), sundayd (stdio transport, sessions, agent loop), ext-agent (sidecar spawn, HostBridge), ui-chat (React streaming panel)
@@ -264,10 +264,10 @@ Fork-vs-upstream 1.140.0 drift measured 2026-10-04: **zero unregistered drift** 
 | **Status** | ✅ Prep complete — release itself ⏳ pending (CI green + human steps) |
 
 ### Key deliverables
-- `docs/BETA_RELEASE_CHECKLIST.md` — version plan (`0.1.0` → `1.0.0-beta.1`, 15 packages), verification steps, 8 known limitations, post-release steps — commit `333cb025`
+- `docs/maintainers/BETA_RELEASE_CHECKLIST.md` — version plan (`0.1.0` → `1.0.0-beta.1`, 15 packages), verification steps, 8 known limitations, post-release steps — commit `333cb025`
 - `docs/releases/1.0-beta-draft.md` — draft notes (all Phase 8 features, gate work, upgrade instructions, no breaking changes)
 - `docs/FINAL_REVIEW_2026-10-04.md` — full-session review document — commit `0fbacbbf`
-- Stale Legal gate text fixed in `docs/RELEASE_GATES.md` (1/11 → 2/11)
+- Stale Legal gate text fixed in `docs/maintainers/RELEASE_GATES.md` (1/11 → 2/11)
 
 ### Remaining for 1.0-beta (ordered)
 1. CI green (`windows-package` + `sunday-ide`)

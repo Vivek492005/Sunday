@@ -33,7 +33,7 @@
       "status": "completed",
       "tasks": [
         "Create docs/adr/ with 5 key decisions",
-        "Add docs/PROTOCOL_VERSIONING.md + CI check",
+        "Add docs/maintainers/PROTOCOL_VERSIONING.md + CI check",
         "Add Non-Goals to ARCHITECTURE.md",
         "Convert diagrams to Mermaid",
         "Add daemon crash recovery test",
@@ -112,7 +112,7 @@
       "percent": 100,
       "status": "completed",
       "tasks": [
-        "Write docs/MAINTAINER_RUNBOOK.md",
+        "Write docs/maintainers/MAINTAINER_RUNBOOK.md",
         "Route contributors to paused frontend",
         "Update LinkedIn/GitHub with numbers",
         "Present at showcase/demo"

@@ -23,7 +23,7 @@ checkbox is ticked.
 | 7 | Performance | Partial | Stock VS Code baseline + 1h soak on release machine |
 | 8 | Accessibility | Partial | Human NVDA/VoiceOver pass (checklist in `docs/ACCESSIBILITY.md`) |
 | 9 | Docs | Green | — |
-| 10 | Legal | Green (doc stale, see §5) | Fix stale text in `docs/RELEASE_GATES.md` |
+| 10 | Legal | Green (doc stale, see §5) | Fix stale text in `docs/maintainers/RELEASE_GATES.md` |
 | 11 | Upgrade | Partial | Blocked on upstream (no newer tag) — acceptable for beta |
 
 **Human-required steps (cannot be automated):** #6 pcap, #8 screen reader,
@@ -91,7 +91,7 @@ Run in order on the release commit:
 ## 5. Known limitations (ship with beta, document honestly)
 
 1. **Installers are unsigned** (`TODO(signing)`). Windows SmartScreen and
-   macOS Gatekeeper will warn. Documented in `docs/PACKAGING.md`.
+   macOS Gatekeeper will warn. Documented in `docs/maintainers/PACKAGING.md`.
 2. **Advisory scanning is report-only** (`TODO(security-gate)`). Flip to
    blocking after one green CI run.
 3. **Ollama is roadmap, not implemented.** `docs/PROVIDER_SETUP.md` says

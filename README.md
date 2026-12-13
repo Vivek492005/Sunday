@@ -348,7 +348,7 @@ This is a pnpm monorepo. Each package is independently versioned and tested.
 | `scripts/` | Build, packaging, and verification scripts |
 | `docs/` | Architecture, security, eval, and guides |
 
-**Total: ~1,885 tests**, all passing. See [docs/PROJECT_BLUEPRINT.md](docs/PROJECT_BLUEPRINT.md) for the full phase-by-phase breakdown.
+**Total: ~1,885 tests**, all passing. See [docs/internal/PROJECT_BLUEPRINT.md](docs/internal/PROJECT_BLUEPRINT.md) for the full phase-by-phase breakdown.
 
 ---
 
@@ -407,7 +407,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide.
 | [docs/adr/](docs/adr/) | Architecture Decision Records — why each major choice was made |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | Project vocabulary defined in one place |
 | [docs/FAQ.md](docs/FAQ.md) | Common questions: privacy, local models, vs Copilot/Cursor |
-| [docs/PROJECT_BLUEPRINT.md](docs/PROJECT_BLUEPRINT.md) | Complete phase-by-phase project history |
+| [docs/internal/PROJECT_BLUEPRINT.md](docs/internal/PROJECT_BLUEPRINT.md) | Complete phase-by-phase project history |
 | [docs/internal/PHASE8.md](docs/internal/PHASE8.md) | Phase 8 features in detail |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, security practices |
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | STRIDE-lite analysis, 12 findings |
@@ -416,10 +416,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide.
 | [docs/EVAL.md](docs/EVAL.md) | Eval harness, pass targets |
 | [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) | A11y audit + human test checklist |
 | [docs/internal/PHASE8_DAEMON_PLAN.md](docs/internal/PHASE8_DAEMON_PLAN.md) | Daemon lifecycle, autostart, idle shutdown |
-| [docs/RELEASE_GATES.md](docs/RELEASE_GATES.md) | 1.0-beta release gate tracking |
-| [docs/BETA_RELEASE_CHECKLIST.md](docs/BETA_RELEASE_CHECKLIST.md) | Beta release procedure |
-| [docs/UPGRADE.md](docs/UPGRADE.md) | Upstream VS Code upgrade runbook |
-| [docs/NAMING.md](docs/NAMING.md) | AURORA → SUNDAY rename mapping |
+| [docs/maintainers/RELEASE_GATES.md](docs/maintainers/RELEASE_GATES.md) | 1.0-beta release gate tracking |
+| [docs/maintainers/BETA_RELEASE_CHECKLIST.md](docs/maintainers/BETA_RELEASE_CHECKLIST.md) | Beta release procedure |
+| [docs/maintainers/UPGRADE.md](docs/maintainers/UPGRADE.md) | Upstream VS Code upgrade runbook |
+| [docs/maintainers/NAMING.md](docs/maintainers/NAMING.md) | AURORA → SUNDAY rename mapping |
 
 ---
 

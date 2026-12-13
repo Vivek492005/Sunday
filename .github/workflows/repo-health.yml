@@ -1,6 +1,6 @@
 name: Repo health
 
-# Cheap checks that keep the repo small and cloneable.
+# Cheap checks that keep the repo small, cloneable and its docs linked.
 # - size guard: on every push and PR (seconds).
 # - Windows clone: weekly and on demand. A full clone is ~100 MB, so it does
 #   not run on every push.
@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 jobs:
-  file-sizes:
+  files-and-links:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
@@ -27,6 +27,8 @@ jobs:
           node-version: 22
       - name: No tracked file over 1 MB outside vscode/
         run: node scripts/check-file-sizes.mjs --limit-kb 1024
+      - name: Relative links in Markdown resolve
+        run: node scripts/check-doc-links.mjs
 
   windows-clone:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

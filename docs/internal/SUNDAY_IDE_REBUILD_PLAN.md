@@ -25,8 +25,8 @@
 **Goal:** Dobara kabhi regression na ho. Har change verified.
 
 - [x] Beta.4 regression root-cause (agentSessions → IAgentSessionsService → MainThreadChatSessions)
-- [ ] `docs/WORKBENCH_DEPENDENCY_MAP.md` — poore workbench ka map (agent kaam kar raha hai)
-- [ ] `docs/SAFE_CHANGE_GUIDELINES.md` — har change se pehle mandatory checklist
+- [ ] `docs/maintainers/WORKBENCH_DEPENDENCY_MAP.md` — poore workbench ka map (agent kaam kar raha hai)
+- [ ] `docs/maintainers/SAFE_CHANGE_GUIDELINES.md` — har change se pehle mandatory checklist
 - [ ] Beta.5 release (revert + sab fixes) — PAT milte hi build
 - **Exit:** Dependency map + guidelines ready, Beta.5 green aur verified
 

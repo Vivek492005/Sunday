@@ -1,6 +1,6 @@
 # 🛡️ SAFE-CHANGE Guidelines — Sunday VS Code Fork
 
-**Rule #0:** Bina `docs/WORKBENCH_DEPENDENCY_MAP.md` dekhe `vscode/src/vs/workbench/` ki koi file mat chhedo.
+**Rule #0:** Bina `docs/maintainers/WORKBENCH_DEPENDENCY_MAP.md` dekhe `vscode/src/vs/workbench/` ki koi file mat chhedo.
 
 Ye guidelines Beta.4 incident (commit `2c954f94`) se seekhi gayi hain, jisme `agentSessions.contribution.js` hatane se `IAgentSessionsService` registration gayab hui → `MainThreadChatSessions` ka constructor fail hua → extension host ne `Missing proxy instance MainThreadChatSessions` throw kiya → **poora IDE toot gaya**. Revert: `fdd2495f`.
 

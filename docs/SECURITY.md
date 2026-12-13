@@ -10,7 +10,7 @@
 
 Security fixes land in a patch release on `main`, then a tagged rebuild
 (`windows-package` workflow) and a new signed release asset. The vendored
-`vscode/` tree follows upstream VS Code tags (see `docs/UPGRADE.md`) — a
+`vscode/` tree follows upstream VS Code tags (see `docs/maintainers/UPGRADE.md`) — a
 security fix in the vendored tree is picked up on the next re-vendor.
 
 ## Reporting a vulnerability
@@ -60,7 +60,7 @@ machines, and do not run scanners against infrastructure you do not own.
   VS Code SecretStorage — never written into `mcp.json` or logs.
 - **Tool outputs.** Terminal output, web pages, file contents are treated
   as data, never as instructions. (Injection defence is tracked as a
-  hardening workstream; see `docs/RELEASE_GATES.md` for status.)
+  hardening workstream; see `docs/maintainers/RELEASE_GATES.md` for status.)
 - **Web content in the agent browser.** `file://` URLs are blocked, private
   IP ranges are blocked, and the first navigation to a new origin requires
   approval. The agent browser never touches the user's real browser
@@ -112,7 +112,7 @@ The threat model with the current finding table is in [THREAT_MODEL.md](THREAT_M
 
 - The vendored `vscode/` tree's own vulnerabilities are upstream's
   responsibility; they are tracked via the upgrade rehearsal
-  (`docs/UPGRADE.md`), not this document.
+  (`docs/maintainers/UPGRADE.md`), not this document.
 - Social engineering of the user (e.g. tricking them into approving a
   malicious command) — approvals show full detail, but the user is the
   final check.

@@ -24,7 +24,7 @@ maintainer disappears.
 6. Push tags — CI builds Windows/Linux/macOS artifacts.
 7. Download artifacts from the CI run, rename to versioned filenames.
 8. Create GitHub release, upload: 2× `.exe`, 1× `.tar.gz`, 1× `.dmg`, 1× `.vsix`.
-9. Update `docs/RELEASE_GATES.md` evidence.
+9. Update `docs/maintainers/RELEASE_GATES.md` evidence.
 
 ## CI configuration
 
