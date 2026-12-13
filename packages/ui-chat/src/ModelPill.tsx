@@ -1,4 +1,5 @@
 import type { ModelView } from './chatClient.js';
+import type { JSX } from 'react';
 
 export function ModelPill({
   models,
