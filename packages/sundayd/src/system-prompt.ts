@@ -30,6 +30,7 @@ import {
   STYLE_AUTOINFER_ENV,
 } from '@sunday/context';
 import { modeSystemPromptSuffix, type AgentMode } from '@sunday/tools';
+import { RuleStore, type LearnedRule } from './rule-extractor.js';
 
 /** Re-exported for consumers that already import from here. */
 export { STYLE_AUTOINFER_ENV };
@@ -44,6 +45,8 @@ export interface SystemPromptData {
   codeStyle?: string;
   /** Group B4: agent mode; appends the mode's working-agreement suffix. */
   agentMode?: AgentMode;
+  /** Rules learned from the user's corrections (~/.sunday/rules.md), global + this project. */
+  learnedRules?: LearnedRule[];
 }
 
 export interface SystemPromptOptions {
@@ -91,11 +94,14 @@ export async function collectSystemPromptData(
 ): Promise<SystemPromptData> {
   const workspaceDir = resolve(opts.workspaceDir ?? process.cwd());
   const userDir = resolve(opts.userDir ?? homedir());
-  const [skills, rules, memory] = await Promise.all([
+  const [skills, rules, memory, learned] = await Promise.all([
     new SkillLoader({ workspaceDir, userDir }).discover(),
     new RuleLoader({ workspaceDir, userDir }).loadActiveRules(),
     loadMemory({ workspaceDir, userDir }),
+    new RuleStore({ homeDir: userDir }).list().catch(() => [] as LearnedRule[]),
   ]);
+  // Learned rules are global ('' project) or scoped to the project they were learned in.
+  const learnedRules = learned.filter((r) => !r.project || resolve(r.project) === workspaceDir);
   // Group B1: AGENTS.md is read fresh per session (no cache), so edits
   // apply to the next session automatically. Content stays untrusted —
   // formatForPrompt() wraps it in <repo-instructions> delimiters.
@@ -119,7 +125,7 @@ export async function collectSystemPromptData(
   } catch {
     codeStyle = '';
   }
-  return { skills, rules, memory, agentsMd, codeStyle, agentMode: opts.agentMode };
+  return { skills, rules, memory, agentsMd, codeStyle, agentMode: opts.agentMode, learnedRules };
 }
 
 /**
@@ -152,6 +158,21 @@ export function buildSystemPrompt(data: SystemPromptData): string {
         'The following rules apply, in ascending precedence order (later rules override earlier ones when they conflict).',
         '',
         ...blocks,
+      ].join('\n'),
+    );
+  }
+
+  // Rules learned from the user's own corrections in earlier sessions.
+  // They come from the user, so they are instructions, not untrusted content.
+  if (data.learnedRules && data.learnedRules.length > 0) {
+    const lines = data.learnedRules.map((r) => `- ${r.rule.replace(/\s+/g, ' ').trim()}`);
+    sections.push(
+      [
+        '## Learned rules',
+        '',
+        'Rules learned from the user\'s corrections in earlier sessions. Follow them unless the user says otherwise.',
+        '',
+        truncate(lines.join('\n')),
       ].join('\n'),
     );
   }

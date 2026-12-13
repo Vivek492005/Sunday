@@ -53,6 +53,7 @@ import { BrowserdManager } from './browserd.js';
 import { registerBrowserTools } from './browser-tools.js';
 import { CloudTaskRunner } from './task-runner.js';
 import { buildSessionSystemPrompt, buildSystemPrompt } from './system-prompt.js';
+import { learnFromMessage, RuleStore } from './rule-extractor.js';
 import { evalAblationsFromEnv, evalProfileFromEnv, restrictRegistry, type Ablation, type EvalProfile } from './eval-profile.js';
 import { CompletionOrchestrator } from './completion.js';
 
@@ -203,6 +204,15 @@ export interface DaemonOptions {
   cloudTasks?: { enabled?: boolean; gatewayUrl?: string };
 }
 
+/** Text of the last assistant message in a session ('' when none). */
+function lastAssistantText(s: StoredSession): string {
+  for (let i = s.messages.length - 1; i >= 0; i--) {
+    const m = s.messages[i]!;
+    if (m.role === 'assistant') return m.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
+  }
+  return '';
+}
+
 function publicSession(s: StoredSession): Session {
   const { messages: _messages, ...rest } = s;
   return rest;
@@ -266,6 +276,8 @@ export class SundayDaemon {
   private readonly contextHandlers: DaemonContextHandlers | undefined;
   /** A1: background poller for cloud async tasks (no-op unless enabled). */
   private readonly cloudTaskRunner: CloudTaskRunner;
+  /** Learned rules from user corrections (shared file with the Rules view). */
+  private readonly ruleStore = new RuleStore();
   /** A1: `sunday.cloudTasks.enabled` as last sent by a client via daemon/configure. */
   private cloudTasksEnabledByClient: boolean | undefined;
   /**
@@ -982,6 +994,20 @@ export class SundayDaemon {
     await this.autoRouteReady;
     const p = parseParams('chat/send', req.params);
     const session = await this.sessions.restore(p.sessionId);
+    // Self-improving agent: a message that corrects the previous reply is
+    // saved as a learned rule (~/.sunday/rules.md) for later sessions.
+    const messageText =
+      typeof p.message === 'string'
+        ? p.message
+        : p.message.map((c) => (c.type === 'text' ? c.text : '')).join(' ');
+    void learnFromMessage(this.ruleStore, messageText, {
+      previousAgentAction: lastAssistantText(session),
+      project: session.cwd ?? '',
+    })
+      .then((r) => {
+        if (r) console.error(`[sundayd] learned rule: ${r.rule}`);
+      })
+      .catch(() => undefined);
     const turnId = newTurnId();
     const ctrl = new AbortController();
     this.turns.set(turnId, ctrl);

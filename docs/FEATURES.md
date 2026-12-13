@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 4 · Tested 30 · Experimental 4 · Partial 6
+**Counts:** Beta 4 · Tested 31 · Experimental 4 · Partial 5
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -171,6 +171,13 @@ Infers indentation, quotes and naming once per project and adds them to the prom
 - **Tests:** [style-infer.test.ts](../packages/context/src/style-infer.test.ts), [styleInfer.test.ts](../packages/ext-agent/src/styleInfer.test.ts)
 - **Gaps:**
   - "Auto-applied" means the prompt asks for the style; no formatter enforces it.
+
+### Self-improving agent (learned rules)
+
+When you correct the agent ("no, use pnpm instead"), the rule is saved to ~/.sunday/rules.md and added to the prompt of later sessions, globally or for that project. View and delete rules in the Rules view; SUNDAY_LEARN_RULES=0 turns learning off.
+
+- **Package:** `packages/sundayd`, `packages/ext-agent`
+- **Tests:** [rule-extractor.test.ts](../packages/sundayd/src/rule-extractor.test.ts), [rulesView.test.ts](../packages/ext-agent/src/rulesView.test.ts), [learned-rules.test.ts](../packages/sundayd/src/learned-rules.test.ts)
 
 ### Ghost-text autocomplete
 
@@ -395,15 +402,4 @@ A local memory store with panels to list, search, save and remove entries.
   - No automatic extraction: extractMemories() is not called outside tests.
   - Search is word overlap, not semantic.
   - These memories never reach the prompt; only the separate .sunday/memory.md (written by the approval-gated remember tool) does.
-
-### Self-improving agent (learned rules)
-
-Meant to turn your corrections into rules that every later session follows.
-
-- **Package:** `packages/sundayd`, `packages/ext-agent`
-- **Tests:** [rule-extractor.test.ts](../packages/sundayd/src/rule-extractor.test.ts), [rulesView.test.ts](../packages/ext-agent/src/rulesView.test.ts)
-- **Gaps:**
-  - The rule extractor is not called outside tests, so no rules are learned.
-  - Rules in ~/.sunday/rules.md are never injected: the loader reads .sunday/rules/*.md instead.
-  - Deleting a rule in the Rules view does nothing.
 

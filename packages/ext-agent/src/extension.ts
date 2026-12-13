@@ -40,7 +40,7 @@ import { getCachedView } from './entitlements/provider.js';
 import { BROWSER_PLAN_MESSAGE, browserAllowedByView } from './entitlements/browserGating.js';
 import { canUseBrowserAgent } from './entitlements/types.js';
 import { registerMemoryPanel } from './memoryPanel.js';
-import { registerRulesView } from './rulesView.js';
+import { FileRuleStore, registerRulesView } from './rulesView.js';
 import { registerSwarmWebview } from './swarmWebview.js';
 import { registerUsageCommands } from './usage/usagePanel.js';
 import { registerBurnMeter } from './usage/burnMeter.js';
@@ -720,7 +720,6 @@ export async function activate(
   try {
     const sundayDir = path.join(os.homedir(), '.sunday');
     const memoryFile = path.join(sundayDir, 'memory', 'memories.jsonl');
-    const rulesFile = path.join(sundayDir, 'rules.md');
     const memoryStore = {
       list: async (opts?: { limit?: number }) => {
         try {
@@ -745,20 +744,10 @@ export async function activate(
         } catch { return false; }
       },
     };
-    const ruleStore = {
-      list: async () => {
-        try {
-          const raw = await fs.promises.readFile(rulesFile, 'utf8');
-          return raw.split('\n').filter((l) => l.trim().startsWith('- ')).map((l, i) => ({
-            id: `rule-${i}`, rule: l.trim().slice(2),
-          }));
-        } catch { return []; }
-      },
-      delete: async () => false,
-      refresh: async () => {},
-    };
+    // The real file store: parses the ids the daemon writes, so delete works.
+    // (A stand-in here used to return false for every delete.)
     context.subscriptions.push(registerMemoryPanel(context, memoryStore));
-    context.subscriptions.push(registerRulesView(context, ruleStore as any));
+    context.subscriptions.push(registerRulesView(context, new FileRuleStore()));
 
     // Group B5: cross-project learning — `sunday.memory.applyFrom` lets the
     // user pull memories from another project into the current session.

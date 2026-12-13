@@ -396,8 +396,8 @@
     {
       "id": "self-improving-rules",
       "name": "Self-improving agent (learned rules)",
-      "status": "partial",
-      "summary": "Meant to turn your corrections into rules that every later session follows.",
+      "status": "tested",
+      "summary": "When you correct the agent (\"no, use pnpm instead\"), the rule is saved to ~/.sunday/rules.md and added to the prompt of later sessions, globally or for that project. View and delete rules in the Rules view; SUNDAY_LEARN_RULES=0 turns learning off.",
       "packages": [
         "packages/sundayd",
         "packages/ext-agent"
@@ -405,14 +405,10 @@
       "evidence": {
         "tests": [
           "packages/sundayd/src/rule-extractor.test.ts",
-          "packages/ext-agent/src/rulesView.test.ts"
+          "packages/ext-agent/src/rulesView.test.ts",
+          "packages/sundayd/src/learned-rules.test.ts"
         ]
-      },
-      "gaps": [
-        "The rule extractor is not called outside tests, so no rules are learned.",
-        "Rules in ~/.sunday/rules.md are never injected: the loader reads .sunday/rules/*.md instead.",
-        "Deleting a rule in the Rules view does nothing."
-      ]
+      }
     },
     {
       "id": "ghost-text-autocomplete",

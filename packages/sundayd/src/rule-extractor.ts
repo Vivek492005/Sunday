@@ -88,7 +88,7 @@ export function detectCorrection(
 
 /** Correction-marker words stripped before template matching. */
 const LEADING_MARKER =
-  /^\s*(no|nope|nah|wrong|incorrect|not quite|not exactly|actually|instead|stop|hold on|wait)\b\s*[,.:;!]?\s*/i;
+  /^\s*(no|nope|nah|wrong|incorrect|not quite|not exactly|actually|instead|stop|hold on|wait)\b\s*[,.:;!\-–—]?\s*/i;
 
 function stripMarkers(message: string): string {
   let m = message.trim();
@@ -272,4 +272,40 @@ export function rulesToPrompt(rules: LearnedRule[]): string {
   if (rules.length === 0) return '';
   const lines = rules.map((r) => `- ${r.rule.replace(/\s+/g, ' ').trim()}`);
   return `Learned rules (from your corrections):\n${lines.join('\n')}`;
+}
+
+/** Env switch to stop learning rules from chat (`0` = off). */
+export const LEARN_RULES_ENV = 'SUNDAY_LEARN_RULES';
+
+export interface LearnOptions {
+  /** Text of the agent's previous reply. With none there is nothing to correct. */
+  previousAgentAction?: string;
+  /** Workspace the rule was learned in ('' = global). */
+  project?: string;
+  env?: Record<string, string | undefined>;
+}
+
+/**
+ * The learning step of the self-improving agent: when a user message
+ * corrects the agent's previous reply, store it as a rule. Returns the new
+ * rule, or undefined when nothing was learned because learning is off, eval
+ * runs are active (they must never touch the user's rules), there is no
+ * previous reply, the message is not a correction, nothing extractable
+ * remains, or the same rule already exists.
+ */
+export async function learnFromMessage(
+  store: Pick<RuleStore, 'list' | 'add'>,
+  message: string,
+  opts: LearnOptions = {},
+): Promise<LearnedRule | undefined> {
+  const env = opts.env ?? process.env;
+  if (env[LEARN_RULES_ENV] === '0' || env.SUNDAY_EVAL === '1') return undefined;
+  if (!opts.previousAgentAction?.trim()) return undefined;
+  if (!detectCorrection(message, opts.previousAgentAction).isCorrection) return undefined;
+  const rule = extractRule(message);
+  if (!rule) return undefined;
+  const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const existing = await store.list();
+  if (existing.some((r) => key(r.rule) === key(rule))) return undefined;
+  return store.add(rule, opts.project ?? '');
 }

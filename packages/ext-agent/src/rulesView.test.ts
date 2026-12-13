@@ -80,6 +80,7 @@ vi.mock('vscode', () => ({
 }));
 
 import {
+  FileRuleStore,
   RULES_DELETE_COMMAND,
   RULES_REFRESH_COMMAND,
   RULES_VIEW_TYPE,
@@ -297,5 +298,37 @@ describe('registerRulesView', () => {
     });
     await provider.refresh();
     expect(fired).toBe(1);
+  });
+});
+
+describe('Rules view wiring (learned rules)', () => {
+  it('declares the refresh and delete commands where the view shows them', async () => {
+    const { readFileSync } = await import('node:fs');
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    const ids = pkg.contributes.commands.map((c: { command: string }) => c.command);
+    expect(ids).toEqual(expect.arrayContaining([RULES_REFRESH_COMMAND, RULES_DELETE_COMMAND]));
+    const item = pkg.contributes.menus['view/item/context'] as Array<{ command: string; when: string }>;
+    expect(item).toContainEqual(expect.objectContaining({ command: RULES_DELETE_COMMAND, when: expect.stringContaining('viewItem == sundayRule') }));
+  });
+
+  it('the extension passes the real file store, which deletes a daemon-written rule', async () => {
+    const { readFileSync, mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const ext = readFileSync(new URL('./extension.ts', import.meta.url), 'utf8');
+    expect(ext).toContain('registerRulesView(context, new FileRuleStore())');
+
+    const home = mkdtempSync(join(tmpdir(), 'sunday-rules-'));
+    mkdirSync(join(home, '.sunday'), { recursive: true });
+    // Exact line format sundayd's RuleStore writes.
+    writeFileSync(
+      join(home, '.sunday', 'rules.md'),
+      '- [abc-1] Always use pnpm. <!-- createdAt=2026-12-13T00:00:00.000Z source=correction project= -->\n' +
+        '- [abc-2] Never commit to main. <!-- createdAt=2026-12-13T00:00:00.000Z source=correction project= -->\n',
+    );
+    const store = new FileRuleStore({ homeDir: home });
+    expect((await store.list()).map((r) => r.id)).toEqual(['abc-1', 'abc-2']);
+    expect(await store.remove('abc-1')).toBe(true);
+    expect((await store.list()).map((r) => r.rule)).toEqual(['Never commit to main.']);
   });
 });

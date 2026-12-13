@@ -305,6 +305,18 @@
         "command": "sunday.settings.restore",
         "title": "Sunday: Restore Previous Settings",
         "category": "Sunday"
+      },
+      {
+        "command": "sunday.rules.refresh",
+        "title": "Refresh Learned Rules",
+        "category": "Sunday",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "sunday.rules.delete",
+        "title": "Delete Learned Rule",
+        "category": "Sunday",
+        "icon": "$(trash)"
       }
     ],
     "keybindings": [
@@ -417,7 +429,11 @@
         },
         "sunday.models.strategy": {
           "default": "free-first",
-          "enum": ["free-first", "free-only", "best-value"],
+          "enum": [
+            "free-first",
+            "free-only",
+            "best-value"
+          ],
           "enumDescriptions": [
             "Use the best free model (by published benchmark), falling back to other free models; paid models only if allowed below.",
             "Only ever use $0 models.",
@@ -855,6 +871,20 @@
         {
           "command": "sunday.settings.restore",
           "group": "sunday"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "sunday.rules.refresh",
+          "when": "view == sunday.rulesView",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "sunday.rules.delete",
+          "when": "view == sunday.rulesView && viewItem == sundayRule",
+          "group": "inline"
         }
       ]
     },

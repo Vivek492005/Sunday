@@ -113,7 +113,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | AGENTS.md support | Tested | 4 | — |
 | Style inference | Tested | 2 | 1 |
 | Second Brain memory | Partial | 3 | 3 |
-| Self-improving agent (learned rules) | Partial | 2 | 3 |
+| Self-improving agent (learned rules) | Tested | 3 | — |
 | Ghost-text autocomplete | Tested | 4 | — |
 | Inline edit (Ctrl+I) | Tested | 1 | — |
 | Code actions | Tested | 1 | — |
