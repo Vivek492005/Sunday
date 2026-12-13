@@ -17,7 +17,7 @@ import com.google.gson.JsonParser
  * - notification: `{jsonrpc:"2.0", method, params}` (no id)
  *
  * Do NOT invent new methods here — this file only frames the existing
- * sundayd protocol (sunday/hello, daemon/configure, session/*, chat/*).
+ * sundayd protocol (sunday/hello, daemon/configure, and the session/ and chat/ methods).
  */
 object JsonRpc {
     const val VERSION = "2.0"
