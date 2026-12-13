@@ -40,7 +40,7 @@ export const AuditEventSchema = z.object({
   /** One-line human summary. */
   summary: z.string().min(1).max(500),
   /** Structured details (never secrets — callers must redact). */
-  details: z.record(z.unknown()).default({}),
+  details: z.record(z.string(), z.unknown()).default({}),
 });
 export type AuditEvent = z.infer<typeof AuditEventSchema>;
 
