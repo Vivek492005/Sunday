@@ -368,4 +368,256 @@
     };
     buttons.forEach((b) => b.addEventListener('click', () => show(b.getAttribute('data-show'))));
   });
+
+  // Runs `fn(dt)` every frame, but only while `el` is on screen.
+  function whileVisible(el, fn, threshold = 0.05) {
+    let raf = 0, last = 0;
+    const loop = (now) => { fn(Math.min(64, now - (last || now))); last = now; raf = requestAnimationFrame(loop); };
+    new IntersectionObserver(([e]) => {
+      if (e.isIntersecting && !raf) { last = 0; raf = requestAnimationFrame(loop); }
+      else if (!e.isIntersecting && raf) { cancelAnimationFrame(raf); raf = 0; }
+    }, { threshold }).observe(el);
+  }
+
+  /* ---- run console: the agent works until the tests pass, on a loop ---- */
+  const run = $('[data-run]');
+  if (run) {
+    const lines = $$('.run-log p', run), rail = $$('.run-rail li', run);
+    const nEl = $('[data-run-n]', run), stEl = $('[data-run-state]', run), tEl = $('[data-run-tests]', run), ring = $('.run-side .val', run);
+    let k = 0, timer = 0, on = false;
+    const paint = () => {
+      const shown = lines.slice(0, k), last = shown[shown.length - 1];
+      const won = k === lines.length, badSeen = shown.some((p) => p.classList.contains('bad'));
+      const lastBad = !!last && last.classList.contains('bad'), st = last ? +last.dataset.st : -1;
+      lines.forEach((p, j) => { p.classList.toggle('on', j < k); p.classList.toggle('cur', j === k - 1 && !won); });
+      const seen = new Set(shown.map((p) => +p.dataset.st));
+      rail.forEach((li) => {
+        const s = +li.dataset.st;
+        li.classList.toggle('now', s === st && !lastBad && !won);
+        li.classList.toggle('fail', s === st && lastBad);
+        li.classList.toggle('done', seen.has(s) && (s !== st || won));
+      });
+      nEl.textContent = k;
+      ring.style.setProperty('--off', String(100 - (k / lines.length) * 100));
+      run.classList.toggle('won', won);
+      run.classList.toggle('failing', badSeen && !won);
+      run.classList.toggle('going', on && !won);
+      stEl.textContent = won ? 'passing' : lastBad ? 'failing' : badSeen ? 'fixing' : k ? 'working' : 'waiting';
+      tEl.textContent = won ? '4 passing' : badSeen ? '1 failing' : 'tests —';
+    };
+    const step = () => {
+      if (k < lines.length) {
+        k++; paint();
+        timer = setTimeout(step, lines[k - 1].classList.contains('bad') ? 1700 : 950);
+      } else timer = setTimeout(() => { k = 0; paint(); timer = setTimeout(step, 700); }, 3800);
+    };
+    if (reduce) { k = lines.length; paint(); }
+    else {
+      paint();
+      new IntersectionObserver(([e]) => {
+        if (e.isIntersecting && !on) { on = true; k = 0; paint(); timer = setTimeout(step, 400); }
+        else if (!e.isIntersecting && on) { on = false; clearTimeout(timer); paint(); }
+      }, { threshold: 0.35 }).observe(run);
+    }
+  }
+
+  /* ---- setup tabs: provider x shell, with a copy button ---------------- */
+  const setup = $('[data-setup]');
+  if (setup) {
+    let prov = 'gw', sh = /Win/i.test(navigator.userAgent) ? 'ps' : 'sh';
+    const paint = () => {
+      $$('[data-prov]', setup).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.prov === prov)));
+      $$('.code-tabs [data-sh]', setup).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sh === sh)));
+      $$('.setup-steps', setup).forEach((o) => { o.hidden = o.dataset.of !== prov; });
+      $$('pre[data-of]', setup).forEach((p) => { p.hidden = !(p.dataset.of === prov && p.dataset.sh === sh); });
+    };
+    setup.addEventListener('click', async (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.prov) { prov = b.dataset.prov; paint(); }
+      else if (b.dataset.sh) { sh = b.dataset.sh; paint(); }
+      else if (b.hasAttribute('data-copy')) {
+        const pre = $$('pre[data-of]', setup).find((p) => !p.hidden);
+        try { await navigator.clipboard.writeText(pre.innerText.trim()); b.textContent = 'Copied'; }
+        catch { b.textContent = 'Press Ctrl+C'; }
+        setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+      }
+    });
+    paint();
+  }
+
+  /* ---- orbit map: tilts in on scroll, spins, cycles through guardrails -- */
+  const orbit = $('[data-orbit]');
+  if (orbit) {
+    const plane = $('.orbit-plane.nodes', orbit), nodes = $$('.onode', orbit);
+    const items = $$('.safety [data-k]').filter((el) => !el.classList.contains('onode'));
+    const title = $('[data-orbit-title]', orbit), text = $('[data-orbit-text]', orbit), hud = $('.orbit-hud', orbit);
+    const size = () => plane.style.setProperty('--R', plane.offsetWidth + 'px');
+    size(); addEventListener('resize', size, { passive: true });
+    let cur = -1, hold = false, since = 0, spin = 0;
+    const pick = (k) => {
+      if (k === cur) return;
+      cur = k; since = 0;
+      nodes.forEach((n) => n.classList.toggle('hot', +n.dataset.k === k));
+      items.forEach((el) => el.classList.toggle('hot', +el.dataset.k === k));
+      const n = nodes.find((x) => +x.dataset.k === k), it = items.find((x) => +x.dataset.k === k);
+      title.textContent = n.dataset.name;
+      text.textContent = it ? it.dataset.ev : '';
+      hud.classList.remove('flash'); void hud.offsetWidth; hud.classList.add('flash');
+    };
+    pick(0);
+    [...nodes, ...items].forEach((el) => {
+      const k = +el.dataset.k;
+      el.addEventListener('mouseenter', () => { hold = true; pick(k); });
+      el.addEventListener('mouseleave', () => { hold = false; });
+      el.addEventListener('focus', () => { hold = true; pick(k); });
+      el.addEventListener('blur', () => { hold = false; });
+    });
+    nodes.forEach((n) => n.addEventListener('click', () => pick(+n.dataset.k)));
+
+    // Star field: a few hundred points that twinkle and drift with the spin.
+    const cv = $('[data-stars]', orbit), ctx = cv.getContext('2d');
+    let W = 0, H = 0, stars = [];
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const seed = () => {
+      W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      stars = Array.from({ length: Math.round((W * H) / 1400) }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.2 + .2, p: Math.random() * 6.28, s: Math.random() * .002 + .0006 }));
+    };
+    const drawStars = (t) => {
+      ctx.clearRect(0, 0, W, H);
+      for (const s of stars) {
+        const a = .25 + .75 * (.5 + .5 * Math.sin(s.p + t * s.s * 2));
+        const x = ((s.x + spin * .0004 * s.r) % 1) * W;
+        ctx.globalAlpha = a; ctx.fillStyle = s.r > 1.1 ? '#fbbf24' : '#e8e8ee';
+        ctx.beginPath(); ctx.arc(x, s.y * H, s.r, 0, 6.283); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    };
+    seed(); addEventListener('resize', seed, { passive: true });
+
+    if (reduce) { orbit.style.setProperty('--tilt', '56deg'); drawStars(0); }
+    else {
+      let t = 0;
+      whileVisible(orbit, (dt) => {
+        t += dt; spin = (spin + dt * .008) % 360; since += dt;
+        const r = orbit.getBoundingClientRect(), vh = innerHeight;
+        const p = clamp((vh - r.top) / (vh * .9));
+        orbit.style.setProperty('--tilt', (12 + 44 * (1 - Math.pow(1 - p, 3))).toFixed(2) + 'deg');
+        plane.style.setProperty('--spin', spin.toFixed(2) + 'deg');
+        if (!hold && since > 2600) pick((cur + 1) % nodes.length);
+        drawStars(t);
+      });
+    }
+  }
+
+  /* ---- isometric flow: blocks rise in view, legend lights the parts ---- */
+  const iso = $('[data-iso]');
+  if (iso) {
+    const fit = $('.iso-fit', iso), blks = $$('.iso-blk', iso), legend = $$('.iso-legend li');
+    const scale = () => fit.style.setProperty('--s', Math.min(iso.clientWidth / 820, iso.clientHeight / 660).toFixed(3));
+    scale(); addEventListener('resize', scale, { passive: true });
+    let hot = -1, hold = false, timer = 0;
+    const light = (k) => {
+      hot = k;
+      blks.forEach((b) => b.classList.toggle('hot', +b.dataset.k === k));
+      legend.forEach((l) => l.classList.toggle('hot', +l.dataset.k === k));
+    };
+    legend.forEach((l) => {
+      l.addEventListener('mouseenter', () => { hold = true; light(+l.dataset.k); });
+      l.addEventListener('mouseleave', () => { hold = false; });
+    });
+    const cycle = () => { if (!hold) light((hot + 1) % blks.length); timer = setTimeout(cycle, 2200); };
+    if (reduce) iso.classList.add('in');
+    else new IntersectionObserver(([e]) => {
+      iso.classList.toggle('in', e.isIntersecting);
+      clearTimeout(timer);
+      if (e.isIntersecting) timer = setTimeout(cycle, 1200); else light(-1);
+    }, { threshold: 0.3 }).observe(iso);
+  }
+
+  /* ---- ask-to-change sketch: a few words steer a wireframe surface ----- */
+  const ask = $('[data-ask]');
+  if (ask) {
+    const cv = $('[data-wave]', ask), ctx = cv.getContext('2d');
+    const form = $('[data-ask-form]', ask), input = $('input', form);
+    const reply = $('[data-ask-reply]', ask), out = $('[data-ask-out]', ask), codeBtn = $('[data-ask-code]', ask);
+    const DEF = { amplitude: 1, speed: 1, lines: 26, chaos: .3, color: 'amber' };
+    const COLORS = { amber: ['#fbbf24', '#f59e0b'], warm: ['#f59e0b', '#ea580c'], gold: ['#fde68a', '#fbbf24'] };
+    const target = { ...DEF }, now = { ...DEF };
+    const lim = (v, a, b) => Math.round(Math.min(b, Math.max(a, v)) * 100) / 100;
+    const RULES = [
+      [/\b(calm|calmer|gentle|soft|quiet|peaceful)\b/, (s) => { s.amplitude *= .6; s.speed *= .6; s.chaos *= .5; }],
+      [/\b(wild|wilder|chaos|chaotic|storm|crazy)\b/, (s) => { s.amplitude *= 1.4; s.chaos += .4; s.speed *= 1.3; }],
+      [/\b(dense|denser|more lines|detailed)\b/, (s) => { s.lines += 10; }],
+      [/\b(sparse|sparser|fewer|simpler|less)\b/, (s) => { s.lines -= 8; }],
+      [/\b(tall|taller|bigger|higher|stronger)\b/, (s) => { s.amplitude *= 1.4; }],
+      [/\b(flat|flatter|lower|smaller|still)\b/, (s) => { s.amplitude *= .4; }],
+      [/\b(fast|faster|quick|quicker)\b/, (s) => { s.speed *= 1.6; }],
+      [/\b(slow|slower)\b/, (s) => { s.speed *= .6; }],
+      [/\b(warm|warmer|hot|fire|orange)\b/, (s) => { s.color = 'warm'; }],
+      [/\b(gold|golden|light|bright)\b/, (s) => { s.color = 'gold'; }],
+    ];
+    const code = () => `const sketch = {\n  amplitude: ${target.amplitude.toFixed(2)},\n  speed: ${target.speed.toFixed(2)},\n  lines: ${target.lines},\n  chaos: ${target.chaos.toFixed(2)},\n  color: "${target.color}",\n};`;
+    const apply = (q) => {
+      q = q.toLowerCase().trim();
+      if (!q) return;
+      const before = { ...target };
+      if (/\breset|start over|default\b/.test(q)) Object.assign(target, DEF);
+      else {
+        let hit = false;
+        for (const [re, fn] of RULES) if (re.test(q)) { fn(target); hit = true; }
+        if (!hit) { reply.innerHTML = 'I don’t know that word yet. Try <b>calmer</b>, <b>wilder</b>, <b>denser</b>, <b>taller</b>, <b>faster</b>, <b>flat</b> or <b>warm</b>.'; return; }
+      }
+      target.amplitude = lim(target.amplitude, .15, 2.6); target.speed = lim(target.speed, .1, 4);
+      target.chaos = lim(target.chaos, 0, 1.6); target.lines = Math.round(lim(target.lines, 10, 60));
+      const diff = Object.keys(target).filter((k) => target[k] !== before[k])
+        .map((k) => `${k} <b>${before[k]} → ${target[k]}</b>`);
+      reply.innerHTML = diff.length ? 'Changed ' + diff.join(', ') + '.' : 'Already like that.';
+      out.textContent = code();
+    };
+    form.addEventListener('submit', (e) => { e.preventDefault(); apply(input.value); input.value = ''; });
+    $$('.ask-chips [data-q]', ask).forEach((b) => b.addEventListener('click', () => apply(b.dataset.q)));
+    codeBtn.addEventListener('click', () => {
+      const show = out.hidden; out.hidden = !show; codeBtn.setAttribute('aria-pressed', String(show)); out.textContent = code();
+    });
+    const tips = ['what if it was calmer?', 'make it wilder', 'denser, and warm', 'flat and slow', 'taller and golden'];
+    let tip = 0;
+    setInterval(() => { if (document.activeElement !== input) input.placeholder = tips[tip = (tip + 1) % tips.length]; }, 3200);
+
+    let W = 0, H = 0;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const sizeIt = () => { W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+    sizeIt(); addEventListener('resize', sizeIt, { passive: true });
+    let t = 0;
+    const draw = () => {
+      ctx.clearRect(0, 0, W, H);
+      const n = Math.round(now.lines), cols = 46, rot = t * .00008 * now.speed + .6;
+      const [c1, c2] = COLORS[target.color];
+      const cr = Math.cos(rot), sr = Math.sin(rot), f = W * 1.45;
+      for (let i = 0; i < n; i++) {
+        const z0 = -1 + (2 * i) / (n - 1);
+        ctx.beginPath();
+        for (let j = 0; j < cols; j++) {
+          const x0 = -1 + (2 * j) / (cols - 1);
+          const ph = t * .0012 * now.speed;
+          const y = now.amplitude * .2 * (Math.sin(x0 * 3 + ph) + .6 * Math.cos(z0 * 2.6 - ph * .8) + now.chaos * Math.sin((x0 + z0) * 7 + ph * 1.7));
+          const x = x0 * cr - z0 * sr, z = x0 * sr + z0 * cr + 3;
+          const px = W / 2 + (x * f) / z, py = H * .5 + ((y - .1) * f) / z + (z - 3) * H * .16;
+          j ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+        }
+        ctx.strokeStyle = i % 2 ? c1 : c2;
+        ctx.globalAlpha = .25 + .6 * (i / n);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    };
+    if (reduce) { Object.assign(now, target); draw(); form.addEventListener('submit', () => setTimeout(() => { Object.assign(now, target); draw(); })); $$('.ask-chips [data-q]', ask).forEach((b) => b.addEventListener('click', () => { Object.assign(now, target); draw(); })); }
+    else whileVisible(cv, (dt) => {
+      t += dt;
+      for (const k of ['amplitude', 'speed', 'lines', 'chaos']) now[k] += (target[k] - now[k]) * Math.min(1, dt * .004);
+      draw();
+    });
+  }
 })();
