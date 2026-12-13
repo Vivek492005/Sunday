@@ -115,7 +115,7 @@ export async function runBuildFast(repoRoot: string, force: boolean): Promise<vo
 		if (plan.extensions === 'full') {
 			tasks.push(runCommand(repoRoot, npmCommand(), EXTENSION_BUILD_ARGS, 'extensions'));
 		}
-		if (plan.copilot === 'full') {
+		if (plan.copilot === 'full' && hasCopilotExtension(repoRoot)) {
 			tasks.push(runCommand(repoRoot, npmCommand(), COPILOT_BUILD_ARGS, 'copilot'));
 		}
 
@@ -381,8 +381,13 @@ async function runAllFull(repoRoot: string): Promise<void> {
 	await waitForTasks([
 		runCommand(repoRoot, process.execPath, [path.join(repoRoot, 'build', 'next', 'index.ts'), 'transpile'], 'client'),
 		runCommand(repoRoot, npmCommand(), EXTENSION_BUILD_ARGS, 'extensions'),
-		runCommand(repoRoot, npmCommand(), COPILOT_BUILD_ARGS, 'copilot'),
+		...(hasCopilotExtension(repoRoot) ? [runCommand(repoRoot, npmCommand(), COPILOT_BUILD_ARGS, 'copilot')] : []),
 	]);
+}
+
+// SUNDAY: the vendored Copilot extension was removed; skip its build when absent.
+function hasCopilotExtension(repoRoot: string): boolean {
+	return fs.existsSync(path.join(repoRoot, 'extensions', 'copilot', 'package.json'));
 }
 
 async function runCommand(cwd: string, command: string, args: readonly string[], label: string): Promise<void> {

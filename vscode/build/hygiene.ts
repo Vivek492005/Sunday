@@ -32,6 +32,10 @@ interface VinylFileWithLines extends VinylFile {
  * Returns an error message if mismatched, or undefined if OK.
  */
 export function checkCopilotEnginesVersion(repoRoot: string): string | undefined {
+	// SUNDAY: the Copilot extension is not vendored, so there is nothing to check.
+	if (!fs.existsSync(path.join(repoRoot, 'extensions/copilot/package.json'))) {
+		return undefined;
+	}
 	const rootPkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
 	const copilotPkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'extensions/copilot/package.json'), 'utf8'));
 	const expected = `^${rootPkg.version}`;
