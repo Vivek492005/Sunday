@@ -90,7 +90,7 @@ test('the real task pack, feature check and settings are parsed', () => {
   assert.ok(evalTaskIds().size >= 31);
   assert.ok(featureCheckNames().has('Ctrl+S saves to disk'));
   assert.ok(featureCheckNames("record(\n    'wrapped name',\n    true)").has('wrapped name'));
-  assert.equal(featureCheckNames().size, 13);
+  assert.equal(featureCheckNames().size, 14);
   assert.equal(declaredSettings().get('sunday.nextEdit.enabled'), false);
 });
 

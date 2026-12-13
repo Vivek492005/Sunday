@@ -29,6 +29,7 @@ function baseConfig(): HostedGatewayConfig {
     maxMessageChars: 10_000,
     maxTokensCap: 256,
     allowedModels: [],
+    allowAnyModel: true,
     ipAllowlist: [],
     auditLog: '/dev/null',
     upstreamTimeoutMs: 10_000,
