@@ -266,27 +266,26 @@
     {
       "id": "cloud-async-tasks",
       "name": "Cloud async tasks",
-      "status": "partial",
-      "summary": "Submit a task to the gateway, then get notified when it finishes.",
+      "status": "tested",
+      "summary": "Submit a task to the gateway, then get notified when it finishes. The extension sends the sunday.cloudTasks.enabled setting to the daemon, which polls only while it is on.",
       "packages": [
         "packages/ext-agent",
         "packages/sundayd",
-        "packages/hosted-gateway"
+        "packages/hosted-gateway",
+        "packages/protocol"
       ],
       "evidence": {
         "tests": [
           "packages/ext-agent/src/cloudTasks.test.ts",
           "packages/sundayd/src/task-runner.test.ts",
-          "packages/hosted-gateway/src/agent-tasks.test.ts"
+          "packages/hosted-gateway/src/agent-tasks.test.ts",
+          "packages/sundayd/src/daemon-workspace.test.ts"
         ]
       },
       "flag": {
         "name": "sunday.cloudTasks.enabled",
         "default": false
-      },
-      "gaps": [
-        "Turning the setting on is not enough: the daemon runs tasks only when SUNDAY_CLOUD_TASKS_ENABLED=1 is set, and the extension does not pass the setting through, so tasks stay queued."
-      ]
+      }
     },
     {
       "id": "mission-control",
@@ -649,20 +648,18 @@
     {
       "id": "terminal-command-generation",
       "name": "Terminal command generation",
-      "status": "partial",
-      "summary": "Meant to turn a plain-language request into an approval-gated shell command.",
+      "status": "tested",
+      "summary": "The agent turns a plain-language request into one shell command, using the current turn's model. Unsafe replies are rejected and running the command is still approval-gated.",
       "packages": [
-        "packages/tools"
+        "packages/tools",
+        "packages/sundayd"
       ],
       "evidence": {
         "tests": [
-          "packages/tools/src/gen-command.test.ts"
+          "packages/tools/src/gen-command.test.ts",
+          "packages/sundayd/src/loop-gen-command.test.ts"
         ]
-      },
-      "gaps": [
-        "Always fails at runtime: the agent loop does not pass the model completer the tool needs.",
-        "No command or UI starts it."
-      ]
+      }
     },
     {
       "id": "git-integration",

@@ -107,7 +107,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Best-of-N attempts | Tested | 3 | — |
 | One-prompt swarm | Partial | 2 | 3 |
 | Scheduled tasks | Tested | 2 | — |
-| Cloud async tasks | Partial | 3 | 1 |
+| Cloud async tasks | Tested | 4 | — |
 | Mission Control | Tested | 2 | 2 |
 | Proactive mode | Partial | 2 | 3 |
 | AGENTS.md support | Tested | 4 | — |
@@ -127,7 +127,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Repo onboarding wizard | Tested | 2 | — |
 | PR automation | Tested | 1 | — |
 | Terminal integration | Beta | 3 | 1 |
-| Terminal command generation | Partial | 1 | 2 |
+| Terminal command generation | Tested | 2 | — |
 | Git integration | Beta | 3 | — |
 | MCP support | Tested | 5 | — |
 | Skills | Tested | 3 | — |

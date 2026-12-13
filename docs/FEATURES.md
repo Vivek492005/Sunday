@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 4 · Tested 28 · Experimental 4 · Partial 8
+**Counts:** Beta 4 · Tested 30 · Experimental 4 · Partial 6
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -137,6 +137,14 @@ Cron schedules for agent runs, checked every minute; a run that would overlap on
 - **Package:** `packages/sundayd`, `packages/ext-agent`
 - **Tests:** [scheduler.test.ts](../packages/sundayd/src/scheduler.test.ts) (prevents overlapping runs of the same schedule), [scheduler.test.ts](../packages/ext-agent/src/scheduler.test.ts)
 
+### Cloud async tasks
+
+Submit a task to the gateway, then get notified when it finishes. The extension sends the sunday.cloudTasks.enabled setting to the daemon, which polls only while it is on.
+
+- **Package:** `packages/ext-agent`, `packages/sundayd`, `packages/hosted-gateway`, `packages/protocol`
+- **Setting:** `sunday.cloudTasks.enabled` (default `false`)
+- **Tests:** [cloudTasks.test.ts](../packages/ext-agent/src/cloudTasks.test.ts), [task-runner.test.ts](../packages/sundayd/src/task-runner.test.ts), [agent-tasks.test.ts](../packages/hosted-gateway/src/agent-tasks.test.ts), [daemon-workspace.test.ts](../packages/sundayd/src/daemon-workspace.test.ts)
+
 ### Mission Control
 
 One dashboard for running work, refreshed every 2 seconds, with Stop and Restart.
@@ -242,6 +250,13 @@ Branch, commit staged changes, push and open a PR (gh or the REST API), and fetc
 
 - **Package:** `packages/tools`
 - **Tests:** [pr.test.ts](../packages/tools/src/pr.test.ts)
+
+### Terminal command generation
+
+The agent turns a plain-language request into one shell command, using the current turn's model. Unsafe replies are rejected and running the command is still approval-gated.
+
+- **Package:** `packages/tools`, `packages/sundayd`
+- **Tests:** [gen-command.test.ts](../packages/tools/src/gen-command.test.ts), [loop-gen-command.test.ts](../packages/sundayd/src/loop-gen-command.test.ts)
 
 ### MCP support
 
@@ -359,16 +374,6 @@ A Kanban webview meant to show one prompt split into parallel subtasks.
   - Stop-all is not connected to anything.
   - Mission Control (orchestration) is the working equivalent today.
 
-### Cloud async tasks
-
-Submit a task to the gateway, then get notified when it finishes.
-
-- **Package:** `packages/ext-agent`, `packages/sundayd`, `packages/hosted-gateway`
-- **Setting:** `sunday.cloudTasks.enabled` (default `false`)
-- **Tests:** [cloudTasks.test.ts](../packages/ext-agent/src/cloudTasks.test.ts), [task-runner.test.ts](../packages/sundayd/src/task-runner.test.ts), [agent-tasks.test.ts](../packages/hosted-gateway/src/agent-tasks.test.ts)
-- **Gaps:**
-  - Turning the setting on is not enough: the daemon runs tasks only when SUNDAY_CLOUD_TASKS_ENABLED=1 is set, and the extension does not pass the setting through, so tasks stay queued.
-
 ### Proactive mode
 
 Meant to look into failing tests and open issues while you are away, with an audit log.
@@ -401,14 +406,4 @@ Meant to turn your corrections into rules that every later session follows.
   - The rule extractor is not called outside tests, so no rules are learned.
   - Rules in ~/.sunday/rules.md are never injected: the loader reads .sunday/rules/*.md instead.
   - Deleting a rule in the Rules view does nothing.
-
-### Terminal command generation
-
-Meant to turn a plain-language request into an approval-gated shell command.
-
-- **Package:** `packages/tools`
-- **Tests:** [gen-command.test.ts](../packages/tools/src/gen-command.test.ts)
-- **Gaps:**
-  - Always fails at runtime: the agent loop does not pass the model completer the tool needs.
-  - No command or UI starts it.
 
