@@ -142,13 +142,15 @@ jobs:
           $tag = $env:GITHUB_REF_NAME
           $vsix = "dist-package/sunday-agent-$version.vsix"
           $exe = "Sunday-Agent-Setup-$version.exe"
-          gh release view $tag 2>$null | Out-Null
-          if ($LASTEXITCODE -eq 0) {
-            # Release already exists (e.g. created manually) — just upload.
-            gh release upload $tag --clobber $vsix $exe
-          } else {
-            gh release create $tag `
-              --title "Sunday $version" `
-              --notes-file CHANGELOG.md `
-              $vsix $exe
+          # sunday-ide-release.yml owns the release: it creates the draft (with
+          # the release notes) for every v* tag. This job only adds the agent
+          # files to it. Never create here: GitHub allows two drafts with one
+          # tag, so two creators race into duplicate releases.
+          for ($i = 1; $i -le 30; $i++) {
+            gh release view $tag 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { break }
+            Write-Host "Waiting for sunday-ide-release.yml to create $tag ($i/30)"
+            Start-Sleep -Seconds 30
           }
+          if ($LASTEXITCODE -ne 0) { throw "Release $tag was not created by sunday-ide-release.yml" }
+          gh release upload $tag --clobber $vsix $exe

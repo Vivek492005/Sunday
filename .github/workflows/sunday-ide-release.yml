@@ -1,0 +1,152 @@
+# Sunday IDE — desktop release (custom shell, NOT the VS Code fork)
+#
+# Builds packages/sunday-ide with electron-builder on Windows, macOS and Linux.
+#
+#   workflow_dispatch  -> build all three, upload as workflow artifacts only
+#   push tag v*        -> also create a DRAFT GitHub release with every installer
+#
+# The release stays a draft until a maintainer checks the assets and publishes
+# it; only then does it become "latest", which is what the in-app updater and
+# the website download links follow. windows-package.yml also runs on v* tags
+# and uploads the agent VSIX into the draft this workflow creates.
+
+name: sunday-ide-release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    # Create the draft first, so windows-package.yml has a release to upload
+    # into. Exactly one job creates it: GitHub allows two drafts with the same
+    # tag, which is how the duplicate ide-v1.0.0-beta.1 release happened.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the app version
+        run: |
+          app="v$(node -p "require('./packages/sunday-ide/package.json').version")"
+          if [ "$app" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match packages/sunday-ide version $app"
+            exit 1
+          fi
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          notes="docs/releases/${GITHUB_REF_NAME#v}.md"
+          [ -f "$notes" ] || { echo "::error::missing $notes"; exit 1; }
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists; reusing it."
+          else
+            gh release create "$GITHUB_REF_NAME" --draft \
+              --title "Sunday ${GITHUB_REF_NAME#v}" --notes-file "$notes"
+          fi
+
+  build:
+    needs: [prepare]
+    # prepare is skipped on workflow_dispatch; still build in that case.
+    if: always() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win
+            files: dist-installer/Sunday-Setup.exe
+          - os: macos-latest
+            target: --mac
+            files: dist-installer/Sunday-mac.dmg
+          - os: ubuntu-latest
+            target: --linux
+            files: |
+              dist-installer/Sunday-linux.tar.gz
+              dist-installer/Sunday-linux.AppImage
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/sunday-ide
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        working-directory: .
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace dependencies
+        # @sunday/* packages ship dist/ as their entry point; build them first.
+        working-directory: .
+        run: pnpm --filter "@sunday/*" --filter "!@sunday/ide" --filter "sunday-agent" build
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Build renderer + electron
+        run: pnpm build
+
+      - name: Package
+        env:
+          # Unsigned builds: stop electron-builder hunting for certificates.
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: pnpm exec electron-builder ${{ matrix.target }} --config electron-builder.yml --publish never
+
+      - name: Check the expected files exist
+        env:
+          FILES: ${{ matrix.files }}
+        run: |
+          ls -la dist-installer
+          for f in $FILES; do
+            [ -s "$f" ] || { echo "::error::$f missing or empty"; exit 1; }
+            echo "ok $f ($(( $(wc -c < "$f") / 1048576 )) MB)"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sunday-ide-${{ runner.os }}
+          path: |
+            packages/sunday-ide/dist-installer/Sunday-Setup.exe
+            packages/sunday-ide/dist-installer/Sunday-mac.dmg
+            packages/sunday-ide/dist-installer/Sunday-linux.tar.gz
+            packages/sunday-ide/dist-installer/Sunday-linux.AppImage
+          if-no-files-found: error
+
+  release:
+    needs: [build]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Upload installers and checksums to the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd out
+          ls -la
+          sha256sum Sunday-* > SHA256SUMS-desktop.txt
+          cat SHA256SUMS-desktop.txt
+          gh release upload "$GITHUB_REF_NAME" --clobber Sunday-* SHA256SUMS-desktop.txt

@@ -43,8 +43,10 @@
     "test": "vitest run",
     "feature-check": "node scripts/feature-check.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
-    "package:win": "electron-builder --win --config electron-builder.yml"
+    "package:win": "electron-builder --win --config electron-builder.yml",
+    "package:mac": "electron-builder --mac --config electron-builder.yml",
+    "package:linux": "electron-builder --linux --config electron-builder.yml"
   },
   "type": "module",
-  "version": "2.1.3"
+  "version": "2.2.0"
 }

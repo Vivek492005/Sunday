@@ -1,5 +1,8 @@
-# Sunday IDE — Windows packaging (electron-builder)
-# Builds Sunday-Setup.exe (NSIS installer) with 100% custom Sunday UI.
+# Sunday IDE — desktop packaging (electron-builder)
+# Windows: Sunday-Setup.exe (NSIS). macOS: Sunday-mac.dmg (Apple Silicon).
+# Linux: Sunday-linux.tar.gz + Sunday-linux.AppImage (x64).
+# These exact file names are what electron/updateManager.ts looks for in a
+# GitHub release, and what the README and website link to. Keep them stable.
 # Zero VS Code workbench — this is Sunday's own shell.
 
 appId: com.sunday.ide
@@ -15,6 +18,10 @@ files:
   - dist-electron/**/*
   - package.json
   - "!**/*.map"
+
+# Releases are created by .github/workflows/sunday-ide-release.yml, never by
+# electron-builder itself.
+publish: null
 
 win:
   target:
@@ -35,3 +42,30 @@ nsis:
 
 portable:
   artifactName: Sunday-Portable.${ext}
+
+mac:
+  # Built on an Apple Silicon runner; node-pty ships a per-arch prebuilt, so
+  # one arch per build. Not code-signed or notarized (no Apple certificate):
+  # first launch needs right-click > Open.
+  target:
+    - target: dmg
+      arch: [arm64]
+  icon: build/icon.icns
+  category: public.app-category.developer-tools
+  identity: null
+  hardenedRuntime: false
+  artifactName: Sunday-mac.${ext}
+
+dmg:
+  artifactName: Sunday-mac.${ext}
+
+linux:
+  target:
+    - target: tar.gz
+      arch: [x64]
+    - target: AppImage
+      arch: [x64]
+  icon: build/icon.png
+  category: Development
+  executableName: sunday
+  artifactName: Sunday-linux.${ext}
