@@ -48,7 +48,7 @@ Steps:
 2. `pnpm install --lockfile-only` (regenerates `pnpm-lock.yaml`)
 3. Update `CHANGELOG.md` with the 1.0-beta entry (draft in
    `docs/RELEASE_NOTES_1.0-BETA.md`)
-4. Update `docs/PROGRESS.json` via `scripts/update-progress.py`
+4. Update `docs/internal/PROGRESS.json` via `scripts/update-progress.py`
 5. Commit: `Release: bump to 1.0.0-beta.1`
 6. Tag: `v1.0.0-beta.1` (triggers `windows-package.yml` → VSIX + installer)
 7. Tag: `ide-v1.0.0-beta.1` (triggers `sunday-ide.yml` → full IDE installers)
@@ -114,7 +114,7 @@ Run in order on the release commit:
 
 - [ ] Verify both GitHub Releases are public with all assets attached
 - [ ] Verify VSIX installs from the release page (not just CI artifacts)
-- [ ] Update `docs/PROGRESS.json` (release phase → done)
+- [ ] Update `docs/internal/PROGRESS.json` (release phase → done)
 - [ ] Announce in feed (if the user wants it)
 - [ ] Open issues for: code signing, advisory-scan blocking flip,
       Ollama support, next-edit LLM re-ranker, JetBrains plugin

@@ -4,7 +4,7 @@
 
 **Status:** PLAN ONLY — no site code written yet. This document is the complete build spec for whoever implements it.
 
-**Source of truth for copy:** [`README.md`](../README.md), [`docs/PROJECT_BLUEPRINT.md`](PROJECT_BLUEPRINT.md), [`docs/RELEASE_NOTES_1.0-BETA.md`](RELEASE_NOTES_1.0-BETA.md).
+**Source of truth for copy:** [`README.md`](../../README.md), [`docs/PROJECT_BLUEPRINT.md`](../PROJECT_BLUEPRINT.md), [`docs/RELEASE_NOTES_1.0-BETA.md`](../RELEASE_NOTES_1.0-BETA.md).
 
 ---
 

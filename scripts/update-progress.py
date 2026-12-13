@@ -6,7 +6,9 @@
 import json, sys, argparse
 from datetime import datetime, timezone, timedelta
 
-P = "/home/hatch/workspace/sunday-product/docs/PROGRESS.json"
+import os
+# Repo-relative, so the script works from any clone.
+P = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "internal", "PROGRESS.json")
 
 def load():
     with open(P) as f: return json.load(f)

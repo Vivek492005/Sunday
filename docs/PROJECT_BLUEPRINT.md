@@ -218,7 +218,7 @@ Fork-vs-upstream 1.140.0 drift measured 2026-10-04: **zero unregistered drift** 
 | 5 | **Voice input/output** — Web Speech API input + `speechSynthesis` output; `sunday.voice.inputEnabled` / `sunday.voice.outputEnabled` (default false); no audio sent to Sunday servers; `docs/VOICE.md` | `f96c2ef6` | ui-chat 58/58, ext-agent 277/277 |
 | 6 | **CLI frontend** — `packages/sunday-cli/`: `sunday chat`, `sunday status`, `sunday sessions`; reuses shared per-user daemon | `4eb87804` | 14/14 + real sundayd E2E |
 | 7 | **Hosted gateway** — `packages/hosted-gateway/`: OpenAI-compatible `/v1/chat/completions` + SSE; text chat only (no remote exec); timing-safe Bearer auth, rate limits, model allowlist, IP/CIDR allowlist, JSONL audit logs | `c5c958fd` | 44/44 + CLI smoke |
-| — | Phase 8 documentation (`docs/PHASE8.md`, README, ARCHITECTURE) | `2ce0abae` | — |
+| — | Phase 8 documentation (`docs/internal/PHASE8.md`, README, ARCHITECTURE) | `2ce0abae` | — |
 
 ---
 

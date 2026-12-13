@@ -115,7 +115,7 @@ highest-frequency model calls keep working even when providers 429 you.
 
 This is **autocomplete only** in this slice: the chat/agent loop still uses
 OpenRouter/Groq. Local chat is a follow-up slice (see
-`docs/LOCAL_MODEL_PLAN.md`).
+`docs/internal/LOCAL_MODEL_PLAN.md`).
 
 ### Setup
 

@@ -455,7 +455,7 @@ three than about a few SWE-bench points.
   gateway on Render; CI on GitHub Actions (free for public repos).
 - **What billing needs:** Paddle account → products → API keys → webhook
   secrets → sandbox test → live. (Implementation deferred by founder decision;
-  architecture documented in `docs/PAYMENT_ARCHITECTURE.md`.)
+  architecture documented in `docs/internal/PAYMENT_ARCHITECTURE.md`.)
 
 ---
 

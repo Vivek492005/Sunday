@@ -83,4 +83,4 @@ Open VSX. Both are manual, maintainer-only steps that require tokens.
 - [ ] `npm publish` done for `@sunday/cli`
 - [ ] Open VSX workflow published (or manual `ovsx publish`)
 - [ ] Landing page download links point at the new assets
-- [ ] `docs/PATH_TO_10.json` Phase 5 updated
+- [ ] `docs/internal/PATH_TO_10.json` Phase 5 updated

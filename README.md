@@ -408,14 +408,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide.
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | Project vocabulary defined in one place |
 | [docs/FAQ.md](docs/FAQ.md) | Common questions: privacy, local models, vs Copilot/Cursor |
 | [docs/PROJECT_BLUEPRINT.md](docs/PROJECT_BLUEPRINT.md) | Complete phase-by-phase project history |
-| [docs/PHASE8.md](docs/PHASE8.md) | Phase 8 features in detail |
+| [docs/internal/PHASE8.md](docs/internal/PHASE8.md) | Phase 8 features in detail |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, security practices |
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | STRIDE-lite analysis, 12 findings |
 | [docs/PRIVACY.md](docs/PRIVACY.md) | Data handling, local-only mode |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Benchmarks, soak test methodology |
 | [docs/EVAL.md](docs/EVAL.md) | Eval harness, pass targets |
 | [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) | A11y audit + human test checklist |
-| [docs/PHASE8_DAEMON_PLAN.md](docs/PHASE8_DAEMON_PLAN.md) | Daemon lifecycle, autostart, idle shutdown |
+| [docs/internal/PHASE8_DAEMON_PLAN.md](docs/internal/PHASE8_DAEMON_PLAN.md) | Daemon lifecycle, autostart, idle shutdown |
 | [docs/RELEASE_GATES.md](docs/RELEASE_GATES.md) | 1.0-beta release gate tracking |
 | [docs/BETA_RELEASE_CHECKLIST.md](docs/BETA_RELEASE_CHECKLIST.md) | Beta release procedure |
 | [docs/UPGRADE.md](docs/UPGRADE.md) | Upstream VS Code upgrade runbook |
