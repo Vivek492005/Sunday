@@ -40,6 +40,24 @@ every agent task (set up the fixture, do nothing, run the checker) and fails if
 any checker passes. A new task that measures the fixture instead of the agent
 cannot be added by accident.
 
+## Intervals and paired comparisons (E7)
+
+The scoreboard never prints a bare percentage.
+
+- **One run:** a Wilson 95% interval over the distinct agent tasks.
+- **Repeats:** a bootstrap over *tasks* (10,000 resamples, fixed seed). Five
+  repeats of 27 tasks are still 27 tasks: repeats of one task are correlated,
+  so pooling them into one Wilson interval would make it far too narrow.
+- **Sunday vs bare:** a report.json with `"profile": "bare"` is scored
+  separately and paired with the `full` runs of the same model, task by task.
+  The table shows the mean per-task difference, its bootstrap interval, the
+  discordant pairs and an exact McNemar p-value. The verdict says "Sunday
+  better" only when the interval excludes zero; otherwise "no clear difference".
+- Bare-profile scores never feed the F3 router.
+
+Code: `packages/eval/src/stats.ts`; tests: `src/test/stats.test.ts` (checked
+against closed-form values) and `src/test/scoreboard-stats.test.ts`.
+
 ## Sandboxing eval runs (F12)
 
 **Trust requirement — read before adding or running a task.** Eval tasks are

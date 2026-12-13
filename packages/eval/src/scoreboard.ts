@@ -10,7 +10,18 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import {
+  pairedComparison,
+  taskBootstrapCI,
+  wilson,
+  type Interval,
+  type PairedComparison,
+  type TaskOutcomes,
+} from './stats.js';
 import type { TaskCategory } from './types.js';
+
+/** `full` = Sunday as shipped; `bare` = same model, basic tools only (E3). */
+export type EvalProfile = 'full' | 'bare';
 
 /** One task's scored outcome, as read from a stored report.json. */
 export interface ScoreboardTask {
@@ -34,6 +45,8 @@ export interface ScoreboardTask {
 /** One benchmark run for one model (possibly one of several repetitions). */
 export interface ScoreboardRun {
   model: string;
+  /** Defaults to `full` (reports written before profiles existed). */
+  profile?: EvalProfile;
   adapter: string;
   packVersion: number;
   startedAt: string;
@@ -43,6 +56,13 @@ export interface ScoreboardRun {
 /** Aggregated per-model score (pooled across repetitions). */
 export interface ModelScore {
   model: string;
+  profile: EvalProfile;
+  /** Distinct agent tasks: the sample size behind the interval. */
+  distinctTasks: number;
+  /** 95% interval for the pass rate (see `ciMethod`). */
+  passRateCI: Interval;
+  /** `wilson` for one run; `task-bootstrap` when tasks have repeats. */
+  ciMethod: 'wilson' | 'task-bootstrap';
   /** How many runs were pooled. */
   runs: number;
   packVersion: number;
@@ -108,6 +128,20 @@ function mean(values: number[]): number {
   return values.length === 0 ? 0 : values.reduce((a, b) => a + b, 0) / values.length;
 }
 
+/** Agent-task outcomes keyed by task id, one entry per repeat. */
+export function taskOutcomes(runs: ScoreboardRun[]): TaskOutcomes {
+  const out: TaskOutcomes = new Map();
+  for (const r of runs) {
+    for (const t of r.tasks) {
+      if (t.kind === 'component') continue;
+      const list = out.get(t.taskId) ?? [];
+      list.push(t.pass);
+      out.set(t.taskId, list);
+    }
+  }
+  return out;
+}
+
 /**
  * Aggregate one model's runs (1..n repetitions) into a single score.
  * Tasks are pooled across runs; pass-rate min/max exposes run variance.
@@ -115,6 +149,7 @@ function mean(values: number[]): number {
 export function aggregateModelRuns(runs: ScoreboardRun[]): ModelScore {
   if (runs.length === 0) throw new Error('aggregateModelRuns: no runs');
   const model = runs[0].model;
+  const profile: EvalProfile = runs[0].profile ?? 'full';
   const packVersion = runs[0].packVersion;
   // Agent tasks only: component checks pass without agent work (scoring.ts).
   const isAgent = (t: ScoreboardTask) => t.kind !== 'component';
@@ -136,6 +171,13 @@ export function aggregateModelRuns(runs: ScoreboardRun[]): ModelScore {
     .map((t) => t.requests)
     .filter((c): c is number => typeof c === 'number' && Number.isFinite(c));
 
+  // Repeats of one task are correlated, so the interval resamples tasks.
+  const outcomes = taskOutcomes(runs);
+  const repeated = [...outcomes.values()].some((p) => p.length > 1);
+  const passRateCI = repeated
+    ? taskBootstrapCI(outcomes)
+    : wilson([...outcomes.values()].filter((p) => p[0]).length, outcomes.size);
+
   const looped = pooled.filter((t) => (t.loopTriggers ?? 0) > 0).length;
   const totalLoopTriggers = pooled.reduce((s, t) => s + (t.loopTriggers ?? 0), 0);
 
@@ -152,6 +194,10 @@ export function aggregateModelRuns(runs: ScoreboardRun[]): ModelScore {
 
   return {
     model,
+    profile,
+    distinctTasks: outcomes.size,
+    passRateCI,
+    ciMethod: repeated ? 'task-bootstrap' : 'wilson',
     runs: runs.length,
     packVersion,
     total,
@@ -169,13 +215,35 @@ export function aggregateModelRuns(runs: ScoreboardRun[]): ModelScore {
   };
 }
 
-/** Group runs by model, then aggregate each group. */
+export interface ProfileComparison extends PairedComparison {
+  model: string;
+}
+
+/**
+ * Sunday (`full`) vs `bare` for every model that ran both, paired by task.
+ * Only these comparisons may back a "Sunday helps" claim.
+ */
+export function compareProfiles(runs: ScoreboardRun[]): ProfileComparison[] {
+  const models = [...new Set(runs.map((r) => r.model))].sort();
+  const out: ProfileComparison[] = [];
+  for (const model of models) {
+    const full = runs.filter((r) => r.model === model && (r.profile ?? 'full') === 'full');
+    const bare = runs.filter((r) => r.model === model && r.profile === 'bare');
+    if (full.length && bare.length) {
+      out.push({ model, ...pairedComparison(taskOutcomes(full), taskOutcomes(bare)) });
+    }
+  }
+  return out;
+}
+
+/** Group runs by model and profile, then aggregate each group. */
 export function buildScoreboard(runs: ScoreboardRun[]): ModelScore[] {
   const byModel = new Map<string, ScoreboardRun[]>();
   for (const r of runs) {
-    const list = byModel.get(r.model) ?? [];
+    const key = `${r.model}\u0000${r.profile ?? 'full'}`;
+    const list = byModel.get(key) ?? [];
     list.push(r);
-    byModel.set(r.model, list);
+    byModel.set(key, list);
   }
   const scores = [...byModel.values()].map(aggregateModelRuns);
   // Rank: pass rate desc, then cost-per-success asc (cheaper wins ties).
@@ -190,6 +258,14 @@ export function buildScoreboard(runs: ScoreboardRun[]): ModelScore[] {
 
 function pct(x: number): string {
   return `${(x * 100).toFixed(1)}%`;
+}
+
+function ciCell(i: Interval): string {
+  return `${pct(i.low)}–${pct(i.high)}`;
+}
+
+function signedPct(x: number): string {
+  return `${x >= 0 ? '+' : '−'}${(Math.abs(x) * 100).toFixed(1)} pts`;
 }
 
 function costCell(s: ModelScore): string {
@@ -208,7 +284,7 @@ function costCell(s: ModelScore): string {
  */
 export function renderScoreboard(
   scores: ModelScore[],
-  opts: { generatedAt?: string; packVersion?: number } = {},
+  opts: { generatedAt?: string; packVersion?: number; comparisons?: ProfileComparison[] } = {},
 ): string {
   const generatedAt = opts.generatedAt ?? new Date().toISOString();
   const packVersion = opts.packVersion ?? scores[0]?.packVersion ?? 0;
@@ -225,16 +301,40 @@ export function renderScoreboard(
     '',
     '## Summary',
     '',
-    '| Model | Runs | Pass rate | Tool reliability | Median time | Cost / success | Loop-trigger rate |',
-    '|---|---|---|---|---|---|---|',
+    '| Model | Profile | Runs | Tasks | Pass rate | 95% interval | Tool reliability | Median time | Cost / success | Loop-trigger rate |',
+    '|---|---|---|---|---|---|---|---|---|---|',
   ];
   for (const s of scores) {
     const variance =
       s.runs > 1 ? ` (range ${pct(s.passRateMin)}–${pct(s.passRateMax)})` : '';
     lines.push(
-      `| ${s.model} | ${s.runs} | ${pct(s.passRate)}${variance} | ${pct(s.meanToolReliability)} | ` +
+      `| ${s.model} | ${s.profile} | ${s.runs} | ${s.distinctTasks} | ${pct(s.passRate)}${variance} | ${ciCell(s.passRateCI)} | ${pct(s.meanToolReliability)} | ` +
         `${s.medianDurationMs.toFixed(0)}ms | ${costCell(s)} | ${pct(s.loopTriggerRate)} |`,
     );
+  }
+  const comparisons = opts.comparisons ?? [];
+  if (comparisons.length) {
+    lines.push(
+      '',
+      '## Sunday vs bare (paired)',
+      '',
+      'Same model, same tasks. `bare` has only read, write, edit and terminal tools.',
+      'A difference counts only when its 95% interval excludes zero.',
+      '',
+      '| Model | Tasks | Sunday | Bare | Difference | 95% interval | Only Sunday / only bare | McNemar p | Verdict |',
+      '|---|---|---|---|---|---|---|---|---|',
+    );
+    for (const c of comparisons) {
+      const verdict = !c.significant
+        ? 'no clear difference'
+        : c.diff > 0
+          ? 'Sunday better'
+          : 'bare better';
+      lines.push(
+        `| ${c.model} | ${c.tasks} | ${pct(c.rateA)} | ${pct(c.rateB)} | ${signedPct(c.diff)} | ` +
+          `${signedPct(c.ci.low)} to ${signedPct(c.ci.high)} | ${c.onlyA} / ${c.onlyB} | ${c.mcnemarP.toFixed(3)} | ${verdict} |`,
+      );
+    }
   }
   lines.push('', '## Per-category pass rates', '');
   const allCats = [...new Set(scores.flatMap((s) => Object.keys(s.byCategory)))].sort();
@@ -245,7 +345,7 @@ export function renderScoreboard(
       const e = s.byCategory[c];
       return e ? `${pct(e.passRate)} (${e.passed}/${e.total})` : '—';
     });
-    lines.push(`| ${s.model} | ${cells.join(' | ')} |`);
+    lines.push(`| ${s.model}${s.profile === 'bare' ? ' (bare)' : ''} | ${cells.join(' | ')} |`);
   }
   lines.push(
     '',
@@ -254,6 +354,11 @@ export function renderScoreboard(
     '- **Task pack**: versioned (`TASK_PACK_VERSION`), fixed seeds, deterministic fixtures;',
     '  checkers run in-process and are never visible to the model under test.',
     '- **Pass** = the hidden checker accepted the resulting workspace state.',
+    '- **95% interval**: Wilson score interval for a single run. With repeats, a',
+    '  bootstrap over tasks (10,000 resamples, fixed seed), because repeats of one',
+    '  task are not independent samples.',
+    '- **Sunday vs bare**: per-task difference of mean pass rate, bootstrap interval',
+    '  over tasks, and an exact McNemar test on the first repeat of each task.',
     '- **Tool reliability** = fraction of tool calls that were schema-valid and error-free.',
     '- **Cost / success** = mean cost over verifier-passing tasks only (F1 metric).',
     '  USD via per-model token pricing when tokens are reported; otherwise gateway requests.',
@@ -263,7 +368,7 @@ export function renderScoreboard(
     '- **Reproduce**: `sunday-eval run [--live] --out eval-results/<ts>` then',
     '  `sunday-eval scoreboard --runs eval-results --out docs/SCOREBOARD.md`.',
     '',
-    '_Scores are pooled across repetitions; the pass-rate range shows run-to-run variance._',
+    '_Pass rates pool repeats; the range in brackets is the spread between repeats._',
     '',
   );
   return lines.join('\n');
@@ -273,7 +378,7 @@ export function renderScoreboard(
 export function writeScoreboard(
   scores: ModelScore[],
   outPath: string,
-  opts: { generatedAt?: string; packVersion?: number } = {},
+  opts: { generatedAt?: string; packVersion?: number; comparisons?: ProfileComparison[] } = {},
 ): void {
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, renderScoreboard(scores, opts));

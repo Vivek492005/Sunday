@@ -20,6 +20,7 @@ import { TASKS } from './tasks.js';
 import { TASK_PACK_VERSION } from './types.js';
 import {
   buildScoreboard,
+  compareProfiles,
   estimateTaskCostUsd,
   writeScoreboard,
   type ScoreboardRun,
@@ -67,6 +68,7 @@ interface StoredTask {
 
 interface StoredReport {
   adapter?: string;
+  profile?: 'full' | 'bare';
   model?: string;
   startedAt?: string;
   tasks?: StoredTask[];
@@ -112,6 +114,7 @@ function reportToRun(file: string, report: StoredReport): ScoreboardRun | null {
   });
   return {
     model,
+    profile: report.profile === 'bare' ? 'bare' : 'full',
     adapter: report.adapter ?? 'unknown',
     packVersion: TASK_PACK_VERSION,
     startedAt: report.startedAt ?? new Date().toISOString(),
@@ -150,7 +153,7 @@ async function runScoreboard(): Promise<void> {
     process.exit(1);
   }
   const scores = buildScoreboard(runs);
-  writeScoreboard(scores, out);
+  writeScoreboard(scores, out, { comparisons: compareProfiles(runs) });
   console.log(`scoreboard: ${scores.length} model(s), ${runs.length} run(s) → ${out}`);
   if (feed) {
     writeQualityFeed(scores, feed);

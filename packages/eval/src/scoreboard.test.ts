@@ -151,9 +151,9 @@ describe('renderScoreboard', () => {
     const md = renderScoreboard(scores, { generatedAt: '2026-10-18T00:00:00Z', packVersion: 2 });
     expect(md).toContain('# Sunday Eval Scoreboard');
     expect(md).toContain('task pack v2');
-    expect(md).toContain('| Model | Runs | Pass rate |');
-    expect(md).toContain('| model-a | 1 | 50.0%');
-    expect(md).toContain('| model-b | 1 | 100.0%');
+    expect(md).toContain('| Model | Profile | Runs | Tasks | Pass rate | 95% interval |');
+    expect(md).toContain('| model-a | full | 1 | 2 | 50.0%');
+    expect(md).toContain('| model-b | full | 1 | 2 | 100.0%');
     // F1 cost-per-success: model-a = 8 req (only passing task), model-b = USD estimate
     expect(md).toContain('8.0 req');
     expect(md).toContain('$');

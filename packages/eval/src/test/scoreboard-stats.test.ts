@@ -1,0 +1,90 @@
+// E7: intervals, profiles and the paired Sunday-vs-bare table on the scoreboard.
+import { describe, expect, it } from 'vitest';
+import { buildModelQualityFeed } from '../routerFeed.js';
+import {
+  buildScoreboard,
+  compareProfiles,
+  renderScoreboard,
+  type EvalProfile,
+  type ScoreboardRun,
+} from '../scoreboard.js';
+
+const N = 20;
+function run(model: string, profile: EvalProfile, passes: (i: number) => boolean): ScoreboardRun {
+  return {
+    model,
+    profile,
+    adapter: 'live',
+    packVersion: 3,
+    startedAt: '2026-12-13T00:00:00.000Z',
+    tasks: Array.from({ length: N }, (_, i) => ({
+      taskId: `t${i}`,
+      pass: passes(i),
+      toolReliability: 1,
+      durationMs: 100,
+    })),
+  };
+}
+
+describe('scoreboard intervals', () => {
+  it('uses Wilson for a single run and a task bootstrap with repeats', () => {
+    const [one] = buildScoreboard([run('m', 'full', (i) => i < 10)]);
+    expect(one.ciMethod).toBe('wilson');
+    expect(one.distinctTasks).toBe(N);
+    expect(one.passRateCI.low).toBeLessThan(0.5);
+    expect(one.passRateCI.high).toBeGreaterThan(0.5);
+
+    const rep = [1, 2, 3].map(() => run('m', 'full', (i) => i < 10));
+    const [many] = buildScoreboard(rep);
+    expect(many.ciMethod).toBe('task-bootstrap');
+    expect(many.distinctTasks).toBe(N);
+    expect(many.total).toBe(3 * N);
+  });
+
+  it('excludes component checks from the interval sample', () => {
+    const r = run('m', 'full', () => true);
+    r.tasks.push({ taskId: 'c', kind: 'component', pass: true, toolReliability: 1, durationMs: 1 });
+    expect(buildScoreboard([r])[0].distinctTasks).toBe(N);
+  });
+});
+
+describe('Sunday vs bare', () => {
+  const runs = [
+    run('m', 'full', (i) => i < 18),
+    run('m', 'bare', (i) => i < 6),
+    run('only-full', 'full', () => true),
+  ];
+
+  it('scores profiles separately and pairs them by task', () => {
+    const scores = buildScoreboard(runs);
+    expect(scores.map((s) => `${s.model}/${s.profile}`).sort()).toEqual([
+      'm/bare',
+      'm/full',
+      'only-full/full',
+    ]);
+    const [c] = compareProfiles(runs);
+    expect(compareProfiles(runs)).toHaveLength(1);
+    expect(c.model).toBe('m');
+    expect(c.diff).toBeCloseTo(0.6, 10);
+    expect(c.significant).toBe(true);
+  });
+
+  it('prints a verdict only when the interval excludes zero', () => {
+    const md = renderScoreboard(buildScoreboard(runs), {
+      generatedAt: 'x',
+      comparisons: compareProfiles(runs),
+    });
+    expect(md).toContain('## Sunday vs bare (paired)');
+    expect(md).toMatch(/\| m \| 20 \| 90\.0% \| 30\.0% \| \+60\.0 pts \|.*Sunday better \|/);
+
+    const tie = [run('m', 'full', (i) => i % 2 === 0), run('m', 'bare', (i) => i % 2 === 1)];
+    const md2 = renderScoreboard(buildScoreboard(tie), { generatedAt: 'x', comparisons: compareProfiles(tie) });
+    expect(md2).toContain('no clear difference');
+    expect(md2).not.toContain('Sunday better');
+  });
+
+  it('keeps bare scores out of the router feed', () => {
+    const feed = buildModelQualityFeed(buildScoreboard(runs), 'x');
+    expect(feed.entries.map((e) => e.model).sort()).toEqual(['m', 'only-full']);
+  });
+});
