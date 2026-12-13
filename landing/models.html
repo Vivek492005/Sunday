@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500&display=swap" />
-<link rel="stylesheet" href="assets/site.css?v=bcc088ce" />
+<link rel="stylesheet" href="assets/site.css?v=7727e471" />
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -97,7 +97,7 @@
     <div class="callout"><p>The free hosted tier is chat only. To let the agent edit files and run commands, add your own OpenRouter or Groq key.</p></div>
 
     <h2 id="openrouter">OpenRouter</h2>
-    <p>OpenRouter gives one key access to many model families, including a rotating set of models priced at zero (their ids end in <code>:free</code>). Sunday v2.1.2 lists 12 of them.</p>
+    <p>OpenRouter gives one key access to many model families, including a rotating set of models priced at zero (their ids end in <code>:free</code>). Sunday v2.1.3 lists 12 of them.</p>
     <p>Free models change often — some appear and others are retired within weeks — and they are rate-limited. Not every free model supports tool calling, which the agent needs for editing and running code.</p>
     <pre><code># PowerShell (Windows) — then restart Sunday
 setx OPENROUTER_API_KEY "sk-or-..."
@@ -117,7 +117,7 @@ export GROQ_API_KEY="gsk_..."</code></pre>
     <p>For code that must not leave your machine, install <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> and enable <code>sunday.localModel.enabled</code>. Completions then come from <code>qwen2.5-coder:1.5b</code> running locally; if the model isn't available, completions quietly fall back to your configured provider.</p>
 
     <h2 id="auto">Sunday Auto</h2>
-    <div class="callout"><p><strong>Coming in the next release.</strong> Sunday Auto is merged into the main branch but isn't in v2.1.2. Build from source to try it now.</p></div>
+    <div class="callout"><p><strong>New in v2.1.3.</strong> Sunday Auto ships with the current release — pick it as your model and Sunday routes across the live catalog for you, free models first.</p></div>
     <p>Sunday Auto is one model choice that routes across a <strong>live catalog</strong>. Instead of a hard-coded list that goes stale, Sunday reads OpenRouter's public model list — context length, price, tool support and published benchmark scores — caches it on disk, and falls back to the cache when you're offline.</p>
     <p>Free models are ranked by the <a href="https://artificialanalysis.ai" target="_blank" rel="noopener">Artificial Analysis</a> indices exactly as OpenRouter publishes them. Models without a published score are ranked last, never given an invented one.</p>
     <h3>Three strategies</h3>
@@ -191,6 +191,6 @@ export GROQ_API_KEY="gsk_..."</code></pre>
     <span class="label"><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></span>
   </div>
 </footer>
-<script src="assets/site.js?v=b65cb48d" defer></script>
+<script src="assets/site.js?v=40d131eb" defer></script>
 </body>
 </html>
