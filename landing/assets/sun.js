@@ -47,8 +47,11 @@ float snoise(vec3 v){
 float fbm(vec3 p){ float a=0.5,s=0.0; for(int i=0;i<4;i++){ s+=a*snoise(p); p*=2.02; a*=0.5; } return s; }
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 
-// Theme: #0a0a0f ink, #f59e0b amber, #fbbf24 gold, #ea580c orange
-const vec3 INK   = vec3(0.039,0.039,0.059);
+// Theme: #0a0e22 twilight ink, #f59e0b amber, #fbbf24 gold, #ea580c orange
+const vec3 INK   = vec3(0.039,0.055,0.133);
+const vec3 SKY   = vec3(0.063,0.086,0.224);   // upper sky, deep twilight blue
+const vec3 SEA_F = vec3(0.090,0.135,0.300);   // sea at the horizon, catches the sky
+const vec3 SEA_N = vec3(0.032,0.058,0.150);   // sea close to the viewer
 const vec3 AMBER = vec3(0.961,0.620,0.043);
 const vec3 GOLD  = vec3(0.984,0.749,0.141);
 const vec3 ORNG  = vec3(0.918,0.345,0.047);
@@ -63,7 +66,7 @@ void main(){
 
   // ---- sky -----------------------------------------------------------------
   float sky = smoothstep(horizon, horizon + 0.9, uv.y);
-  col = mix(mix(INK, ORNG*0.22, 0.6), INK, sky);
+  col = mix(mix(SKY, ORNG*0.24, 0.62), SKY*0.7, sky);
   vec2 sg = floor(uv*170.0);
   col += step(0.9972, hash(sg)) * (0.4 + 0.4*sin(t*1.7 + hash(sg+7.0)*50.0)) * smoothstep(horizon+0.15, horizon+0.6, uv.y);
 
@@ -93,8 +96,14 @@ void main(){
     float fog = exp(-z*0.10);
     float near = smoothstep(0.0, 0.05, depth);
     vec3 lineCol = mix(ORNG, GOLD, smoothstep(-0.4, 0.6, h));
-    col = mix(col, INK*1.2, 0.9);
-    col += lineCol * (contour*0.8 + major*1.3) * fog * near;
+    vec3 sea = mix(SEA_N, SEA_F, exp(-depth*5.0));                     // lighter toward the horizon
+    sea += ORNG * 0.20 * exp(-depth*13.0);                                // warm band where sky meets water
+    sea += SKY * 0.35 * (0.5 + 0.5*sin(g.y*3.0 + h*6.0));                  // slow swell
+    col = sea;
+    col += lineCol * (contour*0.55 + major*0.95) * fog * near;           // wave crests catch the light
+    vec2 gp = floor(gl_FragCoord.xy / 2.5);                                 // tiny, screen-sized points
+    float glint = step(0.993, hash(gp + floor(t*3.0))) * exp(-abs(uv.x - sunC.x)*6.0) * exp(-depth*4.0);
+    col += GOLD * glint * (0.5 + 0.5*sin(t*6.0 + g.x*30.0)) * near * 0.8;   // sparkles under the sun
     // sun reflection streak on the terrain
     float streak = exp(-abs(uv.x - sunC.x) * 9.0) * exp(-depth * 3.5);
     col += AMBER * streak * 0.35 * (0.6 + 0.4*sin(z*14.0 - t*3.0));
