@@ -1,0 +1,54 @@
+name: JetBrains plugin
+
+# Compiles the IntelliJ Platform plugin, runs its JUnit tests and keeps the
+# installable zip as an artifact. Before this job the plugin was never built
+# anywhere, so nothing showed whether it compiled.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/jetbrains-plugin/**'
+      - '.github/workflows/jetbrains-plugin.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jetbrains-plugin-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: packages/jetbrains-plugin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      # The repo has gradle-wrapper.properties but no wrapper jar or script,
+      # so install the same Gradle version the wrapper names.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Test and build the plugin
+        run: gradle --no-daemon --stacktrace test buildPlugin
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jetbrains-plugin-test-reports
+          path: packages/jetbrains-plugin/build/reports/tests/
+          if-no-files-found: ignore
+      - name: Upload the plugin zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: sunday-jetbrains-plugin
+          path: packages/jetbrains-plugin/build/distributions/*.zip
+          if-no-files-found: error
