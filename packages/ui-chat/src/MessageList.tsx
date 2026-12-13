@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { renderMarkdown } from './markdown.js';
 import type { ChatMessageView } from './chatClient.js';
+import type { JSX } from 'react';
 
 function relayTitle(msg: ChatMessageView): string {
   const r = msg.relay;

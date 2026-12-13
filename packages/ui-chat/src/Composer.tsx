@@ -22,6 +22,7 @@ import {
   isSpeechRecognitionSupported,
   type VoiceInputState,
 } from './voice.js';
+import type { JSX } from 'react';
 
 /** Tooltip on the mic button when the Web Speech API is unavailable. */
 export const VOICE_UNSUPPORTED_TOOLTIP = 'Voice input not supported in this browser';
