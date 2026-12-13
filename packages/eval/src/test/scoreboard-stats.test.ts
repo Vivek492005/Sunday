@@ -88,3 +88,21 @@ describe('Sunday vs bare', () => {
     expect(feed.entries.map((e) => e.model).sort()).toEqual(['m', 'only-full']);
   });
 });
+
+describe('E3 profile plumbing', () => {
+  it('starts the daemon as an eval run with the chosen profile', async () => {
+    const { daemonEnvFor, LiveBaselineAdapter } = await import('../adapters.js');
+    expect(daemonEnvFor('bare', { PATH: 'p' })).toEqual({ PATH: 'p', SUNDAY_EVAL: '1', SUNDAY_EVAL_PROFILE: 'bare' });
+    expect(daemonEnvFor('full', {}).SUNDAY_EVAL_PROFILE).toBe('full');
+    expect(new LiveBaselineAdapter('x').profile).toBe('full');
+    expect(new LiveBaselineAdapter('x', { profile: 'bare' }).profile).toBe('bare');
+  });
+
+  it('accepts only full or bare on the command line', async () => {
+    // From adapters, not live-baseline: importing that script runs it.
+    const { parseProfile } = await import('../adapters.js');
+    expect(parseProfile(undefined)).toBe('full');
+    expect(parseProfile('bare')).toBe('bare');
+    expect(() => parseProfile('none')).toThrow(/full" or "bare/);
+  });
+});

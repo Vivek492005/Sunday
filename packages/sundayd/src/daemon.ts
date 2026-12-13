@@ -52,7 +52,8 @@ import { AGENT_MODE_ENV, parseAgentMode, type AgentMode } from '@sunday/tools';
 import { BrowserdManager } from './browserd.js';
 import { registerBrowserTools } from './browser-tools.js';
 import { CloudTaskRunner } from './task-runner.js';
-import { buildSessionSystemPrompt } from './system-prompt.js';
+import { buildSessionSystemPrompt, buildSystemPrompt } from './system-prompt.js';
+import { evalProfileFromEnv, restrictRegistry, type EvalProfile } from './eval-profile.js';
 import { CompletionOrchestrator } from './completion.js';
 
 /** Part B: default inline-completion model (fast/cheap). */
@@ -271,6 +272,8 @@ export class SundayDaemon {
    * at spawn; standalone/CLI boots read the env directly. Defaults to auto.
    */
   private readonly agentMode: AgentMode;
+  /** QUALITY_PLAN E3: `bare` only in eval runs (SUNDAY_EVAL=1); see eval-profile.ts. */
+  private readonly evalProfile: EvalProfile;
   /** Phase 4: dynamically registered method handlers (manager methods).
    *  Wired via `registerManagerMethods(daemon)` in manager.ts. */
   private readonly extraHandlers = new Map<string, (params: unknown) => Promise<unknown>>();
@@ -291,7 +294,9 @@ export class SundayDaemon {
     output?: NodeJS.WritableStream,
   ) {
     this.sessions = new SessionStore(opts.sessionsDir ?? defaultSessionsDir());
-    this.tools = opts.tools ?? createDefaultTools();
+    this.evalProfile = evalProfileFromEnv();
+    const tools = opts.tools ?? createDefaultTools();
+    this.tools = this.evalProfile === 'bare' ? restrictRegistry(tools) : tools;
     this.providers = opts.providers ?? createDefaultProviders();
     // Group B4: agent mode from the environment (the extension stamps
     // SUNDAY_AGENT_MODE at spawn). Invalid values fall back to auto.
@@ -306,7 +311,8 @@ export class SundayDaemon {
       // P1-4: SUNDAY_RELAY_FAILOVER_OPTOUT="groq,ollama" skips those providers
       // for automatic relay (explicit provider: pins still work).
       failover: {
-        enabled: true,
+        // A bare eval baseline gets no relay to another provider.
+        enabled: this.evalProfile !== 'bare',
         on: ['rate-limit'] as const,
         optOut: (process.env.SUNDAY_RELAY_FAILOVER_OPTOUT ?? '')
           .split(',')
@@ -515,6 +521,11 @@ export class SundayDaemon {
    */
   private async injectSystemPrompt(s: StoredSession): Promise<void> {
     try {
+      // Bare eval profile: the injection guard only, none of Sunday's context.
+      if (this.evalProfile === 'bare') {
+        s.messages.push({ role: 'system', content: buildSystemPrompt({ skills: [], rules: [], memory: {} }) });
+        return;
+      }
       const prompt = await buildSessionSystemPrompt({
         workspaceDir: s.cwd ?? process.cwd(),
         userDir: this.userDir,

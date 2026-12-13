@@ -6,6 +6,7 @@
 // used for real benchmark runs when provider keys are configured.
 
 import { spawn, type ChildProcess } from 'node:child_process';
+import type { EvalProfile } from './scoreboard.js';
 import { createInterface } from 'node:readline';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,6 +25,21 @@ export const BASELINE_KEY_ENV_VARS = ['OPENROUTER_API_KEY', 'GROQ_API_KEY'] as c
  * Returns the names of provider-key env vars that are set and non-blank.
  * Names only — values are never read or logged by the baseline harness.
  */
+/**
+ * Environment for a daemon started by the eval. SUNDAY_EVAL=1 marks it as an
+ * eval run, which is the only case in which sundayd honours the profile.
+ */
+export function daemonEnvFor(profile: EvalProfile, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...base, SUNDAY_EVAL: '1', SUNDAY_EVAL_PROFILE: profile };
+}
+
+/** `--profile full|bare` (default full). */
+export function parseProfile(value: string | undefined): EvalProfile {
+  if (value === undefined || value === 'full') return 'full';
+  if (value === 'bare') return 'bare';
+  throw new Error(`--profile must be "full" or "bare", got "${value}"`);
+}
+
 export function detectProviderKeys(env: NodeJS.ProcessEnv = process.env): string[] {
   return BASELINE_KEY_ENV_VARS.filter((k) => (env[k] ?? '').trim().length > 0);
 }
@@ -316,13 +332,15 @@ export class LiveBaselineAdapter implements ModelAdapter {
   readonly name = 'sundayd-live-baseline';
   private readonly taskTimeoutMs: number;
   private readonly model?: string;
+  readonly profile: EvalProfile;
 
   constructor(
     private readonly cliPath: string,
-    opts: { taskTimeoutMs?: number; model?: string } = {},
+    opts: { taskTimeoutMs?: number; model?: string; profile?: EvalProfile } = {},
   ) {
     this.taskTimeoutMs = opts.taskTimeoutMs ?? 600_000;
     this.model = opts.model;
+    this.profile = opts.profile ?? 'full';
   }
 
   async runTask(task: EvalTask, workspaceRoot: string): Promise<ExecutedCall[]> {
@@ -333,7 +351,10 @@ export class LiveBaselineAdapter implements ModelAdapter {
     task: EvalTask,
     workspaceRoot: string,
   ): Promise<{ transcript: ExecutedCall[]; usage: BaselineUsage }> {
-    const proc = spawn('node', [this.cliPath], { stdio: ['pipe', 'pipe', 'inherit'] });
+    const proc = spawn('node', [this.cliPath], {
+      stdio: ['pipe', 'pipe', 'inherit'],
+      env: daemonEnvFor(this.profile),
+    });
     const transcript: ExecutedCall[] = [];
     const usage: BaselineUsage = { inputTokens: 0, outputTokens: 0 };
     const callsById = new Map<string, ExecutedCall>();

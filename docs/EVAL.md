@@ -40,6 +40,27 @@ every agent task (set up the fixture, do nothing, run the checker) and fails if
 any checker passes. A new task that measures the fixture instead of the agent
 cannot be added by accident.
 
+## Bare baseline profile (E3)
+
+To measure what Sunday adds, run the same model twice on the same tasks:
+
+```sh
+node packages/eval/dist/live-baseline.js --profile full --out eval-results/full-1
+node packages/eval/dist/live-baseline.js --profile bare --out eval-results/bare-1
+sunday-eval scoreboard --runs eval-results --out docs/SCOREBOARD.md
+```
+
+`bare` keeps the model and five basic tools (`read_file`, `list_dir`,
+`write_file`, `edit_file`, `run_terminal`). It drops skills, rules, memory,
+AGENTS.md, inferred style, every other tool (git, search, symbols, MCP,
+browser, artifacts) and relay failover. The injection guard, firewall and
+policy gate stay on: switching those off is the E4 ablation, not a baseline.
+
+**Safety rule:** sundayd honours `SUNDAY_EVAL_PROFILE=bare` only when
+`SUNDAY_EVAL=1` is also set, and prints a loud warning when it is active.
+The eval sets both; on its own the variable changes nothing, and
+`packages/sundayd/src/eval-profile.test.ts` proves it through a real daemon.
+
 ## Intervals and paired comparisons (E7)
 
 The scoreboard never prints a bare percentage.

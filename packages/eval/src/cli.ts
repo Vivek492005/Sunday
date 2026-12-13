@@ -13,6 +13,7 @@
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { FakeModelAdapter, SundaydAdapter, isLiveRequested } from './adapters.js';
 import { parseSandboxOption } from './sandboxOption.js';
 import { runBenchmark } from './runner.js';
@@ -188,7 +189,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const adapter = live
-    ? new SundaydAdapter(new URL('../../sundayd/dist/cli.js', import.meta.url).pathname)
+    ? new SundaydAdapter(fileURLToPath(new URL('../../sundayd/dist/cli.js', import.meta.url)))
     : new FakeModelAdapter({ sandbox });
   const tasks = flag('--tasks')?.split(',').map((s) => s.trim()).filter(Boolean);
   const outDir = flag('--out');

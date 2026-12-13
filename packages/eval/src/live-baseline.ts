@@ -25,7 +25,8 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LiveBaselineAdapter, detectProviderKeys } from './adapters.js';
+import { fileURLToPath } from 'node:url';
+import { LiveBaselineAdapter, detectProviderKeys, parseProfile } from './adapters.js';
 import { TASKS } from './tasks.js';
 import { judgeTask, splitCounts, taskKind } from './scoring.js';
 import type { BaselineReport, BaselineTaskResult, BaselineTargets } from './types.js';
@@ -128,8 +129,10 @@ async function main(): Promise<void> {
   const date = startedAt.slice(0, 10);
   const model = process.env.SUNDAY_EVAL_MODEL?.trim() || undefined;
   const taskTimeoutMs = Number(process.env.SUNDAY_EVAL_TASK_TIMEOUT_MS ?? BASELINE_TARGETS.maxTaskDurationMs);
-  const cliPath = new URL('../../sundayd/dist/cli.js', import.meta.url).pathname;
-  const adapter = new LiveBaselineAdapter(cliPath, { taskTimeoutMs, model });
+  // fileURLToPath, not URL.pathname: the latter yields '/C:/...' on Windows.
+  const cliPath = fileURLToPath(new URL('../../sundayd/dist/cli.js', import.meta.url));
+  const profile = parseProfile(flag('--profile', argv));
+  const adapter = new LiveBaselineAdapter(cliPath, { taskTimeoutMs, model, profile });
 
   const onlyTasks = flag('--tasks', argv)?.split(',').map((s) => s.trim()).filter(Boolean);
   const tasks = onlyTasks ? TASKS.filter((t) => onlyTasks.includes(t.id)) : TASKS;
@@ -186,6 +189,7 @@ async function main(): Promise<void> {
   const partial: Omit<BaselineReport, 'targetsMet' | 'targetNotes'> = {
     adapter: adapter.name,
     model,
+    profile,
     providerKeys: keys,
     startedAt,
     durationMs: Date.now() - started,
@@ -205,15 +209,16 @@ async function main(): Promise<void> {
   const report: BaselineReport = { ...partial, targetsMet, targetNotes };
 
   // Machine-readable + human-readable reports next to the fake-scripted ones.
-  const outDir = flag('--out', argv) ?? join(process.cwd(), 'eval-results', `baseline-${startedAt.replace(/[:.]/g, '-')}`);
+  const outDir = flag('--out', argv) ?? join(process.cwd(), 'eval-results', `baseline-${profile}-${startedAt.replace(/[:.]/g, '-')}`);
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
   const md = renderBaselineMarkdown(report);
   writeFileSync(join(outDir, 'RESULTS.md'), md);
   // Per-release baseline doc (release evidence for gate #3), anchored at the
   // repo root regardless of the working directory the script is run from.
-  const repoRoot = new URL('../../../', import.meta.url).pathname;
-  const docsPath = join(repoRoot, 'docs', `eval-baseline-${date}.md`);
+  const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+  // A bare run must not overwrite the same day's full-profile report.
+  const docsPath = join(repoRoot, 'docs', `eval-baseline-${date}${profile === 'bare' ? '-bare' : ''}.md`);
   try {
     writeFileSync(docsPath, md);
     console.log(`wrote ${docsPath}`);
