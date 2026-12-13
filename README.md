@@ -261,7 +261,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Frontend | Status | Description |
 |----------|--------|-------------|
 | **VS Code extension** | Tested | Full IDE experience (this repo's primary target) |
-| **Sunday IDE** | ✅ Beta | Branded VS Code fork (Windows/Linux/macOS) — v1.0.0-beta.1 |
+| **Sunday IDE** | ✅ Beta | Sunday's own desktop app (Windows/Linux/macOS) — v2.2.0; a VS Code fork build also exists |
 | **CLI** (`sunday`) | Tested | `sunday chat`, `sunday status`, `sunday sessions` |
 | **JetBrains plugin** | 🔄 In progress | IntelliJ Platform plugin (Kotlin) |
 | **Hosted gateway** | ✅ Live | OpenAI-compatible API, free tier (200 req/day) |
@@ -270,19 +270,21 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 
 ## 🚀 Quick Start
 
-### Option 1: Sunday IDE (recommended) — 1.0.0-beta.1
+### Option 1: Sunday IDE (recommended)
 
-Download the full IDE from the [1.0.0-beta.1 release](https://github.com/Vivek492005/Sunday/releases/tag/v1.0.0-beta.1):
+Download the desktop app from the [latest release](https://github.com/Vivek492005/Sunday/releases/latest):
 
 | Platform | Download |
 |----------|----------|
-| Windows | `SundaySetup-x64-1.0.0-beta.1.exe` (system) or `SundayUserSetup-x64-1.0.0-beta.1.exe` (user) |
-| macOS (ARM64) | Sunday DMG installer |
-| Linux (x64) | Sunday tarball |
+| Windows 10/11 (x64) | [Sunday-Setup.exe](https://github.com/Vivek492005/Sunday/releases/latest/download/Sunday-Setup.exe) |
+| macOS (Apple Silicon) | [Sunday-mac.dmg](https://github.com/Vivek492005/Sunday/releases/latest/download/Sunday-mac.dmg) — not notarized: right-click the app and choose **Open** the first time |
+| Linux (x64) | [Sunday-linux.AppImage](https://github.com/Vivek492005/Sunday/releases/latest/download/Sunday-linux.AppImage) or [Sunday-linux.tar.gz](https://github.com/Vivek492005/Sunday/releases/latest/download/Sunday-linux.tar.gz) |
+
+The installers are not code-signed yet. Each release lists SHA-256 checksums in `SHA256SUMS-desktop.txt`.
 
 **No API keys needed to start!** Open Sunday → click **Sign in with Google** → get **200 free AI requests/day** via the Sunday hosted gateway. That's it.
 
-> **🔄 Staying updated:** Sunday checks for updates automatically on startup. You can also check manually via **Help → Check for Updates**. When a new version is available, one click downloads and installs it — no manual re-download needed.
+> **🔄 Staying updated:** about 30 seconds after startup Sunday asks GitHub whether a newer release exists (turn this off in **Settings → Privacy**). You can also run **Sunday: Check for Updates** from the command palette.
 
 <details>
 <summary><b>Prefer your own API keys? (BYOK)</b></summary>
@@ -300,8 +302,8 @@ BYOK routes work fully offline with no account required.
 
 ### Option 2: VS Code Extension
 
-1. Download `sunday-agent-1.0.0-beta.1.vsix` from the [releases page](https://github.com/Vivek492005/Sunday/releases/tag/v1.0.0-beta.1)
-2. Install: `code --install-extension sunday-agent-1.0.0-beta.1.vsix`
+1. Download [sunday-agent.vsix](https://github.com/Vivek492005/Sunday/releases/latest/download/sunday-agent.vsix) from the latest release (on Windows, [Sunday-Agent-Setup.exe](https://github.com/Vivek492005/Sunday/releases/latest/download/Sunday-Agent-Setup.exe) installs it for you)
+2. Install: `code --install-extension sunday-agent.vsix`
 3. Set your API keys (see above)
 4. Open VS Code → Sunday Chat view → start building!
 
