@@ -111,7 +111,11 @@ describe('RpcClient', () => {
     const client = new RpcClient(spawnFixture(['--stderr-greet', 'diag one']));
     const lines: string[] = [];
     client.onStderrLine = (l) => lines.push(l);
-    await new Promise((r) => setTimeout(r, 200));
+    // Wait for the line itself: spawning Node can take well over 200 ms under a
+    // loaded full-suite run, so a fixed sleep made this test flaky.
+    for (let t = 0; lines.length === 0 && t < 5000; t += 25) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
     expect(lines).toEqual(['diag one']);
     client.close();
   });

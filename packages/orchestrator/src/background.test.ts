@@ -219,6 +219,11 @@ describe('background/cancel', () => {
     expect(await waitForStatus(runId, store)).toBe('cancelled');
 
     expect(dispatched.some((d) => d.method === 'worktree/remove')).toBe(true);
+    // setStatus saves to the store before it notifies, so the store can read
+    // 'cancelled' a tick before the event lands. Wait for the event itself.
+    for (let t = 0; events.at(-1)?.phase !== 'cancelled' && t < 2000; t += 10) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
     expect(events.at(-1)?.phase).toBe('cancelled');
   });
 
