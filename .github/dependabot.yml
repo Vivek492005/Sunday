@@ -10,3 +10,8 @@ updates:
       # type-check APIs that do not exist at runtime, so take only 22.x updates.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # TypeScript 7 is the native compiler; typescript-eslint refuses to run on
+      # it ("does not support TS 7.0", tracked for 7.1+ upstream). Stay on 5.x
+      # until the linter supports it, then lift this.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
