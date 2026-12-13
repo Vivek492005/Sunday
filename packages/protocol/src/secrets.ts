@@ -56,6 +56,7 @@ export const SECRET_PATTERNS: SecretPattern[] = [
   { label: 'generic-token-assignment', re: /\btoken\s*[:=]\s*["']?[A-Za-z0-9\-._~+/]{16,}["']?/i },
   { label: 'groq-key', re: /\bgsk_[A-Za-z0-9]{8,}\b/ },
   { label: 'openrouter-key', re: /\bsk-or-v1-[A-Za-z0-9]{8,}\b/ },
+  { label: 'anthropic-key', re: /\bsk-ant-[A-Za-z0-9_-]{8,}/ },
   { label: 'jwt', re: /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/ },
   { label: 'sunday-env', re: /SUNDAY_[A-Z0-9_]*(?:TOKEN|KEY|SECRET|PASSWORD)\s*[:=]/i, includeValue: true },
   { label: 'groq-env', re: /GROQ_[A-Z0-9_]*(?:TOKEN|KEY|SECRET)\s*[:=]/i, includeValue: true },

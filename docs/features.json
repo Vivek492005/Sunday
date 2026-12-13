@@ -373,25 +373,22 @@
     {
       "id": "second-brain-memory",
       "name": "Second Brain memory",
-      "status": "partial",
-      "summary": "A local memory store with panels to list, search, save and remove entries.",
+      "status": "tested",
+      "summary": "Decisions, preferences and bug-fix notes in your own chat messages are saved to ~/.sunday/memory/ (secrets refused) and the newest 8 for the project, plus global ones, are added to later sessions' prompts. Panels list, search, save and remove entries. Search is keyword overlap, not semantic. SUNDAY_AUTO_MEMORY=0 turns auto-saving off.",
       "packages": [
         "packages/skills",
         "packages/ext-agent",
-        "packages/sunday-ide"
+        "packages/sunday-ide",
+        "packages/sundayd"
       ],
       "evidence": {
         "tests": [
           "packages/skills/src/second-brain.test.ts",
           "packages/ext-agent/src/memoryPanel.test.ts",
-          "packages/sunday-ide/electron/memoryService.test.ts"
+          "packages/sunday-ide/electron/memoryService.test.ts",
+          "packages/sundayd/src/auto-memory.test.ts"
         ]
-      },
-      "gaps": [
-        "No automatic extraction: extractMemories() is not called outside tests.",
-        "Search is word overlap, not semantic.",
-        "These memories never reach the prompt; only the separate .sunday/memory.md (written by the approval-gated remember tool) does."
-      ]
+      }
     },
     {
       "id": "self-improving-rules",

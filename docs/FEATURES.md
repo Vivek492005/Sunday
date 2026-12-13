@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 4 · Tested 31 · Experimental 4 · Partial 5
+**Counts:** Beta 4 · Tested 32 · Experimental 4 · Partial 4
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -171,6 +171,13 @@ Infers indentation, quotes and naming once per project and adds them to the prom
 - **Tests:** [style-infer.test.ts](../packages/context/src/style-infer.test.ts), [styleInfer.test.ts](../packages/ext-agent/src/styleInfer.test.ts)
 - **Gaps:**
   - "Auto-applied" means the prompt asks for the style; no formatter enforces it.
+
+### Second Brain memory
+
+Decisions, preferences and bug-fix notes in your own chat messages are saved to ~/.sunday/memory/ (secrets refused) and the newest 8 for the project, plus global ones, are added to later sessions' prompts. Panels list, search, save and remove entries. Search is keyword overlap, not semantic. SUNDAY_AUTO_MEMORY=0 turns auto-saving off.
+
+- **Package:** `packages/skills`, `packages/ext-agent`, `packages/sunday-ide`, `packages/sundayd`
+- **Tests:** [second-brain.test.ts](../packages/skills/src/second-brain.test.ts), [memoryPanel.test.ts](../packages/ext-agent/src/memoryPanel.test.ts), [memoryService.test.ts](../packages/sunday-ide/electron/memoryService.test.ts), [auto-memory.test.ts](../packages/sundayd/src/auto-memory.test.ts)
 
 ### Self-improving agent (learned rules)
 
@@ -391,15 +398,4 @@ Meant to look into failing tests and open issues while you are away, with an aud
   - Today it only counts diagnostics when you save a .ts or .js file and shows them in the status bar.
   - The idle check and audit log (ProactiveEngine) are not used outside tests.
   - Its setting, sunday.proactive.enabled, is read in code but not declared in the extension settings.
-
-### Second Brain memory
-
-A local memory store with panels to list, search, save and remove entries.
-
-- **Package:** `packages/skills`, `packages/ext-agent`, `packages/sunday-ide`
-- **Tests:** [second-brain.test.ts](../packages/skills/src/second-brain.test.ts), [memoryPanel.test.ts](../packages/ext-agent/src/memoryPanel.test.ts), [memoryService.test.ts](../packages/sunday-ide/electron/memoryService.test.ts)
-- **Gaps:**
-  - No automatic extraction: extractMemories() is not called outside tests.
-  - Search is word overlap, not semantic.
-  - These memories never reach the prompt; only the separate .sunday/memory.md (written by the approval-gated remember tool) does.
 

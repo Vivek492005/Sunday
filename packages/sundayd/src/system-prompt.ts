@@ -31,6 +31,8 @@ import {
 } from '@sunday/context';
 import { modeSystemPromptSuffix, type AgentMode } from '@sunday/tools';
 import { RuleStore, type LearnedRule } from './rule-extractor.js';
+import { formatMemoriesForPrompt, MemoryStore, type LongTermMemory } from '@sunday/skills';
+import { loadPromptMemories } from './auto-memory.js';
 
 /** Re-exported for consumers that already import from here. */
 export { STYLE_AUTOINFER_ENV };
@@ -47,6 +49,8 @@ export interface SystemPromptData {
   agentMode?: AgentMode;
   /** Rules learned from the user's corrections (~/.sunday/rules.md), global + this project. */
   learnedRules?: LearnedRule[];
+  /** Second Brain entries for this project (and global ones), newest first. */
+  secondBrain?: LongTermMemory[];
 }
 
 export interface SystemPromptOptions {
@@ -100,6 +104,9 @@ export async function collectSystemPromptData(
     loadMemory({ workspaceDir, userDir }),
     new RuleStore({ homeDir: userDir }).list().catch(() => [] as LearnedRule[]),
   ]);
+  const secondBrain = await loadPromptMemories(new MemoryStore({ homeDir: userDir }), workspaceDir).catch(
+    () => [] as LongTermMemory[],
+  );
   // Learned rules are global ('' project) or scoped to the project they were learned in.
   const learnedRules = learned.filter((r) => !r.project || resolve(r.project) === workspaceDir);
   // Group B1: AGENTS.md is read fresh per session (no cache), so edits
@@ -125,7 +132,7 @@ export async function collectSystemPromptData(
   } catch {
     codeStyle = '';
   }
-  return { skills, rules, memory, agentsMd, codeStyle, agentMode: opts.agentMode, learnedRules };
+  return { skills, rules, memory, agentsMd, codeStyle, agentMode: opts.agentMode, learnedRules, secondBrain };
 }
 
 /**
@@ -183,6 +190,9 @@ export function buildSystemPrompt(data: SystemPromptData): string {
   }
   if (data.memory.user) {
     memBlocks.push(`### User memory (\`~/.sunday/memory.md\`)\n${truncate(data.memory.user)}`);
+  }
+  if (data.secondBrain && data.secondBrain.length > 0) {
+    memBlocks.push(`### Second Brain\n${truncate(formatMemoriesForPrompt(data.secondBrain))}`);
   }
   if (memBlocks.length > 0) {
     sections.push(

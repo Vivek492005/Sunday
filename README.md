@@ -112,7 +112,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Proactive mode | Partial | 2 | 3 |
 | AGENTS.md support | Tested | 4 | — |
 | Style inference | Tested | 2 | 1 |
-| Second Brain memory | Partial | 3 | 3 |
+| Second Brain memory | Tested | 4 | — |
 | Self-improving agent (learned rules) | Tested | 3 | — |
 | Ghost-text autocomplete | Tested | 4 | — |
 | Inline edit (Ctrl+I) | Tested | 1 | — |
@@ -148,8 +148,8 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 - **Local-first** — BYOK and local routes work fully offline, no account needed
 
 ### 🧠 Second Brain Memory
-- **Automatic memory extraction** — the agent remembers your preferences, decisions, and project context across sessions
-- **Semantic search** — recall anything with natural language queries
+- **Automatic memory extraction** — decisions and preferences you state in chat are saved and given to later sessions (only from your own messages, never from files or tool output)
+- **Keyword search** — find saved memories by the words they contain
 - **Cross-project learning** — apply learnings from one project to another
 - **Privacy-first** — stored locally in `~/.sunday/memory/`, secrets never memorized
 

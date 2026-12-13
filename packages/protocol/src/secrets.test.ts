@@ -14,6 +14,11 @@ describe('S4: new secret patterns', () => {
     expect(() => assertNoSecrets('key=sk-or-v1-abc123def456')).toThrow(SecretRefusedError);
   });
 
+  it('detects Anthropic keys, which have hyphens after sk-', () => {
+    expect(() => assertNoSecrets('use sk-ant-api03-AbC_dEf-123456789 here')).toThrow(SecretRefusedError);
+    expect(redactSecrets('k: sk-ant-api03-AbC_dEf-123456789')).not.toContain('AbC_dEf');
+  });
+
   it('detects OpenAI project keys', () => {
     expect(() => assertNoSecrets('sk-proj-abc123XYZ-_456')).toThrow(SecretRefusedError);
   });

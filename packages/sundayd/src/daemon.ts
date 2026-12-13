@@ -54,6 +54,8 @@ import { registerBrowserTools } from './browser-tools.js';
 import { CloudTaskRunner } from './task-runner.js';
 import { buildSessionSystemPrompt, buildSystemPrompt } from './system-prompt.js';
 import { learnFromMessage, RuleStore } from './rule-extractor.js';
+import { rememberFromMessage } from './auto-memory.js';
+import { MemoryStore } from '@sunday/skills';
 import { evalAblationsFromEnv, evalProfileFromEnv, restrictRegistry, type Ablation, type EvalProfile } from './eval-profile.js';
 import { CompletionOrchestrator } from './completion.js';
 
@@ -278,6 +280,7 @@ export class SundayDaemon {
   private readonly cloudTaskRunner: CloudTaskRunner;
   /** Learned rules from user corrections (shared file with the Rules view). */
   private readonly ruleStore = new RuleStore();
+  private readonly memoryStore = new MemoryStore();
   /** A1: `sunday.cloudTasks.enabled` as last sent by a client via daemon/configure. */
   private cloudTasksEnabledByClient: boolean | undefined;
   /**
@@ -1006,6 +1009,12 @@ export class SundayDaemon {
     })
       .then((r) => {
         if (r) console.error(`[sundayd] learned rule: ${r.rule}`);
+      })
+      .catch(() => undefined);
+    // Second Brain: decisions and preferences in the user's own message.
+    void rememberFromMessage(this.memoryStore, messageText, { workspaceRoot: session.cwd })
+      .then((saved) => {
+        for (const m of saved) console.error(`[sundayd] remembered: ${m.text}`);
       })
       .catch(() => undefined);
     const turnId = newTurnId();
