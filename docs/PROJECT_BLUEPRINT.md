@@ -265,7 +265,7 @@ Fork-vs-upstream 1.140.0 drift measured 2026-10-04: **zero unregistered drift** 
 
 ### Key deliverables
 - `docs/BETA_RELEASE_CHECKLIST.md` — version plan (`0.1.0` → `1.0.0-beta.1`, 15 packages), verification steps, 8 known limitations, post-release steps — commit `333cb025`
-- `docs/RELEASE_NOTES_1.0-BETA.md` — draft notes (all Phase 8 features, gate work, upgrade instructions, no breaking changes)
+- `docs/releases/1.0-beta-draft.md` — draft notes (all Phase 8 features, gate work, upgrade instructions, no breaking changes)
 - `docs/FINAL_REVIEW_2026-10-04.md` — full-session review document — commit `0fbacbbf`
 - Stale Legal gate text fixed in `docs/RELEASE_GATES.md` (1/11 → 2/11)
 
@@ -292,7 +292,7 @@ Fork-vs-upstream 1.140.0 drift measured 2026-10-04: **zero unregistered drift** 
 1. **JetBrains plugin** — 🔄 built 2026-10-04, uncompiled. Kotlin IntelliJ Platform plugin (`packages/jetbrains-plugin/`): chat tool window (streaming, tool-call indicators), 3 actions (Open chat `Ctrl+Alt+S`, Send selection, Explain code), sundayd socket-protocol client (no new protocol). 19 JUnit tests written. Commits `9e94befd` + `f307a1a2` (pnpm workspace package.json). Needs JDK 17 + Gradle to compile; then bundle sundayd, publish to Marketplace.
 2. **Daemon Stage 4** — 🔄 built then **reverted** 2026-10-04. Idle shutdown (30-min default), autostart generators (systemd/launchd/Windows Task XML) + CLI flags, workspace-aware notification routing. Tests were green locally (sundayd 261/261, ext-agent 286/286) but Windows CI daemon-connector tests failed ("sundayd exited during startup"); root cause unisolated → reverted via `ace8ccb5` to unblock CI. Re-implement post-beta, Windows-first.
 3. **1.0 final** — ⏳ scope after beta feedback. Candidates: installer code signing (`TODO(signing)`), advisory-scan blocking flip, A.6 findings.
-4. **Deferred security** — SEC-09 (taint escalation), SEC-10 (credential ask-gating) — `docs/SECURITY_DISPOSITIONS.md`.
+4. **Deferred security** — SEC-09 (taint escalation), SEC-10 (credential ask-gating) — `docs/audit/SECURITY_DISPOSITIONS_1.0-beta.md`.
 5. **Ollama support** — roadmap-only; unlocks D2 localhost-model privacy verification.
 6. **Next-edit LLM re-ranker** — current is heuristic rename propagation.
 

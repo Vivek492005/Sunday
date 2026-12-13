@@ -5,7 +5,7 @@
 ## Pre-release
 
 - [ ] **Version bump** — `packages/ext-agent/package.json` → `1.0.0` (CI version guard will fail the build on mismatch; never rename old-version assets)
-- [ ] **CHANGELOG / release notes** — `docs/RELEASE_NOTES_1.0.0.md` reviewed and final
+- [ ] **CHANGELOG / release notes** — `docs/releases/1.0.0.md` reviewed and final
 - [ ] **Landing page** — download links updated (see Landing section below); check in incognito (GitHub Pages caches `index.html` aggressively)
 - [ ] **Full CI green** — all 9 jobs on the release commit (6 checks + 3 platform builds), no `cancelled` runs from mid-build pushes
 - [ ] **No stray local commits** — `git status` clean, `git log origin/main` matches local HEAD
@@ -57,7 +57,7 @@ In `landing/` (GitHub Pages source):
 - `index.html:430` — Windows download card → v1.0.0 URL
 - `index.html:433` — Linux download card → v1.0.0 URL
 - `index.html:436` — macOS download card → v1.0.0 URL
-- `index.html:443` — "What's New in v1.0.0-beta.1" heading → v1.0.0 (rewrite section from `docs/RELEASE_NOTES_1.0.0.md`)
+- `index.html:443` — "What's New in v1.0.0-beta.1" heading → v1.0.0 (rewrite section from `docs/releases/1.0.0.md`)
 - `release-notes.html:93` — tag link `ide-v1.0.0-beta.1` → `ide-v1.0.0`
 - `release-notes.html` — add v1.0.0 entry (or link to the GitHub release)
 - After deploy: verify in **incognito** (Pages caches old `index.html`); consider cache-bust query params on CSS/JS if stale

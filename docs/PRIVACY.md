@@ -80,6 +80,9 @@ change adds any startup/telemetry/update-check fetch, this test fails.
 
 ---
 
+To check this yourself with a real packet capture, follow
+[audit/PRIVACY_PCAP.md](audit/PRIVACY_PCAP.md). `scripts/privacy-pcap.mjs` automates the idle part.
+
 ## Data retention (P1-2)
 
 | Data | Location | Retention | Delete |

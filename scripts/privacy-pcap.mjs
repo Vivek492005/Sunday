@@ -12,7 +12,7 @@
 // catch sub-second connections — the fetch-stub idle-silent test
 // (packages/sundayd/src/privacy-idle.test.ts) remains the primary
 // guarantee; this script is defense-in-depth evidence plus the harness a
-// human uses with real packet capture (see docs/PRIVACY_PCAP.md).
+// human uses with real packet capture (see docs/audit/PRIVACY_PCAP.md).
 //
 // Usage:
 //   node scripts/privacy-pcap.mjs [--duration=60] [--poll-ms=2000]
@@ -188,7 +188,7 @@ async function main() {
     console.log(`[pcap] capturing non-loopback TCP to ${pcapFile} (${capTool})`);
     await sleep(1000);
   } else {
-    report.notes.push('no tcpdump/tshark found; using ss polling only (see docs/PRIVACY_PCAP.md for full pcap procedure)');
+    report.notes.push('no tcpdump/tshark found; using ss polling only (see docs/audit/PRIVACY_PCAP.md for full pcap procedure)');
     console.log('[pcap] no tcpdump/tshark; falling back to ss polling');
   }
 

@@ -2,6 +2,12 @@
 
 All notable changes to Sunday. Versions follow semver.
 
+Full release notes: [1.0.0](docs/releases/1.0.0.md) ·
+[1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
+[1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
+IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
+[GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
+
 ## 1.0.0-beta.1 — 2026-10-06
 
 First public beta — full IDE.

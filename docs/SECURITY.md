@@ -94,6 +94,20 @@ machines, and do not run scanners against infrastructure you do not own.
   process tree is killed (SIGKILL on the group; `taskkill /T /F` on
   Windows) — no orphaned grandchildren.
 
+## Audit history
+
+Past reviews, newest first. Each lists its findings and what happened to them.
+
+| Report | What it covers |
+|---|---|
+| [Adversarial agent audit, 2026-10-07](audit/SECURITY_AUDIT_2026-10-07.md) | Worst-case analysis of the agent: injection, tool abuse, escapes |
+| [Finding dispositions, 1.0-beta](audit/SECURITY_DISPOSITIONS_1.0-beta.md) | Status of each SEC-xx finding: fixed, deferred or accepted, and why |
+| [Privacy audit, 2026-10-07](audit/PRIVACY_AUDIT_2026-10-07.md) | Data flows, retention and redaction |
+| [Telemetry, update and dependency audit, 2026-10-07](audit/telemetry-update-dependencies-audit-2026-10-07.md) | Outbound connections from telemetry, auto-update and dependencies |
+| [Dependency audit, 0.1.0](audit/SECURITY_AUDIT_dependencies-0.1.0.md) | npm advisories at the 0.1.0 hardening pass |
+
+The threat model with the current finding table is in [THREAT_MODEL.md](THREAT_MODEL.md).
+
 ## Out of scope for this policy
 
 - The vendored `vscode/` tree's own vulnerabilities are upstream's

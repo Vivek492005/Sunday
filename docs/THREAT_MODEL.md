@@ -81,11 +81,11 @@ in workspaces the user may not fully trust.
 | SEC-04 | D | Workspace MCP config loaded even in untrusted workspaces (fail-open) | High | **Fixed** | `agent-tools.ts`/`cli.ts`: fail-closed on `isWorkspaceTrusted()`; `agent-tools.test.ts` SEC-04 (4) |
 | SEC-05 | F | Symlink escape in `resolveWithinRoot` (lexical check only) | High | **Fixed** | `tools/paths.ts`: realpath canonicalization; `tools.test.ts` (3 new) |
 | SEC-06 | D | `defaultApproval: 'allow'` in workspace MCP config auto-approves dangerous tools | Medium | Mitigated | Only reachable in *trusted* workspaces after SEC-04; the user's trust decision is explicit there. |
-| SEC-07 | A | `mcp/calls/history` argsSummary may hold user-typed secrets | Low | **Fixed** | `hub.ts` `recordCall()` applies `redactSecrets()` to `argsSummary`; `mcp.test.ts` SEC-07 test. See `docs/SECURITY_DISPOSITIONS.md`. |
+| SEC-07 | A | `mcp/calls/history` argsSummary may hold user-typed secrets | Low | **Fixed** | `hub.ts` `recordCall()` applies `redactSecrets()` to `argsSummary`; `mcp.test.ts` SEC-07 test. See `docs/audit/SECURITY_DISPOSITIONS_1.0-beta.md`. |
 | SEC-08 | A | `policy/approve` has no origin check | Low | Accepted | Same-user stdio client is not a privilege boundary (documented). |
-| SEC-09 | B, D | No taint escalation (state-changing call right after untrusted content → ask) | Medium | Deferred | Delimiters + guard landed; full taint tracking is post-beta. See `docs/SECURITY_DISPOSITIONS.md`. |
-| SEC-10 | F | Credential-file reads (`.env`, `*.pem`) not ask-gated (design §15.2 class R+) | Low | Deferred | Output redaction (SEC-03) contains the blast radius; ask-gating is post-beta. See `docs/SECURITY_DISPOSITIONS.md`. |
-| SEC-11 | B | Browser policy: DNS rebinding can bypass private-IP block | Low | Accepted | Documented limitation; real-Chromium verification pending. See `docs/SECURITY_DISPOSITIONS.md`. |
+| SEC-09 | B, D | No taint escalation (state-changing call right after untrusted content → ask) | Medium | Deferred | Delimiters + guard landed; full taint tracking is post-beta. See `docs/audit/SECURITY_DISPOSITIONS_1.0-beta.md`. |
+| SEC-10 | F | Credential-file reads (`.env`, `*.pem`) not ask-gated (design §15.2 class R+) | Low | Deferred | Output redaction (SEC-03) contains the blast radius; ask-gating is post-beta. See `docs/audit/SECURITY_DISPOSITIONS_1.0-beta.md`. |
+| SEC-11 | B | Browser policy: DNS rebinding can bypass private-IP block | Low | Accepted | Documented limitation; real-Chromium verification pending. See `docs/audit/SECURITY_DISPOSITIONS_1.0-beta.md`. |
 | SEC-12 | A | Session files world-readable; full history incl. tool args on disk | Medium | **Fixed** | `sessions.ts`: 0700 dir + 0600 files; `sessions-permissions.test.ts` (1) |
 
 ## Residual risk statement
@@ -94,5 +94,5 @@ After this hardening pass, the highest remaining risks are **SEC-09**
 (taint escalation) and **SEC-11** (DNS rebinding) — both documented,
 neither trivially exploitable without a motivated attacker's page in the
 loop. The supply-chain surface is audited separately in
-`docs/SECURITY_AUDIT.md`; the machine-readable inventory is
+`docs/audit/SECURITY_AUDIT_dependencies-0.1.0.md`; the machine-readable inventory is
 `docs/sbom.json`.

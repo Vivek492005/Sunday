@@ -19,7 +19,7 @@ checkbox is ticked.
 | 3 | Eval | Partial | Live-model baseline recorded (`docs/eval-baseline-<date>.md`) |
 | 4 | Relay | Partial | `windows-package` CI green with `relay-matrix-report.txt` artifact |
 | 5 | Security | Partial | Advisory-scan green on CI, then flip to blocking |
-| 6 | Privacy | Partial | Human packet-capture per `docs/PRIVACY_PCAP.md` |
+| 6 | Privacy | Partial | Human packet-capture per `docs/audit/PRIVACY_PCAP.md` |
 | 7 | Performance | Partial | Stock VS Code baseline + 1h soak on release machine |
 | 8 | Accessibility | Partial | Human NVDA/VoiceOver pass (checklist in `docs/ACCESSIBILITY.md`) |
 | 9 | Docs | Green | — |
@@ -47,7 +47,7 @@ Steps:
 1. `for p in packages/*/package.json` → set `"version": "1.0.0-beta.1"`
 2. `pnpm install --lockfile-only` (regenerates `pnpm-lock.yaml`)
 3. Update `CHANGELOG.md` with the 1.0-beta entry (draft in
-   `docs/RELEASE_NOTES_1.0-BETA.md`)
+   `docs/releases/1.0-beta-draft.md`)
 4. Update `docs/internal/PROGRESS.json` via `scripts/update-progress.py`
 5. Commit: `Release: bump to 1.0.0-beta.1`
 6. Tag: `v1.0.0-beta.1` (triggers `windows-package.yml` → VSIX + installer)
@@ -84,7 +84,7 @@ Run in order on the release commit:
 | `Sunday-Agent-Setup-1.0.0-beta.1.exe` | `windows-package.yml` (NSIS) | Installs on Windows, sidecars bundled |
 | Full IDE installers (win/linux/mac) | `sunday-ide.yml` on `ide-v1.0.0-beta.1` | Launch, extension built-in, chat works |
 | `docs/sbom.json` | `scripts/gen-sbom.mjs` | Regenerate at release commit |
-| GitHub Release notes | `docs/RELEASE_NOTES_1.0-BETA.md` | Copy into the release body |
+| GitHub Release notes | `docs/releases/1.0-beta-draft.md` | Copy into the release body |
 
 ---
 
