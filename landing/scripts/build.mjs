@@ -118,7 +118,7 @@ const footer = (m) => `<footer class="foot">
         <li><a href="${REPO}/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy ↗</a></li>
       </ul></div>
     </div>
-    <div class="foot-word" aria-hidden="true">Sunday</div>
+    <div class="foot-word" data-fw aria-hidden="true"><span class="fw-sun"></span><span class="fw-glow"></span><span class="fw-row"><span class="fw-l" style="--i:0">S</span><span class="fw-l" style="--i:1">u</span><span class="fw-l" style="--i:2">n</span><span class="fw-l" style="--i:3">d</span><span class="fw-l" style="--i:4">a</span><span class="fw-l" style="--i:5">y</span></span></div>
   </div>
   <div class="foot-base wrap">
     <span class="label">© <span data-year>2026</span> Sunday contributors · Apache-2.0</span>

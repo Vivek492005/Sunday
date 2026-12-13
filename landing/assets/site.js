@@ -207,12 +207,12 @@
       });
     });
 
-    /* ---- footer wordmark rises ----------------------------------------- */
+    /* ---- footer sun rises behind the wordmark as the page ends ---------- */
     const word = $('.foot-word');
     if (word) onScroll.push(() => {
       const r = word.getBoundingClientRect();
-      const p = clamp(1 - (r.top - innerHeight * 0.55) / (innerHeight * 0.45));
-      word.style.setProperty('--fy', `${30 * (1 - p)}%`);
+      const p = clamp(1 - (r.top - innerHeight * 0.35) / (innerHeight * 0.65));
+      word.style.setProperty('--sy', `${70 - 48 * p}%`);
     });
   }
   /* ---- statement: words light up in reading order as it scrolls past ---- */
@@ -382,14 +382,42 @@
   /* ---- run console: the agent works until the tests pass, on a loop ---- */
   const run = $('[data-run]');
   if (run) {
-    const lines = $$('.run-log p', run), rail = $$('.run-rail li', run);
-    const nEl = $('[data-run-n]', run), stEl = $('[data-run-state]', run), tEl = $('[data-run-tests]', run), ring = $('.run-side .val', run);
-    let k = 0, timer = 0, on = false;
+    const lines = $$('.run-log p', run), rail = $$('.run-rail li[data-st]', run), track = $('.run-track', run);
+    const nEl = $('[data-run-n]', run), stEl = $('[data-run-state]', run), tEl = $('[data-run-tests]', run);
+    const ring = $('.run-side .val', run), timeEl = $('[data-run-time]', run), dots = $$('.run-dots i', run), burst = $('.run-burst', run);
+    const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
+    lines.forEach((p) => { p.dataset.icon = $('i', p).textContent; });
+    let k = 0, timer = 0, on = false, t0 = 0, clock = 0, spinT = 0, frame = 0;
+
+    // Track spans from the first stage pill's centre to the last one's.
+    const placeTrack = () => {
+      const c = (li) => li.offsetLeft + li.offsetWidth / 2;
+      track.style.setProperty('--tl', c(rail[0]) + 'px');
+      track.style.setProperty('--tw', (c(rail[rail.length - 1]) - c(rail[0])) + 'px');
+    };
+    placeTrack(); addEventListener('resize', placeTrack, { passive: true });
+    const fmt = (ms) => { const s = ms / 1000; return String(Math.floor(s / 60)).padStart(2, '0') + ':' + (s % 60).toFixed(1).padStart(4, '0'); };
+    const setDots = (cls) => dots.forEach((d, i) => { d.className = cls[i] || ''; });
+    const pop = () => {
+      burst.textContent = '';
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2, r = 70 + Math.random() * 40, d = document.createElement('i');
+        d.style.setProperty('--dx', (Math.cos(a) * r).toFixed(1) + 'px');
+        d.style.setProperty('--dy', (Math.sin(a) * r).toFixed(1) + 'px');
+        d.style.setProperty('--c', i % 3 ? '#4ade80' : '#fbbf24');
+        burst.appendChild(d);
+      }
+    };
     const paint = () => {
       const shown = lines.slice(0, k), last = shown[shown.length - 1];
       const won = k === lines.length, badSeen = shown.some((p) => p.classList.contains('bad'));
       const lastBad = !!last && last.classList.contains('bad'), st = last ? +last.dataset.st : -1;
-      lines.forEach((p, j) => { p.classList.toggle('on', j < k); p.classList.toggle('cur', j === k - 1 && !won); });
+      lines.forEach((p, j) => {
+        p.classList.toggle('on', j < k);
+        p.classList.toggle('cur', j === k - 1 && !won);
+        if (j >= k) p.classList.remove('fresh');
+        if (j !== k - 1 || won) { p.classList.remove('spin'); $('i', p).textContent = p.dataset.icon; }
+      });
       const seen = new Set(shown.map((p) => +p.dataset.st));
       rail.forEach((li) => {
         const s = +li.dataset.st;
@@ -397,26 +425,43 @@
         li.classList.toggle('fail', s === st && lastBad);
         li.classList.toggle('done', seen.has(s) && (s !== st || won));
       });
+      track.style.setProperty('--tp', (st < 0 ? 0 : (st / (rail.length - 1)) * 100) + '%');
       nEl.textContent = k;
       ring.style.setProperty('--off', String(100 - (k / lines.length) * 100));
       run.classList.toggle('won', won);
       run.classList.toggle('failing', badSeen && !won);
-      run.classList.toggle('going', on && !won);
+      run.classList.toggle('going', on && k > 0 && !won);
       stEl.textContent = won ? 'passing' : lastBad ? 'failing' : badSeen ? 'fixing' : k ? 'working' : 'waiting';
-      tEl.textContent = won ? '4 passing' : badSeen ? '1 failing' : 'tests —';
+      tEl.textContent = won ? '4 passing' : badSeen ? '3 passing · 1 failing' : k >= 5 ? 'running tests' : 'tests —';
+      setDots(k === 5 ? ['run', 'run', 'run', 'run'] : k === 6 || k === 7 ? ['ok', 'ok', 'ok', 'bad'] : k === 8 ? ['ok', 'ok', 'ok', 'run'] : won ? ['ok', 'ok', 'ok', 'ok'] : []);
     };
+    // Braille spinner on the line that is still working.
+    const spin = () => {
+      const p = lines[k - 1];
+      if (p && on && k < lines.length && !p.classList.contains('bad') && !p.classList.contains('ok')) {
+        p.classList.add('spin'); $('i', p).textContent = SPIN[frame++ % SPIN.length];
+      }
+      spinT = setTimeout(spin, 80);
+    };
+    const tick = () => { timeEl.textContent = fmt(performance.now() - t0); };
     const step = () => {
       if (k < lines.length) {
-        k++; paint();
-        timer = setTimeout(step, lines[k - 1].classList.contains('bad') ? 1700 : 950);
-      } else timer = setTimeout(() => { k = 0; paint(); timer = setTimeout(step, 700); }, 3800);
+        if (k === 0) { t0 = performance.now(); clearInterval(clock); clock = setInterval(tick, 100); }
+        k++;
+        lines[k - 1].classList.add('fresh');
+        paint();
+        const p = lines[k - 1];
+        if (p.classList.contains('bad')) { run.classList.add('shake'); setTimeout(() => run.classList.remove('shake'), 900); }
+        if (k === lines.length) { clearInterval(clock); tick(); pop(); }
+        timer = setTimeout(step, p.classList.contains('bad') ? 1800 : p.dataset.icon === '$' ? 1500 : 950);
+      } else timer = setTimeout(() => { k = 0; timeEl.textContent = fmt(0); burst.textContent = ''; paint(); timer = setTimeout(step, 700); }, 4200);
     };
-    if (reduce) { k = lines.length; paint(); }
+    if (reduce) { k = lines.length; paint(); timeEl.textContent = '00:11.4'; }
     else {
       paint();
       new IntersectionObserver(([e]) => {
-        if (e.isIntersecting && !on) { on = true; k = 0; paint(); timer = setTimeout(step, 400); }
-        else if (!e.isIntersecting && on) { on = false; clearTimeout(timer); paint(); }
+        if (e.isIntersecting && !on) { on = true; k = 0; timeEl.textContent = fmt(0); paint(); timer = setTimeout(step, 400); spin(); }
+        else if (!e.isIntersecting && on) { on = false; clearTimeout(timer); clearTimeout(spinT); clearInterval(clock); paint(); }
       }, { threshold: 0.35 }).observe(run);
     }
   }
@@ -619,5 +664,42 @@
       for (const k of ['amplitude', 'speed', 'lines', 'chaos']) now[k] += (target[k] - now[k]) * Math.min(1, dt * .004);
       draw();
     });
+  }
+
+  /* ---- footer wordmark: letters flip up, then bob and follow the cursor - */
+  const fw = $('[data-fw]');
+  if (fw) {
+    const letters = $$('.fw-l', fw);
+    if (reduce) fw.classList.add('in');
+    else {
+      new IntersectionObserver(([e], io) => {
+        if (!e.isIntersecting) return;
+        io.disconnect();
+        fw.classList.add('in');
+        setTimeout(() => fw.classList.add('live'), 900 + letters.length * 90);
+      }, { threshold: 0.25 }).observe(fw);
+      let px = null, t = 0;
+      fw.addEventListener('pointermove', (e) => {
+        const r = fw.getBoundingClientRect();
+        px = e.clientX;
+        fw.style.setProperty('--gx', `${e.clientX - r.left}px`);
+        fw.style.setProperty('--gy', `${e.clientY - r.top}px`);
+        fw.classList.add('hover');
+      });
+      fw.addEventListener('pointerleave', () => { px = null; fw.classList.remove('hover'); });
+      whileVisible(fw, (dt) => {
+        if (!fw.classList.contains('live')) return;
+        t += dt;
+        const w = fw.clientWidth;
+        letters.forEach((l, i) => {
+          const r = l.getBoundingClientRect();
+          const near = px == null ? 0 : Math.max(0, 1 - Math.abs(px - (r.left + r.width / 2)) / (w * 0.16));
+          const bob = Math.sin(t * 0.0018 + i * 0.8) * 0.018;
+          l.style.setProperty('--w', (bob - near * 0.09).toFixed(4));
+          l.style.setProperty('--sc', (1 + near * 0.07).toFixed(4));
+          l.style.setProperty('--gl', near.toFixed(3));
+        });
+      });
+    }
   }
 })();

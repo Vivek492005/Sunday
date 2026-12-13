@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500&display=swap" />
-<link rel="stylesheet" href="assets/site.css?v=0a7e5c3f" />
+<link rel="stylesheet" href="assets/site.css?v=2986bb13" />
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -171,13 +171,13 @@
     <div class="run" data-run>
       <div class="run-head">
         <span class="label"><b class="run-dot"></b>Illustrative run</span>
-        <ol class="run-rail" aria-label="Stages">
+        <ol class="run-rail" aria-label="Stages"><li class="run-track" aria-hidden="true"><i></i></li>
           <li data-st="0">Plan</li><li data-st="1">Edit</li><li data-st="2">Test</li><li data-st="3">Fix</li><li data-st="4">Verify</li>
         </ol>
-        <span class="label run-count"><b data-run-n>0</b> / 9 steps</span>
+        <span class="label run-count"><span class="run-time" data-run-time>00:00.0</span> · <b data-run-n>0</b> / 9 steps</span>
       </div>
       <div class="run-body">
-        <div class="run-log">
+        <div class="run-log"><span class="run-scan" aria-hidden="true"></span>
           <p data-st="0"><i>›</i>plan <span>3 units — limiter, route, test</span></p>
           <p data-st="1"><i>✎</i>edit_file <span>lib/rate-limit.ts +18</span></p>
           <p data-st="1"><i>✎</i>edit_file <span>api/routes/login.ts +3 −1</span></p>
@@ -189,8 +189,8 @@
           <p data-st="4" class="ok"><i>✓</i>4 passing <span>checkpoint saved</span></p>
         </div>
         <div class="run-side" aria-hidden="true">
-          <svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="52" /><circle class="val" cx="60" cy="60" r="52" pathLength="100" /></svg>
-          <span class="run-state" data-run-state>waiting</span>
+          <div class="run-ring"><svg viewBox="0 0 120 120"><circle class="orb" cx="60" cy="60" r="58" /><circle class="trk" cx="60" cy="60" r="52" /><circle class="val" cx="60" cy="60" r="52" pathLength="100" /></svg><span class="run-burst"></span><span class="run-state" data-run-state>waiting</span></div>
+          <span class="run-dots"><i></i><i></i><i></i><i></i></span>
           <span class="label" data-run-tests>tests —</span>
         </div>
       </div>
@@ -383,14 +383,14 @@
         <li><a href="https://github.com/Vivek492005/Sunday/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy ↗</a></li>
       </ul></div>
     </div>
-    <div class="foot-word" aria-hidden="true">Sunday</div>
+    <div class="foot-word" data-fw aria-hidden="true"><span class="fw-sun"></span><span class="fw-glow"></span><span class="fw-row"><span class="fw-l" style="--i:0">S</span><span class="fw-l" style="--i:1">u</span><span class="fw-l" style="--i:2">n</span><span class="fw-l" style="--i:3">d</span><span class="fw-l" style="--i:4">a</span><span class="fw-l" style="--i:5">y</span></span></div>
   </div>
   <div class="foot-base wrap">
     <span class="label">© <span data-year>2026</span> Sunday contributors · Apache-2.0</span>
     <span class="label"><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></span>
   </div>
 </footer>
-<script src="assets/sun.js?v=44586277" defer></script>
-<script src="assets/site.js?v=3b983506" defer></script>
+<script src="assets/sun.js?v=e3841a56" defer></script>
+<script src="assets/site.js?v=b65cb48d" defer></script>
 </body>
 </html>
