@@ -107,6 +107,12 @@
    "percent": 100,
    "status": "done",
    "detail": "Hook runner waits for child exit after timeout kill (root cause of Windows EBUSY); rmSync retry in hooks.test.ts; scoreboard pnpm pinned 9.15.0; eval + sunday-agent built with dep closures (TS2307 on fresh runner). Product tests 3/3 green (run 45947135655), scoreboard green (run 45948478535). Release pending."
+  },
+  {
+   "name": "Sunday IDE 2.1.3 — Security Audit Fixes + Sunday Auto",
+   "percent": 100,
+   "status": "done",
+   "detail": "Dec 12 audit (docs/internal/AUDIT_2026-12.md): 2 Critical + High security fixes (agent .git/config code-exec, MS nOAuth admin takeover, Google token substitution, dangling-symlink escape, quota/paid-model bypass, vulnerable deps); Sunday Auto live free-first model catalog + auto-route; React 19, Electron 45, Monaco 0.58, zod 4, vite 8; landing redesign live; read-then-edit fixed; E2E feature check. Release pending."
   }
  ],
  "project": "Sunday IDE",
