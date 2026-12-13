@@ -47,7 +47,11 @@ class DaemonPathsTest {
     fun `sanitizePipeUser keeps safe chars and truncates`() {
         assertEquals("alice.bob-smith_1", DaemonPaths.sanitizePipeUser("alice.bob-smith_1"))
         assertEquals("a_b", DaemonPaths.sanitizePipeUser("a/b"))
-        assertEquals("user", DaemonPaths.sanitizePipeUser("!!!"))
+        // Same as @sunday/protocol daemon-paths.ts: unsafe chars become "_",
+        // and only an empty name falls back to "user". The plugin must name
+        // the pipe exactly as the daemon does, or it cannot connect.
+        assertEquals("___", DaemonPaths.sanitizePipeUser("!!!"))
+        assertEquals("user", DaemonPaths.sanitizePipeUser(""))
         val long = "x".repeat(100)
         assertEquals(64, DaemonPaths.sanitizePipeUser(long).length)
     }
