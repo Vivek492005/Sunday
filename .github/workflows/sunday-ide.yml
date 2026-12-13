@@ -179,7 +179,7 @@ jobs:
   # Scans pnpm-lock.yaml (product packages) for known vulnerabilities.
   # TODO(security-gate): flip continue-on-error to false (blocking) after
   # one green run confirms no false positives — see gate #5 in
-  # docs/RELEASE_GATES.md.
+  # docs/maintainers/RELEASE_GATES.md.
   advisory-scan:
     runs-on: ubuntu-24.04
     # Report-only security scan: never blocks the workflow.
