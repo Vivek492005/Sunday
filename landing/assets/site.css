@@ -653,9 +653,9 @@ pre:hover .copy-btn, .copy-btn:focus { opacity: 1; }
 .orbit-scene { position: absolute; inset: 0; transform-style: preserve-3d; display: grid; place-items: center; }
 .orbit-plane { position: absolute; inset: 8%; transform-style: preserve-3d; transform: rotateX(var(--tilt, 58deg)) rotateZ(var(--spin, 0deg)); }
 .orbit-plane:not(.nodes) { transform: rotateX(var(--tilt, 58deg)); }
-.oring { position: absolute; left: 50%; top: 50%; width: var(--d); height: var(--d); transform: translate(-50%, -50%); border-radius: 50%; border: 1px solid rgba(245, 158, 11, .25);
-  box-shadow: 0 0 30px rgba(245, 158, 11, .06) inset; }
-.oring:nth-child(1) { border-style: dashed; border-color: rgba(245, 158, 11, .18); }
+.oring { position: absolute; left: 50%; top: 50%; width: var(--d); height: var(--d); transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px solid rgba(245, 158, 11, .5);
+  box-shadow: 0 0 24px rgba(245, 158, 11, .18), 0 0 24px rgba(245, 158, 11, .12) inset; }
+.oring:nth-child(1) { border-style: dashed; border-color: rgba(245, 158, 11, .4); }
 .onode { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; white-space: nowrap;
   transform: translate(-50%, -50%) rotateZ(var(--a)) translateX(calc(var(--R, 200px) * var(--rf))) rotateZ(calc(-1 * var(--a) - var(--spin, 0deg))) rotateX(calc(-1 * var(--tilt, 58deg)));
   font: 500 12px var(--f-mono); color: var(--muted); padding: 7px 11px 7px 8px; border-radius: 999px; border: 1px solid var(--line); background: rgba(16, 16, 23, .82);
@@ -694,7 +694,7 @@ pre:hover .copy-btn, .copy-btn:focus { opacity: 1; }
 .iso-blk::before, .iso-blk::after { content: ""; position: absolute; }
 .iso-blk::before { left: 0; top: 100%; width: 100%; height: var(--zz, 0px); background: var(--side1); transform-origin: top; transform: rotateX(-90deg); transition: height .9s var(--ease); }
 .iso-blk::after { left: 100%; top: 0; width: var(--zz, 0px); height: 100%; background: var(--side2); transform-origin: left; transform: rotateY(90deg); transition: width .9s var(--ease); }
-.iso-blk span { position: absolute; inset: 0; display: grid; place-items: center; font: 600 15px var(--f-sans); color: var(--text); letter-spacing: -.01em; }
+.iso-blk span { position: absolute; inset: 0; display: grid; place-items: center; font: 600 18px var(--f-sans); color: var(--text); letter-spacing: -.01em; }
 .iso-blk.sun { --top: #f59e0b; --side1: #b45309; --side2: #92400e; } .iso-blk.sun span { color: #160d00; }
 .iso-blk.org { --top: #ea580c; --side1: #9a3412; --side2: #7c2d12; } .iso-blk.org span { color: #1a0800; }
 .iso-blk.gold { --top: #fbbf24; --side1: #b7791f; --side2: #92600e; } .iso-blk.gold span { color: #160d00; }
@@ -740,3 +740,7 @@ pre:hover .copy-btn, .copy-btn:focus { opacity: 1; }
   .iso-blk { --zz: var(--z) !important; }
   .iso-pkt { display: none; }
 }
+.code-card pre code { background: none; border: 0; padding: 0; border-radius: 0; color: inherit; font: inherit; }
+.ask-grid > *, .setup-grid > *, .run-intro > *, .iso-grid > * { min-width: 0; }
+.run-rail { scrollbar-width: none; } .run-rail::-webkit-scrollbar { display: none; }
+@media (max-width: 520px) { .ask-form .btn { padding: 0 14px; } .run-log p span { white-space: normal; } }
