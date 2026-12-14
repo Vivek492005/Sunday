@@ -13,7 +13,13 @@ import {
   getBreakpoints,
   onBreakpointsChanged,
 } from '../../services/debugService';
-import { configureLsp, ensureLspForLanguage, lspSyncDocument, lspConfigFor } from '../../services/lspService';
+import {
+  configureLsp,
+  ensureLspForLanguage,
+  lspCloseDocument,
+  lspServerFor,
+  lspSyncDocument,
+} from '../../services/lspService';
 import { streakService } from '../../services/streakService';
 import { CloseIcon } from '../icons';
 
@@ -24,9 +30,49 @@ import { WelcomePage } from './WelcomePage';
 
 /** Ensure the LSP server for a language is up and sync the model with it. */
 async function lspEnsureAndSync(languageId: string, model: monaco.editor.ITextModel): Promise<void> {
-  if (!lspConfigFor(languageId)) return; // no server configured — Monaco built-ins handle it
+  if (!lspServerFor(languageId)) return; // no server for this language — Monaco built-ins handle it
   await ensureLspForLanguage(languageId);
   await lspSyncDocument(languageId, model);
+}
+
+/** Edits reach the language server at most every 250 ms per document. */
+const lspSyncTimers = new Map<string, ReturnType<typeof setTimeout>>();
+function scheduleLspSync(model: monaco.editor.ITextModel): void {
+  const key = model.uri.toString();
+  clearTimeout(lspSyncTimers.get(key));
+  lspSyncTimers.set(
+    key,
+    setTimeout(() => {
+      lspSyncTimers.delete(key);
+      if (!model.isDisposed()) void lspSyncDocument(model.getLanguageId(), model);
+    }, 250),
+  );
+}
+
+/** Windows: LSP file URIs give a lower-case drive letter; the explorer uses upper case. */
+function fsPathFromUri(uri: monaco.Uri): string {
+  const p = uri.fsPath;
+  return /^[a-z]:[\\/]/.test(p) ? p[0].toUpperCase() + p.slice(1) : p;
+}
+
+/** After a cross-file go-to-definition, reveal the target in the newly shown model. */
+function revealPending(
+  editor: monaco.editor.IStandaloneCodeEditor,
+  path: string,
+  pending: { current: { path: string; at?: monaco.IRange | monaco.IPosition } | null },
+): void {
+  const p = pending.current;
+  if (!p || p.path.toLowerCase() !== path.toLowerCase()) return;
+  pending.current = null;
+  if (!p.at) return;
+  if ('startLineNumber' in p.at) {
+    editor.setSelection(p.at);
+    editor.revealRangeInCenter(p.at);
+  } else {
+    editor.setPosition(p.at);
+    editor.revealPositionInCenter(p.at);
+  }
+  editor.focus();
 }
 
 interface ModelEntry {
@@ -43,6 +89,11 @@ export function EditorArea() {
   const activePathRef = useRef<string | null>(null);
   const rootFolderRef = useRef<string | null>(null);
   const bpDecorationsRef = useRef<string[]>([]);
+  const pendingRevealRef = useRef<{ path: string; at?: monaco.IRange | monaco.IPosition } | null>(null);
+  const lspSettingsRef = useRef<{ servers: Record<string, string[]>; builtin: boolean }>({
+    servers: {},
+    builtin: true,
+  });
 
   // create the Monaco instance once
   useEffect(() => {
@@ -100,6 +151,19 @@ export function EditorArea() {
       if (!entry) return;
       const [filePath, e] = entry;
       dispatch({ type: 'SET_DIRTY', path: filePath, dirty: model.getValue() !== e.savedContent });
+      if (lspServerFor(model.getLanguageId())) scheduleLspSync(model);
+    });
+
+    // Go to definition in another file (tsserver/Pyright answer across the
+    // project): open that file as a tab, then reveal the target once loaded.
+    const openerDisp = monaco.editor.registerEditorOpener({
+      openCodeEditor(_source, resource, selectionOrPosition) {
+        if (resource.scheme !== 'file') return false;
+        const target = fsPathFromUri(resource);
+        pendingRevealRef.current = { path: target, at: selectionOrPosition };
+        dispatch({ type: 'OPEN_FILE', path: target });
+        return true;
+      },
     });
 
     editor.onDidChangeCursorPosition((ev) => {
@@ -151,7 +215,8 @@ export function EditorArea() {
         wordWrap: s.editorWordWrap ? 'on' : 'off',
       });
       monaco.editor.setTheme(s.theme === 'sunday-light' ? 'sunday-light' : 'sunday-dark');
-      configureLsp(s.lspServers ?? {}, rootFolderRef.current ?? '');
+      lspSettingsRef.current = { servers: s.lspServers ?? {}, builtin: s.builtinLanguageServers !== false };
+      configureLsp(lspSettingsRef.current.servers, rootFolderRef.current ?? '', lspSettingsRef.current.builtin);
     };
     window.addEventListener(SETTINGS_APPLIED_EVENT, onSettings);
 
@@ -172,6 +237,7 @@ export function EditorArea() {
       window.removeEventListener('sunday:editor-goto-line', onGotoLine);
       window.removeEventListener(SETTINGS_APPLIED_EVENT, onSettings);
       window.removeEventListener('sunday:reveal-line', onReveal);
+      openerDisp.dispose();
       mouseDisp.dispose();
       modelsRef.current.forEach((e) => e.model.dispose());
       modelsRef.current.clear();
@@ -222,6 +288,7 @@ export function EditorArea() {
         monaco.editor.setModelLanguage(existing.model, openFile.language);
         editor.setModel(existing.model);
       }
+      revealPending(editor, activePath, pendingRevealRef);
       void lspEnsureAndSync(openFile.language, existing.model);
       return;
     }
@@ -244,6 +311,7 @@ export function EditorArea() {
           monaco.editor.createModel(content, openFile.language, uri);
         modelsRef.current.set(activePath, { model, savedContent: content });
         editor.setModel(model);
+        revealPending(editor, activePath, pendingRevealRef);
         void lspEnsureAndSync(openFile.language, model);
       })
       .catch((err) => console.error('open failed', err));
@@ -255,6 +323,7 @@ export function EditorArea() {
     for (const [path, entry] of modelsRef.current) {
       if (!open.has(path)) {
         if (editorRef.current?.getModel() === entry.model) editorRef.current.setModel(null);
+        lspCloseDocument(entry.model.uri.toString());
         entry.model.dispose();
         modelsRef.current.delete(path);
       }
@@ -269,6 +338,8 @@ export function EditorArea() {
   // Track the root folder for LSP rootUri.
   useEffect(() => {
     rootFolderRef.current = state.rootFolder;
+    // A different folder is a different project: restart the servers there.
+    configureLsp(lspSettingsRef.current.servers, state.rootFolder ?? '', lspSettingsRef.current.builtin);
   }, [state.rootFolder]);
 
   // Wave 3: paint breakpoint gutter decorations for the active file.

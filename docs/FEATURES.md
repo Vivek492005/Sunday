@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 4 · Tested 35 · Experimental 4 · Partial 1
+**Counts:** Beta 5 · Tested 35 · Experimental 4 · Partial 1
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -32,6 +32,18 @@ Standalone Electron, React and Monaco editor with explorer, search, source contr
 - **Gaps:**
   - Two products share the name: the downloadable Sunday IDE installers are built from the vendored VS Code fork (vscode/), while this package is a separate Electron shell (version 2.1.2). The feature-check covers this package, not the fork.
   - The agent mode picker has no effect: realAgentSend drops the mode before chat/send.
+
+### Built-in language servers (TypeScript, Python)
+
+Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server) and Pyright and starts them with no setup: whole-project errors, completion, hover and go-to-definition for TypeScript/JavaScript and Python. A server set in lspServers takes precedence.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [lspProtocol.test.ts](../packages/sunday-ide/src/services/lspProtocol.test.ts), [builtinLanguageServers.test.ts](../packages/sunday-ide/electron/builtinLanguageServers.test.ts), [builtinLanguageServers.live.test.ts](../packages/sunday-ide/electron/builtinLanguageServers.live.test.ts), [after-pack.test.ts](../packages/sunday-ide/scripts/after-pack.test.ts)
+- **IDE feature-check:** "TypeScript errors come from the whole project (built-in tsserver)", "Python type errors from the built-in Pyright", "typing reaches tsserver: a new type error appears", "completion from tsserver shows the right kind icon", "F12 goes to the definition in another file"
+- **Gaps:**
+  - Only diagnostics, completion, hover and go-to-definition go through the servers; rename, references, formatting and code actions still come from Monaco's single-file worker or are missing.
+  - Monaco reads which languages a server owns once at startup, so switching builtinLanguageServers off brings back Monaco's own completion and hover only after a restart.
+  - Adds about 50 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, typescript-language-server under 1 MB). Other languages still need a server configured in lspServers.
 
 ### Terminal integration
 

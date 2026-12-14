@@ -133,6 +133,29 @@ export function ensureLanguageServices(): void {
 
   ts.typescriptDefaults.setEagerModelSync(true);
   ts.javascriptDefaults.setEagerModelSync(true);
+  baseTsDiagnostics = diagnostics;
+
+  // A language server answers completion, hover and go-to-definition for
+  // these languages. Monaco 0.58 reads this only when its TypeScript mode
+  // starts (tsMode.js registerProviders), so it must be set now.
+  const owned = lspOwnedLanguages();
+  const withoutProviders = {
+    completionItems: false,
+    hovers: false,
+    definitions: false,
+    diagnostics: true, // switched off at runtime once the server is ready
+    documentSymbols: true,
+    references: true,
+    documentHighlights: true,
+    rename: true,
+    documentRangeFormattingEdits: true,
+    signatureHelp: true,
+    onTypeFormattingEdits: true,
+    codeActions: true,
+    inlayHints: true,
+  };
+  if (owned.includes('typescript')) ts.typescriptDefaults.setModeConfiguration(withoutProviders);
+  if (owned.includes('javascript')) ts.javascriptDefaults.setModeConfiguration(withoutProviders);
 
   // JSON: allow comments + trailing commas off by default; keep validation on.
   monaco.json.jsonDefaults.setDiagnosticsOptions({
@@ -140,6 +163,35 @@ export function ensureLanguageServices(): void {
     allowComments: true,
     trailingCommas: 'error',
   });
+}
+
+let baseTsDiagnostics: Parameters<typeof monaco.typescript.typescriptDefaults.setDiagnosticsOptions>[0] = {};
+
+/** Languages a language server owns in this window (fixed at startup by main). */
+export function lspOwnedLanguages(): string[] {
+  const w = window as unknown as { sunday?: { lsp?: { ownedLanguages?: unknown } } };
+  const v = w.sunday?.lsp?.ownedLanguages;
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+}
+
+/**
+ * Monaco's own TypeScript/JavaScript errors on (true) or off (false).
+ * Off once tsserver is ready, so errors are not shown twice; back on if it
+ * stops. Unlike the providers, diagnostics react to option changes.
+ */
+export function setMonacoTypeScriptDiagnostics(enabled: boolean): void {
+  const ts = monaco.typescript;
+  const opts = enabled
+    ? baseTsDiagnostics
+    : { ...baseTsDiagnostics, noSemanticValidation: true, noSyntaxValidation: true, noSuggestionDiagnostics: true };
+  ts.typescriptDefaults.setDiagnosticsOptions(opts);
+  ts.javascriptDefaults.setDiagnosticsOptions(opts);
+  if (!enabled) {
+    for (const model of monaco.editor.getModels()) {
+      monaco.editor.setModelMarkers(model, 'typescript', []);
+      monaco.editor.setModelMarkers(model, 'javascript', []);
+    }
+  }
 }
 
 export { monaco };

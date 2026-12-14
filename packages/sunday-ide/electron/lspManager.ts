@@ -34,7 +34,13 @@ function frame(msg: string): string {
   return `Content-Length: ${Buffer.byteLength(msg, 'utf-8')}\r\n\r\n${msg}`;
 }
 
-export function startLspServer(language: string, command: string, args: string[], cwd: string): { ok: boolean; error?: string } {
+export function startLspServer(
+  language: string,
+  command: string,
+  args: string[],
+  cwd: string,
+  extraEnv: Record<string, string> = {},
+): { ok: boolean; error?: string } {
   if (servers.has(language)) return { ok: true };
   if (!spawnAllowed(language)) {
     return { ok: false, error: `language server for ${language} crashed repeatedly — circuit breaker (restart Sunday)` };
@@ -44,7 +50,7 @@ export function startLspServer(language: string, command: string, args: string[]
     const proc = spawn(command, args, {
       cwd: cwd || undefined,
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env },
+      env: { ...process.env, ...extraEnv },
       shell: false,
     });
     const entry: ServerProc = { proc, buffer: Buffer.alloc(0) };

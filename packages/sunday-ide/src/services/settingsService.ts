@@ -31,6 +31,8 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   checkForUpdatesOnStartup: true,
   // LSP servers by Monaco language id. Edit in Settings → Language Servers.
   lspServers: {},
+  // TS/JS (tsserver) and Python (Pyright) servers that ship with Sunday.
+  builtinLanguageServers: true,
 };
 
 /** Merge a partial settings object over the defaults (pure, tested). */

@@ -22,7 +22,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -46,6 +46,12 @@ const home = mkdtempSync(join(tmpdir(), 'sunday-fc-home-'));
 mkdirSync(join(ws, 'src'));
 writeFileSync(join(ws, 'src', 'app.ts'), `export const greeting = 'hello';\n// ${TOKEN}\n`);
 writeFileSync(join(ws, 'README.md'), '# Feature check workspace\n');
+// Built-in language servers: main.ts imports a file that is never opened
+// (only tsserver's project view resolves it) and has one real type error.
+writeFileSync(join(ws, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: false, noEmit: true }, include: ['src'] }));
+writeFileSync(join(ws, 'src', 'util.ts'), "export function greet(name: string): string {\n  return 'hi ' + name;\n}\n");
+writeFileSync(join(ws, 'src', 'main.ts'), "import { greet } from './util';\nconst n: number = greet('x');\nexport { n };\n");
+writeFileSync(join(ws, 'calc.py'), 'def add(a: int, b: int) -> int:\n    return a + b\n\nlabel: str = add(1, 2)\n');
 writeFileSync(join(ws, 'CLAUDE.md'), '# Project rules\n\n- Prefer small functions.\n');
 const git = (...args) =>
   execFileSync('git', ['-c', 'user.name=feature-check', '-c', 'user.email=fc@example.invalid', ...args], {
@@ -63,7 +69,8 @@ git('commit', '-q', '-m', 'fixture');
 // ---------------------------------------------------------------- launch
 // The electron package exports its binary path (Electron.app on macOS).
 const pkgIdx = process.argv.indexOf('--packaged');
-const packaged = pkgIdx > 0 ? process.argv[pkgIdx + 1] : null;
+// Absolute, because the app is spawned with a different working directory.
+const packaged = pkgIdx > 0 && process.argv[pkgIdx + 1] ? resolve(process.argv[pkgIdx + 1]) : null;
 if (pkgIdx > 0 && (!packaged || !existsSync(packaged))) {
   console.error(`--packaged needs the path to an existing app binary, got: ${packaged}`);
   process.exit(2);
@@ -148,6 +155,7 @@ async function findTarget(port, pick) {
 let page;
 let main;
 const consoleErrors = [];
+const lspWarnings = [];
 
 async function evaluate(expression) {
   const r = await page.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
@@ -181,6 +189,47 @@ async function clickAt(selector) {
   }
   return true;
 }
+/** Lines of the visible editor that carry an error squiggle. */
+/** Screen point of `word` inside the editor line whose text includes `lineText`. */
+const wordPoint = (lineText, word) =>
+  evaluate(`(() => {
+    const line = [...document.querySelectorAll('.monaco-editor .view-line')].find((l) => (l.textContent || '').includes(${JSON.stringify(lineText)}));
+    if (!line) return null;
+    const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const i = n.textContent.indexOf(${JSON.stringify(word)});
+      if (i < 0) continue;
+      const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + ${word.length});
+      const b = r.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    }
+    return null; })()`);
+const SUGGEST_ROWS = `[...document.querySelectorAll('.monaco-editor .suggest-widget .monaco-list-row')]`;
+const errorLines = () =>
+  evaluate(`new Set([...document.querySelectorAll('.monaco-editor .squiggly-error')].map((e) => Math.round(e.getBoundingClientRect().top))).size`);
+/**
+ * Hover the first error squiggle with the mouse, as a user would, and wait
+ * for Monaco's hover to show `text`. Retries while servers are still busy.
+ */
+async function hoverErrorUntil(text, timeoutMs = 45000) {
+  const deadline = Date.now() + timeoutMs;
+  let last = '';
+  while (Date.now() < deadline) {
+    const box = await evaluate(`(() => { const el = document.querySelector('.monaco-editor .squiggly-error');
+      if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + Math.min(r.width / 2, 30), y: r.y + r.height / 2 }; })()`);
+    if (box) {
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+      await sleep(150);
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
+      await sleep(1200);
+      last = (await evaluate(`[...document.querySelectorAll('.monaco-hover')].map((h) => h.textContent || '').join(' | ')`)) || '';
+      if (last.includes(text)) return { ok: true, last };
+    }
+    await sleep(700);
+  }
+  const squiggles = await evaluate(`document.querySelectorAll('.monaco-editor .squiggly-error').length`);
+  const view = await evaluate(`document.visibilityState + (document.hasFocus() ? ', focused' : ', not focused')`);
+  return { ok: false, last: `${squiggles} squiggles; window ${view}; hover: ${last.slice(0, 160)}` };
+}
 const clickText = (selector, text) =>
   evaluate(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})]
     .find((e) => (e.textContent || '').trim().includes(${JSON.stringify(text)})); if (el) el.click(); return !!el; })()`);
@@ -200,6 +249,11 @@ try {
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
       consoleErrors.push(m.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
     }
+    // Language-server problems are warnings, not errors: keep them for the report.
+    if (m.method === 'Runtime.consoleAPICalled' && (m.params.type === 'warning' || m.params.type === 'info')) {
+      const text = m.params.args.map((a) => a.value ?? a.description ?? '').join(' ');
+      if (text.startsWith('[lsp]')) lspWarnings.push(text);
+    }
   });
   await page.send('Runtime.enable');
 
@@ -210,6 +264,17 @@ try {
     returnByValue: true,
   });
   if (seam.result?.result?.value !== true) throw new Error('could not install the open-folder test seam');
+
+  // The window may sit behind other windows while the checks run. Windows then
+  // reports it hidden and Chromium stops drawing frames, so markers that do
+  // arrive never become squiggles. Keep it drawing, for the checks only.
+  const drawing = await main.send('Runtime.evaluate', {
+    expression: `(() => { const { BrowserWindow } = process.mainModule.require('electron');
+      const wins = BrowserWindow.getAllWindows(); for (const w of wins) w.webContents.setBackgroundThrottling(false);
+      return wins.length; })()`,
+    returnByValue: true,
+  });
+  if (!(drawing.result?.result?.value > 0)) throw new Error('could not keep the app window drawing');
 
   // 1. App shell
   record('app shell renders', await waitFor(`!!document.querySelector('.sunday-app') && !!document.querySelector('.sunday-statusbar')`, 20000));
@@ -244,6 +309,70 @@ try {
   const onDisk = readFileSync(join(ws, 'src', 'app.ts'), 'utf8');
   record('Ctrl+S saves to disk', saved && onDisk.includes(EDIT), saved ? (onDisk.includes(EDIT) ? '' : 'disk unchanged') : 'still marked unsaved');
 
+  // 5b. Built-in language servers (tsserver, Pyright): real squiggles, read by hovering
+  await clickText('.sunday-tree-row', 'main.ts');
+  await waitFor(`(() => { const l = document.querySelector('.monaco-editor .view-lines'); return !!l && l.textContent.includes("greet('x')"); })()`, 12000);
+  const tsHover = await hoverErrorUntil("Type 'string' is not assignable to type 'number'");
+  const tsLines = await errorLines();
+  record(
+    'TypeScript errors come from the whole project (built-in tsserver)',
+    tsHover.ok && tsLines === 1,
+    tsHover.ok ? (tsLines === 1 ? '' : `${tsLines} lines squiggled; the import line must be clean`) : tsHover.last,
+  );
+  // 5c. Edits reach tsserver as you type: a new error shows on the new line.
+  // (Monaco's own TypeScript errors are off now, so both come from tsserver.)
+  // Close the hover from the step above first: it takes focus when clicked.
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+  await key('Escape', 'Escape', 27);
+  const lastLine = await wordPoint('export', 'export');
+  if (lastLine) {
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await page.send('Input.dispatchMouseEvent', { type, x: lastLine.x, y: lastLine.y, button: 'left', clickCount: 1 });
+    }
+  }
+  await key('End', 'End', 35, CTRL);
+  await page.send('Input.insertText', { text: "\nconst flag: boolean = greet('y');" });
+  const twoLines = await waitFor(
+    `new Set([...document.querySelectorAll('.monaco-editor .squiggly-error')].map((e) => Math.round(e.getBoundingClientRect().top))).size === 2`,
+    30000,
+  );
+  const editorText = () => evaluate(`(document.querySelector('.sunday-tab.active')?.textContent || '') + ' | ' + (document.querySelector('.monaco-editor .view-lines')?.textContent || '').slice(0, 160) + ' | focus: ' + (document.activeElement?.className || '').slice(0, 60)`);
+  record('typing reaches tsserver: a new type error appears', twoLines, twoLines ? '' : `${await errorLines()} lines squiggled, expected 2; ${await editorText()}`);
+
+  // 5d. Completion comes from tsserver, with the icon of the item's kind
+  // (Math.abs is a method; LSP and Monaco number the kinds differently).
+  await page.send('Input.insertText', { text: '\nMath.ab' });
+  await key(' ', 'Space', 32, CTRL);
+  const hasAbs = await waitFor(`${SUGGEST_ROWS}.some((r) => /\\babs\\b/.test(r.textContent || ''))`, 20000);
+  const absIcon = await evaluate(`(() => { const r = ${SUGGEST_ROWS}.find((x) => /\\babs\\b/.test(x.textContent || ''));
+    const i = r && r.querySelector('[class*="codicon-symbol-"]'); return i ? i.className : ''; })()`);
+  record(
+    'completion from tsserver shows the right kind icon',
+    hasAbs && /codicon-symbol-method\b/.test(absIcon),
+    hasAbs ? `${absIcon}; rows: ${await evaluate(`${SUGGEST_ROWS}.slice(0, 8).map((r) => (r.textContent || '').slice(0, 30) + '=' + ((r.querySelector('[class*="codicon-symbol-"]') || {}).className || '').replace(/.*codicon-symbol-/, '')).join(' ; ')`)}` : `no "abs" suggestion; ${await editorText()}`,
+  );
+  await key('Escape', 'Escape', 27);
+  await key('s', 'KeyS', 83, CTRL); // keep the tab clean for the steps that follow
+
+  // 5e. Go to definition (F12) opens the other file at the definition
+  const greetAt = await wordPoint("greet('x')", 'greet');
+  if (greetAt) {
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await page.send('Input.dispatchMouseEvent', { type, x: greetAt.x, y: greetAt.y, button: 'left', clickCount: 1 });
+    }
+  }
+  await key('F12', 'F12', 123);
+  const jumped = await waitFor(`(() => { const t = document.querySelector('.sunday-tab.active');
+    const l = document.querySelector('.monaco-editor .view-lines');
+    return !!t && (t.textContent || '').includes('util.ts') && !!l && l.textContent.includes('greet(name'); })()`, 15000);
+  record('F12 goes to the definition in another file', jumped, greetAt ? (jumped ? '' : await editorText()) : 'could not find greet in main.ts');
+
+  await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').includes('calc.py'))`);
+  await clickText('.sunday-tree-row', 'calc.py');
+  await waitFor(`(() => { const l = document.querySelector('.monaco-editor .view-lines'); return !!l && l.textContent.includes('add(1, 2)'); })()`, 12000);
+  const pyHover = await hoverErrorUntil('is not assignable to declared type "str"');
+  record('Python type errors from the built-in Pyright', pyHover.ok, pyHover.ok ? '' : pyHover.last);
+
   // 6. Search across files
   await clickRail('Search');
   await waitFor(`!!document.querySelector('.sunday-search-input')`);
@@ -274,6 +403,8 @@ try {
   await key('P', 'KeyP', 80, CTRL | 8);
   const paletteOpen = await waitFor(`document.querySelectorAll('.sunday-palette-item').length >= 5`);
   const paletteCount = await evaluate(`document.querySelectorAll('.sunday-palette-item').length`);
+  // Escape must close it even when the search box does not have focus.
+  await evaluate(`document.activeElement && document.activeElement.blur()`);
   await key('Escape', 'Escape', 27);
   const paletteClosed = await waitFor(`!document.querySelector('.sunday-palette-item')`, 3000);
   record('command palette opens and closes', paletteOpen && paletteClosed, `${paletteCount} commands`);
@@ -344,6 +475,7 @@ try {
   } else {
     console.log(`kept: workspace ${ws}, home ${home}`);
   }
+  if (lspWarnings.length) console.log(`\n--- language-server log ---\n${lspWarnings.join('\n')}`);
   if (results.some((r) => !r.pass)) console.log(`\n--- app output (last 4 KB) ---\n${appLog}`);
   const passed = results.filter((r) => r.pass).length;
   console.log(`\n${passed}/${results.length} checks passed`);

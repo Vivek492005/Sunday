@@ -1,0 +1,157 @@
+/**
+ * Pure LSP helpers for the renderer's language client (no Monaco import, so
+ * they are unit-tested directly). See lspService.ts for the client itself.
+ */
+
+/**
+ * Monaco language id → built-in server key. Must match BUILTIN_SERVERS in
+ * electron/builtinLanguageServers.ts (a test checks they agree).
+ */
+export const BUILTIN_SERVER_FOR_LANGUAGE: Readonly<Record<string, 'typescript' | 'python'>> = {
+  typescript: 'typescript',
+  javascript: 'typescript',
+  python: 'python',
+};
+
+export type ServerChoice =
+  | { kind: 'user'; key: string; command: string; args: string[] }
+  | { kind: 'builtin'; key: string; builtinKey: 'typescript' | 'python' };
+
+/**
+ * Which server answers for a language. A server the user configured in
+ * settings (lspServers) always wins; otherwise the built-in one, if enabled.
+ * Keys are what lspManager and the message stream use; built-in keys are
+ * prefixed so they never collide with a user entry of the same language.
+ */
+export function chooseServer(
+  languageId: string,
+  userServers: Record<string, string[]>,
+  builtinEnabled: boolean,
+): ServerChoice | null {
+  const user = userServers[languageId];
+  if (user && user.length > 0 && user[0]) {
+    return { kind: 'user', key: languageId, command: user[0], args: user.slice(1) };
+  }
+  if (!builtinEnabled) return null;
+  const builtinKey = BUILTIN_SERVER_FOR_LANGUAGE[languageId];
+  return builtinKey ? { kind: 'builtin', key: `builtin:${builtinKey}`, builtinKey } : null;
+}
+
+/** LSP CompletionItemKind numbers (1-based) by name. */
+export const LSP_COMPLETION_KIND_NAMES: Readonly<Record<number, string>> = {
+  1: 'Text', 2: 'Method', 3: 'Function', 4: 'Constructor', 5: 'Field', 6: 'Variable', 7: 'Class',
+  8: 'Interface', 9: 'Module', 10: 'Property', 11: 'Unit', 12: 'Value', 13: 'Enum', 14: 'Keyword',
+  15: 'Snippet', 16: 'Color', 17: 'File', 18: 'Reference', 19: 'Folder', 20: 'EnumMember',
+  21: 'Constant', 22: 'Struct', 23: 'Event', 24: 'Operator', 25: 'TypeParameter',
+};
+
+/**
+ * An LSP completion kind as a value of Monaco's CompletionItemKind enum,
+ * which orders the kinds differently and starts at 0 (Method is 0, so a
+ * falsy check here would turn every method into plain text).
+ */
+export function toMonacoCompletionKind(kind: number | undefined, kinds: Readonly<Record<string, number>>): number {
+  const name = kind === undefined ? undefined : LSP_COMPLETION_KIND_NAMES[kind];
+  const value = name === undefined ? undefined : kinds[name];
+  return value ?? kinds.Text;
+}
+
+/** Languages where Monaco has its own (single-file) providers to switch off. */
+export const MONACO_OWN_LANGUAGES = ['typescript', 'javascript'] as const;
+
+/**
+ * Which of Monaco's own languages a language server will answer for, worked
+ * out once when the window opens. Monaco 0.58 reads its TypeScript mode
+ * configuration only at setup, so its completion, hover and definition
+ * providers can be left out then but never removed later.
+ */
+export function plannedLspLanguages(
+  settings: { lspServers?: Record<string, string[]>; builtinLanguageServers?: boolean },
+  builtinAvailable: (builtinKey: string) => boolean,
+): string[] {
+  const out: string[] = [];
+  for (const lang of MONACO_OWN_LANGUAGES) {
+    const choice = chooseServer(lang, settings.lspServers ?? {}, settings.builtinLanguageServers !== false);
+    if (!choice) continue;
+    if (choice.kind === 'user' || builtinAvailable(choice.builtinKey)) out.push(lang);
+  }
+  return out;
+}
+
+/** The value main passes to the window, and how preload reads it back. */
+export const LSP_OWNS_ARG = '--sunday-lsp-owns=';
+export function parseLspOwnsArg(argv: readonly string[]): string[] {
+  const arg = argv.find((a) => a.startsWith(LSP_OWNS_ARG));
+  if (!arg) return [];
+  const allowed = new Set<string>(MONACO_OWN_LANGUAGES);
+  return arg.slice(LSP_OWNS_ARG.length).split(',').filter((l) => allowed.has(l));
+}
+
+/**
+ * The LSP languageId for a document. Monaco uses one id for .ts and .tsx
+ * (and for .js and .jsx); the LSP spec names them separately, as
+ * typescriptreact / javascriptreact. typescript-language-server 6.1 also goes
+ * by the file extension, so this matters most for other servers.
+ */
+export function lspLanguageIdFor(filePath: string, monacoLanguage: string): string {
+  const ext = /\.([a-z0-9]+)$/i.exec(filePath)?.[1]?.toLowerCase();
+  switch (ext) {
+    case 'tsx':
+      return 'typescriptreact';
+    case 'jsx':
+      return 'javascriptreact';
+    case 'ts':
+    case 'mts':
+    case 'cts':
+      return 'typescript';
+    case 'js':
+    case 'mjs':
+    case 'cjs':
+      return 'javascript';
+    case 'py':
+    case 'pyi':
+      return 'python';
+    default:
+      return monacoLanguage;
+  }
+}
+
+export interface ServerRequestContext {
+  rootUri: string | null;
+  rootName: string;
+}
+
+export type ServerRequestReply = { result: unknown } | { error: { code: number; message: string } };
+
+/**
+ * Answer a request the server sends to the editor. Servers wait for these
+ * answers: Pyright, for example, asks for workspace/configuration before it
+ * analyses anything, so an unanswered request means no diagnostics at all.
+ */
+export function replyToServerRequest(
+  method: string,
+  params: unknown,
+  ctx: ServerRequestContext,
+): ServerRequestReply {
+  switch (method) {
+    case 'workspace/configuration': {
+      // One entry per requested item; null means "use your defaults".
+      const items = (params as { items?: unknown[] } | undefined)?.items;
+      return { result: Array.isArray(items) ? items.map(() => null) : [] };
+    }
+    case 'workspace/workspaceFolders':
+      return { result: ctx.rootUri ? [{ uri: ctx.rootUri, name: ctx.rootName }] : null };
+    case 'client/registerCapability':
+    case 'client/unregisterCapability':
+    case 'window/workDoneProgress/create':
+      return { result: null };
+    case 'window/showMessageRequest':
+      // No UI for choices yet: answer "no selection" rather than hang.
+      return { result: null };
+    case 'workspace/applyEdit':
+      // Edits are not applied from the server side yet; say so honestly.
+      return { result: { applied: false, failureReason: 'Sunday does not apply server edits yet' } };
+    default:
+      return { error: { code: -32601, message: `method not supported by Sunday: ${method}` } };
+  }
+}

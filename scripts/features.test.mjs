@@ -1,5 +1,6 @@
 // Tests for scripts/features.mjs. Run: node --test scripts/features.test.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   declaredSettings,
@@ -90,7 +91,14 @@ test('the real task pack, feature check and settings are parsed', () => {
   assert.ok(evalTaskIds().size >= 31);
   assert.ok(featureCheckNames().has('Ctrl+S saves to disk'));
   assert.ok(featureCheckNames("record(\n    'wrapped name',\n    true)").has('wrapped name'));
-  assert.equal(featureCheckNames().size, 14);
+  // Every record('name', …) call is found, including ones split over lines.
+  const src = readFileSync(new URL('../packages/sunday-ide/scripts/feature-check.mjs', import.meta.url), 'utf8');
+  // Counted independently of the parser: every record( call, whatever quotes
+  // its name uses, minus the crashed-run record (not a feature check).
+  const calls = src.match(/\brecord\(/g) ?? [];
+  calls.length -= (src.match(/\brecord\(\s*'harness'/g) ?? []).length;
+  assert.ok(calls.length >= 16);
+  assert.equal(featureCheckNames().size, calls.length);
   assert.equal(declaredSettings().get('sunday.nextEdit.enabled'), false);
 });
 

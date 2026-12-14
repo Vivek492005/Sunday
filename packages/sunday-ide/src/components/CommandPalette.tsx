@@ -56,6 +56,20 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     }
   }, [open]);
 
+  // Escape closes the palette wherever focus is: the search box is focused a
+  // tick after opening, and a list item may hold focus after a click.
+  useEffect(() => {
+    if (!open) return;
+    const onEscape = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
+  }, [open, onClose]);
+
   // Keep the selection inside bounds when the list shrinks.
   useEffect(() => {
     setActiveIndex((i) => Math.min(i, Math.max(filtered.length - 1, 0)));
@@ -89,8 +103,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     } else if (e.key === 'Enter') {
       const cmd = filtered[activeIndex];
       if (cmd) runCommand(cmd);
-    } else if (e.key === 'Escape') {
-      onClose();
     }
   };
 

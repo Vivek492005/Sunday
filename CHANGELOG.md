@@ -8,6 +8,25 @@ Full release notes: [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
+## Unreleased
+
+**Sunday IDE: built-in language servers (TypeScript, Python)**
+- tsserver (TypeScript 5.9, through typescript-language-server 6.1) and
+  Pyright 1.1.414 ship with the desktop app and start with no setup. Errors,
+  completion, hover and go-to-definition now see the whole project, so an
+  import of a file that is not open no longer shows "Cannot find module".
+- Edits now reach the language server as you type (`didChange`); before, its
+  errors stayed as they were when the file was opened.
+- Completion, hover and go-to-definition send any pending edit first, so
+  they answer for the text as typed, not as it was 250 ms earlier.
+- Completion icons now match the item kind. LSP and Monaco number kinds
+  differently, and Monaco's Method is 0, which an old fallback turned into
+  plain text for every method.
+- Go-to-definition opens the target file at the right line.
+- Setting `builtinLanguageServers` (default on); a server in `lspServers`
+  still takes precedence. The installed app grows by about 50 MB.
+- Command palette: Escape now closes it wherever focus is.
+
 ## 2.2.0 — 2026-12-13
 
 Sunday's own desktop app for Windows, macOS and Linux, plus automatic

@@ -3,6 +3,7 @@
  * over context isolation. No Node access leaks into the renderer.
  */
 import { contextBridge, ipcRenderer } from 'electron';
+import { parseLspOwnsArg } from '../src/services/lspProtocol.js';
 
 export interface FsEntry {
   name: string;
@@ -65,9 +66,16 @@ export interface SundayAPI {
   };
   lsp: {
     start(language: string, command: string, args: string[], cwd: string): Promise<{ ok: boolean; error?: string }>;
+    /** Start a server that ships with Sunday (key: 'typescript' | 'python'). */
+    startBuiltin(
+      key: string,
+      cwd: string,
+    ): Promise<{ ok: boolean; error?: string; initializationOptions?: Record<string, unknown> }>;
     send(language: string, json: string): Promise<boolean>;
     stop(language: string): Promise<void>;
     onMessage(cb: (info: { language: string; payload: string }) => void): () => void;
+    /** Languages a language server answers for in this window (fixed at startup). */
+    ownedLanguages: string[];
   };
   git: {
     branch(dirPath: string): Promise<string | null>;
@@ -232,6 +240,8 @@ export interface SundaySettings {
   checkForUpdatesOnStartup: boolean;
   /** LSP servers: { "<monacoLanguageId>": ["command", ...args] } */
   lspServers: Record<string, string[]>;
+  /** Use the language servers that ship with Sunday (TS/JS, Python). */
+  builtinLanguageServers: boolean;
 }
 
 export interface GitFileChange {
@@ -742,6 +752,7 @@ const api: SundayAPI = {
   },
   lsp: {
     start: (language, command, args, cwd) => ipcRenderer.invoke('sunday:lsp:start', language, command, args, cwd),
+    startBuiltin: (key, cwd) => ipcRenderer.invoke('sunday:lsp:startBuiltin', key, cwd),
     send: (language, json) => ipcRenderer.invoke('sunday:lsp:send', language, json),
     stop: (language) => ipcRenderer.invoke('sunday:lsp:stop', language),
     onMessage: (cb) => {
@@ -749,6 +760,7 @@ const api: SundayAPI = {
       ipcRenderer.on('sunday:lsp:message', listener);
       return () => ipcRenderer.removeListener('sunday:lsp:message', listener);
     },
+    ownedLanguages: parseLspOwnsArg(process.argv),
   },
   git: {
     branch: (dirPath) => ipcRenderer.invoke('sunday:git:branch', dirPath),

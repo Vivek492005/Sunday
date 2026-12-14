@@ -109,6 +109,29 @@ const isDev = process.env.SUNDAY_DEV === '1';
 let mainWindow: BrowserWindow | null = null;
 let fsWatcher: FSWatcher | null = null;
 
+/** Where a bundled language server would launch from, or why it cannot. */
+function resolveBuiltin(key: string): ReturnType<typeof resolveBuiltinLaunch> {
+  const spec = builtinServerByKey(key);
+  if (!spec) return { ok: false, error: `unknown built-in language server: ${key}` };
+  const resolvePaths = createRequire(path.join(app.getAppPath(), 'package.json')).resolve.paths;
+  return resolveBuiltinLaunch(spec, {
+    packageDir: (pkg) => findPackageDir(pkg, (p) => resolvePaths(p) ?? [], existsSync),
+    execPath: process.execPath,
+    exists: existsSync,
+  });
+}
+
+/** Languages a server will own in the new window (see plannedLspLanguages). */
+function lspOwnedLanguagesAtStartup(): string[] {
+  let settings: { lspServers?: Record<string, string[]>; builtinLanguageServers?: boolean } = {};
+  try {
+    settings = JSON.parse(readFileSync(SETTINGS_FILE, 'utf-8'));
+  } catch {
+    // no settings yet: defaults apply
+  }
+  return plannedLspLanguages(settings, (key) => resolveBuiltin(key).ok);
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -128,6 +151,8 @@ function createWindow(): void {
       // Guest pages get NO preload and NO node access (see DesignMode.tsx
       // webpreferences attribute), so the guest is fully sandboxed.
       webviewTag: true,
+      // Read by preload once; Monaco needs it before its TypeScript mode starts.
+      additionalArguments: [`${LSP_OWNS_ARG}${lspOwnedLanguagesAtStartup().join(',')}`],
     },
   });
 
@@ -1677,6 +1702,10 @@ import {
   stopAllLspServers,
   setLspMessageListener,
 } from './lspManager.js';
+import { createRequire } from 'node:module';
+import { existsSync, readFileSync } from 'node:fs';
+import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
+import { LSP_OWNS_ARG, plannedLspLanguages } from '../src/services/lspProtocol.js';
 
 setLspMessageListener((language, payload) => {
   mainWindow?.webContents.send('sunday:lsp:message', { language, payload });
@@ -1685,6 +1714,14 @@ setLspMessageListener((language, payload) => {
 ipcMain.handle('sunday:lsp:start', (_e, language: string, command: string, args: string[], cwd: string) =>
   startLspServer(language, command, args, cwd),
 );
+// Built-in servers: the renderer names only a key; the command and script
+// come from builtinLanguageServers.ts, never from the renderer.
+ipcMain.handle('sunday:lsp:startBuiltin', (_e, key: string, cwd: string) => {
+  const res = resolveBuiltin(key);
+  if (!res.ok) return res;
+  const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, cwd, res.launch.env);
+  return started.ok ? { ok: true, initializationOptions: res.launch.initializationOptions } : started;
+});
 ipcMain.handle('sunday:lsp:send', (_e, language: string, json: string) => sendLspMessage(language, json));
 ipcMain.handle('sunday:lsp:stop', (_e, language: string) => {
   stopLspServer(language);
