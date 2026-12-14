@@ -8,13 +8,13 @@
  * daemonClient.ts spawns the daemon this way in the packaged app, where
  * process.execPath is the Electron binary (not Node.js).
  */
-import { app, BrowserWindow, ipcMain, dialog, shell, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import type { FSWatcher } from 'node:fs';
-import { execFile } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 
 // --- Daemon mode: run sundayd instead of the IDE ---
 // (Blocking promise prevents ALL IDE code below from running in daemon mode.)
@@ -1377,63 +1377,145 @@ ipcMain.handle('sunday:extensions:executeCommand', async (_e, id: string, args: 
   return extHostRpc('extHost/executeCommand', { id, args: args ?? [] });
 });
 
-// ---------------------------------------------------------------- debug IPC (Wave 3: minimal)
+// ---------------------------------------------------------------- debug IPC (js-debug over DAP)
 //
-// Breakpoints + launch + stop. Streams the child process output back to the
-// renderer. Full DAP (step over/into, variables, call stack via
-// vscode-debugprotocol + a debug adapter) is an explicit follow-up.
+// Breakpoints, stepping, call stack and variables through Microsoft's
+// js-debug (electron/debugManager.ts). The server and the debuggee run on a
+// real Node: `node` from PATH when installed, otherwise Electron's own Node
+// (ELECTRON_RUN_AS_NODE), so debugging works on machines without Node.
 
-let debugProc: UtilityProcess | null = null;
+let debugSession: DebugSession | null = null;
+let plainRun: ChildProcess | null = null;
 
-function killDebugProc(): void {
-  try {
-    debugProc?.kill();
-  } catch {
-    // already dead
-  }
-  debugProc = null;
+function jsDebugEntry(): string {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'js-debug', 'src', 'dapDebugServer.js')
+    : path.join(app.getAppPath(), 'vendor', 'js-debug', 'src', 'dapDebugServer.js');
 }
+
+function stopDebugSession(): void {
+  const s = debugSession;
+  debugSession = null;
+  void s?.stop();
+  try {
+    plainRun?.kill();
+  } catch {
+    // already gone
+  }
+  plainRun = null;
+}
+
+function sendDebugEvent(ev: DebugEvent): void {
+  mainWindow?.webContents.send('sunday:debug-event', ev);
+  if (ev.type === 'output') {
+    mainWindow?.webContents.send('sunday:debug-output', { stream: ev.category === 'stderr' ? 'stderr' : 'stdout', text: ev.text });
+  }
+  if (ev.type === 'terminated') {
+    mainWindow?.webContents.send('sunday:debug-exit', { exitCode: ev.error ? -1 : 0, error: ev.error });
+  }
+}
+
+/**
+ * "Run" on a machine without Node.js: the IDE binary as plain Node
+ * (ELECTRON_RUN_AS_NODE, as the language servers run). Not utilityProcess:
+ * that one stays alive after the program finishes, so the run never ended.
+ * No breakpoints in this mode.
+ */
+function runWithoutNode(cwd: string, program: string, args: string[]): void {
+  const proc = spawn(process.execPath, [path.resolve(cwd || '.', program), ...args], {
+    cwd: cwd || undefined,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', FORCE_COLOR: '0' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  proc.on('error', (err) => sendDebugEvent({ type: 'output', category: 'stderr', text: `${String(err)}\n` }));
+  plainRun = proc;
+  proc.stdout?.on('data', (d: Buffer) => sendDebugEvent({ type: 'output', category: 'stdout', text: d.toString('utf-8') }));
+  proc.stderr?.on('data', (d: Buffer) => sendDebugEvent({ type: 'output', category: 'stderr', text: d.toString('utf-8') }));
+  proc.on('exit', (code) => {
+    if (plainRun !== proc) return;
+    plainRun = null;
+    sendDebugEvent({ type: 'exited', exitCode: code ?? -1 });
+    sendDebugEvent({ type: 'terminated' });
+  });
+}
+
+/** Shown when Debug is pressed on a machine without Node.js. */
+const NEEDS_NODE_MESSAGE =
+  'Debugging needs Node.js, and none was found on PATH. Install it from https://nodejs.org and restart Sunday. "Run" works without it.';
 
 ipcMain.handle(
   'sunday:debug:launch',
-  async (_e, cwd: string, program: string, args: string[]): Promise<{ ok: boolean; error?: string }> => {
+  async (
+    _e,
+    cwd: string,
+    program: string,
+    args: string[],
+    opts?: { breakpoints?: BreakpointSet[]; noDebug?: boolean },
+  ): Promise<{ ok: boolean; error?: string; runtime?: string }> => {
     if (!program) return { ok: false, error: 'No program to launch' };
-    killDebugProc();
+    stopDebugSession();
+    // js-debug clears ELECTRON_RUN_AS_NODE for the program it starts, so it
+    // cannot use Electron as the Node runtime: it needs a real node.
+    const node = findOnPath('node');
+    if (!node) {
+      if (!opts?.noDebug) return { ok: false, error: NEEDS_NODE_MESSAGE };
+      try {
+        runWithoutNode(cwd, program, args ?? []);
+        return { ok: true, runtime: 'electron' };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    const session = new DebugSession({
+      serverEntry: jsDebugEntry(),
+      serverRuntime: process.execPath,
+      program,
+      cwd: cwd || undefined,
+      args: args ?? [],
+      breakpoints: opts?.breakpoints ?? [],
+      noDebug: !!opts?.noDebug,
+      runtimeExecutable: node,
+      // The IDE runs with it set for its child processes; the program must not.
+      runtimeEnv: { ELECTRON_RUN_AS_NODE: null },
+    });
+    debugSession = session;
+    session.on('event', (ev: DebugEvent) => {
+      sendDebugEvent(ev);
+      if (ev.type === 'terminated' && debugSession === session) debugSession = null;
+    });
     try {
-      // Headless Node via utilityProcess (NOT spawn(process.execPath) — that's
-      // the Electron binary in the packaged app and would open IDE windows).
-      const proc = utilityProcess.fork(program, [...(args ?? [])], {
-        cwd: cwd || undefined,
-        env: { ...process.env, FORCE_COLOR: '0' } as Record<string, string>,
-        stdio: 'pipe',
-      });
-      debugProc = proc;
-      proc.stdout?.on('data', (d: Buffer) => {
-        mainWindow?.webContents.send('sunday:debug-output', { stream: 'stdout', text: d.toString('utf-8') });
-      });
-      proc.stderr?.on('data', (d: Buffer) => {
-        mainWindow?.webContents.send('sunday:debug-output', { stream: 'stderr', text: d.toString('utf-8') });
-      });
-      proc.on('exit', (code) => {
-        if (debugProc === proc) debugProc = null;
-        mainWindow?.webContents.send('sunday:debug-exit', { exitCode: code ?? -1 });
-      });
-      proc.on('error', (err) => {
-        if (debugProc === proc) debugProc = null;
-        mainWindow?.webContents.send('sunday:debug-exit', { exitCode: -1, error: String(err) });
-      });
-      return { ok: true };
+      await session.start();
+      return { ok: true, runtime: 'node' };
     } catch (err) {
+      if (debugSession === session) debugSession = null;
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   },
 );
 
-ipcMain.handle('sunday:debug:stop', async () => {
-  killDebugProc();
+ipcMain.handle('sunday:debug:control', async (_e, cmd: DebugControl) => {
+  if (!['continue', 'next', 'stepIn', 'stepOut', 'pause'].includes(cmd)) return;
+  await debugSession?.control(cmd).catch(() => undefined);
 });
 
-app.on('before-quit', () => killDebugProc());
+ipcMain.handle('sunday:debug:variables', async (_e, ref: number): Promise<DebugVariable[]> => {
+  return (await debugSession?.variables(Number(ref)).catch(() => [])) ?? [];
+});
+
+ipcMain.handle('sunday:debug:frameVariables', async (_e, frameId: number) => {
+  return (await debugSession?.frameVariables(Number(frameId)).catch(() => null)) ?? { scope: '', variables: [] };
+});
+
+ipcMain.handle('sunday:debug:setBreakpoints', async (_e, file: string, lines: number[]) => {
+  await debugSession?.setBreakpoints(file, Array.isArray(lines) ? lines.map(Number) : []).catch(() => undefined);
+});
+
+ipcMain.handle('sunday:debug:stop', async () => {
+  stopDebugSession();
+});
+
+app.on('before-quit', () => stopDebugSession());
 
 // ---------------------------------------------------------------- smoke test
 
@@ -1706,6 +1788,7 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
 import { LSP_OWNS_ARG, plannedLspLanguages } from '../src/services/lspProtocol.js';
+import { DebugSession, findOnPath, type BreakpointSet, type DebugControl, type DebugEvent, type DebugVariable } from './debugManager.js';
 
 setLspMessageListener((language, payload) => {
   mainWindow?.webContents.send('sunday:lsp:message', { language, payload });

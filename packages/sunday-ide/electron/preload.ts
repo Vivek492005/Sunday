@@ -4,6 +4,7 @@
  */
 import { contextBridge, ipcRenderer } from 'electron';
 import { parseLspOwnsArg } from '../src/services/lspProtocol.js';
+import type { BreakpointSet, DebugControl, DebugEvent, DebugVariable } from './debugManager.js';
 
 export interface FsEntry {
   name: string;
@@ -107,7 +108,17 @@ export interface SundayAPI {
     onOutput(cb: (info: { method: string; name: string; value?: string }) => void): () => void;
   };
   debug: {
-    launch(cwd: string, program: string, args: string[]): Promise<{ ok: boolean; error?: string }>;
+    launch(
+      cwd: string,
+      program: string,
+      args: string[],
+      opts?: { breakpoints?: BreakpointSet[]; noDebug?: boolean },
+    ): Promise<{ ok: boolean; error?: string; runtime?: string }>;
+    control(cmd: DebugControl): Promise<void>;
+    variables(ref: number): Promise<DebugVariable[]>;
+    frameVariables(frameId: number): Promise<{ scope: string; variables: DebugVariable[] }>;
+    setBreakpoints(file: string, lines: number[]): Promise<void>;
+    onEvent(cb: (ev: DebugEvent) => void): () => void;
     stop(): Promise<void>;
     onOutput(cb: (info: { stream: 'stdout' | 'stderr'; text: string }) => void): () => void;
     onExit(cb: (info: { exitCode: number; error?: string }) => void): () => void;
@@ -800,7 +811,16 @@ const api: SundayAPI = {
     },
   },
   debug: {
-    launch: (cwd, program, args) => ipcRenderer.invoke('sunday:debug:launch', cwd, program, args),
+    launch: (cwd, program, args, opts) => ipcRenderer.invoke('sunday:debug:launch', cwd, program, args, opts),
+    control: (cmd) => ipcRenderer.invoke('sunday:debug:control', cmd),
+    variables: (ref) => ipcRenderer.invoke('sunday:debug:variables', ref),
+    frameVariables: (frameId) => ipcRenderer.invoke('sunday:debug:frameVariables', frameId),
+    setBreakpoints: (file, lines) => ipcRenderer.invoke('sunday:debug:setBreakpoints', file, lines),
+    onEvent: (cb) => {
+      const listener = (_e: unknown, ev: DebugEvent): void => cb(ev);
+      ipcRenderer.on('sunday:debug-event', listener);
+      return () => ipcRenderer.removeListener('sunday:debug-event', listener);
+    },
     stop: () => ipcRenderer.invoke('sunday:debug:stop'),
     onOutput: (cb) => {
       const listener = (_e: unknown, info: { stream: 'stdout' | 'stderr'; text: string }): void => cb(info);

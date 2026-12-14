@@ -1,0 +1,386 @@
+/**
+ * Real debugging through Microsoft's js-debug (the DAP server VS Code uses).
+ *
+ * Flow, checked against js-debug 1.151.0:
+ *   1. Start `dapDebugServer.js 0 127.0.0.1` on Electron's Node; it prints
+ *      the port it picked.
+ *   2. Parent connection: initialize → launch (pwa-node). On `initialized`
+ *      send configurationDone.
+ *   3. js-debug asks for a child session with a reverse `startDebugging`
+ *      request. We open a second connection: initialize → launch with the
+ *      configuration it gave us. On the child's first `initialized` we send
+ *      the breakpoints, then configurationDone.
+ *   4. The child connection carries stopped / continued / output / exited /
+ *      terminated; all stepping and inspection requests go to it.
+ *
+ * No Electron imports: main.ts passes in paths and a sink for events, so the
+ * live test drives this class against the real js-debug without Electron.
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { existsSync } from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { DapConnection, type DapMessage } from './dapConnection.js';
+
+export interface DebugFrame {
+  id: number;
+  name: string;
+  path: string | null;
+  line: number;
+  column: number;
+}
+
+export interface DebugVariable {
+  name: string;
+  value: string;
+  type?: string;
+  /** > 0 when the value has children (objects, arrays). */
+  variablesReference: number;
+}
+
+export type DebugEvent =
+  | { type: 'output'; category: 'stdout' | 'stderr' | 'console'; text: string }
+  | { type: 'stopped'; reason: string; threadId: number; frames: DebugFrame[]; scope: string; variables: DebugVariable[] }
+  | { type: 'continued' }
+  | { type: 'exited'; exitCode: number }
+  | { type: 'terminated'; error?: string };
+
+export interface BreakpointSet {
+  path: string;
+  lines: number[];
+}
+
+export interface DebugLaunchOptions {
+  /** js-debug's src/dapDebugServer.js. */
+  serverEntry: string;
+  /** Executable that runs the server (Electron with ELECTRON_RUN_AS_NODE, or node). */
+  serverRuntime: string;
+  program: string;
+  cwd?: string;
+  args?: string[];
+  breakpoints?: BreakpointSet[];
+  /** Node used for the debuggee; default is js-debug's own choice (`node` on PATH). */
+  runtimeExecutable?: string;
+  /** Extra environment for the debuggee. A null value removes the variable. */
+  runtimeEnv?: Record<string, string | null>;
+  noDebug?: boolean;
+}
+
+export type DebugControl = 'continue' | 'next' | 'stepIn' | 'stepOut' | 'pause';
+
+/** Windows drive letters come back lower-case from js-debug; editors use upper. */
+export function normalizeDebugPath(p: string | undefined | null): string | null {
+  if (!p) return null;
+  return /^[a-z]:[\\/]/.test(p) ? p[0].toUpperCase() + p.slice(1) : p;
+}
+
+/**
+ * Finds an executable on PATH without running a shell. Returns null when it
+ * is not there (common on machines without Node installed).
+ */
+export function findOnPath(
+  name: string,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  exists: (p: string) => boolean = existsSync,
+): string | null {
+  const sep = platform === 'win32' ? ';' : ':';
+  const dirs = (env.PATH ?? env.Path ?? '').split(sep).filter(Boolean);
+  const exts = platform === 'win32' ? (env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';').filter(Boolean) : [''];
+  const join = platform === 'win32' ? path.win32.join : path.posix.join;
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const candidate = join(dir.replace(/^"|"$/g, ''), name + ext.toLowerCase());
+      if (exists(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+const LISTENING = /Debug server listening at ([\d.]+):(\d+)/;
+
+/** The error line js-debug printed before it died, if any. */
+export function serverErrorMessage(stderr: string): string | null {
+  const m = /Error\]?:\s*([^\r\n]+)/.exec(stderr);
+  return m ? m[1].trim() : null;
+}
+
+function startServer(runtime: string, entry: string): Promise<{ proc: ChildProcess; port: number }> {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(runtime, [entry, '0', '127.0.0.1'], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    let out = '';
+    const timer = setTimeout(() => fail(new Error('js-debug did not start within 15 s')), 15_000);
+    const fail = (err: Error): void => {
+      clearTimeout(timer);
+      try {
+        proc.kill();
+      } catch {
+        // already gone
+      }
+      reject(err);
+    };
+    proc.stdout?.on('data', (d: Buffer) => {
+      out += d.toString('utf8');
+      const m = LISTENING.exec(out);
+      if (m) {
+        clearTimeout(timer);
+        resolve({ proc, port: Number(m[2]) });
+      }
+    });
+    proc.stderr?.on('data', (d: Buffer) => {
+      out += d.toString('utf8');
+    });
+    proc.on('error', (err) => fail(err));
+    proc.on('exit', (code) => fail(new Error(`js-debug exited (${code}) before listening: ${out.trim().slice(0, 300)}`)));
+  });
+}
+
+function connect(port: number): Promise<DapConnection> {
+  return new Promise((resolve, reject) => {
+    const sock = net.connect({ host: '127.0.0.1', port });
+    sock.once('connect', () => resolve(new DapConnection(sock)));
+    sock.once('error', reject);
+  });
+}
+
+const INITIALIZE_ARGS = {
+  clientID: 'sunday',
+  clientName: 'Sunday',
+  adapterID: 'pwa-node',
+  pathFormat: 'path',
+  linesStartAt1: true,
+  columnsStartAt1: true,
+  supportsVariableType: true,
+  supportsRunInTerminalRequest: false,
+  supportsStartDebuggingRequest: true,
+  locale: 'en',
+};
+
+/**
+ * One debugging run. Emits 'event' (DebugEvent). After 'terminated' the
+ * session is finished and every method is a no-op.
+ */
+export class DebugSession extends EventEmitter {
+  private server: ChildProcess | null = null;
+  private parent: DapConnection | null = null;
+  private child: DapConnection | null = null;
+  private breakpoints = new Map<string, number[]>();
+  private threadId = 0;
+  private stoppedFrame: number | null = null;
+  private finished = false;
+  private stopping = false;
+  private serverStderr = '';
+
+  constructor(private readonly opts: DebugLaunchOptions) {
+    super();
+    for (const bp of opts.breakpoints ?? []) this.breakpoints.set(path.normalize(bp.path), [...bp.lines]);
+  }
+
+  get isRunning(): boolean {
+    return !this.finished;
+  }
+
+  async start(): Promise<void> {
+    const { opts } = this;
+    if (!existsSync(opts.serverEntry)) throw new Error(`js-debug is not installed (${opts.serverEntry} missing)`);
+    const { proc, port } = await startServer(opts.serverRuntime, opts.serverEntry);
+    this.server = proc;
+    proc.stderr?.on('data', (d: Buffer) => {
+      this.serverStderr = (this.serverStderr + d.toString('utf8')).slice(-4000);
+    });
+    proc.on('exit', () => this.finishUnexpected());
+
+    const parent = await connect(port);
+    this.parent = parent;
+    parent.on('event', (e: DapMessage) => {
+      // The program's own stdout/stderr arrive on the parent connection
+      // (js-debug owns the process); console API output on the child.
+      if (e.event === 'output') this.onOutput(e);
+      if (e.event === 'initialized') void parent.request('configurationDone').catch(() => undefined);
+      if (e.event === 'terminated' && !this.child) this.finish();
+    });
+    parent.on('close', () => {
+      if (!this.child) this.finishUnexpected();
+    });
+    parent.onReverseRequest('startDebugging', async (args) => {
+      await this.openChild(port, (args.configuration ?? {}) as Record<string, unknown>);
+      return {};
+    });
+
+    await parent.request('initialize', INITIALIZE_ARGS);
+    const config: Record<string, unknown> = {
+      type: 'pwa-node',
+      request: 'launch',
+      name: 'Sunday',
+      program: path.resolve(opts.cwd ?? '.', opts.program),
+      cwd: opts.cwd || path.dirname(path.resolve(opts.program)),
+      args: opts.args ?? [],
+      console: 'internalConsole',
+      outputCapture: 'std',
+      noDebug: !!opts.noDebug,
+      skipFiles: ['<node_internals>/**'],
+    };
+    if (opts.runtimeExecutable) config.runtimeExecutable = opts.runtimeExecutable;
+    if (opts.runtimeEnv) config.env = opts.runtimeEnv;
+    // The launch response only arrives once the child session is set up, so
+    // do not await it here: a stuck launch must not block stop().
+    parent.request('launch', config, 60_000).catch((err: Error) => this.finishUnexpected(err.message));
+  }
+
+  private async openChild(port: number, configuration: Record<string, unknown>): Promise<void> {
+    const child = await connect(port);
+    this.child = child;
+    let configured = false;
+    child.on('event', (e: DapMessage) => void this.onChildEvent(child, e, () => {
+      if (configured) return false;
+      configured = true;
+      return true;
+    }));
+    child.on('close', () => this.finishUnexpected());
+    await child.request('initialize', INITIALIZE_ARGS);
+    child.request('launch', configuration, 60_000).catch((err: Error) => this.finishUnexpected(err.message));
+  }
+
+  private async onChildEvent(child: DapConnection, e: DapMessage, firstInit: () => boolean): Promise<void> {
+    const body = (e.body ?? {}) as Record<string, unknown>;
+    switch (e.event) {
+      case 'initialized':
+        // js-debug sends this twice; configure once.
+        if (!firstInit()) return;
+        for (const [file, lines] of this.breakpoints) await this.sendBreakpoints(child, file, lines);
+        await child.request('configurationDone').catch(() => undefined);
+        return;
+      case 'output':
+        this.onOutput(e);
+        return;
+      case 'stopped':
+        await this.onStopped(child, String(body.reason ?? 'pause'), Number(body.threadId ?? 0));
+        return;
+      case 'continued':
+        this.stoppedFrame = null;
+        this.emitEvent({ type: 'continued' });
+        return;
+      case 'exited':
+        this.emitEvent({ type: 'exited', exitCode: Number(body.exitCode ?? 0) });
+        return;
+      case 'terminated':
+        this.finish();
+        return;
+      default:
+    }
+  }
+
+  private onOutput(e: DapMessage): void {
+    const body = (e.body ?? {}) as Record<string, unknown>;
+    const category = String(body.category ?? 'console');
+    if (category === 'telemetry') return;
+    const text = String(body.output ?? '');
+    if (!text) return;
+    this.emitEvent({ type: 'output', category: category === 'stdout' || category === 'stderr' ? category : 'console', text });
+  }
+
+  private async onStopped(child: DapConnection, reason: string, threadId: number): Promise<void> {
+    this.threadId = threadId;
+    try {
+      const st = await child.request<{ stackFrames?: Array<Record<string, unknown>> }>('stackTrace', { threadId, startFrame: 0, levels: 30 });
+      const frames: DebugFrame[] = (st.stackFrames ?? []).map((f) => ({
+        id: Number(f.id),
+        name: String(f.name ?? ''),
+        path: normalizeDebugPath((f.source as { path?: string } | undefined)?.path),
+        line: Number(f.line ?? 0),
+        column: Number(f.column ?? 0),
+      }));
+      const top = frames[0];
+      this.stoppedFrame = top ? top.id : null;
+      const { scope, variables } = top ? await this.frameVariables(top.id) : { scope: '', variables: [] };
+      this.emitEvent({ type: 'stopped', reason, threadId, frames, scope, variables });
+    } catch (err) {
+      this.emitEvent({ type: 'stopped', reason, threadId, frames: [], scope: '', variables: [] });
+      this.emitEvent({ type: 'output', category: 'console', text: `Could not read the paused state: ${String(err)}\n` });
+    }
+  }
+
+  /** Variables of the first cheap scope (Local) of a frame on the paused stack. */
+  async frameVariables(frameId: number): Promise<{ scope: string; variables: DebugVariable[] }> {
+    if (!this.child || this.finished) return { scope: '', variables: [] };
+    const sc = await this.child.request<{ scopes?: Array<Record<string, unknown>> }>('scopes', { frameId });
+    const first = (sc.scopes ?? []).find((s) => !s.expensive) ?? sc.scopes?.[0];
+    if (!first) return { scope: '', variables: [] };
+    return { scope: String(first.name ?? ''), variables: await this.variables(Number(first.variablesReference)) };
+  }
+
+  async variables(variablesReference: number): Promise<DebugVariable[]> {
+    if (!this.child || this.finished || !variablesReference) return [];
+    const res = await this.child.request<{ variables?: Array<Record<string, unknown>> }>('variables', { variablesReference });
+    return (res.variables ?? []).map((v) => ({
+      name: String(v.name ?? ''),
+      value: String(v.value ?? ''),
+      type: v.type === undefined ? undefined : String(v.type),
+      variablesReference: Number(v.variablesReference ?? 0),
+    }));
+  }
+
+  async control(cmd: DebugControl): Promise<void> {
+    if (!this.child || this.finished) return;
+    await this.child.request(cmd, { threadId: this.threadId });
+  }
+
+  /** Replaces the breakpoints of one file; applied live when a session runs. */
+  async setBreakpoints(file: string, lines: number[]): Promise<void> {
+    const key = path.normalize(file);
+    this.breakpoints.set(key, [...lines]);
+    if (this.child && !this.finished) await this.sendBreakpoints(this.child, key, lines);
+  }
+
+  private async sendBreakpoints(conn: DapConnection, file: string, lines: number[]): Promise<void> {
+    await conn
+      .request('setBreakpoints', { source: { path: file }, breakpoints: lines.map((line) => ({ line })), lines })
+      .catch(() => undefined);
+  }
+
+  async stop(): Promise<void> {
+    if (this.finished) return;
+    this.stopping = true;
+    const conn = this.child ?? this.parent;
+    await conn?.request('disconnect', { terminateDebuggee: true }, 3_000).catch(() => undefined);
+    this.finish();
+  }
+
+  get pausedFrameId(): number | null {
+    return this.stoppedFrame;
+  }
+
+  private emitEvent(e: DebugEvent): void {
+    if (!this.finished) this.emit('event', e);
+  }
+
+  /**
+   * A connection or the server went away without a terminated event. Give
+   * the server a moment to print why, then end with that as the error.
+   */
+  private finishUnexpected(fallback?: string): void {
+    if (this.finished || this.stopping) {
+      this.finish();
+      return;
+    }
+    setTimeout(() => this.finish(serverErrorMessage(this.serverStderr) ?? fallback), 300).unref?.();
+  }
+
+  private finish(error?: string): void {
+    if (this.finished) return;
+    this.emit('event', error ? { type: 'terminated', error } : { type: 'terminated' });
+    this.finished = true;
+    this.child?.close();
+    this.parent?.close();
+    try {
+      this.server?.kill();
+    } catch {
+      // already gone
+    }
+  }
+}

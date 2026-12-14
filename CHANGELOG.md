@@ -10,6 +10,23 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ## Unreleased
 
+**Sunday IDE: real JavaScript debugging (js-debug)**
+- Run & Debug now uses Microsoft's js-debug, the debugger VS Code uses,
+  over the Debug Adapter Protocol. Programs stop at gutter breakpoints;
+  continue, pause, step over / into / out (F5, F10, F11, Shift+F11; Shift+F5
+  stops); call stack; expandable variables; the paused line is highlighted
+  and its file opens. Breakpoints changed during a run apply at once.
+- "Run" starts a program without stopping at breakpoints.
+- js-debug 1.151.0 (MIT) is fetched at build time, pinned by SHA-256, and
+  ships with the app (2.7 MB).
+- Debugging needs Node.js on PATH; without it, Debug says so and Run uses
+  Sunday's own Node.
+- Fixed: Run never ended. The old runner used Electron's utilityProcess,
+  which stays alive after the program finishes, so the panel stayed on
+  "Running…".
+- If the debugger fails, the panel now shows its error instead of a silent
+  "session ended".
+
 **Sunday IDE: built-in language servers (TypeScript, Python)**
 - tsserver (TypeScript 5.9, through typescript-language-server 6.1) and
   Pyright 1.1.414 ship with the desktop app and start with no setup. Errors,

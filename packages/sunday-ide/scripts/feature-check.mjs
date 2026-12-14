@@ -28,6 +28,9 @@ import { fileURLToPath } from 'node:url';
 
 const IDE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const KEEP = process.argv.includes('--keep');
+// Launch the app with no `node` on PATH (a machine without Node.js): Debug
+// must say Node.js is needed, and Run must fall back to Sunday's own Node.
+const NO_NODE = process.argv.includes('--no-node-on-path');
 const TOKEN = 'FEATURECHECK_TOKEN_93a1';
 const EDIT = 'edited-by-feature-check';
 const RENDERER_PORT = 9339;
@@ -52,6 +55,10 @@ writeFileSync(join(ws, 'tsconfig.json'), JSON.stringify({ compilerOptions: { str
 writeFileSync(join(ws, 'src', 'util.ts'), "export function greet(name: string): string {\n  return 'hi ' + name;\n}\n");
 writeFileSync(join(ws, 'src', 'main.ts'), "import { greet } from './util';\nconst n: number = greet('x');\nexport { n };\n");
 writeFileSync(join(ws, 'calc.py'), 'def add(a: int, b: int) -> int:\n    return a + b\n\nlabel: str = add(1, 2)\n');
+writeFileSync(
+  join(ws, 'calc.js'),
+  "function double(n) {\n  const twice = n * 2;\n  return twice;\n}\nconst total = double(21);\nconsole.log('FC_DEBUG_' + total);\n",
+);
 writeFileSync(join(ws, 'CLAUDE.md'), '# Project rules\n\n- Prefer small functions.\n');
 const git = (...args) =>
   execFileSync('git', ['-c', 'user.name=feature-check', '-c', 'user.email=fc@example.invalid', ...args], {
@@ -92,6 +99,13 @@ const env = {
   LOCALAPPDATA: join(home, 'AppData', 'Local'),
   XDG_CONFIG_HOME: join(home, '.config'),
 };
+if (NO_NODE) {
+  const sep = process.platform === 'win32' ? ';' : ':';
+  const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+  const names = process.platform === 'win32' ? ['node.exe', 'node.cmd'] : ['node'];
+  env[pathKey] = (env[pathKey] ?? '').split(sep).filter((d) => d && !names.some((n) => existsSync(join(d.replace(/^"|"$/g, ''), n)))).join(sep);
+  console.log('Launching with no node on PATH');
+}
 // Chromium crashes at startup (0x80000003) if these folders do not exist yet.
 for (const d of [env.APPDATA, env.LOCALAPPDATA, env.XDG_CONFIG_HOME]) mkdirSync(d, { recursive: true });
 // A packaged app carries its own code, so it takes no app-folder argument.
@@ -432,6 +446,64 @@ try {
     await p.kill('fc'); off(); return buf.includes('FC_PTY_OK') ? 'ok' : 'no output: ' + buf.slice(-120);
   })()`);
   record('terminal runs a command', ptyOut === 'ok', ptyOut === 'ok' ? '' : String(ptyOut));
+
+  // 10b–d. Debugging through js-debug, driven like a user: gutter
+  // breakpoint, Debug button, paused line + variables, F10, Continue.
+  await clickRail('Explorer');
+  await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').includes('calc.js'))`);
+  await clickText('.sunday-tree-row', 'calc.js');
+  await waitFor(`[...document.querySelectorAll('.monaco-editor .view-line')].some((l) => (l.textContent || '').includes('twice'))`, 12000);
+  const gutter = await evaluate(`(() => {
+    const line = [...document.querySelectorAll('.monaco-editor .view-line')].find((l) => { const t = l.textContent || ''; return t.includes('const') && t.includes('twice'); });
+    const glyph = document.querySelector('.monaco-editor .margin .glyph-margin') || document.querySelector('.monaco-editor .margin');
+    if (!line || !glyph) return null;
+    const l = line.getBoundingClientRect(); const g = glyph.getBoundingClientRect();
+    return { x: g.left + 8, y: l.top + l.height / 2 }; })()`);
+  if (gutter) {
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await page.send('Input.dispatchMouseEvent', { type, x: gutter.x, y: gutter.y, button: 'left', clickCount: 1 });
+    }
+  }
+  const bpShown = await waitFor(`!!document.querySelector('.monaco-editor .sunday-bp-glyph')`, 3000);
+  await clickRail('Run & Debug');
+  await waitFor(`!!document.querySelector('.sunday-debug-input')`);
+  await clickAt('.sunday-debug-input');
+  await page.send('Input.insertText', { text: 'calc.js' });
+  if (NO_NODE) {
+    // Without Node.js: Debug explains what is missing; Run still works.
+    await clickAt('.sunday-debug-run');
+    const explained = await waitFor(`((document.querySelector('.sunday-debug-error') || {}).textContent || '').includes('Debugging needs Node.js')`, 10000);
+    record('without Node.js, Debug says Node.js is needed', explained, explained ? '' : (await evaluate(`(document.querySelector('.sunday-debug-root') || {}).textContent || ''`)).slice(0, 300));
+    await clickAt('.sunday-debug-run-nodebug');
+    const ran = await waitFor(`(() => { const c = document.querySelector('.sunday-debug-console'); const st = document.querySelector('.sunday-debug-status');
+      return !!c && c.textContent.includes('FC_DEBUG_42') && c.textContent.includes("Sunday's built-in Node.js") && !!st && st.textContent === 'Idle'; })()`, 20000);
+    record('without Node.js, Run uses the built-in Node', ran, ran ? '' : await evaluate(`(document.querySelector('.sunday-debug-console') || {}).textContent || ''`));
+  } else {
+  await clickAt('.sunday-debug-run');
+  const varValue = (name) => `(() => { const r = document.querySelector('.sunday-debug-var[data-name="${name}"] .var-value'); return r ? r.textContent : null; })()`;
+  const paused = await waitFor(`!!document.querySelector('.monaco-editor .sunday-paused-line') && ${varValue('n')} === '21'`, 30000);
+  const debugText = () => evaluate(`(document.querySelector('.sunday-debug-root') || {}).textContent || ''`);
+  record(
+    'debugger stops at a gutter breakpoint and shows variables',
+    bpShown && paused,
+    bpShown ? (paused ? '' : (await debugText()).slice(0, 300)) : 'no breakpoint glyph after the gutter click',
+  );
+
+  await key('F10', 'F10', 121);
+  const stepped = await waitFor(`${varValue('twice')} === '42' && (document.querySelector('.sunday-debug-frame.active .frame-loc') || {}).textContent === 'calc.js:3'`, 15000);
+  record('F10 steps over and the variables update', stepped, stepped ? '' : (await debugText()).slice(0, 300));
+
+  await clickAt('.sunday-debug-toolbar .dbg-tool[aria-label="Continue"]');
+  const ranOut = await waitFor(`(() => { const c = document.querySelector('.sunday-debug-console'); const s = document.querySelector('.sunday-debug-status');
+    return !!c && c.textContent.includes('FC_DEBUG_42') && !!s && s.textContent === 'Idle'; })()`, 20000);
+  const consoleText = await evaluate(`(document.querySelector('.sunday-debug-console') || {}).textContent || ''`);
+  const wantRuntime = 'Node.js from PATH';
+  record(
+    'continue runs to the end and the output appears',
+    ranOut && consoleText.includes(wantRuntime),
+    ranOut ? (consoleText.includes(wantRuntime) ? '' : `expected "${wantRuntime}" in: ${consoleText.slice(0, 200)}`) : consoleText.slice(-300),
+  );
+  }
 
   // 11. Importer finds CLAUDE.md and plans an AGENTS.md (dry run, nothing written)
   const imp = await evaluate(`(async () => { const d = await window.sunday.importer.detect(${JSON.stringify(ws)});

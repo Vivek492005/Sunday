@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { findOnPath, normalizeDebugPath, serverErrorMessage } from './debugManager.js';
+
+describe('normalizeDebugPath', () => {
+  it('upper-cases a Windows drive letter so paths match the editor', () => {
+    expect(normalizeDebugPath('e:\\proj\\app.js')).toBe('E:\\proj\\app.js');
+    expect(normalizeDebugPath('c:/proj/app.js')).toBe('C:/proj/app.js');
+  });
+  it('leaves other paths alone and maps empty to null', () => {
+    expect(normalizeDebugPath('/home/u/app.js')).toBe('/home/u/app.js');
+    expect(normalizeDebugPath('D:\\x.js')).toBe('D:\\x.js');
+    expect(normalizeDebugPath(undefined)).toBeNull();
+    expect(normalizeDebugPath('')).toBeNull();
+  });
+});
+
+describe('findOnPath', () => {
+  it('finds node.exe through PATHEXT on Windows', () => {
+    const files = new Set(['C:\\tools\\node.exe']);
+    const env = { PATH: 'C:\\empty;"C:\\tools"', PATHEXT: '.COM;.EXE' };
+    expect(findOnPath('node', env, 'win32', (p) => files.has(p))).toBe('C:\\tools\\node.exe');
+  });
+  it('reads Path when PATH is not set (Windows spelling)', () => {
+    const files = new Set(['C:\\n\\node.exe']);
+    expect(findOnPath('node', { Path: 'C:\\n' }, 'win32', (p) => files.has(p))).toBe('C:\\n\\node.exe');
+  });
+  it('finds a bare name on POSIX', () => {
+    const files = new Set(['/usr/local/bin/node']);
+    expect(findOnPath('node', { PATH: '/usr/bin:/usr/local/bin' }, 'linux', (p) => files.has(p))).toBe('/usr/local/bin/node');
+  });
+  it('returns null when it is not installed', () => {
+    expect(findOnPath('node', { PATH: '/usr/bin' }, 'linux', () => false)).toBeNull();
+    expect(findOnPath('node', {}, 'win32', () => true)).toBeNull();
+  });
+});
+
+describe('serverErrorMessage', () => {
+  it('pulls the message out of js-debug\'s crash output', () => {
+    const stderr = 'q [Error]: Can\'t find Node.js binary "node": path does not exist. Make sure Node.js is installed\r\n    at foo (x.js:1:1)\n';
+    expect(serverErrorMessage(stderr)).toBe('Can\'t find Node.js binary "node": path does not exist. Make sure Node.js is installed');
+  });
+  it('returns null when nothing looks like an error', () => {
+    expect(serverErrorMessage('Debug server listening at 127.0.0.1:5000\n')).toBeNull();
+  });
+});

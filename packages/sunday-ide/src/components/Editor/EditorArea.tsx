@@ -12,6 +12,12 @@ import {
   toggleBreakpoint,
   getBreakpoints,
   onBreakpointsChanged,
+  debugKeyCommand,
+  debugService,
+  getDebugSession,
+  onDebugSessionChanged,
+  pausedLocation,
+  sameDebugPath,
 } from '../../services/debugService';
 import {
   configureLsp,
@@ -89,6 +95,9 @@ export function EditorArea() {
   const activePathRef = useRef<string | null>(null);
   const rootFolderRef = useRef<string | null>(null);
   const bpDecorationsRef = useRef<string[]>([]);
+  const pausedDecorationsRef = useRef<string[]>([]);
+  const openFilesRef = useRef<string[]>([]);
+  openFilesRef.current = state.openFiles.map((f) => f.path);
   const pendingRevealRef = useRef<{ path: string; at?: monaco.IRange | monaco.IPosition } | null>(null);
   const lspSettingsRef = useRef<{ servers: Record<string, string[]>; builtin: boolean }>({
     servers: {},
@@ -230,6 +239,18 @@ export function EditorArea() {
     };
     window.addEventListener('sunday:reveal-line', onReveal);
 
+    // Debug keys, only while a session runs (capture: before Monaco).
+    const onDebugKey = (ev: KeyboardEvent) => {
+      if (getDebugSession().status === 'idle') return;
+      const cmd = debugKeyCommand(ev);
+      if (!cmd) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (cmd === 'stop') void debugService.stop().catch(() => undefined);
+      else void debugService.control(cmd).catch(() => undefined);
+    };
+    window.addEventListener('keydown', onDebugKey, true);
+
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('sunday:editor-find', onFind);
@@ -237,6 +258,7 @@ export function EditorArea() {
       window.removeEventListener('sunday:editor-goto-line', onGotoLine);
       window.removeEventListener(SETTINGS_APPLIED_EVENT, onSettings);
       window.removeEventListener('sunday:reveal-line', onReveal);
+      window.removeEventListener('keydown', onDebugKey, true);
       openerDisp.dispose();
       mouseDisp.dispose();
       modelsRef.current.forEach((e) => e.model.dispose());
@@ -366,6 +388,48 @@ export function EditorArea() {
     paint();
     return onBreakpointsChanged(paint);
   }, [state.activePath]);
+
+  // Debugger paused: highlight the line, opening its file when needed.
+  useEffect(() => {
+    let lastShown = '';
+    const paint = () => {
+      const ed = editorRef.current;
+      if (!ed) return;
+      const at = pausedLocation(getDebugSession());
+      const here = at && sameDebugPath(at.path, activePathRef.current);
+      pausedDecorationsRef.current = ed.deltaDecorations(
+        pausedDecorationsRef.current,
+        here && at
+          ? [
+              {
+                range: new monaco.Range(at.line, 1, at.line, 1),
+                options: {
+                  isWholeLine: true,
+                  className: 'sunday-paused-line',
+                  glyphMarginClassName: 'sunday-paused-glyph',
+                  stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+                },
+              },
+            ]
+          : [],
+      );
+      const key = at ? `${at.path}:${at.line}` : '';
+      if (!at || key === lastShown) return;
+      lastShown = key;
+      if (here) {
+        ed.revealLineInCenterIfOutsideViewport(at.line);
+      } else {
+        const open = openFilesRef.current.find((p) => sameDebugPath(p, at.path));
+        const target = open ?? at.path;
+        dispatch({ type: 'OPEN_FILE', path: target });
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('sunday:reveal-line', { detail: { filePath: target, line: at.line } }));
+        }, 150);
+      }
+    };
+    paint();
+    return onDebugSessionChanged(paint);
+  }, [state.activePath, dispatch]);
 
   const closeTab = (e: React.MouseEvent, path: string) => {
     e.stopPropagation();

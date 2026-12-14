@@ -1,0 +1,167 @@
+/**
+ * Drives the real js-debug (vendor/js-debug, fetched by `pnpm test`) through
+ * a whole session: breakpoint, variables, step, live breakpoint change,
+ * continue, program output and the end of the run.
+ */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
+import { DebugSession, type DebugEvent } from './debugManager.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const serverEntry = path.resolve(here, '..', 'vendor', 'js-debug', 'src', 'dapDebugServer.js');
+const dir = mkdtempSync(path.join(tmpdir(), 'sunday-dap-'));
+const program = path.join(dir, 'calc.js');
+writeFileSync(
+  program,
+  [
+    'function double(n) {', // 1
+    '  const twice = n * 2;', // 2
+    '  return twice;', // 3
+    '}', // 4
+    'const a = 21;', // 5
+    'const b = double(a);', // 6
+    "console.log('answer', b);", // 7
+    "console.error('done');", // 8
+    '',
+  ].join('\n'),
+);
+
+afterAll(async () => {
+  await new Promise((r) => setTimeout(r, 500));
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+});
+
+/** Collects events and lets a test wait for the next one of a type. */
+function recorder(session: DebugSession) {
+  const seen: DebugEvent[] = [];
+  const waiters: Array<{ type: DebugEvent['type']; from: number; resolve: (e: DebugEvent) => void }> = [];
+  session.on('event', (e: DebugEvent) => {
+    seen.push(e);
+    for (const w of [...waiters]) {
+      if (w.type === e.type) {
+        waiters.splice(waiters.indexOf(w), 1);
+        w.resolve(e);
+      }
+    }
+  });
+  return {
+    seen,
+    next<T extends DebugEvent['type']>(type: T, ms = 20_000): Promise<Extract<DebugEvent, { type: T }>> {
+      return new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error(`no ${type} event in ${ms} ms; saw ${seen.map((s) => s.type).join(',')}`)), ms);
+        waiters.push({ type, from: seen.length, resolve: (e) => (clearTimeout(t), resolve(e as Extract<DebugEvent, { type: T }>)) });
+      });
+    },
+    output: () => seen.filter((e): e is Extract<DebugEvent, { type: 'output' }> => e.type === 'output').map((e) => e.text).join(''),
+  };
+}
+
+describe('js-debug session (live)', () => {
+  it('stops at a breakpoint, shows variables, steps, and runs to the end', async () => {
+    const session = new DebugSession({
+      serverEntry,
+      serverRuntime: process.execPath,
+      program,
+      cwd: dir,
+      runtimeExecutable: process.execPath,
+      breakpoints: [{ path: program, lines: [2] }],
+    });
+    const rec = recorder(session);
+    try {
+      const stoppedP = rec.next('stopped');
+      await session.start();
+      const stopped = await stoppedP;
+      expect(stopped.reason).toBe('breakpoint');
+      expect(stopped.frames[0].line).toBe(2);
+      expect(stopped.frames[0].name).toContain('double');
+      expect(path.normalize(stopped.frames[0].path ?? '').toLowerCase()).toBe(path.normalize(program).toLowerCase());
+      // The caller is on the stack too.
+      expect(stopped.frames.some((f) => f.line === 6)).toBe(true);
+      expect(stopped.variables.find((v) => v.name === 'n')?.value).toBe('21');
+
+      // Step over line 2: `twice` now has its value.
+      const afterStep = rec.next('stopped');
+      await session.control('next');
+      const stepped = await afterStep;
+      expect(stepped.frames[0].line).toBe(3);
+      expect(stepped.variables.find((v) => v.name === 'twice')?.value).toBe('42');
+
+      // Add a breakpoint on line 8 while running, then continue onto it.
+      await session.setBreakpoints(program, [2, 8]);
+      const atEight = rec.next('stopped');
+      await session.control('continue');
+      expect((await atEight).frames[0].line).toBe(8);
+      // Printed once: not echoed on both connections.
+      expect(rec.output().split('answer 42').length - 1).toBe(1);
+
+      const ended = rec.next('terminated');
+      await session.control('continue');
+      await ended;
+      expect(rec.output()).toContain('done');
+      expect(session.isRunning).toBe(false);
+    } finally {
+      await session.stop();
+    }
+  }, 60_000);
+
+  it('stop() ends a paused session and cleans up', async () => {
+    const session = new DebugSession({
+      serverEntry,
+      serverRuntime: process.execPath,
+      program,
+      cwd: dir,
+      runtimeExecutable: process.execPath,
+      breakpoints: [{ path: program, lines: [5] }],
+    });
+    const rec = recorder(session);
+    const stoppedP = rec.next('stopped');
+    await session.start();
+    expect((await stoppedP).frames[0].line).toBe(5);
+    const ended = rec.next('terminated');
+    await session.stop();
+    await ended;
+    expect(session.isRunning).toBe(false);
+    expect(rec.output()).not.toContain('answer');
+  }, 60_000);
+
+  it('noDebug runs straight through, ignoring breakpoints', async () => {
+    const session = new DebugSession({
+      serverEntry,
+      serverRuntime: process.execPath,
+      program,
+      cwd: dir,
+      runtimeExecutable: process.execPath,
+      breakpoints: [{ path: program, lines: [2] }],
+      noDebug: true,
+    });
+    const rec = recorder(session);
+    const ended = rec.next('terminated');
+    await session.start();
+    await ended;
+    expect(rec.seen.some((e) => e.type === 'stopped')).toBe(false);
+    expect(rec.output()).toContain('answer 42');
+  }, 60_000);
+
+  it('ends with js-debug\'s own error when the runtime cannot be found', async () => {
+    const session = new DebugSession({
+      serverEntry,
+      serverRuntime: process.execPath,
+      program,
+      cwd: dir,
+      runtimeExecutable: path.join(dir, 'no-such-node', process.platform === 'win32' ? 'node.exe' : 'node'),
+    });
+    const rec = recorder(session);
+    const ended = rec.next('terminated');
+    await session.start();
+    const t = await ended;
+    expect(t.error).toMatch(/Can't find Node\.js binary/);
+  }, 60_000);
+
+  it('reports a clear error when js-debug is missing', async () => {
+    const session = new DebugSession({ serverEntry: path.join(dir, 'nope.js'), serverRuntime: process.execPath, program });
+    await expect(session.start()).rejects.toThrow(/js-debug is not installed/);
+  });
+});

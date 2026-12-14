@@ -61,6 +61,36 @@
       ]
     },
     {
+      "id": "debugging",
+      "name": "JavaScript debugging (js-debug)",
+      "status": "beta",
+      "summary": "Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Debug Adapter Protocol: gutter breakpoints, continue, pause, step over/into/out (F5, F10, F11, Shift+F11, Shift+F5), call stack, expandable variables and the paused line in the editor, for Node.js programs. Run starts a program without stopping at breakpoints.",
+      "packages": [
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-ide/electron/dapConnection.test.ts",
+          "packages/sunday-ide/electron/debugManager.test.ts",
+          "packages/sunday-ide/electron/debugManager.live.test.ts",
+          "packages/sunday-ide/src/services/debugSession.test.ts",
+          "packages/sunday-ide/scripts/fetch-js-debug.test.ts"
+        ],
+        "checks": [
+          "debugger stops at a gutter breakpoint and shows variables",
+          "F10 steps over and the variables update",
+          "continue runs to the end and the output appears",
+          "without Node.js, Debug says Node.js is needed",
+          "without Node.js, Run uses the built-in Node"
+        ]
+      },
+      "gaps": [
+        "Debugging needs Node.js on PATH: js-debug clears ELECTRON_RUN_AS_NODE for the program it starts, so Sunday's own Node can only be used for Run, not Debug.",
+        "Node.js programs only; no Python or browser debugging, no launch.json, no conditional breakpoints, logpoints, watch expressions or a debug REPL yet.",
+        "js-debug 1.151.0 is downloaded at build time (pinned, SHA-256 checked, 2.7 MB), so building needs network access to github.com."
+      ]
+    },
+    {
       "id": "vscode-extension",
       "name": "VS Code extension",
       "status": "tested",

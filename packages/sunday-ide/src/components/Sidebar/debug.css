@@ -116,3 +116,68 @@
   box-shadow: 0 0 6px rgba(224, 92, 92, 0.7);
   cursor: pointer;
 }
+
+/* paused debugger: current line + gutter arrow */
+.sunday-paused-line { background: rgba(255, 196, 61, 0.16); }
+.sunday-paused-glyph::before {
+  content: '';
+  display: block;
+  margin: 4px 0 0 4px;
+  border-left: 9px solid #ffc43d;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+}
+
+.sunday-debug-run-nodebug { flex: 0 0 auto; }
+.sunday-debug-status { margin-top: 6px; }
+.sunday-debug-status.paused { color: #ffc43d; }
+
+.sunday-debug-toolbar { display: flex; gap: 4px; flex: 1; }
+.sunday-debug-toolbar .dbg-tool {
+  flex: 1;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--sunday-border, rgba(255, 255, 255, 0.12));
+  background: transparent;
+  color: var(--sunday-fg);
+  cursor: pointer;
+  font-size: 13px;
+}
+.sunday-debug-toolbar .dbg-tool:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+.sunday-debug-toolbar .dbg-tool:disabled { opacity: 0.35; cursor: default; }
+.sunday-debug-toolbar .dbg-tool.stop { color: #e08a8a; }
+
+.sunday-debug-vars, .sunday-debug-stack { font-family: var(--sunday-mono); font-size: 12px; }
+.sunday-debug-var {
+  display: flex;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: default;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.sunday-debug-var:hover { background: rgba(255, 255, 255, 0.05); }
+.sunday-debug-var .var-twisty { width: 10px; color: var(--sunday-fg-faint); flex: 0 0 auto; }
+.sunday-debug-var .var-name { color: #9cdcfe; }
+.sunday-debug-var .var-sep { color: var(--sunday-fg-faint); }
+.sunday-debug-var .var-value { color: var(--sunday-fg-dim); overflow: hidden; text-overflow: ellipsis; }
+
+.sunday-debug-frame {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sunday-fg-dim);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sunday-debug-frame:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); }
+.sunday-debug-frame.active { background: rgba(255, 196, 61, 0.12); color: var(--sunday-fg); }
+.sunday-debug-frame:disabled { opacity: 0.5; cursor: default; }
+.sunday-debug-frame .frame-loc { color: var(--sunday-fg-faint); flex: 0 0 auto; }

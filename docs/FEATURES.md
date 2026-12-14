@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 5 · Tested 35 · Experimental 4 · Partial 1
+**Counts:** Beta 6 · Tested 35 · Experimental 4 · Partial 1
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -44,6 +44,18 @@ Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server) and Py
   - Only diagnostics, completion, hover and go-to-definition go through the servers; rename, references, formatting and code actions still come from Monaco's single-file worker or are missing.
   - Monaco reads which languages a server owns once at startup, so switching builtinLanguageServers off brings back Monaco's own completion and hover only after a restart.
   - Adds about 50 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, typescript-language-server under 1 MB). Other languages still need a server configured in lspServers.
+
+### JavaScript debugging (js-debug)
+
+Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Debug Adapter Protocol: gutter breakpoints, continue, pause, step over/into/out (F5, F10, F11, Shift+F11, Shift+F5), call stack, expandable variables and the paused line in the editor, for Node.js programs. Run starts a program without stopping at breakpoints.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [dapConnection.test.ts](../packages/sunday-ide/electron/dapConnection.test.ts), [debugManager.test.ts](../packages/sunday-ide/electron/debugManager.test.ts), [debugManager.live.test.ts](../packages/sunday-ide/electron/debugManager.live.test.ts), [debugSession.test.ts](../packages/sunday-ide/src/services/debugSession.test.ts), [fetch-js-debug.test.ts](../packages/sunday-ide/scripts/fetch-js-debug.test.ts)
+- **IDE feature-check:** "debugger stops at a gutter breakpoint and shows variables", "F10 steps over and the variables update", "continue runs to the end and the output appears", "without Node.js, Debug says Node.js is needed", "without Node.js, Run uses the built-in Node"
+- **Gaps:**
+  - Debugging needs Node.js on PATH: js-debug clears ELECTRON_RUN_AS_NODE for the program it starts, so Sunday's own Node can only be used for Run, not Debug.
+  - Node.js programs only; no Python or browser debugging, no launch.json, no conditional breakpoints, logpoints, watch expressions or a debug REPL yet.
+  - js-debug 1.151.0 is downloaded at build time (pinned, SHA-256 checked, 2.7 MB), so building needs network access to github.com.
 
 ### Terminal integration
 

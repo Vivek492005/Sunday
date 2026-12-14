@@ -30,6 +30,13 @@ asarUnpack:
   - "**/node_modules/typescript-language-server/**"
   - "**/node_modules/pyright/**"
 
+# Microsoft's js-debug DAP server (MIT), fetched pinned and SHA-256 checked
+# by scripts/fetch-js-debug.mjs. Shipped beside the app, outside asar, and run
+# on Electron's Node by electron/debugManager.ts.
+extraResources:
+  - from: vendor/js-debug
+    to: js-debug
+
 # Releases are created by .github/workflows/sunday-ide-release.yml, never by
 # electron-builder itself.
 publish: null
