@@ -5,6 +5,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { parseLspOwnsArg } from '../src/services/lspProtocol.js';
 import type { BreakpointSet, DebugControl, DebugEvent, DebugVariable } from './debugManager.js';
+import type { TaskEvent, TaskList } from './taskRunner.js';
 
 export interface FsEntry {
   name: string;
@@ -122,6 +123,12 @@ export interface SundayAPI {
     stop(): Promise<void>;
     onOutput(cb: (info: { stream: 'stdout' | 'stderr'; text: string }) => void): () => void;
     onExit(cb: (info: { exitCode: number; error?: string }) => void): () => void;
+  };
+  tasks: {
+    list(root: string): Promise<TaskList>;
+    run(root: string, id: string): Promise<{ ok: boolean; runId?: number; label?: string; error?: string }>;
+    stop(runId: number): Promise<void>;
+    onEvent(cb: (ev: TaskEvent) => void): () => void;
   };
   pty: {
     spawn(id: string, cwd: string, cols: number, rows: number): Promise<{ ok: boolean; error?: string }>;
@@ -831,6 +838,16 @@ const api: SundayAPI = {
       const listener = (_e: unknown, info: { exitCode: number; error?: string }): void => cb(info);
       ipcRenderer.on('sunday:debug-exit', listener);
       return () => ipcRenderer.removeListener('sunday:debug-exit', listener);
+    },
+  },
+  tasks: {
+    list: (root) => ipcRenderer.invoke('sunday:tasks:list', root),
+    run: (root, id) => ipcRenderer.invoke('sunday:tasks:run', root, id),
+    stop: (runId) => ipcRenderer.invoke('sunday:tasks:stop', runId),
+    onEvent: (cb) => {
+      const listener = (_e: unknown, ev: TaskEvent): void => cb(ev);
+      ipcRenderer.on('sunday:task-event', listener);
+      return () => ipcRenderer.removeListener('sunday:task-event', listener);
     },
   },
   pty: {

@@ -59,6 +59,26 @@ writeFileSync(
   join(ws, 'calc.js'),
   "function double(n) {\n  const twice = n * 2;\n  return twice;\n}\nconst total = double(21);\nconsole.log('FC_DEBUG_' + total);\n",
 );
+// Tasks: the default build task runs the real TypeScript compiler (by
+// absolute path, so it works with --no-node-on-path too) with $tsc.
+mkdirSync(join(ws, '.vscode'));
+writeFileSync(
+  join(ws, '.vscode', 'tasks.json'),
+  `// Sunday reads JSONC, like VS Code
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Typecheck",
+      "type": "shell",
+      "command": ${JSON.stringify(`"${process.execPath}" "${createRequire(import.meta.url).resolve('typescript/bin/tsc')}" -p . --pretty false`)},
+      "problemMatcher": "$tsc",
+      "group": { "kind": "build", "isDefault": true },
+    },
+  ],
+}
+`,
+);
 writeFileSync(join(ws, 'CLAUDE.md'), '# Project rules\n\n- Prefer small functions.\n');
 const git = (...args) =>
   execFileSync('git', ['-c', 'user.name=feature-check', '-c', 'user.email=fc@example.invalid', ...args], {
@@ -504,6 +524,37 @@ try {
     ranOut ? (consoleText.includes(wantRuntime) ? '' : `expected "${wantRuntime}" in: ${consoleText.slice(0, 200)}`) : consoleText.slice(-300),
   );
   }
+
+  // 10e–g. Tasks: Ctrl+Shift+B runs the default build task (real tsc with
+  // the $tsc matcher); its errors show in Problems, and a click opens the file.
+  const SHIFT = 8;
+  await key('B', 'KeyB', 66, CTRL | SHIFT);
+  const built = await waitFor(
+    `!!document.querySelector('.sunday-panel-view[data-view="tasks"].active') && !!document.querySelector('.sunday-task-status.st-failed')`,
+    60000,
+  );
+  const taskOut = await evaluate(`(document.querySelector('.sunday-task-output') || {}).textContent || ''`);
+  record(
+    'Ctrl+Shift+B runs the default build task',
+    built && /error TS2322/.test(taskOut),
+    built ? (/error TS2322/.test(taskOut) ? '' : taskOut.slice(-300)) : String(await evaluate(`(document.querySelector('.sunday-panel') || {}).textContent || 'no panel'`)).slice(0, 300),
+  );
+
+  await clickAt('.sunday-panel-view[data-view="problems"]');
+  const taskProblem = `[...document.querySelectorAll('.sunday-problem[data-origin="task"]')].find((b) => (b.textContent || '').includes("not assignable to type 'number'") && (b.textContent || '').includes('Ln 2,'))`;
+  const listed = await waitFor(`!!(${taskProblem}) && !!document.querySelector('.sunday-panel-count.err')`, 10000);
+  record(
+    'build errors from the task appear in Problems',
+    listed,
+    listed ? '' : String(await evaluate(`(document.querySelector('.sunday-problems, .sunday-problems-empty') || {}).textContent || ''`)).slice(0, 300),
+  );
+
+  await evaluate(`(() => { const b = ${taskProblem}; if (b) b.setAttribute('data-fc-target', '1'); })()`);
+  await clickAt('[data-fc-target]');
+  const openedFromProblem = await waitFor(`(() => { const t = document.querySelector('.sunday-tab.active');
+    const l = document.querySelector('.monaco-editor .view-lines');
+    return !!t && (t.textContent || '').includes('main.ts') && !!l && l.textContent.includes("greet('x')"); })()`, 10000);
+  record('clicking a problem opens its file', openedFromProblem, openedFromProblem ? '' : await editorText());
 
   // 11. Importer finds CLAUDE.md and plans an AGENTS.md (dry run, nothing written)
   const imp = await evaluate(`(async () => { const d = await window.sunday.importer.detect(${JSON.stringify(ws)});

@@ -97,6 +97,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 2 |
 | Built-in language servers (TypeScript, Python) | Beta | 4 | 3 |
 | JavaScript debugging (js-debug) | Beta | 5 | 3 |
+| Tasks and the Problems panel | Beta | 5 | 4 |
 | VS Code extension | Tested | 3 | — |
 | CLI (sunday) | Tested | 2 | — |
 | JetBrains plugin | Partial | 2 | 1 |

@@ -10,6 +10,20 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ## Unreleased
 
+**Sunday IDE: tasks and the Problems panel**
+- The bottom panel has Terminal, Problems and Tasks views.
+- Tasks come from `.vscode/tasks.json` (JSONC, platform overrides,
+  `${workspaceFolder}`-style variables) and `package.json` scripts, run
+  with the folder's package manager. Stop ends the whole process tree.
+- Problem matchers (`$tsc`, `$eslint-stylish`, `$gcc`, custom ones) turn
+  build output into Problems and editor markers. Ctrl+Shift+B runs the
+  default build task; Ctrl+Shift+M shows Problems; clicking a problem
+  opens the file at its line.
+- The renderer only sends a task id: the main process re-reads the task
+  files for the command, so web content can never start an arbitrary one.
+- Fixed: the debugger now gets real paths (links, 8.3 short names), so
+  breakpoints bind on Windows runners too.
+
 **Sunday IDE: real JavaScript debugging (js-debug)**
 - Run & Debug now uses Microsoft's js-debug, the debugger VS Code uses,
   over the Debug Adapter Protocol. Programs stop at gutter breakpoints;

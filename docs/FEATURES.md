@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 6 · Tested 35 · Experimental 4 · Partial 1
+**Counts:** Beta 7 · Tested 35 · Experimental 4 · Partial 1
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -56,6 +56,19 @@ Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Deb
   - Debugging needs Node.js on PATH: js-debug clears ELECTRON_RUN_AS_NODE for the program it starts, so Sunday's own Node can only be used for Run, not Debug.
   - Node.js programs only; no Python or browser debugging, no launch.json, no conditional breakpoints, logpoints, watch expressions or a debug REPL yet.
   - js-debug 1.151.0 is downloaded at build time (pinned, SHA-256 checked, 2.7 MB), so building needs network access to github.com.
+
+### Tasks and the Problems panel
+
+Runs build tasks from .vscode/tasks.json (JSONC, platform overrides, variables) and package.json scripts with the folder's package manager. Problem matchers ($tsc, $eslint-stylish, $gcc, custom) turn tool output into Problems and editor markers; Ctrl+Shift+B runs the default build task, and clicking a problem opens the file at its line.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [problemMatchers.test.ts](../packages/sunday-ide/src/services/problemMatchers.test.ts), [taskRunner.test.ts](../packages/sunday-ide/electron/taskRunner.test.ts), [taskRunner.live.test.ts](../packages/sunday-ide/electron/taskRunner.live.test.ts), [taskService.test.ts](../packages/sunday-ide/src/services/taskService.test.ts), [problemsMerge.test.ts](../packages/sunday-ide/src/components/Panel/problemsMerge.test.ts)
+- **IDE feature-check:** "Ctrl+Shift+B runs the default build task", "build errors from the task appear in Problems", "clicking a problem opens its file"
+- **Gaps:**
+  - Not supported yet: dependsOn, background/watch tasks (isBackground), ${input:...} and ${file} variables, presentation options.
+  - Task markers in the editor are covered by the Problems check only; no real-app check reads the squiggle itself.
+  - $eslint-stylish and $tsc are tested on real tool output; $gcc only on sample text.
+  - package.json scripts are read from the opened folder only, not from workspace sub-packages.
 
 ### Terminal integration
 

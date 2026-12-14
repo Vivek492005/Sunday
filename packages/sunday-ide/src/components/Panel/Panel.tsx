@@ -1,5 +1,5 @@
 /**
- * Sunday bottom panel — terminal tabs.
+ * Sunday bottom panel — Terminal (tabs), Problems and Tasks.
  *
  * Renders standalone: `<Panel open onClose={...} />`
  * All tab sessions stay mounted (hidden) so shells survive tab switches;
@@ -9,11 +9,17 @@
 import React, { useMemo, useState } from 'react';
 import { useIde } from '../../state/ideStore';
 import { Terminal } from './Terminal';
+import { ProblemsView, problemCounts, useProblems } from './ProblemsView';
+import { TasksView } from './TasksView';
 import './panel.css';
+
+export type PanelView = 'terminal' | 'problems' | 'tasks';
 
 export interface PanelProps {
   open: boolean;
   onClose: () => void;
+  view?: PanelView;
+  onView?: (view: PanelView) => void;
 }
 
 interface TermTab {
@@ -56,8 +62,10 @@ function CloseIcon() {
   );
 }
 
-export function Panel({ open, onClose }: PanelProps) {
+export function Panel({ open, onClose, view = 'terminal', onView }: PanelProps) {
   const { state } = useIde();
+  const problems = useProblems();
+  const counts = problemCounts(problems);
   const [panel, setPanel] = useState<PanelState>(initialPanelState);
 
   // Renderer has no home-dir bridge (electron/ is owned elsewhere), so an
@@ -88,10 +96,31 @@ export function Panel({ open, onClose }: PanelProps) {
     <div
       className={`sunday-panel${open ? '' : ' sunday-panel-closed'}`}
       role="region"
-      aria-label="Terminal panel"
+      aria-label="Bottom panel"
     >
       <div className="sunday-panel-header">
-        <span className="sunday-panel-title">Terminal</span>
+        <div className="sunday-panel-views" role="tablist" aria-label="Panel views">
+          {([
+            ['terminal', 'Terminal'],
+            ['problems', 'Problems'],
+            ['tasks', 'Tasks'],
+          ] as [PanelView, string][]).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={view === id}
+              data-view={id}
+              className={`sunday-panel-view${view === id ? ' active' : ''}`}
+              onClick={() => onView?.(id)}
+            >
+              {label}
+              {id === 'problems' && counts.errors + counts.warnings > 0 && (
+                <span className={`sunday-panel-count${counts.errors ? ' err' : ''}`}>{counts.errors + counts.warnings}</span>
+              )}
+            </button>
+          ))}
+        </div>
         <span className="sunday-panel-hint" title="Keyboard shortcut to toggle the panel">
           <kbd>Ctrl</kbd>+<kbd>`</kbd>
         </span>
@@ -117,6 +146,19 @@ export function Panel({ open, onClose }: PanelProps) {
         </div>
       </div>
 
+      {view === 'problems' && (
+        <div className="sunday-panel-body">
+          <ProblemsView />
+        </div>
+      )}
+      {view === 'tasks' && (
+        <div className="sunday-panel-body">
+          <TasksView />
+        </div>
+      )}
+
+      {/* Terminals stay mounted (hidden) so shells survive view switches. */}
+      <div className="sunday-panel-terminal-view" style={{ display: view === 'terminal' ? 'contents' : 'none' }}>
       <div className="sunday-panel-tabs" role="tablist" aria-label="Terminal sessions">
         {panel.tabs.map((t) => (
           <button
@@ -169,10 +211,11 @@ export function Panel({ open, onClose }: PanelProps) {
               className="sunday-panel-term"
               style={{ display: t.id === panel.activeId ? 'flex' : 'none' }}
             >
-              <Terminal id={t.id} cwd={cwd} active={t.id === panel.activeId && open} />
+              <Terminal id={t.id} cwd={cwd} active={t.id === panel.activeId && open && view === 'terminal'} />
             </div>
           ))
         )}
+      </div>
       </div>
     </div>
   );

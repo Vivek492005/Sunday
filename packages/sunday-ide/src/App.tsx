@@ -22,7 +22,10 @@ import { AgentPanel } from './components/Agent/AgentPanel';
 import { MissionControl } from './components/Missions/MissionControl';
 import { OpsView } from './components/Ops/OpsView';
 import { EditorArea } from './components/Editor/EditorArea';
-import { Panel } from './components/Panel/Panel';
+import { Panel, type PanelView } from './components/Panel/Panel';
+import { taskService, getTaskRuns } from './services/taskService';
+import { defaultBuildTask } from './services/taskPick';
+import { installTaskMarkers } from './services/taskMarkers';
 import { CommandPalette } from './components/CommandPalette';
 import { StatusBar } from './components/StatusBar';
 import './theme/sunday.css';
@@ -30,6 +33,23 @@ import './theme/sunday.css';
 function Shell() {
   const { state, dispatch } = useIde();
   const [panelOpen, setPanelOpen] = useState(false);
+  const [panelView, setPanelView] = useState<PanelView>('terminal');
+  const showPanel = useCallback((view: PanelView) => {
+    setPanelView(view);
+    setPanelOpen(true);
+  }, []);
+
+  useEffect(() => installTaskMarkers(), []);
+
+  /** Ctrl+Shift+B: the default build task, else a "build" script. */
+  const runBuildTask = useCallback(async () => {
+    showPanel('tasks');
+    const root = state.rootFolder;
+    if (!root) return;
+    const { tasks } = await taskService.list(root);
+    const build = defaultBuildTask(tasks);
+    if (build && !getTaskRuns().some((r) => r.taskId === build.id && r.status === 'running')) await taskService.run(root, build);
+  }, [showPanel, state.rootFolder]);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const openFolder = useCallback(async () => {
@@ -68,6 +88,23 @@ function Shell() {
       title: 'Toggle Sidebar',
       hint: 'Ctrl+B',
       run: () => dispatch({ type: 'TOGGLE_SIDEBAR' }),
+    });
+    registerCommand({
+      id: 'sunday.runBuildTask',
+      title: 'Tasks: Run Build Task',
+      hint: 'Ctrl+Shift+B',
+      run: () => void runBuildTask(),
+    });
+    registerCommand({
+      id: 'sunday.runTask',
+      title: 'Tasks: Run Task…',
+      run: () => showPanel('tasks'),
+    });
+    registerCommand({
+      id: 'sunday.showProblems',
+      title: 'View: Problems',
+      hint: 'Ctrl+Shift+M',
+      run: () => showPanel('problems'),
     });
     registerCommand({
       id: 'sunday.togglePanel',
@@ -180,7 +217,7 @@ function Shell() {
       hint: 'Ctrl+Shift+P',
       run: () => setPaletteOpen(true),
     });
-  }, [dispatch, openFolder]);
+  }, [dispatch, openFolder, runBuildTask, showPanel]);
 
   // Global shortcuts.
   useEffect(() => {
@@ -191,6 +228,12 @@ function Shell() {
       if (key === 'o') {
         e.preventDefault();
         void openFolder();
+      } else if (key === 'b' && e.shiftKey) {
+        e.preventDefault();
+        void runBuildTask();
+      } else if (key === 'm' && e.shiftKey) {
+        e.preventDefault();
+        showPanel('problems');
       } else if (key === 'b') {
         e.preventDefault();
         dispatch({ type: 'TOGGLE_SIDEBAR' });
@@ -207,7 +250,7 @@ function Shell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [dispatch, openFolder]);
+  }, [dispatch, openFolder, runBuildTask, showPanel]);
 
   // TitleBar menu event router — every menu item must do something real.
   useEffect(() => {
@@ -253,7 +296,7 @@ function Shell() {
       </div>
       {panelOpen && (
         <div className="sunday-panel-wrap">
-          <Panel open={panelOpen} onClose={() => setPanelOpen(false)} />
+          <Panel open={panelOpen} onClose={() => setPanelOpen(false)} view={panelView} onView={setPanelView} />
         </div>
       )}
       <StatusBar />

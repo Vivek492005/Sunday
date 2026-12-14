@@ -1517,6 +1517,46 @@ ipcMain.handle('sunday:debug:stop', async () => {
 
 app.on('before-quit', () => stopDebugSession());
 
+// ---------------------------------------------------------------- tasks IPC
+//
+// Tasks come from the folder's .vscode/tasks.json and package.json. The
+// renderer names a task by id; the command itself is always read from those
+// files here, never taken from the renderer.
+
+const taskRuns = new Map<number, TaskRun>();
+
+ipcMain.handle('sunday:tasks:list', async (_e, root: string): Promise<TaskList> => {
+  if (!root) return { tasks: [], errors: [] };
+  return discoverTasks(root);
+});
+
+ipcMain.handle('sunday:tasks:run', async (_e, root: string, id: string): Promise<{ ok: boolean; runId?: number; label?: string; error?: string }> => {
+  if (!root) return { ok: false, error: 'Open a folder first' };
+  const task = discoverTasks(root).tasks.find((t) => t.id === id);
+  if (!task) return { ok: false, error: `No task "${id}" in this folder` };
+  const run = new TaskRun(task);
+  taskRuns.set(run.runId, run);
+  run.on('event', (ev: TaskEvent) => {
+    mainWindow?.webContents.send('sunday:task-event', ev);
+    if (ev.type === 'exit') taskRuns.delete(run.runId);
+  });
+  try {
+    run.start();
+    return { ok: true, runId: run.runId, label: task.label };
+  } catch (err) {
+    taskRuns.delete(run.runId);
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+});
+
+ipcMain.handle('sunday:tasks:stop', async (_e, runId: number) => {
+  taskRuns.get(Number(runId))?.stop();
+});
+
+app.on('before-quit', () => {
+  for (const run of taskRuns.values()) run.stop();
+});
+
 // ---------------------------------------------------------------- smoke test
 
 const smokeErrors: string[] = [];
@@ -1788,6 +1828,7 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
 import { LSP_OWNS_ARG, plannedLspLanguages } from '../src/services/lspProtocol.js';
+import { discoverTasks, TaskRun, type TaskEvent, type TaskList } from './taskRunner.js';
 import { DebugSession, findOnPath, type BreakpointSet, type DebugControl, type DebugEvent, type DebugVariable } from './debugManager.js';
 
 setLspMessageListener((language, payload) => {
