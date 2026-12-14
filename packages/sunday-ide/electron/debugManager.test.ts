@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findOnPath, normalizeDebugPath, serverErrorMessage, toOpenedPath, toRealPath } from './debugManager.js';
+import { DebugSession, findOnPath, normalizeDebugPath, serverErrorMessage, toOpenedPath, toRealPath } from './debugManager.js';
 
 describe('normalizeDebugPath', () => {
   it('upper-cases a Windows drive letter so paths match the editor', () => {
@@ -69,5 +69,33 @@ describe('toRealPath', () => {
   it('leaves other paths and unlinked folders alone', () => {
     expect(toRealPath('/elsewhere/a.js', '/var/t/p', '/private/var/t/p')).toBe('/elsewhere/a.js');
     expect(toRealPath('/w/a.js', '/w', '/w')).toBe('/w/a.js');
+  });
+});
+
+describe('DebugSession.control', () => {
+  // A stand-in for the js-debug child connection: request() runs `during`
+  // (what happens while the request is in flight), then rejects.
+  const withChild = (during: (s: DebugSession) => void) => {
+    const session = new DebugSession({ serverEntry: 'x', serverRuntime: 'x', program: 'p.js', cwd: process.cwd() });
+    const internals = session as unknown as { child: unknown; finished: boolean };
+    internals.child = {
+      request: async () => {
+        during(session);
+        throw new Error('continue: connection closed');
+      },
+    };
+    return { session, internals };
+  };
+
+  it('resolves when the program ends before js-debug answers', async () => {
+    const { session } = withChild((s) => {
+      (s as unknown as { finished: boolean }).finished = true;
+    });
+    await expect(session.control('continue')).resolves.toBeUndefined();
+  });
+
+  it('still rejects when the session is running', async () => {
+    const { session } = withChild(() => undefined);
+    await expect(session.control('next')).rejects.toThrow(/connection closed/);
   });
 });

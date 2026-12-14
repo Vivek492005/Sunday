@@ -362,7 +362,15 @@ export class DebugSession extends EventEmitter {
 
   async control(cmd: DebugControl): Promise<void> {
     if (!this.child || this.finished) return;
-    await this.child.request(cmd, { threadId: this.threadId });
+    try {
+      await this.child.request(cmd, { threadId: this.threadId });
+    } catch (err) {
+      // Continue or a step can run a short program to its end: js-debug then
+      // sends 'terminated' and closes the connection before it answers. The
+      // command did what was asked, so that is not an error.
+      if (this.finished) return;
+      throw err;
+    }
   }
 
   /** Replaces the breakpoints of one file; applied live when a session runs. */
