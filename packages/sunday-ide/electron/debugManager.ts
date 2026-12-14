@@ -18,7 +18,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { DapConnection, type DapMessage } from './dapConnection.js';
@@ -73,6 +73,21 @@ export type DebugControl = 'continue' | 'next' | 'stepIn' | 'stepOut' | 'pause';
 export function normalizeDebugPath(p: string | undefined | null): string | null {
   if (!p) return null;
   return /^[a-z]:[\\/]/.test(p) ? p[0].toUpperCase() + p.slice(1) : p;
+}
+
+/**
+ * js-debug reports real paths (macOS /var is /private/var; a folder opened
+ * through a symlink or junction resolves too). Map a path under the real
+ * folder back to the folder as the editor opened it.
+ */
+export function toOpenedPath(p: string | null, realRoot: string, openedRoot: string): string | null {
+  if (!p || !realRoot || realRoot === openedRoot) return p;
+  const win = /^[a-zA-Z]:[\\/]/.test(realRoot);
+  const norm = (s: string): string => (win ? s.replace(/\//g, '\\').toLowerCase() : s);
+  const base = norm(realRoot).replace(/[\\/]+$/, '');
+  const cand = norm(p);
+  if (cand !== base && !cand.startsWith(base + (win ? '\\' : '/'))) return p;
+  return openedRoot.replace(/[\\/]+$/, '') + p.slice(base.length);
 }
 
 /**
@@ -175,10 +190,20 @@ export class DebugSession extends EventEmitter {
   private finished = false;
   private stopping = false;
   private serverStderr = '';
+  private readonly openedRoot: string;
+  private readonly realRoot: string;
 
   constructor(private readonly opts: DebugLaunchOptions) {
     super();
     for (const bp of opts.breakpoints ?? []) this.breakpoints.set(path.normalize(bp.path), [...bp.lines]);
+    this.openedRoot = path.resolve(opts.cwd || path.dirname(path.resolve(opts.program)));
+    let real = this.openedRoot;
+    try {
+      real = realpathSync.native(this.openedRoot);
+    } catch {
+      // folder gone: keep paths as they are
+    }
+    this.realRoot = real;
   }
 
   get isRunning(): boolean {
@@ -291,7 +316,7 @@ export class DebugSession extends EventEmitter {
       const frames: DebugFrame[] = (st.stackFrames ?? []).map((f) => ({
         id: Number(f.id),
         name: String(f.name ?? ''),
-        path: normalizeDebugPath((f.source as { path?: string } | undefined)?.path),
+        path: toOpenedPath(normalizeDebugPath((f.source as { path?: string } | undefined)?.path), normalizeDebugPath(this.realRoot) ?? '', normalizeDebugPath(this.openedRoot) ?? ''),
         line: Number(f.line ?? 0),
         column: Number(f.column ?? 0),
       }));

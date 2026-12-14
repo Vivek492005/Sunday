@@ -3,12 +3,12 @@
  * a whole session: breakpoint, variables, step, live breakpoint change,
  * continue, program output and the end of the run.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { DebugSession, type DebugEvent } from './debugManager.js';
+import { DebugSession, normalizeDebugPath, type DebugEvent } from './debugManager.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serverEntry = path.resolve(here, '..', 'vendor', 'js-debug', 'src', 'dapDebugServer.js');
@@ -77,7 +77,8 @@ describe('js-debug session (live)', () => {
       expect(stopped.reason).toBe('breakpoint');
       expect(stopped.frames[0].line).toBe(2);
       expect(stopped.frames[0].name).toContain('double');
-      expect(path.normalize(stopped.frames[0].path ?? '').toLowerCase()).toBe(path.normalize(program).toLowerCase());
+      // Exactly the path we gave, even where tmp is a symlink (macOS /var).
+      expect(stopped.frames[0].path).toBe(normalizeDebugPath(program));
       // The caller is on the stack too.
       expect(stopped.frames.some((f) => f.line === 6)).toBe(true);
       expect(stopped.variables.find((v) => v.name === 'n')?.value).toBe('21');
@@ -158,6 +159,29 @@ describe('js-debug session (live)', () => {
     await session.start();
     const t = await ended;
     expect(t.error).toMatch(/Can't find Node\.js binary/);
+  }, 60_000);
+
+  it('reports paths under a folder opened through a link as opened', async () => {
+    const link = path.join(path.dirname(dir), `${path.basename(dir)}-link`);
+    symlinkSync(dir, link, process.platform === 'win32' ? 'junction' : 'dir');
+    const viaLink = path.join(link, 'calc.js');
+    const session = new DebugSession({
+      serverEntry,
+      serverRuntime: process.execPath,
+      program: viaLink,
+      cwd: link,
+      runtimeExecutable: process.execPath,
+      breakpoints: [{ path: viaLink, lines: [2] }],
+    });
+    const rec = recorder(session);
+    try {
+      const stoppedP = rec.next('stopped');
+      await session.start();
+      expect((await stoppedP).frames[0].path).toBe(normalizeDebugPath(viaLink));
+    } finally {
+      await session.stop();
+      unlinkSync(link);
+    }
   }, 60_000);
 
   it('reports a clear error when js-debug is missing', async () => {

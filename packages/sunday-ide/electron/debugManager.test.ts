@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findOnPath, normalizeDebugPath, serverErrorMessage } from './debugManager.js';
+import { findOnPath, normalizeDebugPath, serverErrorMessage, toOpenedPath } from './debugManager.js';
 
 describe('normalizeDebugPath', () => {
   it('upper-cases a Windows drive letter so paths match the editor', () => {
@@ -41,5 +41,20 @@ describe('serverErrorMessage', () => {
   });
   it('returns null when nothing looks like an error', () => {
     expect(serverErrorMessage('Debug server listening at 127.0.0.1:5000\n')).toBeNull();
+  });
+});
+
+describe('toOpenedPath', () => {
+  it('maps macOS /private/var back to /var', () => {
+    expect(toOpenedPath('/private/var/t/p/a.js', '/private/var/t/p', '/var/t/p')).toBe('/var/t/p/a.js');
+  });
+  it('maps a Windows junction target back, ignoring case and slashes', () => {
+    expect(toOpenedPath('C:\\Real\\Proj\\src\\a.js', 'c:\\real\\proj', 'D:\\link')).toBe('D:\\link\\src\\a.js');
+  });
+  it('leaves paths outside the folder, and unchanged roots, alone', () => {
+    expect(toOpenedPath('/private/var/other.js', '/private/var/t/p', '/var/t/p')).toBe('/private/var/other.js');
+    expect(toOpenedPath('/private/var/t/pp/a.js', '/private/var/t/p', '/var/t/p')).toBe('/private/var/t/pp/a.js');
+    expect(toOpenedPath('/a/b.js', '/a', '/a')).toBe('/a/b.js');
+    expect(toOpenedPath(null, '/a', '/b')).toBeNull();
   });
 });
