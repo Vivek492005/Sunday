@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 7 · Tested 35 · Experimental 4 · Partial 1
+**Counts:** Beta 8 · Tested 35 · Experimental 4 · Partial 1
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -69,6 +69,19 @@ Runs build tasks from .vscode/tasks.json (JSONC, platform overrides, variables) 
   - Task markers in the editor are covered by the Problems check only; no real-app check reads the squiggle itself.
   - $eslint-stylish and $tsc are tested on real tool output; $gcc only on sample text.
   - package.json scripts are read from the opened folder only, not from workspace sub-packages.
+
+### ripgrep search and the file watcher
+
+Search runs on the ripgrep Sunday ships (@vscode/ripgrep, the engine VS Code uses): literal, case-insensitive, honours .gitignore; rg on PATH and a Node search are fallbacks, and the Search view names the engine. Folders are watched with @parcel/watcher (VS Code's watcher), recursive on every OS: new files appear in the Explorer, and an open file changed on disk reloads unless it has unsaved edits.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [searchEngine.test.ts](../packages/sunday-ide/electron/searchEngine.test.ts), [searchEngine.live.test.ts](../packages/sunday-ide/electron/searchEngine.live.test.ts), [fileWatcher.test.ts](../packages/sunday-ide/electron/fileWatcher.test.ts), [fileWatcher.live.test.ts](../packages/sunday-ide/electron/fileWatcher.live.test.ts), [externalChange.test.ts](../packages/sunday-ide/src/services/externalChange.test.ts)
+- **IDE feature-check:** "search uses the built-in ripgrep and skips .gitignore files", "a file created outside Sunday appears in the Explorer", "an open file changed on disk reloads in the editor", "unsaved edits are kept when the file changes on disk"
+- **Gaps:**
+  - Search has no regex, whole-word, case-sensitive or include/exclude options yet, and no replace.
+  - A file with unsaved edits that changes on disk keeps your version silently; there is no compare-or-overwrite prompt on save yet.
+  - The real-app checks run on Windows, where Node's fs.watch was already recursive; the Linux gain (recursive watching) is covered by the live watcher tests in CI, not by a real-app check.
+  - The ripgrep binary adds about 5 MB per platform to the installer.
 
 ### Terminal integration
 

@@ -27,6 +27,7 @@ import {
   lspSyncDocument,
 } from '../../services/lspService';
 import { streakService } from '../../services/streakService';
+import { decideReload, samePath } from '../../services/externalChange';
 import { CloseIcon } from '../icons';
 
 /** Engagement: report editing activity at most once per 10s (the
@@ -91,6 +92,36 @@ export function EditorArea() {
   const hostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const modelsRef = useRef<Map<string, ModelEntry>>(new Map());
+
+  // An open file changed on disk (git checkout, a formatter, the agent):
+  // reload it if it has no unsaved edits. Edits in progress are kept.
+  useEffect(() => {
+    let off = (): void => undefined;
+    try {
+      off = fileService.onFsChanged(({ paths }) => {
+        if (!paths?.length) return;
+        for (const filePath of modelsRef.current.keys()) {
+          if (!paths.some((p) => samePath(p, filePath))) continue;
+          void fileService
+            .readFile(filePath)
+            .then(({ content: disk, isBinary }) => {
+              if (isBinary) return;
+              const live = modelsRef.current.get(filePath);
+              if (!live || live.model.isDisposed()) return;
+              if (decideReload(live.model.getValue(), live.savedContent, disk) !== 'reload') return;
+              live.savedContent = disk;
+              // An edit (not setValue) keeps undo history: Ctrl+Z brings the old text back.
+              live.model.pushEditOperations([], [{ range: live.model.getFullModelRange(), text: disk }], () => null);
+              dispatch({ type: 'SET_DIRTY', path: filePath, dirty: false });
+            })
+            .catch(() => undefined); // deleted or unreadable: leave the tab as it is
+        }
+      });
+    } catch {
+      // no bridge (tests)
+    }
+    return () => off();
+  }, [dispatch]);
   const saveHandlerRef = useRef<() => void>(() => undefined);
   const activePathRef = useRef<string | null>(null);
   const rootFolderRef = useRef<string | null>(null);

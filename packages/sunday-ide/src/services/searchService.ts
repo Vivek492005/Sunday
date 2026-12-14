@@ -30,6 +30,26 @@ export const searchService = {
   hybrid(query: string, dirPath: string): Promise<HybridSearchResult[]> {
     return bridge().search.hybrid(query, dirPath);
   },
+  /** Which engine answered the last text() call. */
+  engine(): Promise<{ last: 'bundled' | 'path' | 'node' | null; bundled: boolean }> {
+    return bridge().search.engine();
+  },
 };
+
+/** Footer label for the engine that produced the results. */
+export function engineLabel(engine: 'index' | 'bundled' | 'path' | 'node' | null): string {
+  switch (engine) {
+    case 'index':
+      return 'workspace index';
+    case 'bundled':
+      return 'ripgrep (built in)';
+    case 'path':
+      return 'ripgrep (from PATH)';
+    case 'node':
+      return 'basic search (ripgrep unavailable)';
+    default:
+      return '';
+  }
+}
 
 export type { SearchResult, HybridSearchResult };

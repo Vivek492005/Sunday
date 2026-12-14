@@ -46,13 +46,13 @@ export const fileService = {
   renamePath(oldPath: string, newPath: string): Promise<void> {
     return bridge().fs.renamePath(oldPath, newPath);
   },
-  watchStart(dirPath: string): Promise<void> {
+  watchStart(dirPath: string): Promise<{ backend: 'parcel' | 'fs.watch' } | undefined> {
     return bridge().watch.start(dirPath);
   },
   watchStop(): Promise<void> {
     return bridge().watch.stop();
   },
-  onFsChanged(cb: (info: { dirPath: string; filename: string }) => void): () => void {
+  onFsChanged(cb: (info: { dirPath: string; filename: string; paths?: string[] }) => void): () => void {
     return bridge().watch.onChanged(cb);
   },
   gitBranch(dirPath: string): Promise<string | null> {

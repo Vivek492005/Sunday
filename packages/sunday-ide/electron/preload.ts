@@ -62,9 +62,11 @@ export interface SundayAPI {
     renamePath(oldPath: string, newPath: string): Promise<void>;
   };
   watch: {
-    start(dirPath: string): Promise<void>;
+    /** Resolves with the backend in use (native @parcel/watcher, or fs.watch). */
+    start(dirPath: string): Promise<{ backend: 'parcel' | 'fs.watch' } | undefined>;
     stop(): Promise<void>;
-    onChanged(cb: (info: { dirPath: string; filename: string }) => void): () => void;
+    /** filename: changed names relative to dirPath, one per line; paths: absolute. */
+    onChanged(cb: (info: { dirPath: string; filename: string; paths?: string[] }) => void): () => void;
   };
   lsp: {
     start(language: string, command: string, args: string[], cwd: string): Promise<{ ok: boolean; error?: string }>;
@@ -141,6 +143,8 @@ export interface SundayAPI {
   search: {
     text(query: string, dirPath: string): Promise<SearchResult[]>;
     hybrid(query: string, dirPath: string): Promise<HybridSearchResult[]>;
+    /** Engine of the last text search: bundled ripgrep, rg on PATH, or the Node fallback. */
+    engine(): Promise<{ last: 'bundled' | 'path' | 'node' | null; bundled: boolean }>;
   };
   agent: {
     send(req: AgentRequest): Promise<AgentReply>;
@@ -762,7 +766,7 @@ const api: SundayAPI = {
     onChanged: (cb) => {
       const listener = (
         _e: unknown,
-        info: { dirPath: string; filename: string },
+        info: { dirPath: string; filename: string; paths?: string[] },
       ): void => cb(info);
       ipcRenderer.on('sunday:fs-changed', listener);
       return () => ipcRenderer.removeListener('sunday:fs-changed', listener);
@@ -869,6 +873,7 @@ const api: SundayAPI = {
   search: {
     text: (query, dirPath) => ipcRenderer.invoke('sunday:search:text', query, dirPath),
     hybrid: (query, dirPath) => ipcRenderer.invoke('sunday:search:hybrid', query, dirPath),
+    engine: () => ipcRenderer.invoke('sunday:search:engine'),
   },
   agent: {
     send: (req) => ipcRenderer.invoke('sunday:agent:send', req),

@@ -10,6 +10,20 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ## Unreleased
 
+**Sunday IDE: ripgrep search and a native file watcher**
+- Search runs on the ripgrep Sunday now ships (`@vscode/ripgrep` 1.18.0,
+  ripgrep 15, MIT), so it no longer depends on `rg` being installed. It
+  is literal and case-insensitive and honours `.gitignore`; the Search
+  view says which engine answered.
+- Fixed: the search query reached `rg` as a bare argument, so a query
+  such as `--pre=calc` was read as a flag and could run a program. It is
+  now always passed after `-e`.
+- Folders are watched with `@parcel/watcher` 2.6.0 (MIT), recursive on
+  every OS (Node's `fs.watch` was not recursive on Linux), skipping
+  `node_modules`, build output and git objects.
+- An open file that changes on disk reloads in the editor when it has no
+  unsaved edits (Ctrl+Z restores the old text); unsaved edits are kept.
+
 **Sunday IDE: tasks and the Problems panel**
 - The bottom panel has Terminal, Problems and Tasks views.
 - Tasks come from `.vscode/tasks.json` (JSONC, platform overrides,

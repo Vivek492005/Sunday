@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useIde } from '../../state/ideStore';
-import { searchService, SearchResult } from '../../services/searchService';
+import { engineLabel, searchService, SearchResult } from '../../services/searchService';
 import './search.css';
 
 interface FileGroup {
@@ -54,6 +54,7 @@ export function Search() {
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchedQuery, setSearchedQuery] = useState('');
+  const [engine, setEngine] = useState<'index' | 'bundled' | 'path' | 'node' | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
 
@@ -91,6 +92,7 @@ export function Search() {
             return { path: h.path, line: h.line, column: 0, text: h.text };
           });
           setHybridWhys(whyMap);
+          setEngine('index');
           setResults(mapped);
           setSearchedQuery(q);
           return;
@@ -100,7 +102,9 @@ export function Search() {
       }
       setHybridWhys(new Map());
       const res = await searchService.text(q, dir);
+      const used = await searchService.engine().catch(() => null);
       if (seq.current !== my) return;
+      setEngine(used?.last ?? null);
       setResults(res ?? []);
       setSearchedQuery(q);
     } catch (err) {
@@ -235,6 +239,7 @@ export function Search() {
           <div className="sunday-search-summary">
             {results.length} result{results.length === 1 ? '' : 's'} in{' '}
             {groups.length} file{groups.length === 1 ? '' : 's'}
+            {engine && <span className="sunday-search-engine" data-engine={engine}> · {engineLabel(engine)}</span>}
           </div>
         )}
 

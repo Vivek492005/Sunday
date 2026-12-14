@@ -22,6 +22,11 @@ files:
 # Copies TypeScript's lib.*.d.ts, which electron-builder always drops.
 afterPack: scripts/after-pack.cjs
 
+# Native modules ship prebuilt Node-API binaries (@parcel/watcher,
+# @lydell/node-pty), which load in any Electron. Rebuilding them from
+# source would need a C++ toolchain and gains nothing.
+npmRebuild: false
+
 # Built-in language servers (electron/builtinLanguageServers.ts) run as child
 # processes on Electron's Node and read thousands of files; keep them out of
 # the asar archive so that works the same as in development.
@@ -29,6 +34,9 @@ asarUnpack:
   - "**/node_modules/typescript/**"
   - "**/node_modules/typescript-language-server/**"
   - "**/node_modules/pyright/**"
+  # Native binaries cannot run from inside app.asar.
+  - "**/node_modules/@vscode/ripgrep*/**"
+  - "**/node_modules/@parcel/watcher*/**"
 
 # Microsoft's js-debug DAP server (MIT), fetched pinned and SHA-256 checked
 # by scripts/fetch-js-debug.mjs. Shipped beside the app, outside asar, and run

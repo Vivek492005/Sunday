@@ -120,6 +120,36 @@
       ]
     },
     {
+      "id": "search-and-file-watching",
+      "name": "ripgrep search and the file watcher",
+      "status": "beta",
+      "summary": "Search runs on the ripgrep Sunday ships (@vscode/ripgrep, the engine VS Code uses): literal, case-insensitive, honours .gitignore; rg on PATH and a Node search are fallbacks, and the Search view names the engine. Folders are watched with @parcel/watcher (VS Code's watcher), recursive on every OS: new files appear in the Explorer, and an open file changed on disk reloads unless it has unsaved edits.",
+      "packages": [
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-ide/electron/searchEngine.test.ts",
+          "packages/sunday-ide/electron/searchEngine.live.test.ts",
+          "packages/sunday-ide/electron/fileWatcher.test.ts",
+          "packages/sunday-ide/electron/fileWatcher.live.test.ts",
+          "packages/sunday-ide/src/services/externalChange.test.ts"
+        ],
+        "checks": [
+          "search uses the built-in ripgrep and skips .gitignore files",
+          "a file created outside Sunday appears in the Explorer",
+          "an open file changed on disk reloads in the editor",
+          "unsaved edits are kept when the file changes on disk"
+        ]
+      },
+      "gaps": [
+        "Search has no regex, whole-word, case-sensitive or include/exclude options yet, and no replace.",
+        "A file with unsaved edits that changes on disk keeps your version silently; there is no compare-or-overwrite prompt on save yet.",
+        "The real-app checks run on Windows, where Node's fs.watch was already recursive; the Linux gain (recursive watching) is covered by the live watcher tests in CI, not by a real-app check.",
+        "The ripgrep binary adds about 5 MB per platform to the installer."
+      ]
+    },
+    {
       "id": "vscode-extension",
       "name": "VS Code extension",
       "status": "tested",

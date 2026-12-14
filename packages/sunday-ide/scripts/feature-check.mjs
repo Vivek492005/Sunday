@@ -79,6 +79,11 @@ writeFileSync(
 }
 `,
 );
+// Search: a git-ignored file holds the token too and must not be listed.
+// Watcher: notes.md is changed on disk while open.
+writeFileSync(join(ws, '.gitignore'), 'secret-notes.txt\n');
+writeFileSync(join(ws, 'secret-notes.txt'), `${TOKEN}\n`);
+writeFileSync(join(ws, 'notes.md'), 'first version\n');
 writeFileSync(join(ws, 'CLAUDE.md'), '# Project rules\n\n- Prefer small functions.\n');
 const git = (...args) =>
   execFileSync('git', ['-c', 'user.name=feature-check', '-c', 'user.email=fc@example.invalid', ...args], {
@@ -417,6 +422,43 @@ try {
     'search finds text across files',
     await waitFor(`[...document.querySelectorAll('.sunday-search-file')].some((f) => (f.textContent || '').includes('app.ts'))`, 10000),
   );
+
+  // 6a. The answer came from the ripgrep Sunday ships, which honours .gitignore
+  const engineShown = await waitFor(`!!document.querySelector('.sunday-search-engine[data-engine="bundled"]')`, 5000);
+  const hits = String(await evaluate(`[...document.querySelectorAll('.sunday-search-file')].map((f) => f.textContent || '').join(' | ')`));
+  record(
+    'search uses the built-in ripgrep and skips .gitignore files',
+    engineShown && !hits.includes('secret-notes'),
+    !engineShown
+      ? `engine label: ${await evaluate(`(document.querySelector('.sunday-search-summary') || {}).textContent || 'none'`)}`
+      : hits.includes('secret-notes') ? `ignored file listed: ${hits.slice(0, 200)}` : '',
+  );
+
+  // 6b–d. File watcher: changes made outside Sunday show up inside it
+  await clickRail('Explorer');
+  const treeHas = (name) => `[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').trim().endsWith(${JSON.stringify(name)}))`;
+  if (!(await waitFor(treeHas('util.ts'), 1500))) await clickText('.sunday-tree-row', 'src');
+  await waitFor(treeHas('util.ts'), 4000);
+  writeFileSync(join(ws, 'src', 'added-later.ts'), 'export const later = 1;\n');
+  record('a file created outside Sunday appears in the Explorer', await waitFor(treeHas('added-later.ts'), 8000));
+
+  await clickText('.sunday-tree-row', 'notes.md');
+  const viewHas = (t) => `(() => { const l = document.querySelector('.monaco-editor .view-lines'); return !!l && l.textContent.replace(/\\u00a0/g, ' ').includes(${JSON.stringify(t)}); })()`;
+  const activeDirty = `!!document.querySelector('.sunday-tab.active .dirty-dot')`;
+  await waitFor(viewHas('first version'), 8000);
+  writeFileSync(join(ws, 'notes.md'), 'second version from disk\n');
+  const reloaded = await waitFor(`${viewHas('second version from disk')} && !${activeDirty}`, 8000);
+  record('an open file changed on disk reloads in the editor', reloaded, reloaded ? '' : await editorText());
+
+  await clickAt('.monaco-editor .view-lines');
+  await key('End', 'End', 35, CTRL);
+  await page.send('Input.insertText', { text: ' MINE' });
+  await waitFor(activeDirty, 4000);
+  writeFileSync(join(ws, 'notes.md'), 'third version from disk\n');
+  await sleep(2000);
+  const kept = await evaluate(`${viewHas('MINE')} && !${viewHas('third version')} && ${activeDirty}`);
+  record('unsaved edits are kept when the file changes on disk', kept, kept ? '' : await editorText());
+  await key('z', 'KeyZ', 90, CTRL); // undo the typing: the tab is clean again
 
   // 7. Source control sees the saved change
   await clickRail('Source Control');

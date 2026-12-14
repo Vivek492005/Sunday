@@ -13,7 +13,6 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
-import type { FSWatcher } from 'node:fs';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 
 // --- Daemon mode: run sundayd instead of the IDE ---
@@ -107,7 +106,8 @@ if (!HEADLESS_MODE) {
 const isDev = process.env.SUNDAY_DEV === '1';
 
 let mainWindow: BrowserWindow | null = null;
-let fsWatcher: FSWatcher | null = null;
+let folderWatcher: FolderWatcher | null = null;
+let watcherToken = 0;
 
 /** Where a bundled language server would launch from, or why it cannot. */
 function resolveBuiltin(key: string): ReturnType<typeof resolveBuiltinLaunch> {
@@ -170,7 +170,7 @@ function createWindow(): void {
   });
   mainWindow.on('closed', () => {
     mainWindow = null;
-    stopWatcher();
+    void stopWatcher();
   });
 }
 
@@ -451,44 +451,36 @@ ipcMain.handle('sunday:fs:renamePath', async (_e, oldPath: string, newPath: stri
 // ---------------------------------------------------------------- watch IPC
 
 ipcMain.handle('sunday:watch:start', async (_e, dirPath: string) => {
-  stopWatcher();
-  const { watch } = await import('node:fs');
-  const recursive = process.platform === 'darwin' || process.platform === 'win32';
-  // SAFETY: batch + dedupe fs events (300ms window, cap 200 names) — a raw
-  // watch on a busy tree (npm install, git checkout) fires thousands of
-  // events/sec and would flood the renderer into a freeze.
-  let batch = new Set<string>();
-  let timer: NodeJS.Timeout | null = null;
-  const flush = () => {
-    timer = null;
-    if (batch.size === 0) return;
-    const names = [...batch].slice(0, 200);
-    batch = new Set();
-    mainWindow?.webContents.send('sunday:fs-changed', { dirPath, filename: names.join('\n') });
-  };
-  fsWatcher = watch(dirPath, { recursive }, (_event, filename) => {
-    if (filename) batch.add(filename);
-    if (!timer) timer = setTimeout(flush, 300);
-  });
-  // Audit M3: an FSWatcher 'error' event with no listener throws as an
-  // uncaught exception in main. The watched root being deleted/renamed
-  // externally, or a removable/network drive disconnecting, must only
-  // cost us live watching — log it and stop the watcher gracefully.
-  fsWatcher.on('error', (e) => {
-    logMainProcessError('fs watcher error — watching disabled', e);
-    stopWatcher();
-  });
+  await stopWatcher();
+  const token = ++watcherToken;
+  const w = await watchFolder(
+    dirPath,
+    ({ paths }) => {
+      // filename keeps the old contract (names relative to the folder);
+      // paths carries the absolute ones.
+      const rel = paths.map((p) => path.relative(dirPath, p));
+      mainWindow?.webContents.send('sunday:fs-changed', { dirPath, filename: rel.join('\n'), paths });
+    },
+    (e) => {
+      // Audit M3: the watched root being deleted or a drive going away must
+      // only cost live watching, never crash main.
+      logMainProcessError('fs watcher error', e);
+    },
+    { appPackageJson: path.join(app.getAppPath(), 'package.json') },
+  );
+  // A newer start (or a stop) won the race while this one was subscribing.
+  if (token !== watcherToken) return void w.close();
+  folderWatcher = w;
+  return { backend: w.backend };
 });
 
 ipcMain.handle('sunday:watch:stop', () => stopWatcher());
 
-function stopWatcher(): void {
-  try {
-    fsWatcher?.close();
-  } catch {
-    // already closed
-  }
-  fsWatcher = null;
+async function stopWatcher(): Promise<void> {
+  watcherToken++;
+  const w = folderWatcher;
+  folderWatcher = null;
+  await w?.close().catch(() => undefined);
 }
 
 // ---------------------------------------------------------------- git IPC
@@ -649,54 +641,32 @@ function nodeSearchFallback(query: string, dirPath: string): Promise<SearchResul
   })();
 }
 
+/** The rg binary Sunday ships (null in a build without it), found once. */
+let bundledRg: string | null | undefined;
+function bundledRgPath(): string | null {
+  if (bundledRg === undefined) bundledRg = bundledRipgrep(path.join(app.getAppPath(), 'package.json'));
+  return bundledRg;
+}
+let lastSearchEngine: SearchEngine['kind'] | null = null;
+
 ipcMain.handle(
   'sunday:search:text',
   async (_e, query: string, dirPath: string): Promise<SearchResult[]> => {
     const q = (query ?? '').trim();
     if (!q || !dirPath) return [];
-    // Prefer ripgrep when available — fast and respects .gitignore.
-    return new Promise((resolve) => {
-      execFile(
-        'rg',
-        [
-          '--json', '--no-heading', '--column', '--max-count', '20',
-          '-g', '!node_modules', '-g', '!.git', '-g', '!dist', '-g', '!dist-electron',
-          q, dirPath,
-        ],
-        { timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
-        (err, stdout) => {
-          if (!err) {
-            try {
-              const results: SearchResult[] = [];
-              for (const line of stdout.split('\n')) {
-                if (!line.trim()) continue;
-                const obj = JSON.parse(line) as {
-                  type: string;
-                  data?: { path?: { text?: string }; line_number?: number; submatches?: { start: number; match: { text: string } }[]; lines?: { text?: string } };
-                };
-                if (obj.type === 'match' && obj.data?.path?.text && results.length < SEARCH_MAX_RESULTS) {
-                  const sm = obj.data.submatches?.[0];
-                  results.push({
-                    path: obj.data.path.text,
-                    line: obj.data.line_number ?? 1,
-                    column: (sm?.start ?? 0) + 1,
-                    text: (obj.data.lines?.text ?? '').trim().slice(0, 200),
-                  });
-                }
-              }
-              resolve(results);
-              return;
-            } catch {
-              // fall through to Node fallback
-            }
-          }
-          // rg missing or failed — pure-Node fallback
-          void nodeSearchFallback(q, dirPath).then(resolve);
-        },
-      );
-    });
+    // ripgrep (bundled, then PATH): fast and respects .gitignore.
+    const found = await searchText(q, dirPath, SEARCH_MAX_RESULTS, bundledRgPath());
+    if (found) {
+      lastSearchEngine = found.engine.kind;
+      return found.results;
+    }
+    lastSearchEngine = 'node';
+    return nodeSearchFallback(q, dirPath);
   },
 );
+
+/** Which engine the last search used, for the Search view's footer. */
+ipcMain.handle('sunday:search:engine', () => ({ last: lastSearchEngine, bundled: bundledRgPath() !== null }));
 
 // ---------------------------------------------------------------- agent IPC
 //
@@ -1828,6 +1798,8 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
 import { LSP_OWNS_ARG, plannedLspLanguages } from '../src/services/lspProtocol.js';
+import { bundledRipgrep, searchText, type SearchEngine } from './searchEngine.js';
+import { watchFolder, type FolderWatcher } from './fileWatcher.js';
 import { discoverTasks, TaskRun, type TaskEvent, type TaskList } from './taskRunner.js';
 import { DebugSession, findOnPath, type BreakpointSet, type DebugControl, type DebugEvent, type DebugVariable } from './debugManager.js';
 
