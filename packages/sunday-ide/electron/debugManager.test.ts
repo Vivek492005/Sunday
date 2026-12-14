@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findOnPath, normalizeDebugPath, serverErrorMessage, toOpenedPath } from './debugManager.js';
+import { findOnPath, normalizeDebugPath, serverErrorMessage, toOpenedPath, toRealPath } from './debugManager.js';
 
 describe('normalizeDebugPath', () => {
   it('upper-cases a Windows drive letter so paths match the editor', () => {
@@ -56,5 +56,18 @@ describe('toOpenedPath', () => {
     expect(toOpenedPath('/private/var/t/pp/a.js', '/private/var/t/p', '/var/t/p')).toBe('/private/var/t/pp/a.js');
     expect(toOpenedPath('/a/b.js', '/a', '/a')).toBe('/a/b.js');
     expect(toOpenedPath(null, '/a', '/b')).toBeNull();
+  });
+});
+
+describe('toRealPath', () => {
+  it('rewrites a path under the opened folder to the real folder', () => {
+    expect(toRealPath('C:\\Users\\RUNNER~1\\t\\p\\a.js', 'C:\\Users\\RUNNER~1\\t\\p', 'C:\\Users\\runneradmin\\t\\p')).toBe(
+      'C:\\Users\\runneradmin\\t\\p\\a.js',
+    );
+    expect(toRealPath('/var/t/p/a.js', '/var/t/p', '/private/var/t/p')).toBe('/private/var/t/p/a.js');
+  });
+  it('leaves other paths and unlinked folders alone', () => {
+    expect(toRealPath('/elsewhere/a.js', '/var/t/p', '/private/var/t/p')).toBe('/elsewhere/a.js');
+    expect(toRealPath('/w/a.js', '/w', '/w')).toBe('/w/a.js');
   });
 });

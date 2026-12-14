@@ -91,6 +91,16 @@ export function toOpenedPath(p: string | null, realRoot: string, openedRoot: str
 }
 
 /**
+ * The reverse of toOpenedPath: a path under the folder as opened, rewritten
+ * under its real location. Node runs the real file, so the program and the
+ * breakpoints go to js-debug in that form (a link or a Windows 8.3 short
+ * name in the opened path would otherwise leave breakpoints unbound).
+ */
+export function toRealPath(p: string, openedRoot: string, realRoot: string): string {
+  return toOpenedPath(p, openedRoot, realRoot) ?? p;
+}
+
+/**
  * Finds an executable on PATH without running a shell. Returns null when it
  * is not there (common on machines without Node installed).
  */
@@ -242,8 +252,8 @@ export class DebugSession extends EventEmitter {
       type: 'pwa-node',
       request: 'launch',
       name: 'Sunday',
-      program: path.resolve(opts.cwd ?? '.', opts.program),
-      cwd: opts.cwd || path.dirname(path.resolve(opts.program)),
+      program: this.real(path.resolve(opts.cwd ?? '.', opts.program)),
+      cwd: this.real(opts.cwd || path.dirname(path.resolve(opts.program))),
       args: opts.args ?? [],
       console: 'internalConsole',
       outputCapture: 'std',
@@ -362,9 +372,13 @@ export class DebugSession extends EventEmitter {
     if (this.child && !this.finished) await this.sendBreakpoints(this.child, key, lines);
   }
 
+  private real(p: string): string {
+    return toRealPath(p, this.openedRoot, this.realRoot);
+  }
+
   private async sendBreakpoints(conn: DapConnection, file: string, lines: number[]): Promise<void> {
     await conn
-      .request('setBreakpoints', { source: { path: file }, breakpoints: lines.map((line) => ({ line })), lines })
+      .request('setBreakpoints', { source: { path: this.real(file) }, breakpoints: lines.map((line) => ({ line })), lines })
       .catch(() => undefined);
   }
 
