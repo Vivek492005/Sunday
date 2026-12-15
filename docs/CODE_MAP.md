@@ -45,8 +45,8 @@ Sunday IDE (packages/sunday-ide)          VS Code + extension (packages/ext-agen
 | `eval` | Benchmark harness, task packs, scoreboard, publishing. See [EVAL.md](EVAL.md). |
 | `jetbrains-plugin` | Basic JetBrains plugin (Kotlin). |
 
-The vendored VS Code fork is in `vscode/`; Sunday's changes to it are listed in
-`patches/PATCHES.md`.
+There is no vendored VS Code tree any more: the IDE bundles VS Code's backend
+pieces as pinned dependencies (see [ADR-007](adr/ADR-007-bundle-vscode-backend-not-fork.md)).
 
 ## Where to change…
 

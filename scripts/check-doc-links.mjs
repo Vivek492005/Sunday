@@ -12,7 +12,7 @@ import { dirname, join, normalize } from 'node:path';
 const files = execFileSync('git', ['ls-files', '-z', '*.md'], { maxBuffer: 64 * 1024 * 1024 })
   .toString()
   .split('\0')
-  .filter((f) => f && !f.startsWith('vscode/') && !f.includes('node_modules/'));
+  .filter((f) => f && !f.includes('node_modules/'));
 
 // [text](target) and [text](target "title"); skip images' data URIs.
 const LINK = /\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;

@@ -2,7 +2,7 @@
 const tseslint = require('typescript-eslint');
 
 module.exports = tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', 'vscode/**', 'landing/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', 'landing/**'] },
   ...tseslint.configs.recommended,
   {
     rules: {

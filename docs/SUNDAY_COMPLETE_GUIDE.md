@@ -100,7 +100,13 @@ Understanding this architecture explains why features behave the way they do.
 └─────────────────────────────────────────────────────────────┘
 ```
 
-### 2.1 The IDE (Electron fork)
+### 2.1 The IDE (`packages/sunday-ide`)
+
+> **December 2026:** the VS Code fork described below was removed from `main`
+> (see [ADR-007](adr/ADR-007-bundle-vscode-backend-not-fork.md)). The Sunday IDE
+> is now Sunday's own Electron app, which bundles VS Code's language servers,
+> js-debug, ripgrep and file watcher. The rest of this section is kept as a
+> record of the fork (the `ide-v1.0.0` release).
 
 - **Base:** VS Code 1.140.0 source, vendored under `vscode/` (~19,000 files).
   **Zero changes** to `vscode/src/` — the workbench JavaScript is byte-identical

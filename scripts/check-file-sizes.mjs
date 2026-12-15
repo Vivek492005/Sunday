@@ -10,7 +10,7 @@ import { statSync } from 'node:fs';
 
 const i = process.argv.indexOf('--limit-kb');
 const limitKb = i > -1 ? Number(process.argv[i + 1]) : 1024;
-const EXEMPT = [/^vscode\//];
+const EXEMPT = []; // the vendored vscode/ fork was exempt until it was removed (2026-12)
 
 const files = execFileSync('git', ['ls-files', '-z'], { maxBuffer: 64 * 1024 * 1024 })
   .toString()
@@ -34,4 +34,4 @@ if (tooBig.length) {
   for (const [f, s] of tooBig.sort((a, b) => b[1] - a[1])) console.error(`  ${(s / 1024).toFixed(0).padStart(7)} KB  ${f}`);
   process.exit(1);
 }
-console.log(`OK: no tracked file outside vscode/ is over ${limitKb} KB (${files.length} files checked).`);
+console.log(`OK: no tracked file is over ${limitKb} KB (${files.length} files checked).`);

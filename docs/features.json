@@ -27,7 +27,6 @@
         ]
       },
       "gaps": [
-        "Two products share the name: the downloadable Sunday IDE installers are built from the vendored VS Code fork (vscode/), while this package is a separate Electron shell (version 2.1.2). The feature-check covers this package, not the fork.",
         "The agent mode picker has no effect: realAgentSend drops the mode before chat/send."
       ]
     },
@@ -239,11 +238,12 @@
           "packages/hosted-gateway/src/quota.test.ts",
           "packages/hosted-gateway/src/social-auth.test.ts",
           "packages/gateway/src/gateway.test.ts",
-          "packages/sunday-ide/electron/accountManager.test.ts"
+          "packages/sunday-ide/electron/accountManager.test.ts",
+          "packages/sunday-ide/electron/gatewaySession.test.ts"
         ]
       },
       "gaps": [
-        "The Google sign-in client lives in the vendored vscode/ tree, outside the tested packages."
+        "The real Google OAuth round trip is not exercised by tests: sign-in and the gateway session are tested with injected fetch fakes."
       ]
     },
     {

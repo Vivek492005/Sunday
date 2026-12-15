@@ -136,13 +136,10 @@ another provider, this is:
 To opt out of automatic failover to specific providers:
 `SUNDAY_RELAY_FAILOVER_OPTOUT=groq,ollama` (comma-separated).
 
-## Known third-party connection: webview CDN (P1-5)
+## Former third-party connection: webview CDN (P1-5)
 
-`vscode/product.json` sets `webviewContentExternalBaseUrlTemplate` to
-Microsoft's `vscode-cdn.net`. Loading any webview makes a DNS+TLS
-connection to fetch the webview bootstrap scripts.
-
-**Why it's kept:** The bootstrap files are build artifacts of VS Code
-itself. Self-hosting requires CDN infrastructure not yet set up. The
-connection reveals that *a* webview loaded, not its content. A
-self-hosted alternative is planned.
+The VS Code fork's `product.json` pointed webviews at Microsoft's
+`vscode-cdn.net`. That fork was removed in December 2026. The Sunday IDE
+loads scripts only from its own bundle (its Content-Security-Policy is
+`script-src 'self'`). When the Sunday extension runs inside VS Code,
+webviews follow that editor's own settings.

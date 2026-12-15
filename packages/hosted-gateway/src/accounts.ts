@@ -38,8 +38,8 @@ import { ApiError } from './openai-api.js';
 
 /**
  * Google OAuth client ID of the Sunday IDE (the one the user signs in
- * with in the editor). Copied from
- * vscode/extensions/sunday-google-auth/src/extension.ts (DEFAULT_CLIENT_ID).
+ * with in the editor). Must match GOOGLE_CLIENT_ID in
+ * packages/sunday-ide/electron/accountManager.ts.
  * tokeninfo `aud` is checked against this — mismatch only warns, because
  * client IDs can rotate.
  */

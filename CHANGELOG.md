@@ -10,6 +10,19 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ## Unreleased
 
+**Removed: the VS Code fork (`vscode/`)**
+- The Sunday IDE is now only Sunday's own app (`packages/sunday-ide`),
+  which bundles VS Code's backend pieces instead of forking the editor
+  ([ADR-007](docs/adr/ADR-007-bundle-vscode-backend-not-fork.md)).
+- Removed from `main`: the `vscode/` folder (15,175 files), its
+  `sunday-ide.yml` build workflow, the fork-only scripts
+  (`sync-builtin.sh`, `verify-product-json.mjs`, `verify-version.mjs`,
+  `verify-release-artifact.sh`) and `patches/PATCHES.md`. Fork-only
+  maintainer docs moved to `docs/internal/fork-era/`.
+- The Google sign-in session code the IDE imported from inside the fork now
+  lives in `packages/sunday-ide/electron/gatewaySession.ts`, with its tests.
+- Git history and the published `ide-v1.0.0` release are unchanged.
+
 **Sunday IDE: ripgrep search and a native file watcher**
 - Search runs on the ripgrep Sunday now ships (`@vscode/ripgrep` 1.18.0,
   ripgrep 15, MIT), so it no longer depends on `rg` being installed. It

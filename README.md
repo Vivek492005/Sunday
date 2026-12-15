@@ -8,7 +8,7 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Vivek492005/Sunday)](https://github.com/Vivek492005/Sunday/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/Vivek492005/Sunday/sunday-ide.yml?branch=main&label=IDE%20build)](https://github.com/Vivek492005/Sunday/actions)
+[![CI](https://img.shields.io/github/actions/workflow/status/Vivek492005/Sunday/product-tests.yml?branch=main&label=tests)](https://github.com/Vivek492005/Sunday/actions)
 
 🎬 **Watch:** [Sunday Promo Video (2 min)](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-linkedin-promo.mp4)
 
@@ -47,7 +47,7 @@ Sunday takes the editor you already know — VS Code — and rebuilds it around 
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                    Sunday IDE (VS Code fork)                │
+│            Sunday IDE  ·  or VS Code + extension            │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐  │
 │  │  Chat View   │  │ Agent Manager│  │  Agent Browser   │  │
 │  │  (ui-chat)   │  │ (ui-manager) │  │   (live view)    │  │
@@ -94,7 +94,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 
 | Feature | Status | Test files | Known gaps |
 |---|---|---|---|
-| Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 2 |
+| Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 1 |
 | Built-in language servers (TypeScript, Python) | Beta | 4 | 3 |
 | JavaScript debugging (js-debug) | Beta | 5 | 3 |
 | Tasks and the Problems panel | Beta | 5 | 4 |
@@ -103,7 +103,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | CLI (sunday) | Tested | 2 | — |
 | JetBrains plugin | Partial | 2 | 1 |
 | Hosted gateway | Tested | 4 | 1 |
-| Zero-config free tier | Tested | 4 | 1 |
+| Zero-config free tier | Tested | 5 | 1 |
 | Bring your own keys (OpenRouter, Groq) | Tested | 3 | 1 |
 | Autonomous agent and orchestration | Tested | 5 | — |
 | Checkpoints | Tested | 4 | — |
@@ -265,7 +265,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Frontend | Status | Description |
 |----------|--------|-------------|
 | **VS Code extension** | Tested | Full IDE experience (this repo's primary target) |
-| **Sunday IDE** | ✅ Beta | Sunday's own desktop app (Windows/Linux/macOS) — v2.2.0; a VS Code fork build also exists |
+| **Sunday IDE** | ✅ Beta | Sunday's own desktop app (Windows/Linux/macOS) — v2.2.0 |
 | **CLI** (`sunday`) | Tested | `sunday chat`, `sunday status`, `sunday sessions` |
 | **JetBrains plugin** | 🔄 In progress | IntelliJ Platform plugin (Kotlin) |
 | **Hosted gateway** | ✅ Live | OpenAI-compatible API, free tier (200 req/day) |
@@ -405,7 +405,6 @@ This is a pnpm monorepo. Each package is independently versioned and tested.
 | Package | Description |
 |---------|-------------|
 | `packages/eval` | Benchmark harness: 14 tasks, fake + live adapters |
-| `vscode/` | Vendored VS Code 1.140.0 source (for IDE fork builds) |
 | `scripts/` | Build, packaging, and verification scripts |
 | `docs/` | Architecture, security, eval, and guides |
 
@@ -451,7 +450,7 @@ pnpm --filter @sunday/eval eval:live-baseline
 
 ### Project Conventions
 
-- **Zero `vscode/` changes** — the vendored VS Code tree is upstream code; all Sunday changes live in `packages/` with `// SUNDAY(P-xxx)` markers where they touch the fork build
+- **Reuse VS Code's backend, not its UI** — the IDE bundles VS Code's language servers, js-debug, ripgrep and file watcher unmodified and talks to them over LSP and DAP; the editor shell is Sunday's own
 - **Sequential builds** — `pnpm -r --workspace-concurrency=1` (parallel OOMs on 2-vCPU VMs)
 - **API-first** — no local model loading; Ollama is roadmap, not default
 - **One-time PATs** — GitHub tokens are used once via env vars, never stored
@@ -478,8 +477,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide.
 | [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) | A11y audit + human test checklist |
 | [docs/internal/PHASE8_DAEMON_PLAN.md](docs/internal/PHASE8_DAEMON_PLAN.md) | Daemon lifecycle, autostart, idle shutdown |
 | [docs/maintainers/RELEASE_GATES.md](docs/maintainers/RELEASE_GATES.md) | 1.0-beta release gate tracking |
-| [docs/maintainers/BETA_RELEASE_CHECKLIST.md](docs/maintainers/BETA_RELEASE_CHECKLIST.md) | Beta release procedure |
-| [docs/maintainers/UPGRADE.md](docs/maintainers/UPGRADE.md) | Upstream VS Code upgrade runbook |
 | [docs/maintainers/NAMING.md](docs/maintainers/NAMING.md) | AURORA → SUNDAY rename mapping |
 
 ---
@@ -529,15 +526,14 @@ We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for:
 
 Apache-2.0 — see [LICENSE](LICENSE). Copyright (c) 2026 Sunday.
 
-The vendored `vscode/` tree retains its upstream MIT license (Microsoft). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Bundled VS Code components (tsserver, Pyright, js-debug, ripgrep, @parcel/watcher) keep their own licenses. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ---
 
 ## 🙏 Acknowledgments
 
 Built on the shoulders of giants:
-- [VS Code](https://github.com/microsoft/vscode) — the editor foundation (MIT)
-- [VSCodium](https://github.com/VSCodium/vscodium) — inspiration for the fork build approach
+- [VS Code](https://github.com/microsoft/vscode) and its toolchain — Monaco, tsserver, Pyright, js-debug, ripgrep packaging (MIT / Apache-2.0)
 - [OpenRouter](https://openrouter.ai) & [Groq](https://groq.com) — model providers
 
 ---

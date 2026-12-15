@@ -9,9 +9,9 @@
 | Pre-0.1.0 / unreleased main | Not supported — upgrade to the latest release |
 
 Security fixes land in a patch release on `main`, then a tagged rebuild
-(`windows-package` workflow) and a new signed release asset. The vendored
-`vscode/` tree follows upstream VS Code tags (see `docs/maintainers/UPGRADE.md`) — a
-security fix in the vendored tree is picked up on the next re-vendor.
+(`windows-package` workflow) and a new signed release asset. Bundled VS Code
+components (tsserver, Pyright, js-debug, ripgrep, @parcel/watcher) are pinned
+dependencies; a security fix in one of them ships as a version bump.
 
 ## Reporting a vulnerability
 
@@ -110,9 +110,9 @@ The threat model with the current finding table is in [THREAT_MODEL.md](THREAT_M
 
 ## Out of scope for this policy
 
-- The vendored `vscode/` tree's own vulnerabilities are upstream's
-  responsibility; they are tracked via the upgrade rehearsal
-  (`docs/maintainers/UPGRADE.md`), not this document.
+- Vulnerabilities inside bundled third-party components (tsserver, Pyright,
+  js-debug, ripgrep, @parcel/watcher) are their upstream's responsibility;
+  Sunday's part is shipping the fixed version promptly.
 - Social engineering of the user (e.g. tricking them into approving a
   malicious command) — approvals show full detail, but the user is the
   final check.

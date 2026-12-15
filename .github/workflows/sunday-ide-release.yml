@@ -1,4 +1,4 @@
-# Sunday IDE — desktop release (custom shell, NOT the VS Code fork)
+# Sunday IDE — desktop release (packages/sunday-ide)
 #
 # Builds packages/sunday-ide with electron-builder on Windows, macOS and Linux.
 #

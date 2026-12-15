@@ -30,7 +30,6 @@ Standalone Electron, React and Monaco editor with explorer, search, source contr
 - **Tests:** [agentBackend.test.ts](../packages/sunday-ide/electron/agentBackend.test.ts), [daemonClient.test.ts](../packages/sunday-ide/electron/daemonClient.test.ts), [missionService.test.ts](../packages/sunday-ide/electron/missionService.test.ts)
 - **IDE feature-check:** "app shell renders", "open folder shows the workspace tree", "clicking a file opens it in the editor", "typing marks the file unsaved", "Ctrl+S saves to disk", "search finds text across files", "command palette opens and closes", "no console errors or uncaught exceptions"
 - **Gaps:**
-  - Two products share the name: the downloadable Sunday IDE installers are built from the vendored VS Code fork (vscode/), while this package is a separate Electron shell (version 2.1.2). The feature-check covers this package, not the fork.
   - The agent mode picker has no effect: realAgentSend drops the mode before chat/send.
 
 ### Built-in language servers (TypeScript, Python)
@@ -143,9 +142,9 @@ OpenAI-compatible API (/v1/models, /v1/chat/completions) with sign-in, daily quo
 Sign in and use the hosted gateway with a daily request quota (200 by default), no API keys needed.
 
 - **Package:** `packages/hosted-gateway`, `packages/gateway`, `packages/sunday-ide`
-- **Tests:** [quota.test.ts](../packages/hosted-gateway/src/quota.test.ts), [social-auth.test.ts](../packages/hosted-gateway/src/social-auth.test.ts), [gateway.test.ts](../packages/gateway/src/gateway.test.ts), [accountManager.test.ts](../packages/sunday-ide/electron/accountManager.test.ts)
+- **Tests:** [quota.test.ts](../packages/hosted-gateway/src/quota.test.ts), [social-auth.test.ts](../packages/hosted-gateway/src/social-auth.test.ts), [gateway.test.ts](../packages/gateway/src/gateway.test.ts), [accountManager.test.ts](../packages/sunday-ide/electron/accountManager.test.ts), [gatewaySession.test.ts](../packages/sunday-ide/electron/gatewaySession.test.ts)
 - **Gaps:**
-  - The Google sign-in client lives in the vendored vscode/ tree, outside the tested packages.
+  - The real Google OAuth round trip is not exercised by tests: sign-in and the gateway session are tested with injected fetch fakes.
 
 ### Bring your own keys (OpenRouter, Groq)
 

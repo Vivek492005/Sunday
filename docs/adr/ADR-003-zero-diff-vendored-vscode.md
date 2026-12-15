@@ -1,6 +1,6 @@
 # ADR-003: Zero-diff-on-vendored-VS-Code discipline
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-007](ADR-007-bundle-vscode-backend-not-fork.md) (December 2026): the `vscode/` fork was removed.
 
 **Context:** Sunday vendors the full VS Code 1.140.0 source tree (~19k files) to build a branded IDE fork. Any local modification to vendored files makes future upstream merges painful and makes it unclear what Sunday actually changed.
 

@@ -1,7 +1,7 @@
 # Fast cross-platform product tests.
 # Runs `pnpm -r test` on Linux, macOS AND Windows for every push/PR.
-# This catches Windows-incompatible tests in ~5 minutes instead of waiting
-# for the 40-minute full IDE build in sunday-ide.yml.
+# This catches Windows-incompatible tests in ~5 minutes, before the
+# desktop release build in sunday-ide-release.yml.
 name: Product tests (all platforms)
 
 on:

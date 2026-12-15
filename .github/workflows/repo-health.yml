@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: No tracked file over 1 MB outside vscode/
+      - name: No tracked file over 1 MB
         run: node scripts/check-file-sizes.mjs --limit-kb 1024
       - name: Relative links in Markdown resolve
         run: node scripts/check-doc-links.mjs

@@ -21,9 +21,9 @@ Build sequentially: parallel `tsc` runs OOM on small VMs.
   registered in the central `METHODS`/`NOTIFICATIONS` registries.
 - **Tests are mandatory** for new tools, protocol methods, and policy changes.
   Run the affected package's suite plus `sundayd` — it integrates everything.
-- **Upstream edits** (anything under `vscode/` outside `sunday/`): register in
-  `patches/PATCHES.md` with a `// SUNDAY(P-xxx)` marker in code. Keep the
-  divergence budget: < 25 registered patches, < 1500 changed lines, < 60 files.
+- **VS Code components** (tsserver, Pyright, js-debug, ripgrep, @parcel/watcher)
+  are bundled unmodified and pinned; upgrade them as dependency bumps with
+  their tests, never by patching them (see ADR-007).
 - **Commits**: one logical change per commit (`Phase N: …` for plan phases).
 
 ## Release process (0.1.x)

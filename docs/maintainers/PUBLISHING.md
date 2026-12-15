@@ -70,8 +70,8 @@ Open VSX. Both are manual, maintainer-only steps that require tokens.
 3. Verify at https://open-vsx.org/extension/sunday/sunday-agent.
 
 **Notes**
-- Open VSX (not the Microsoft Marketplace) matches this project's licensing
-  posture for a VS Code fork distributed outside Microsoft's product.
+- Open VSX is the registry that VS Code-compatible editors such as VSCodium
+  use, since they cannot use the Microsoft Marketplace.
 - The workflow skips publishing gracefully when `OPENVSX_TOKEN` is absent,
   so forks without the secret stay green.
 

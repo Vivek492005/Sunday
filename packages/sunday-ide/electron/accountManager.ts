@@ -2,9 +2,9 @@
  * Sunday IDE — accountManager.ts
  *
  * SIGN-IN / ACCOUNT: Google OAuth 2.0 loopback flow (RFC 8252 §7.3) ported
- * faithfully from vscode/extensions/sunday-google-auth/src/extension.ts,
+ * faithfully from the former VS Code fork's sunday-google-auth extension,
  * layered with the hosted-gateway Sunday session from that extension's
- * vscode-free session.ts (imported directly — same precedent as
+ * vscode-free session module, now ./gatewaySession.ts (same precedent as
  * agentBackend.ts importing ../../ext-agent/src/*.js).
  *
  * Differences from the VS Code version, by design:
@@ -25,9 +25,6 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { URL, URLSearchParams } from 'node:url';
 
-// NOTE on the relative path: the task brief said `../../vscode/...`, but
-// from packages/sunday-ide/electron/ the repo-root vscode/ tree is three
-// levels up (`packages/vscode` does not exist). This is the correct path.
 import {
   exchangeGoogleToken,
   refreshSundaySession,
@@ -39,7 +36,7 @@ import {
   nodeFetch,
   type HttpFetch,
   type SundayUser,
-} from '../../../vscode/extensions/sunday-google-auth/src/session.js';
+} from './gatewaySession.js';
 
 import { daemonRpc } from './daemonClient.js';
 

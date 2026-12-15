@@ -20,15 +20,16 @@ maintainer disappears.
 2. Bump versions: `packages/*/package.json` + root.
 3. Update `CHANGELOG.md` with the release section.
 4. Commit: `chore: release vX.Y.Z`.
-5. Tag: `git tag vX.Y.Z && git tag ide-vX.Y.Z`.
-6. Push tags — CI builds Windows/Linux/macOS artifacts.
-7. Download artifacts from the CI run, rename to versioned filenames.
-8. Create GitHub release, upload: 2× `.exe`, 1× `.tar.gz`, 1× `.dmg`, 1× `.vsix`.
+5. Tag: `git tag vX.Y.Z` (must equal `packages/sunday-ide/package.json` version).
+6. Push the tag — `sunday-ide-release.yml` builds Windows/macOS/Linux installers into a **draft** release, and `windows-package.yml` adds the agent VSIX.
+7. Check every file in the draft (sizes, `SHA256SUMS-desktop.txt`), then publish it.
+8. Confirm the website and README download links (`/releases/latest/download/...`) resolve.
 9. Update `docs/maintainers/RELEASE_GATES.md` evidence.
 
 ## CI configuration
 
-- `.github/workflows/sunday-ide.yml` — full IDE build (3 OSes) + lint/typecheck/coverage jobs.
+- `.github/workflows/product-tests.yml` — `pnpm -r test` on Windows, macOS and Linux.
+- `.github/workflows/sunday-ide-release.yml` — desktop IDE installers (3 OSes) on `v*` tags.
 - `.github/workflows/windows-package.yml` — Windows installer packaging.
 - `.github/workflows/deploy-landing.yml` — landing page → GitHub Pages.
 - Secrets needed: none for public builds (all read-only).
@@ -42,7 +43,7 @@ Source: `landing/` → deployed via `deploy-landing.yml` to
 
 - GitHub org/user: `Vivek492005`
 - License: Apache-2.0, copyright "Sunday"
-- Vendored VS Code: 1.140.0, see `vscode/SUNDAY_UPSTREAM.md`
+- The VS Code fork (`vscode/`) was removed in December 2026; see `docs/internal/fork-era/`.
 
 ## If something breaks
 

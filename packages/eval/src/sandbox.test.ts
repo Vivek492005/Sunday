@@ -77,7 +77,7 @@ describe('eval sandbox availability (fail fast)', () => {
 });
 
 // Live bwrap tests need the binary: present on ubuntu-latest, absent on some
-// images (the fork build's ubuntu-24.04 runner). Skip there instead of failing;
+// images (some ubuntu-24.04 runners). Skip there instead of failing;
 // the fail-fast tests above still cover the missing-binary message.
 const HAS_BWRAP = process.platform === 'linux' && spawnSync('bwrap', ['--version'], { stdio: 'ignore' }).status === 0;
 

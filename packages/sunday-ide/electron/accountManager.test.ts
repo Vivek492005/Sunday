@@ -23,7 +23,7 @@ import {
 import type {
   HttpFetch,
   HttpResponse,
-} from '../../../vscode/extensions/sunday-google-auth/src/session.js';
+} from './gatewaySession.js';
 
 // -- helpers -----------------------------------------------------------------
 
