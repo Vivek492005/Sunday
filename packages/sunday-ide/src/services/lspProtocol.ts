@@ -155,3 +155,56 @@ export function replyToServerRequest(
       return { error: { code: -32601, message: `method not supported by Sunday: ${method}` } };
   }
 }
+
+/**
+ * What Sunday's LSP client tells a server it supports (initialize). Shared
+ * with the live tests, so they talk to the servers the way the IDE does.
+ */
+export const CLIENT_CAPABILITIES = {
+  textDocument: {
+    hover: { contentFormat: ['markdown', 'plaintext'] },
+    completion: { completionItem: { snippetSupport: true } },
+    definition: {},
+    references: {},
+    rename: { prepareSupport: true },
+    signatureHelp: {
+      signatureInformation: {
+        documentationFormat: ['markdown', 'plaintext'],
+        parameterInformation: { labelOffsetSupport: true },
+        activeParameterSupport: true,
+      },
+      contextSupport: true,
+    },
+    codeAction: {
+      codeActionLiteralSupport: {
+        codeActionKind: {
+          valueSet: [
+            '',
+            'quickfix',
+            'refactor',
+            'refactor.extract',
+            'refactor.inline',
+            'refactor.rewrite',
+            'source',
+            'source.organizeImports',
+            'source.fixAll',
+          ],
+        },
+      },
+      isPreferredSupport: true,
+      disabledSupport: true,
+      dataSupport: true,
+      resolveSupport: { properties: ['edit'] },
+    },
+    formatting: {},
+    rangeFormatting: {},
+    publishDiagnostics: {},
+    synchronization: { didSave: true },
+  },
+  workspace: {
+    configuration: true,
+    workspaceFolders: true,
+    applyEdit: true,
+    workspaceEdit: { documentChanges: true },
+  },
+} as const;

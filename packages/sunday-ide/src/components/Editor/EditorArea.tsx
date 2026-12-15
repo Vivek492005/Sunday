@@ -25,7 +25,9 @@ import {
   lspCloseDocument,
   lspServerFor,
   lspSyncDocument,
+  setWorkspaceModelHost,
 } from '../../services/lspService';
+import { languageForFile } from '../../services/languageMap';
 import { streakService } from '../../services/streakService';
 import { decideReload, samePath } from '../../services/externalChange';
 import { CloseIcon } from '../icons';
@@ -87,11 +89,95 @@ interface ModelEntry {
   savedContent: string;
 }
 
+/** A file loaded for a cross-file edit or reference list, not (yet) a tab. */
+interface PreviewEntry {
+  path: string;
+  model: monaco.editor.ITextModel;
+  disk: string;
+  listener: monaco.IDisposable;
+}
+/** At most this many untouched preview models are kept. */
+const MAX_PREVIEWS = 200;
+
 export function EditorArea() {
   const { state, dispatch } = useIde();
   const hostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const modelsRef = useRef<Map<string, ModelEntry>>(new Map());
+  /** Preview models by model URI string. */
+  const previewsRef = useRef<Map<string, PreviewEntry>>(new Map());
+
+  /**
+   * A tab's model: tracked with its own listener, so an edit that lands in a
+   * tab that is not on screen (rename, quick fix) still marks it unsaved and
+   * reaches the language server.
+   */
+  const trackModelRef = useRef<(path: string, model: monaco.editor.ITextModel, savedContent: string) => void>(
+    () => undefined,
+  );
+  trackModelRef.current = (path, model, savedContent) => {
+    const prev = previewsRef.current.get(model.uri.toString());
+    if (prev) {
+      prev.listener.dispose();
+      previewsRef.current.delete(model.uri.toString());
+    }
+    modelsRef.current.set(path, { model, savedContent });
+    model.onDidChangeContent(() => {
+      const entry = modelsRef.current.get(path);
+      if (!entry || entry.model !== model) return;
+      dispatch({ type: 'SET_DIRTY', path, dirty: model.getValue() !== entry.savedContent });
+      if (lspServerFor(model.getLanguageId())) scheduleLspSync(model);
+    });
+  };
+
+  // Load files that are not open, for the language server's cross-file
+  // edits and reference lists. An edited one becomes an unsaved tab.
+  useEffect(() => {
+    const previews = previewsRef.current;
+    setWorkspaceModelHost({
+      async ensureModel(uriString) {
+        const uri = monaco.Uri.parse(uriString);
+        if (uri.scheme !== 'file') return false;
+        if (monaco.editor.getModel(uri)) return true;
+        const path = fsPathFromUri(uri);
+        let read: { content: string; isBinary: boolean };
+        try {
+          read = await fileService.readFile(path);
+        } catch {
+          return false;
+        }
+        if (read.isBinary) return false;
+        if (monaco.editor.getModel(uri)) return true; // loaded meanwhile
+        const model = monaco.editor.createModel(read.content, languageForFile(path), uri);
+        const listener = model.onDidChangeContent(() => {
+          const p = previews.get(uri.toString());
+          if (!p) return;
+          // First edit: adopt it as a background tab, unsaved.
+          trackModelRef.current(p.path, p.model, p.disk);
+          dispatch({ type: 'OPEN_FILE', path: p.path, background: true });
+          dispatch({ type: 'SET_DIRTY', path: p.path, dirty: p.model.getValue() !== p.disk });
+          if (lspServerFor(p.model.getLanguageId())) scheduleLspSync(p.model);
+        });
+        previews.set(uri.toString(), { path, model, disk: read.content, listener });
+        // Keep memory bounded: drop the oldest untouched previews.
+        while (previews.size > MAX_PREVIEWS) {
+          const [oldKey, old] = previews.entries().next().value as [string, PreviewEntry];
+          previews.delete(oldKey);
+          old.listener.dispose();
+          old.model.dispose();
+        }
+        return true;
+      },
+    });
+    return () => {
+      setWorkspaceModelHost(null);
+      for (const p of previews.values()) {
+        p.listener.dispose();
+        p.model.dispose();
+      }
+      previews.clear();
+    };
+  }, [dispatch]);
 
   // An open file changed on disk (git checkout, a formatter, the agent):
   // reload it if it has no unsaved edits. Edits in progress are kept.
@@ -185,13 +271,7 @@ export function EditorArea() {
         lastStreakNoteMs = now;
         void streakService.noteEdit();
       }
-      const model = editor.getModel();
-      if (!model) return;
-      const entry = [...modelsRef.current.entries()].find(([, e]) => e.model === model);
-      if (!entry) return;
-      const [filePath, e] = entry;
-      dispatch({ type: 'SET_DIRTY', path: filePath, dirty: model.getValue() !== e.savedContent });
-      if (lspServerFor(model.getLanguageId())) scheduleLspSync(model);
+      // Unsaved state and language-server sync: per model (trackModelRef).
     });
 
     // Go to definition in another file (tsserver/Pyright answer across the
@@ -318,7 +398,26 @@ export function EditorArea() {
     };
     const onSaveEvent = () => saveHandlerRef.current();
     window.addEventListener('sunday:save-active', onSaveEvent);
-    return () => window.removeEventListener('sunday:save-active', onSaveEvent);
+    // Save All: every tab with unsaved edits (a rename can touch several).
+    const onSaveAll = () => {
+      for (const [path, entry] of modelsRef.current) {
+        if (entry.model.isDisposed()) continue;
+        const content = entry.model.getValue();
+        if (content === entry.savedContent) continue;
+        fileService
+          .writeFile(path, content)
+          .then(() => {
+            entry.savedContent = content;
+            dispatch({ type: 'SET_DIRTY', path, dirty: entry.model.getValue() !== content });
+          })
+          .catch((err) => console.error('save failed', path, err));
+      }
+    };
+    window.addEventListener('sunday:save-all', onSaveAll);
+    return () => {
+      window.removeEventListener('sunday:save-active', onSaveEvent);
+      window.removeEventListener('sunday:save-all', onSaveAll);
+    };
   }, [state.activePath, dispatch]);
 
   // open the active file's model when tabs change
@@ -354,15 +453,18 @@ export function EditorArea() {
             'This file looks binary and cannot be edited as text.',
             'plaintext',
           );
-          modelsRef.current.set(activePath, { model, savedContent: model.getValue() });
+          trackModelRef.current(activePath, model, model.getValue());
           editor.setModel(model);
           return;
         }
         const uri = monaco.Uri.file(activePath);
+        // A preview model (loaded for references/rename) becomes the tab's.
+        const preview = previewsRef.current.get(uri.toString());
         const model =
           monaco.editor.getModel(uri) ??
           monaco.editor.createModel(content, openFile.language, uri);
-        modelsRef.current.set(activePath, { model, savedContent: content });
+        monaco.editor.setModelLanguage(model, openFile.language);
+        trackModelRef.current(activePath, model, preview ? preview.disk : content);
         editor.setModel(model);
         revealPending(editor, activePath, pendingRevealRef);
         void lspEnsureAndSync(openFile.language, model);
@@ -391,6 +493,11 @@ export function EditorArea() {
   // Track the root folder for LSP rootUri.
   useEffect(() => {
     rootFolderRef.current = state.rootFolder;
+    for (const p of previewsRef.current.values()) {
+      p.listener.dispose();
+      p.model.dispose();
+    }
+    previewsRef.current.clear();
     // A different folder is a different project: restart the servers there.
     configureLsp(lspSettingsRef.current.servers, state.rootFolder ?? '', lspSettingsRef.current.builtin);
   }, [state.rootFolder]);

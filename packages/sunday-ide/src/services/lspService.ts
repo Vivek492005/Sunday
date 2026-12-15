@@ -9,18 +9,108 @@
  *   e.g. { "rust": ["rust-analyzer"] }. A user entry overrides a built-in one.
  *
  * One client per server process (TS and JS share one tsserver). Wired
- * features: diagnostics, hover, go-to-definition (across files), completion.
+ * features: diagnostics, hover, go-to-definition (across files), completion,
+ * and, where the server offers them, rename (across files), find references,
+ * quick fixes, signature help and formatting.
  * Full-text sync for simplicity. Requests the server sends to the editor are
- * answered (see replyToServerRequest), because servers wait for them.
+ * answered (see replyToServerRequest), because servers wait for them;
+ * workspace/applyEdit is applied here.
+ *
+ * Edits to files that are not open: Monaco applies a rename only to models
+ * that exist, and refuses the whole rename otherwise. So before an edit or a
+ * reference list is handed to Monaco, the workspace host (EditorArea) loads
+ * every target file as a model. An edited one then shows up as an unsaved tab.
  */
 import { monaco, setMonacoTypeScriptDiagnostics } from './monacoSetup';
 import {
   chooseServer,
+  CLIENT_CAPABILITIES,
   lspLanguageIdFor,
   replyToServerRequest,
   toMonacoCompletionKind,
   type ServerChoice,
 } from './lspProtocol';
+import {
+  diagnosticsInRange,
+  isBareCommand,
+  toSignatureHelp,
+  workspaceEditFiles,
+  type LspCodeAction,
+  type LspCommand,
+  type LspDiagnostic,
+  type LspRange,
+  type LspTextEdit,
+  type LspWorkspaceEdit,
+} from './lspConvert';
+
+/** Loads files that are not open as Monaco models (EditorArea provides it). */
+export interface WorkspaceModelHost {
+  /** True once a model for this file URI exists. */
+  ensureModel(uri: string): Promise<boolean>;
+}
+let modelHost: WorkspaceModelHost | null = null;
+export function setWorkspaceModelHost(host: WorkspaceModelHost | null): void {
+  modelHost = host;
+}
+
+function modelFor(uri: string): monaco.editor.ITextModel | null {
+  return monaco.editor.getModel(monaco.Uri.parse(uri));
+}
+
+/** Make sure a model exists for each URI. Returns the ones still missing. */
+async function ensureModels(uris: Iterable<string>): Promise<string[]> {
+  const missing: string[] = [];
+  for (const uri of new Set(uris)) {
+    if (modelFor(uri)) continue;
+    const ok = modelHost ? await modelHost.ensureModel(uri).catch(() => false) : false;
+    if (!ok || !modelFor(uri)) missing.push(uri);
+  }
+  return missing;
+}
+
+function shortName(uri: string): string {
+  return decodeURIComponent(uri.split('/').pop() ?? uri);
+}
+
+/**
+ * Apply a server's WorkspaceEdit to Monaco models, all files or none. Each
+ * file's change is one undo step. Files are left unsaved, as in VS Code.
+ */
+export async function applyWorkspaceEdit(
+  edit: LspWorkspaceEdit | null | undefined,
+): Promise<{ applied: boolean; failureReason?: string }> {
+  const { files, unsupported } = workspaceEditFiles(edit);
+  if (unsupported.length) {
+    return { applied: false, failureReason: `Sunday cannot ${unsupported.join(', ')} files yet` };
+  }
+  const missing = await ensureModels(files.map((f) => f.uri));
+  if (missing.length) {
+    return { applied: false, failureReason: `could not open ${missing.map(shortName).join(', ')}` };
+  }
+  for (const f of files) {
+    const model = modelFor(f.uri);
+    if (!model || !f.edits.length) continue;
+    model.pushStackElement();
+    model.pushEditOperations([], f.edits.map(toMonacoEdit), () => null);
+    model.pushStackElement();
+  }
+  return { applied: true };
+}
+
+/** Fits both a Monaco text edit and an edit operation. */
+function toMonacoEdit(e: LspTextEdit): { range: monaco.Range; text: string } {
+  return { range: toRange(e.range), text: e.newText };
+}
+
+const CODE_ACTION_COMMAND = 'sunday.lsp.applyCodeAction';
+let codeActionCommandRegistered = false;
+function registerCodeActionCommand(): void {
+  if (codeActionCommandRegistered) return;
+  codeActionCommandRegistered = true;
+  monaco.editor.registerCommand(CODE_ACTION_COMMAND, (_accessor, key: string, item: LspCodeAction | LspCommand) => {
+    void clients.get(key)?.runCodeAction(item);
+  });
+}
 
 interface LspBridge {
   start(language: string, command: string, args: string[], cwd: string): Promise<{ ok: boolean; error?: string }>;
@@ -95,6 +185,10 @@ class LspClient {
   /** Monaco's model version at the last sync, per document. */
   private syncedModelVersion = new Map<string, number>();
   private languages = new Set<string>();
+  /** What the server said it can do (initialize result). */
+  private caps: ServerCapabilities = {};
+  /** The server's own diagnostics per document, sent back with code-action requests. */
+  private rawDiagnostics = new Map<string, LspDiagnostic[]>();
   private registrations: monaco.IDisposable[] = [];
   private offMessage: (() => void) | null = null;
   private initialized = false;
@@ -141,20 +235,12 @@ class LspClient {
       processId: null,
       rootUri,
       initializationOptions,
-      capabilities: {
-        textDocument: {
-          hover: { contentFormat: ['markdown', 'plaintext'] },
-          completion: { completionItem: { snippetSupport: true } },
-          definition: {},
-          publishDiagnostics: {},
-          synchronization: { didSave: true },
-        },
-        workspace: { configuration: true, workspaceFolders: true },
-      },
+      capabilities: CLIENT_CAPABILITIES,
       workspaceFolders: rootUri ? [{ uri: rootUri, name: rootName() }] : null,
     }).catch(() => null);
     if (initResult === null) console.warn(`[lsp] ${this.key} did not answer initialize`);
     if (initResult !== null && !this.disposed) {
+      this.caps = (initResult as { capabilities?: ServerCapabilities } | undefined)?.capabilities ?? {};
       console.info(`[lsp] ${this.key} ready in ${Date.now() - startedAt} ms`);
       this.notify('initialized', {});
       this.initialized = true;
@@ -195,7 +281,7 @@ class LspClient {
       result?: unknown;
       error?: { message: string };
       method?: string;
-      params?: { uri?: string; diagnostics?: LspDiagnostic[] };
+      params?: { uri?: string; diagnostics?: LspDiagnostic[]; edit?: unknown };
     };
     try {
       msg = JSON.parse(payload);
@@ -203,6 +289,14 @@ class LspClient {
       return;
     }
     // A request from the server: answer it, or the server may wait forever.
+    if (msg.method === 'workspace/applyEdit' && msg.id !== undefined) {
+      const id = msg.id;
+      const edit = (msg.params as { edit?: LspWorkspaceEdit } | undefined)?.edit;
+      void applyWorkspaceEdit(edit)
+        .catch((e: unknown) => ({ applied: false, failureReason: String(e) }))
+        .then((result) => bridge()?.send(this.key, JSON.stringify({ jsonrpc: '2.0', id, result })));
+      return;
+    }
     if (msg.method && msg.id !== undefined) {
       const reply = replyToServerRequest(msg.method, msg.params, {
         rootUri: rootPath ? monaco.Uri.file(rootPath).toString() : null,
@@ -215,7 +309,10 @@ class LspClient {
       const p = this.pending.get(msg.id);
       if (p) {
         this.pending.delete(msg.id);
-        if (msg.error) p.reject(new Error(msg.error.message));
+        if (msg.error) {
+          console.warn(`[lsp] ${this.key}: request ${msg.id} failed: ${msg.error.message}`);
+          p.reject(new Error(msg.error.message));
+        }
         else p.resolve(msg.result);
       }
       return;
@@ -226,6 +323,7 @@ class LspClient {
   }
 
   private applyDiagnostics(uri: string, diags: LspDiagnostic[]): void {
+    this.rawDiagnostics.set(monaco.Uri.parse(uri).toString(), diags);
     const model = monaco.editor.getModel(monaco.Uri.parse(uri));
     if (!model) return;
     monaco.editor.setModelMarkers(
@@ -257,7 +355,10 @@ class LspClient {
       this.pending.set(id, { resolve, reject });
       // tsserver can take a while on a large project's first request.
       setTimeout(() => {
-        if (this.pending.delete(id)) reject(new Error(`lsp timeout: ${method}`));
+        if (this.pending.delete(id)) {
+          console.warn(`[lsp] ${this.key}: ${method} timed out`);
+          reject(new Error(`lsp timeout: ${method}`));
+        }
       }, 30000);
       void b.send(this.key, JSON.stringify({ jsonrpc: '2.0', id, method, params }));
     });
@@ -311,6 +412,7 @@ class LspClient {
 
   closeDocument(uri: string): void {
     this.syncedModelVersion.delete(uri);
+    this.rawDiagnostics.delete(uri);
     if (!this.versions.delete(uri) || !this.initialized) return;
     this.notify('textDocument/didClose', { textDocument: { uri } });
   }
@@ -394,7 +496,270 @@ class LspClient {
         },
       }),
     );
+    this.registerEditingProviders(lang);
   }
+
+  /** Rename, references, signature help, quick fixes, formatting: only what the server offers. */
+  private registerEditingProviders(lang: string): void {
+    const caps = this.caps;
+    const at = (model: monaco.editor.ITextModel, position: monaco.Position) => ({
+      textDocument: { uri: model.uri.toString() },
+      position: { line: position.lineNumber - 1, character: position.column - 1 },
+    });
+
+    if (caps.renameProvider) {
+      const canPrepare = typeof caps.renameProvider === 'object' && caps.renameProvider.prepareProvider === true;
+      this.registrations.push(
+        monaco.languages.registerRenameProvider(lang, {
+          provideRenameEdits: async (model, position, newName) => {
+            const none = (rejectReason: string) => ({ edits: [], rejectReason });
+            try {
+              this.flushSync(model);
+              const res = (await this.request('textDocument/rename', { ...at(model, position), newName })) as
+                | LspWorkspaceEdit
+                | null;
+              const { files, unsupported } = workspaceEditFiles(res);
+              if (unsupported.length) return none(`Sunday cannot ${unsupported.join(', ')} files yet`);
+              if (!files.length) return none('Nothing to rename here.');
+              const missing = await ensureModels(files.map((f) => f.uri));
+              if (missing.length) return none(`Could not open ${missing.map(shortName).join(', ')}`);
+              return {
+                edits: files.flatMap((f) =>
+                  f.edits.map((e) => ({
+                    resource: monaco.Uri.parse(f.uri),
+                    textEdit: toMonacoEdit(e),
+                    versionId: undefined,
+                  })),
+                ),
+              };
+            } catch (e) {
+              return none(`Rename failed: ${e instanceof Error ? e.message : String(e)}`);
+            }
+          },
+          resolveRenameLocation: canPrepare
+            ? async (model, position) => {
+                const word = model.getWordAtPosition(position);
+                const wordRange = word
+                  ? new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn)
+                  : new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column);
+                try {
+                  this.flushSync(model);
+                  const res = (await this.request('textDocument/prepareRename', at(model, position))) as
+                    | LspRange
+                    | { range: LspRange; placeholder: string }
+                    | { defaultBehavior: boolean }
+                    | null;
+                  if (!res) return { range: wordRange, text: '', rejectReason: 'You cannot rename this element.' };
+                  if ('defaultBehavior' in res) return { range: wordRange, text: word?.word ?? '' };
+                  if ('placeholder' in res) return { range: toRange(res.range), text: res.placeholder };
+                  const range = toRange(res);
+                  return { range, text: model.getValueInRange(range) };
+                } catch (e) {
+                  return { range: wordRange, text: '', rejectReason: e instanceof Error ? e.message : String(e) };
+                }
+              }
+            : undefined,
+        }),
+      );
+    }
+
+    if (caps.referencesProvider) {
+      this.registrations.push(
+        monaco.languages.registerReferenceProvider(lang, {
+          provideReferences: async (model, position, context) => {
+            try {
+              this.flushSync(model);
+              const res = (await this.request('textDocument/references', {
+                ...at(model, position),
+                context: { includeDeclaration: context.includeDeclaration },
+              })) as LspLocation[] | null;
+              const locs = res ?? [];
+              // The peek view previews each file: it needs a model for each.
+              await ensureModels(locs.map((l) => l.uri));
+              return locs
+                .filter((l) => modelFor(l.uri))
+                .map((l) => ({ uri: monaco.Uri.parse(l.uri), range: toRange(l.range) }));
+            } catch {
+              return [];
+            }
+          },
+        }),
+      );
+    }
+
+    if (caps.signatureHelpProvider) {
+      const sh = caps.signatureHelpProvider;
+      this.registrations.push(
+        monaco.languages.registerSignatureHelpProvider(lang, {
+          signatureHelpTriggerCharacters: sh.triggerCharacters ?? ['(', ','],
+          signatureHelpRetriggerCharacters: sh.retriggerCharacters ?? [],
+          provideSignatureHelp: async (model, position, _token, context) => {
+            try {
+              this.flushSync(model);
+              const res = await this.request('textDocument/signatureHelp', {
+                ...at(model, position),
+                context: {
+                  triggerKind: context.triggerKind,
+                  triggerCharacter: context.triggerCharacter,
+                  isRetrigger: context.isRetrigger,
+                },
+              });
+              const help = toSignatureHelp(res as Parameters<typeof toSignatureHelp>[0]);
+              if (!help) return null;
+              return {
+                value: {
+                  activeSignature: help.activeSignature,
+                  activeParameter: help.activeParameter,
+                  signatures: help.signatures.map((s) => ({
+                    label: s.label,
+                    documentation: s.documentation ? { value: s.documentation } : undefined,
+                    activeParameter: s.activeParameter,
+                    parameters: s.parameters.map((p) => ({
+                      label: p.label,
+                      documentation: p.documentation ? { value: p.documentation } : undefined,
+                    })),
+                  })),
+                },
+                dispose: () => undefined,
+              };
+            } catch {
+              return null;
+            }
+          },
+        }),
+      );
+    }
+
+    if (caps.codeActionProvider) {
+      registerCodeActionCommand();
+      const kinds =
+        typeof caps.codeActionProvider === 'object' ? caps.codeActionProvider.codeActionKinds : undefined;
+      this.registrations.push(
+        monaco.languages.registerCodeActionProvider(
+          lang,
+          {
+            provideCodeActions: async (model, range, context) => {
+              try {
+                this.flushSync(model);
+                const lspRange: LspRange = {
+                  start: { line: range.startLineNumber - 1, character: range.startColumn - 1 },
+                  end: { line: range.endLineNumber - 1, character: range.endColumn - 1 },
+                };
+                const diagnostics = diagnosticsInRange(this.rawDiagnostics.get(model.uri.toString()) ?? [], lspRange);
+                const res = (await this.request('textDocument/codeAction', {
+                  textDocument: { uri: model.uri.toString() },
+                  range: lspRange,
+                  context: {
+                    diagnostics,
+                    only: context.only ? [context.only] : undefined,
+                    triggerKind: context.trigger,
+                  },
+                })) as (LspCodeAction | LspCommand)[] | null;
+                const actions = (res ?? []).map((item) => {
+                  const command = { id: CODE_ACTION_COMMAND, title: item.title, arguments: [this.key, item] };
+                  if (isBareCommand(item)) return { title: item.title, command };
+                  return {
+                    title: item.title,
+                    kind: item.kind,
+                    isPreferred: item.isPreferred,
+                    disabled: item.disabled?.reason,
+                    command,
+                  };
+                });
+                return { actions, dispose: () => undefined };
+              } catch {
+                return { actions: [], dispose: () => undefined };
+              }
+            },
+          },
+          kinds ? { providedCodeActionKinds: kinds } : undefined,
+        ),
+      );
+    }
+
+    if (caps.documentFormattingProvider) {
+      this.registrations.push(
+        monaco.languages.registerDocumentFormattingEditProvider(lang, {
+          provideDocumentFormattingEdits: async (model, options) => {
+            try {
+              this.flushSync(model);
+              const res = (await this.request('textDocument/formatting', {
+                textDocument: { uri: model.uri.toString() },
+                options: { tabSize: options.tabSize, insertSpaces: options.insertSpaces },
+              })) as LspTextEdit[] | null;
+              return (res ?? []).map(toMonacoEdit);
+            } catch {
+              return [];
+            }
+          },
+        }),
+      );
+    }
+
+    if (caps.documentRangeFormattingProvider) {
+      this.registrations.push(
+        monaco.languages.registerDocumentRangeFormattingEditProvider(lang, {
+          provideDocumentRangeFormattingEdits: async (model, range, options) => {
+            try {
+              this.flushSync(model);
+              const res = (await this.request('textDocument/rangeFormatting', {
+                textDocument: { uri: model.uri.toString() },
+                range: {
+                  start: { line: range.startLineNumber - 1, character: range.startColumn - 1 },
+                  end: { line: range.endLineNumber - 1, character: range.endColumn - 1 },
+                },
+                options: { tabSize: options.tabSize, insertSpaces: options.insertSpaces },
+              })) as LspTextEdit[] | null;
+              return (res ?? []).map(toMonacoEdit);
+            } catch {
+              return [];
+            }
+          },
+        }),
+      );
+    }
+  }
+
+  /**
+   * Run a chosen quick fix: fetch its edit if the server deferred it
+   * (codeAction/resolve), apply the edit across files, then run its command.
+   */
+  async runCodeAction(item: LspCodeAction | LspCommand): Promise<void> {
+    try {
+      if (isBareCommand(item)) {
+        await this.request('workspace/executeCommand', { command: item.command, arguments: item.arguments });
+        return;
+      }
+      let action = item;
+      const resolvable =
+        typeof this.caps.codeActionProvider === 'object' && this.caps.codeActionProvider.resolveProvider === true;
+      if (!action.edit && action.data !== undefined && resolvable) {
+        action = ((await this.request('codeAction/resolve', action)) as LspCodeAction | null) ?? action;
+      }
+      if (action.edit) {
+        const res = await applyWorkspaceEdit(action.edit);
+        if (!res.applied) console.warn(`[lsp] quick fix not applied: ${res.failureReason ?? 'unknown'}`);
+      }
+      if (action.command) {
+        await this.request('workspace/executeCommand', {
+          command: action.command.command,
+          arguments: action.command.arguments,
+        });
+      }
+    } catch (e) {
+      console.warn(`[lsp] quick fix failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+}
+
+/** The parts of the server's capabilities this client reads. */
+interface ServerCapabilities {
+  renameProvider?: boolean | { prepareProvider?: boolean };
+  referencesProvider?: boolean | object;
+  signatureHelpProvider?: { triggerCharacters?: string[]; retriggerCharacters?: string[] };
+  codeActionProvider?: boolean | { codeActionKinds?: string[]; resolveProvider?: boolean };
+  documentFormattingProvider?: boolean | object;
+  documentRangeFormattingProvider?: boolean | object;
 }
 
 function rootName(): string {
@@ -412,20 +777,9 @@ function lspToMonacoCompletionKind(kind: number | undefined): monaco.languages.C
   ) as monaco.languages.CompletionItemKind;
 }
 
-interface LspRange {
-  start: { line: number; character: number };
-  end: { line: number; character: number };
-}
 interface LspLocation {
   uri: string;
   range: LspRange;
-}
-interface LspDiagnostic {
-  range: LspRange;
-  severity?: number;
-  code?: number | string;
-  message: string;
-  source?: string;
 }
 interface LspCompletionItem {
   label: string;

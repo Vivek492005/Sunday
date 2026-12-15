@@ -135,9 +135,11 @@ export function ensureLanguageServices(): void {
   ts.javascriptDefaults.setEagerModelSync(true);
   baseTsDiagnostics = diagnostics;
 
-  // A language server answers completion, hover and go-to-definition for
-  // these languages. Monaco 0.58 reads this only when its TypeScript mode
-  // starts (tsMode.js registerProviders), so it must be set now.
+  // A language server answers completion, hover, go-to-definition, rename,
+  // references, signature help, quick fixes and formatting for these
+  // languages; two providers would show everything twice (and Monaco's own
+  // rename sees only open files). Monaco 0.58 reads this only when its
+  // TypeScript mode starts (tsMode.js registerProviders), so it is set now.
   const owned = lspOwnedLanguages();
   const withoutProviders = {
     completionItems: false,
@@ -145,13 +147,13 @@ export function ensureLanguageServices(): void {
     definitions: false,
     diagnostics: true, // switched off at runtime once the server is ready
     documentSymbols: true,
-    references: true,
+    references: false,
     documentHighlights: true,
-    rename: true,
-    documentRangeFormattingEdits: true,
-    signatureHelp: true,
+    rename: false,
+    documentRangeFormattingEdits: false,
+    signatureHelp: false,
     onTypeFormattingEdits: true,
-    codeActions: true,
+    codeActions: false,
     inlayHints: true,
   };
   if (owned.includes('typescript')) ts.typescriptDefaults.setModeConfiguration(withoutProviders);

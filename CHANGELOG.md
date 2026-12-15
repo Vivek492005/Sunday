@@ -10,6 +10,24 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ## Unreleased
 
+### IDE: rename, references, quick fixes, signature help, formatting
+
+- **Rename (F2) across files**, from tsserver or Pyright. Files that are not
+  open are loaded, edited and shown as unsaved tabs; nothing is written until
+  you save. Renaming an imported name renames it in every file (tsserver no
+  longer writes `import { old as new }`).
+- **Find references (Shift+F12)** lists uses in files that are not open.
+- **Quick fixes (Ctrl+.)** from the server, sent with its own diagnostics;
+  fixes that edit other files, and server-side `workspace/applyEdit`, now
+  apply (before, Sunday answered "not supported").
+- **Signature help** with the active parameter, and **Format Document
+  (Shift+Alt+F)** for TypeScript/JavaScript.
+- **File: Save All** (File menu and command palette).
+- Monaco's own single-file versions of these features are switched off where
+  a server owns the language, so nothing shows twice.
+- Fixed: an edit landing in a tab that is not on screen did not mark it
+  unsaved.
+
 ## 2.3.0 — 2026-12-15
 
 The IDE bundles VS Code's backend tools: TypeScript and Python language

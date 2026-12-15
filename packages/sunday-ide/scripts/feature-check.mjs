@@ -54,6 +54,14 @@ writeFileSync(join(ws, 'README.md'), '# Feature check workspace\n');
 writeFileSync(join(ws, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: false, noEmit: true }, include: ['src'] }));
 writeFileSync(join(ws, 'src', 'util.ts'), "export function greet(name: string): string {\n  return 'hi ' + name;\n}\n");
 writeFileSync(join(ws, 'src', 'main.ts'), "import { greet } from './util';\nconst n: number = greet('x');\nexport { n };\n");
+// Editing features (rename, references, quick fix, signature help, format):
+// other.ts is never opened, so a rename must load it and leave it unsaved.
+writeFileSync(join(ws, 'src', 'lib.ts'), "export function shout(word: string, times: number): string {\n  return word.toUpperCase().repeat(times);\n}\n");
+writeFileSync(
+  join(ws, 'src', 'use.ts'),
+  "import { shout } from './lib';\nexport const loud = shout('hey', 2);\nconsol.log(loud);\nconst  spaced={a:1};\nexport { spaced };\n",
+);
+writeFileSync(join(ws, 'src', 'other.ts'), "import { shout } from './lib';\nexport const quiet = shout('x', 1);\n");
 writeFileSync(join(ws, 'calc.py'), 'def add(a: int, b: int) -> int:\n    return a + b\n\nlabel: str = add(1, 2)\n');
 writeFileSync(
   join(ws, 'calc.js'),
@@ -232,7 +240,8 @@ async function clickAt(selector) {
 /** Screen point of `word` inside the editor line whose text includes `lineText`. */
 const wordPoint = (lineText, word) =>
   evaluate(`(() => {
-    const line = [...document.querySelectorAll('.monaco-editor .view-line')].find((l) => (l.textContent || '').includes(${JSON.stringify(lineText)}));
+    // Monaco draws spaces as non-breaking spaces: compare with plain ones.
+    const line = [...document.querySelectorAll('.monaco-editor .view-line')].find((l) => (l.textContent || '').replace(/\u00a0/g, ' ').includes(${JSON.stringify(lineText)}));
     if (!line) return null;
     const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -314,6 +323,11 @@ try {
     returnByValue: true,
   });
   if (!(drawing.result?.result?.value > 0)) throw new Error('could not keep the app window drawing');
+  // Likewise, the page must behave as the focused window: a user pressing F2
+  // or Ctrl+Shift+Space is typing into it. Without this, using another app
+  // while the checks run leaves the rename box unfocused and parameter hints
+  // closed. Checks only; the app itself is unchanged.
+  await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
 
   // 1. App shell
   record('app shell renders', await waitFor(`!!document.querySelector('.sunday-app') && !!document.querySelector('.sunday-statusbar')`, 20000));
@@ -405,6 +419,106 @@ try {
     const l = document.querySelector('.monaco-editor .view-lines');
     return !!t && (t.textContent || '').includes('util.ts') && !!l && l.textContent.includes('greet(name'); })()`, 15000);
   record('F12 goes to the definition in another file', jumped, greetAt ? (jumped ? '' : await editorText()) : 'could not find greet in main.ts');
+
+  // 5f–5k. Editing features from the language server, driven like a user.
+  {
+    const FC_SHIFT = 8;
+    const FC_ALT = 1;
+    // Editor text with Monaco's non-breaking spaces turned back into spaces.
+    const lines = () =>
+      evaluate(`[...document.querySelectorAll('.monaco-editor .view-line')].map((l) => (l.textContent || '').replace(/\\u00a0/g, ' ')).join('\\n')`);
+    const clickWord = async (lineText, word) => {
+      const p = await wordPoint(lineText, word);
+      if (!p) throw new Error(`feature-check: no "${word}" on a line with "${lineText}"`);
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await page.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
+      }
+      return true;
+    };
+    await clickText('.sunday-tree-row', 'use.ts');
+    await waitFor(`(() => { const t = document.querySelector('.sunday-tab.active'); return !!t && (t.textContent || '').includes('use.ts'); })()`, 8000);
+    // tsserver's error for 'consol' must have arrived before asking for fixes.
+    // Wait for use.ts's own error on the consol line (not a squiggle left from the previous tab).
+    const typoShown = await waitFor(`(() => { const line = [...document.querySelectorAll('.monaco-editor .view-line')].find((l) => (l.textContent || '').includes('consol.log'));
+      if (!line) return false; const top = Math.round(line.getBoundingClientRect().top);
+      return [...document.querySelectorAll('.monaco-editor .squiggly-error')].some((e) => Math.abs(Math.round(e.getBoundingClientRect().top) - top) < 4); })()`, 45000);
+
+    // Signature help (Ctrl+Shift+Space) inside shout('hey', 2): 2nd parameter active.
+    await clickWord("shout('hey', 2)", '2'); // Monaco puts '2' and ')' in separate spans
+    await key(' ', 'Space', 32, CTRL | FC_SHIFT);
+    const sigShown = await waitFor(`(() => { const w = document.querySelector('.parameter-hints-widget');
+      return !!w && (w.textContent || '').includes('shout(word: string, times: number): string')
+        && ((w.querySelector('.parameter.active') || {}).textContent || '') === 'times: number'; })()`, 15000);
+    record('signature help shows the active parameter', sigShown, sigShown ? '' : String(await evaluate(`(document.querySelector('.parameter-hints-widget') || {}).textContent || 'no widget'`)).slice(0, 200));
+    await key('Escape', 'Escape', 27);
+
+    // Quick fix (Ctrl+.) on 'consol': choose "Change spelling to 'console'".
+    await clickWord('consol.log', 'consol');
+    await key('.', 'Period', 190, CTRL);
+    const FIX_ROW = `[...document.querySelectorAll('.action-widget .monaco-list-row')].find((r) => (r.textContent || '').includes("Change spelling to 'console'"))`;
+    const fixListed = await waitFor(`!!(${FIX_ROW})`, 15000);
+    if (fixListed) {
+      await evaluate(`(() => { const r = ${FIX_ROW}; if (r) r.setAttribute('data-fc-fix', '1'); })()`);
+      await clickAt('[data-fc-fix]');
+    }
+    const fixed = await waitFor(`[...document.querySelectorAll('.monaco-editor .view-line')].some((l) => (l.textContent || '').includes('console.log(loud)'))`, 10000);
+    record(
+      'quick fix (Ctrl+.) applies the fix from the server',
+      typoShown && fixListed && fixed,
+      !typoShown ? 'no squiggle for consol' : !fixListed ? String(await evaluate(`(document.querySelector('.action-widget') || {}).textContent || 'no quick-fix list'`)).slice(0, 200) : fixed ? '' : await lines(),
+    );
+
+    // Format document (Shift+Alt+F) with tsserver's formatter.
+    await key('F', 'KeyF', 70, FC_SHIFT | FC_ALT);
+    const formatted = await waitFor(`[...document.querySelectorAll('.monaco-editor .view-line')].some((l) => (l.textContent || '').replace(/\\u00a0/g, ' ').includes('const spaced = { a: 1 };'))`, 10000);
+    record('Shift+Alt+F formats the document', formatted, formatted ? '' : await lines());
+
+    // Find references (Shift+F12) includes other.ts, a file that is not open.
+    await clickWord("shout('hey', 2)", 'shout');
+    await key('F12', 'F12', 123, FC_SHIFT);
+    const refsShown = await waitFor(`(() => { const z = document.querySelector('.reference-zone-widget');
+      const t = (z && z.textContent) || ''; return t.includes('other.ts') && t.includes('lib.ts'); })()`, 15000);
+    record('Shift+F12 lists references, also in files that are not open', refsShown, refsShown ? '' : String(await evaluate(`(document.querySelector('.reference-zone-widget') || {}).textContent || 'no references view'`)).slice(0, 200));
+    await key('Escape', 'Escape', 27);
+    await sleep(300);
+
+    // Rename (F2) shout -> yell: changes three files; the unopened ones become
+    // unsaved background tabs, disk untouched until Save All.
+    await clickWord("shout('hey', 2)", 'shout');
+    await key('F2', 'F2', 113);
+    // The box takes focus once the server's prepareRename has answered: type only then.
+    const boxOpen = await waitFor(`!!document.activeElement && !!document.activeElement.closest('.rename-box')`, 10000);
+    if (boxOpen) {
+      await page.send('Input.insertText', { text: 'yell' });
+      await key('Enter', 'Enter', 13, 0, '\r');
+    }
+    const renameDiag = boxOpen ? '' : await evaluate(`(() => { const b = document.querySelector('.rename-box'); const a = document.activeElement;
+      return 'box ' + (b ? (b.offsetParent ? 'visible' : 'hidden') : 'absent') + '; focus ' + (a ? a.tagName + '.' + String(a.className).slice(0, 60) : 'none')
+        + '; peek ' + !!document.querySelector('.reference-zone-widget') + '; ' + (document.querySelector('.sunday-statusbar') || {}).textContent; })()`);
+    const TAB_DIRTY = (name) => `[...document.querySelectorAll('.sunday-tab')].some((t) => (t.textContent || '').includes('${name}') && !!t.querySelector('.dirty-dot'))`;
+    const renamed = await waitFor(
+      `[...document.querySelectorAll('.monaco-editor .view-line')].some((l) => (l.textContent || '').replace(/\u00a0/g, ' ').includes("yell('hey', 2)")) && ${TAB_DIRTY('other.ts')} && ${TAB_DIRTY('lib.ts')}`,
+      15000,
+    );
+    const stillHere = await evaluate(`(document.querySelector('.sunday-tab.active') || {}).textContent || ''`);
+    const diskBefore = readFileSync(join(ws, 'src', 'other.ts'), 'utf8');
+    record(
+      'F2 renames across files; unopened files become unsaved tabs',
+      boxOpen && renamed && stillHere.includes('use.ts') && diskBefore.includes('shout('),
+      !boxOpen ? `rename box never focused: ${renameDiag}` : !renamed ? `${await lines()} | tabs: ${await evaluate(`[...document.querySelectorAll('.sunday-tab')].map((t) => t.textContent).join(', ')`)}` : !stillHere.includes('use.ts') ? `active tab moved to ${stillHere}` : 'disk changed before saving',
+    );
+
+    // File: Save All from the command palette writes every unsaved tab.
+    await key('P', 'KeyP', 80, CTRL | FC_SHIFT);
+    await waitFor(`!!document.querySelector('.sunday-palette input')`, 5000);
+    await page.send('Input.insertText', { text: 'Save All' });
+    await sleep(200);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    const allSaved = await waitFor(`!document.querySelector('.sunday-tab .dirty-dot')`, 10000);
+    const disk = ['other.ts', 'lib.ts', 'use.ts'].map((n) => readFileSync(join(ws, 'src', n), 'utf8'));
+    const onDiskOk = disk[0].includes("yell('x', 1)") && disk[1].includes('export function yell(') && disk[2].includes('console.log(loud)');
+    record('Save All writes every renamed file', allSaved && onDiskOk, allSaved ? (onDiskOk ? '' : disk.join(' | ').slice(0, 300)) : 'tabs still unsaved');
+  }
 
   await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').includes('calc.py'))`);
   await clickText('.sunday-tree-row', 'calc.py');

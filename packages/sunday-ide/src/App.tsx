@@ -84,6 +84,11 @@ function Shell() {
       run: () => void openFolder(),
     });
     registerCommand({
+      id: 'sunday.saveAll',
+      title: 'File: Save All',
+      run: () => void window.dispatchEvent(new CustomEvent('sunday:save-all')),
+    });
+    registerCommand({
       id: 'sunday.toggleSidebar',
       title: 'Toggle Sidebar',
       hint: 'Ctrl+B',

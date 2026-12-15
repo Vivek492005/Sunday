@@ -51,7 +51,10 @@ describe('resolveBuiltinLaunch', () => {
         command: '/electron',
         args: [path.join(pkgs['typescript-language-server'], 'lib', 'cli.mjs'), '--stdio'],
         env: { ELECTRON_RUN_AS_NODE: '1' },
-        initializationOptions: { tsserver: { path: path.join(pkgs.typescript, 'lib') } },
+        initializationOptions: {
+          tsserver: { path: path.join(pkgs.typescript, 'lib') },
+          preferences: { providePrefixAndSuffixTextForRename: false },
+        },
       },
     });
   });

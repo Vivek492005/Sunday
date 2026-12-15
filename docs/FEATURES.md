@@ -34,14 +34,15 @@ Standalone Electron, React and Monaco editor with explorer, search, source contr
 
 ### Built-in language servers (TypeScript, Python)
 
-Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server) and Pyright and starts them with no setup: whole-project errors, completion, hover and go-to-definition for TypeScript/JavaScript and Python. A server set in lspServers takes precedence.
+Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server) and Pyright and starts them with no setup: whole-project errors, completion, hover, go-to-definition, find references, rename across files (including files that are not open), signature help and quick fixes for TypeScript/JavaScript and Python, plus TypeScript/JavaScript formatting. A server set in lspServers takes precedence.
 
 - **Package:** `packages/sunday-ide`
-- **Tests:** [lspProtocol.test.ts](../packages/sunday-ide/src/services/lspProtocol.test.ts), [builtinLanguageServers.test.ts](../packages/sunday-ide/electron/builtinLanguageServers.test.ts), [builtinLanguageServers.live.test.ts](../packages/sunday-ide/electron/builtinLanguageServers.live.test.ts), [after-pack.test.ts](../packages/sunday-ide/scripts/after-pack.test.ts)
-- **IDE feature-check:** "TypeScript errors come from the whole project (built-in tsserver)", "Python type errors from the built-in Pyright", "typing reaches tsserver: a new type error appears", "completion from tsserver shows the right kind icon", "F12 goes to the definition in another file"
+- **Tests:** [lspProtocol.test.ts](../packages/sunday-ide/src/services/lspProtocol.test.ts), [builtinLanguageServers.test.ts](../packages/sunday-ide/electron/builtinLanguageServers.test.ts), [builtinLanguageServers.live.test.ts](../packages/sunday-ide/electron/builtinLanguageServers.live.test.ts), [after-pack.test.ts](../packages/sunday-ide/scripts/after-pack.test.ts), [lspConvert.test.ts](../packages/sunday-ide/src/services/lspConvert.test.ts), [ideStore.test.ts](../packages/sunday-ide/src/state/ideStore.test.ts)
+- **IDE feature-check:** "TypeScript errors come from the whole project (built-in tsserver)", "Python type errors from the built-in Pyright", "typing reaches tsserver: a new type error appears", "completion from tsserver shows the right kind icon", "F12 goes to the definition in another file", "signature help shows the active parameter", "quick fix (Ctrl+.) applies the fix from the server", "Shift+Alt+F formats the document", "Shift+F12 lists references, also in files that are not open", "F2 renames across files; unopened files become unsaved tabs", "Save All writes every renamed file"
 - **Gaps:**
-  - Only diagnostics, completion, hover and go-to-definition go through the servers; rename, references, formatting and code actions still come from Monaco's single-file worker or are missing.
-  - Monaco reads which languages a server owns once at startup, so switching builtinLanguageServers off brings back Monaco's own completion and hover only after a restart.
+  - Python has no formatter: Pyright does not format code, and Sunday does not ship Black or Ruff. Pyright offers few quick fixes.
+  - A rename that creates, moves or deletes files (for example renaming a module) is refused with a message; only text edits are applied.
+  - Monaco reads which languages a server owns once at startup, so switching builtinLanguageServers off brings back Monaco's own single-file features only after a restart.
   - Adds about 50 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, typescript-language-server under 1 MB). Other languages still need a server configured in lspServers.
 
 ### JavaScript debugging (js-debug)

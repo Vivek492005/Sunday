@@ -30,7 +30,8 @@ interface IdeState {
 
 type Action =
   | { type: 'SET_ROOT'; folder: string | null }
-  | { type: 'OPEN_FILE'; path: string }
+  /** background: add the tab without switching to it (an edit landed in that file). */
+  | { type: 'OPEN_FILE'; path: string; background?: boolean }
   | { type: 'CLOSE_FILE'; path: string }
   | { type: 'SET_ACTIVE'; path: string | null }
   | { type: 'SET_DIRTY'; path: string; dirty: boolean }
@@ -91,7 +92,8 @@ function reducer(state: IdeState, action: Action): IdeState {
               dirty: false,
             },
           ];
-      return { ...state, openFiles: files, activePath: action.path };
+      const activePath = action.background && state.activePath ? state.activePath : action.path;
+      return { ...state, openFiles: files, activePath };
     }
     case 'CLOSE_FILE': {
       const files = state.openFiles.filter((f) => f.path !== action.path);
@@ -160,3 +162,6 @@ export function useIde(): { state: IdeState; dispatch: React.Dispatch<Action> } 
   if (!ctx) throw new Error('useIde must be used inside IdeProvider');
   return ctx;
 }
+
+/** For tests. */
+export { reducer as ideReducer, initialState as initialIdeState };

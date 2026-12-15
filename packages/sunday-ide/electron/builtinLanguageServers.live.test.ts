@@ -9,11 +9,21 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
 import { sendLspMessage, setLspMessageListener, startLspServer, stopAllLspServers } from './lspManager.js';
-import { lspLanguageIdFor, replyToServerRequest } from '../src/services/lspProtocol.js';
+import { CLIENT_CAPABILITIES, lspLanguageIdFor, replyToServerRequest } from '../src/services/lspProtocol.js';
+import {
+  applyTextEdits,
+  diagnosticsInRange,
+  toSignatureHelp,
+  workspaceEditFiles,
+  type LspCodeAction,
+  type LspDiagnostic,
+  type LspWorkspaceEdit,
+} from '../src/services/lspConvert.js';
+import { readFileSync } from 'node:fs';
 
 const req = createRequire(import.meta.url);
 const tmpDirs: string[] = [];
@@ -105,6 +115,20 @@ class TestClient {
     }
     return keys.map((u) => this.diags.get(u)!);
   }
+  /** Servers publish more than once (syntax first, types later): wait for a matching set. */
+  async diagnosticsMatching(uri: string, ok: (d: Diag[]) => boolean, timeoutMs = 45_000): Promise<Diag[]> {
+    const deadline = Date.now() + timeoutMs;
+    const key = normUri(uri);
+    for (;;) {
+      const d = this.diags.get(key);
+      if (d && ok(d)) return d;
+      if (Date.now() > deadline) throw new Error(`diagnostics never matched: ${JSON.stringify(d)}`);
+      await new Promise<void>((r) => {
+        this.waiters.push(r);
+        setTimeout(r, 500);
+      });
+    }
+  }
 }
 
 function start(key: 'typescript' | 'python', root: string): { client: TestClient; init: Record<string, unknown> } {
@@ -124,15 +148,12 @@ async function initialize(client: TestClient, root: string, initializationOption
     processId: null,
     rootUri: pathToFileURL(root).href,
     initializationOptions,
-    capabilities: {
-      textDocument: { hover: { contentFormat: ['markdown', 'plaintext'] }, definition: {}, publishDiagnostics: {} },
-      workspace: { configuration: true, workspaceFolders: true },
-    },
+    capabilities: CLIENT_CAPABILITIES,
     workspaceFolders: [{ uri: pathToFileURL(root).href, name: path.basename(root) }],
   });
   expect(res.error).toBeUndefined();
   client.notify('initialized', {});
-  return res.result;
+  return res.result as { capabilities: Record<string, unknown> };
 }
 
 function project(files: Record<string, string>): string {
@@ -191,4 +212,120 @@ describe('built-in Python server (Pyright)', () => {
     expect(err?.range.start.line).toBe(3);
     expect(err?.message).toMatch(/"int" is not assignable to declared type "str"/);
   }, 90_000);
+});
+
+/** Apply a server's WorkspaceEdit to files on disk (as Sunday applies it to models). */
+function applyToDisk(edit: LspWorkspaceEdit | null | undefined): string[] {
+  const { files, unsupported } = workspaceEditFiles(edit);
+  expect(unsupported).toEqual([]);
+  return files.map((f) => {
+    const file = fileURLToPath(f.uri);
+    writeFileSync(file, applyTextEdits(readFileSync(file, 'utf8'), f.edits));
+    return path.basename(file);
+  });
+}
+
+describe('editing features, TypeScript (tsserver)', () => {
+  const util = "export function greet(name: string, times: number): string {\n  return ('hi ' + name).repeat(times);\n}\n";
+  const main = "import { greet } from './util';\nexport const a = greet('x', 2);\nconsol.log(a);\nconst  b={c:1};\nexport { b };\n";
+
+  it('renames across files (into an unopened file), finds references, signature help, quick fix, format', async () => {
+    const root = project({
+      'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, noEmit: true }, include: ['src'] }),
+      'src/util.ts': util,
+      'src/main.ts': main,
+    });
+    const { client, init } = start('typescript', root);
+    const { capabilities: caps } = await initialize(client, root, init);
+    // The client registers each feature only when the server offers it.
+    expect(caps.renameProvider).toMatchObject({ prepareProvider: true });
+    expect(caps.referencesProvider).toBeTruthy();
+    expect(caps.signatureHelpProvider).toBeTruthy();
+    expect(caps.codeActionProvider).toBeTruthy();
+    expect(caps.documentFormattingProvider).toBeTruthy();
+
+    const mainFile = path.join(root, 'src', 'main.ts');
+    const mainUri = await client.open(mainFile, 'typescript', main);
+    const diags = await client.diagnosticsMatching(mainUri, (d) => d.some((x) => Number(x.code) === 2552));
+    const at = (line: number, character: number) => ({ textDocument: { uri: mainUri }, position: { line, character } });
+
+    // prepareRename: the identifier under the cursor.
+    const prep = await client.request('textDocument/prepareRename', at(1, 18));
+    // 'export const a = ' is 17 characters: greet spans 17..22.
+    expect(prep.result).toEqual({ start: { line: 1, character: 17 }, end: { line: 1, character: 22 } });
+
+    // Find references: the definition in util.ts (never opened) and both uses here.
+    const refs = await client.request('textDocument/references', { ...at(1, 18), context: { includeDeclaration: true } });
+    const refFiles = (refs.result as { uri: string }[]).map((r) => path.basename(fileURLToPath(r.uri))).sort();
+    expect(refFiles).toEqual(['main.ts', 'main.ts', 'util.ts']);
+
+    // Signature help inside greet('x', 2): second parameter active.
+    const sig = toSignatureHelp((await client.request('textDocument/signatureHelp', at(1, 28))).result as never);
+    expect(sig?.signatures[0].label).toBe('greet(name: string, times: number): string');
+    expect(sig?.activeParameter).toBe(1);
+    const p1 = sig!.signatures[0].parameters[1].label;
+    expect(typeof p1 === 'string' ? p1 : sig!.signatures[0].label.slice(p1[0], p1[1])).toBe('times: number');
+
+    // Quick fix for 'consol' (TS2552), sent with that diagnostic as the IDE does.
+    const typo = diags.find((d) => Number(d.code) === 2552);
+    expect(typo?.message).toMatch(/Did you mean 'console'/);
+    const range = (typo as unknown as LspDiagnostic).range;
+    const actionsRes = await client.request('textDocument/codeAction', {
+      textDocument: { uri: mainUri },
+      range,
+      context: { diagnostics: diagnosticsInRange(diags as unknown as LspDiagnostic[], range) },
+    });
+    const fix = (actionsRes.result as LspCodeAction[]).find((a) => /Change spelling to 'console'/.test(a.title));
+    expect(fix?.kind).toBe('quickfix');
+    expect(applyToDisk(fix?.edit)).toEqual(['main.ts']);
+    expect(readFileSync(mainFile, 'utf8')).toContain('console.log(a);');
+
+    // Format document: 'const  b={c:1};' is tidied.
+    const fmt = await client.request('textDocument/formatting', {
+      textDocument: { uri: mainUri },
+      options: { tabSize: 2, insertSpaces: true },
+    });
+    expect(applyTextEdits(main, fmt.result as never)).toContain('const b = { c: 1 };');
+
+    // Rename greet -> welcome: one edit set covering both files.
+    const ren = await client.request('textDocument/rename', { ...at(1, 18), newName: 'welcome' });
+    expect(applyToDisk(ren.result as LspWorkspaceEdit).sort()).toEqual(['main.ts', 'util.ts']);
+    expect(readFileSync(path.join(root, 'src', 'util.ts'), 'utf8')).toContain('export function welcome(');
+    const renamed = readFileSync(mainFile, 'utf8');
+    expect(renamed).toContain("import { welcome } from './util';");
+    expect(renamed).toContain("welcome('x', 2)");
+  }, 120_000);
+});
+
+describe('editing features, Python (Pyright)', () => {
+  it('renames across files, finds references, signature help; no formatter', async () => {
+    const util = 'def add(a: int, b: int) -> int:\n    return a + b\n';
+    const app = 'from util import add\n\ntotal = add(1, 2)\n';
+    const root = project({ 'util.py': util, 'app.py': app });
+    const { client, init } = start('python', root);
+    const { capabilities: caps } = await initialize(client, root, init);
+    expect(caps.renameProvider).toBeTruthy();
+    expect(caps.referencesProvider).toBeTruthy();
+    expect(caps.signatureHelpProvider).toBeTruthy();
+    // Pyright does not format code: Sunday registers no Python formatter.
+    expect(caps.documentFormattingProvider).toBeFalsy();
+
+    const appFile = path.join(root, 'app.py');
+    const uri = await client.open(appFile, 'python', app);
+    await client.diagnosticsFor([uri]);
+    const at = (line: number, character: number) => ({ textDocument: { uri }, position: { line, character } });
+
+    const refs = await client.request('textDocument/references', { ...at(2, 9), context: { includeDeclaration: true } });
+    const refFiles = (refs.result as { uri: string }[]).map((r) => path.basename(fileURLToPath(r.uri))).sort();
+    expect(refFiles).toEqual(['app.py', 'app.py', 'util.py']);
+
+    const sig = toSignatureHelp((await client.request('textDocument/signatureHelp', at(2, 15))).result as never);
+    expect(sig?.signatures[0].label).toMatch(/^\(a: int, b: int\) -> int$/);
+    expect(sig?.activeParameter).toBe(1);
+
+    const ren = await client.request('textDocument/rename', { ...at(2, 9), newName: 'plus' });
+    expect(applyToDisk(ren.result as LspWorkspaceEdit).sort()).toEqual(['app.py', 'util.py']);
+    expect(readFileSync(path.join(root, 'util.py'), 'utf8')).toContain('def plus(a: int, b: int)');
+    expect(readFileSync(appFile, 'utf8')).toBe('from util import plus\n\ntotal = plus(1, 2)\n');
+  }, 120_000);
 });

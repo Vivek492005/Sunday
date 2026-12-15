@@ -124,6 +124,9 @@ export function resolveBuiltinLaunch(
       return { ok: false, error: `built-in tsserver missing in ${tsLib}` };
     }
     initializationOptions.tsserver = { path: tsLib };
+    // Rename renames the symbol in every file. tsserver's default renames an
+    // imported name only in this file, by writing `import { old as new }`.
+    initializationOptions.preferences = { providePrefixAndSuffixTextForRename: false };
   }
   return {
     ok: true,

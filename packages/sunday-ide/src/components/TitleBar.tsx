@@ -64,6 +64,7 @@ export function TitleBar() {
       { separator: true, label: '' },
       { label: 'Save', kbd: 'Ctrl+S', action: saveActive },
       { label: 'Save As…', action: ev('sunday:save-as') },
+      { label: 'Save All', action: ev('sunday:save-all') },
       { separator: true, label: '' },
       { label: 'Import from Claude / Cursor / VS Code…', action: ev('sunday:show-import') },
       { separator: true, label: '' },
