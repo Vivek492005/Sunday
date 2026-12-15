@@ -4,12 +4,12 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Changelog — Sunday</title>
-<meta name="description" content="Every Sunday release, from the first developer preview to Sunday IDE v2.2.0." />
+<meta name="description" content="Every Sunday release, from the first developer preview to Sunday IDE v2.3.0." />
 <meta name="theme-color" content="#0a0e22" />
 <link rel="canonical" href="https://vivek492005.github.io/Sunday/changelog.html" />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Changelog — Sunday" />
-<meta property="og:description" content="Every Sunday release, from the first developer preview to Sunday IDE v2.2.0." />
+<meta property="og:description" content="Every Sunday release, from the first developer preview to Sunday IDE v2.3.0." />
 <meta property="og:image" content="https://vivek492005.github.io/Sunday/sunday-logo.jpg" />
 <meta name="twitter:card" content="summary" />
 <link rel="icon" href="sunday-logo.webp" type="image/webp" />
@@ -61,7 +61,7 @@
       <p class="lede reveal" style="--d:.3s">Every release, newest first. Downloads and checksums are on <a class="link" href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">GitHub Releases</a>.</p>
     </div>
     <div class="phead-meta reveal" style="--d:.4s">
-      <div><span class="label">Latest</span><span>v2.2.0 · 13 Dec 2026</span></div>
+      <div><span class="label">Latest</span><span>v2.3.0 · 15 Dec 2026</span></div>
       <div><span class="label">First release</span><span>0.1.0 · 1 Oct 2026</span></div>
     </div>
   </div>
@@ -70,6 +70,7 @@
 <div class="wrap layout">
   <nav class="side" aria-label="Releases">
     <p class="label">Releases</p>
+    <a href="#v2-3-0">v2.3.0</a>
     <a href="#v2-2-0">v2.2.0</a>
     <a href="#v2-1-3">v2.1.3</a>
     <a href="#v2-1-2">v2.1.2</a>
@@ -82,8 +83,19 @@
     <a href="#v0-1-0">v0.1.0</a>
   </nav>
   <article class="prose tl">
+    <section class="rel reveal" id="v2-3-0">
+      <div class="rel-h"><h2>v2.3.0</h2><span class="st stable">Latest</span><span class="label">15 Dec 2026 · Windows, macOS, Linux</span></div>
+      <ul>
+        <li><strong>VS Code's backend, built in:</strong> the TypeScript (tsserver) and Python (Pyright) language servers ship with the app and start with no setup, so errors, completion, hover and go-to-definition see the whole project.</li>
+        <li><strong>Real debugging:</strong> Microsoft's js-debug drives breakpoints, stepping, the call stack and variables for Node.js programs.</li>
+        <li><strong>Tasks and Problems:</strong> run <code>tasks.json</code> and <code>package.json</code> scripts; build errors land in the Problems panel and open at their line (Ctrl+Shift+B).</li>
+        <li><strong>Search and files:</strong> bundled ripgrep search that honours <code>.gitignore</code>, and a native watcher that picks up files changed outside Sunday.</li>
+        <li><strong>One IDE:</strong> the separate VS Code fork was removed; Sunday's own app is the IDE.</li>
+        <li>Fixed: a search query starting with <code>--</code> could be read as an option by ripgrep; it is now always passed as text.</li>
+      </ul>
+    </section>
     <section class="rel reveal" id="v2-2-0">
-      <div class="rel-h"><h2>v2.2.0</h2><span class="st stable">Latest</span><span class="label">13 Dec 2026 · Windows, macOS, Linux</span></div>
+      <div class="rel-h"><h2>v2.2.0</h2><span class="label">13 Dec 2026 · Windows, macOS, Linux</span></div>
       <ul>
         <li><strong>macOS and Linux:</strong> Sunday's own desktop app now ships for Windows x64, macOS (Apple silicon) and Linux x64, built and unit-tested by CI from one commit. The installers are not code-signed.</li>
         <li><strong>Automatic checkpoints:</strong> a snapshot before the agent's first file change in a turn; undo the turn or put back single files.</li>

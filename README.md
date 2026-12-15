@@ -265,7 +265,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Frontend | Status | Description |
 |----------|--------|-------------|
 | **VS Code extension** | Tested | Full IDE experience (this repo's primary target) |
-| **Sunday IDE** | ✅ Beta | Sunday's own desktop app (Windows/Linux/macOS) — v2.2.0 |
+| **Sunday IDE** | ✅ Beta | Sunday's own desktop app (Windows/Linux/macOS) — v2.3.0 |
 | **CLI** (`sunday`) | Tested | `sunday chat`, `sunday status`, `sunday sessions` |
 | **JetBrains plugin** | 🔄 In progress | IntelliJ Platform plugin (Kotlin) |
 | **Hosted gateway** | ✅ Live | OpenAI-compatible API, free tier (200 req/day) |
