@@ -4,6 +4,7 @@
  * via a window event the editor subscribes to.
  */
 import type { SundayAPI, SundaySettings } from '../../electron/preload';
+import { buildTheme, themeById } from '../theme/themes';
 
 declare global {
   interface Window {
@@ -42,14 +43,43 @@ export function withDefaults(partial: Partial<SundaySettings>): SundaySettings {
 
 export const SETTINGS_APPLIED_EVENT = 'sunday:settings-applied';
 
+let lastApplied: SundaySettings = { ...DEFAULT_SETTINGS };
+
+/** The settings most recently applied (defaults until the first load). */
+export function currentSettings(): SundaySettings {
+  return lastApplied;
+}
+
+/**
+ * Paint a theme on the app chrome: every CSS variable from the theme
+ * registry, plus data-theme for the few CSS rules keyed on it. Used by
+ * applySettings and by the theme picker's live preview (which must not save).
+ */
+export function applyThemeToDocument(themeId: string): string {
+  const built = buildTheme(themeById(themeId));
+  const root = document.documentElement;
+  root.dataset.theme = built.def.id;
+  root.dataset.themeKind = built.def.kind;
+  for (const [name, value] of Object.entries(built.cssVars)) root.style.setProperty(name, value);
+  return built.def.id;
+}
+
+/** Preview a theme everywhere (chrome, editor, terminal) without saving it. */
+export function previewTheme(themeId: string): void {
+  const id = applyThemeToDocument(themeId);
+  window.dispatchEvent(
+    new CustomEvent<SundaySettings>(SETTINGS_APPLIED_EVENT, { detail: { ...lastApplied, theme: id } }),
+  );
+}
+
 /**
  * Apply settings live: theme via data-theme on <html>, editor options via a
  * CustomEvent that EditorArea listens for.
  */
 export function applySettings(settings: SundaySettings): void {
-  const theme = settings.theme === 'sunday-light' ? 'sunday-light' : 'sunday-dark';
-  document.documentElement.dataset.theme = theme;
-  window.dispatchEvent(new CustomEvent<SundaySettings>(SETTINGS_APPLIED_EVENT, { detail: settings }));
+  const theme = applyThemeToDocument(settings.theme);
+  lastApplied = { ...settings, theme };
+  window.dispatchEvent(new CustomEvent<SundaySettings>(SETTINGS_APPLIED_EVENT, { detail: lastApplied }));
 }
 
 export const settingsService = {

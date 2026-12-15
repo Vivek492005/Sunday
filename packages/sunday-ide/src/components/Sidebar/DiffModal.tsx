@@ -5,6 +5,7 @@
 import React, { useEffect, useRef } from 'react';
 import { gitService } from '../../services/gitService';
 import { ensureSundayTheme, monaco } from '../../services/monacoSetup';
+import { themeById } from '../../theme/themes';
 import { languageForFile } from '../../services/languageMap';
 import { CloseIcon } from '../icons';
 
@@ -35,7 +36,7 @@ export function DiffModal({
   useEffect(() => {
     if (!hostRef.current) return;
     ensureSundayTheme();
-    const theme = document.documentElement.dataset.theme === 'sunday-light' ? 'sunday-light' : 'sunday-dark';
+    const theme = themeById(document.documentElement.dataset.theme).id;
     const diff = monaco.editor.createDiffEditor(hostRef.current, {
       theme,
       automaticLayout: true,

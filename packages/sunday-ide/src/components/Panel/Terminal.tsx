@@ -16,6 +16,8 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { ptyService, subscribePty } from '../../services/ptyService';
+import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '../../services/settingsService';
+import { buildTheme, themeById } from '../../theme/themes';
 
 export interface TerminalProps {
   /** pty session id owned by this tab */
@@ -146,31 +148,10 @@ export function Terminal({ id, cwd, active }: TerminalProps) {
       cursorBlink: true,
       cursorStyle: 'bar',
       fontFamily: SUNDAY_MONO,
-      fontSize: 12.5,
+      fontSize: currentSettings().terminalFontSize,
       lineHeight: 1.3,
-      theme: {
-        background: '#14100b',
-        foreground: '#e8e0d0',
-        cursor: '#f5b942',
-        cursorAccent: '#14100b',
-        selectionBackground: 'rgba(245, 185, 66, 0.28)',
-        black: '#14100b',
-        red: '#e05c5c',
-        green: '#7bc98a',
-        yellow: '#f5b942',
-        blue: '#7aa5d2',
-        magenta: '#c792ea',
-        cyan: '#6fc3c3',
-        white: '#e8e0d0',
-        brightBlack: '#8a7a5c',
-        brightRed: '#e05c5c',
-        brightGreen: '#7bc98a',
-        brightYellow: '#f5b942',
-        brightBlue: '#7aa5d2',
-        brightMagenta: '#c792ea',
-        brightCyan: '#6fc3c3',
-        brightWhite: '#fff8e8',
-      },
+      // Follows the IDE theme (it used to stay dark in Sunday Light).
+      theme: buildTheme(themeById(currentSettings().theme)).terminal,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -213,7 +194,20 @@ export function Terminal({ id, cwd, active }: TerminalProps) {
 
     startSession();
 
+    // Theme and font size change live from Settings / the theme picker.
+    const onSettings = (e: Event) => {
+      const next = (e as CustomEvent<SundaySettings>).detail;
+      if (!next) return;
+      term.options.theme = buildTheme(themeById(next.theme)).terminal;
+      if (term.options.fontSize !== next.terminalFontSize) {
+        term.options.fontSize = next.terminalFontSize;
+        fitAndForward();
+      }
+    };
+    window.addEventListener(SETTINGS_APPLIED_EVENT, onSettings);
+
     return () => {
+      window.removeEventListener(SETTINGS_APPLIED_EVENT, onSettings);
       ro.disconnect();
       if (resizeTimerRef.current !== null) {
         window.clearTimeout(resizeTimerRef.current);

@@ -484,6 +484,10 @@ try {
 
     // Rename (F2) shout -> yell: changes three files; the unopened ones become
     // unsaved background tabs, disk untouched until Save All.
+    // Let the closed references peek finish handing focus back to the editor,
+    // as a user's pause would; otherwise that late focus can land after F2.
+    await waitFor(`!document.querySelector('.peekview-widget') && !!document.activeElement && !!document.activeElement.closest('.monaco-editor')`, 5000);
+    await sleep(400);
     await clickWord("shout('hey', 2)", 'shout');
     await key('F2', 'F2', 113);
     // The box takes focus once the server's prepareRename has answered: type only then.
@@ -510,7 +514,7 @@ try {
 
     // File: Save All from the command palette writes every unsaved tab.
     await key('P', 'KeyP', 80, CTRL | FC_SHIFT);
-    await waitFor(`!!document.querySelector('.sunday-palette input')`, 5000);
+    await waitFor(`document.activeElement === document.querySelector('.sunday-palette input')`, 5000);
     await page.send('Input.insertText', { text: 'Save All' });
     await sleep(200);
     await key('Enter', 'Enter', 13, 0, '\r');
@@ -610,7 +614,61 @@ try {
   const updSaved = existsSync(savedFile) ? JSON.parse(readFileSync(savedFile, "utf8")).checkForUpdatesOnStartup : undefined;
   record('update check can be turned off and is saved', upd?.before === true && upd?.after === false && updSaved === false, JSON.stringify({ ...upd, saved: updSaved }));
 
-  // 10. Integrated terminal runs a command
+  // 9c. Colour themes: Ctrl+K Ctrl+T opens the picker; arrows preview on the
+  // chrome, the editor and the terminal; Escape restores; Enter saves.
+  {
+    const bgOf = (sel) => `(() => { const el = document.querySelector('${sel}'); return el ? getComputedStyle(el).backgroundColor : null; })()`;
+    const editorBg = bgOf('.monaco-editor .monaco-editor-background');
+    const chromeVar = `getComputedStyle(document.documentElement).getPropertyValue('--sunday-bg').trim()`;
+    // Open the terminal panel so the check can see xterm follow the theme too.
+    await key('`', 'Backquote', 192, CTRL);
+    await waitFor(`!!document.querySelector('.xterm-viewport')`, 8000);
+    const termBg = bgOf('.xterm .xterm-scrollable-element');
+    const before = { theme: await evaluate('document.documentElement.dataset.theme'), editor: await evaluate(editorBg), term: await evaluate(termBg) };
+    await clickAt('.monaco-editor .view-lines');
+    await key('k', 'KeyK', 75, CTRL);
+    await key('t', 'KeyT', 84, CTRL);
+    const pickerOpen = await waitFor(`document.querySelectorAll('[data-theme-option]').length >= 7`, 5000);
+    await key('ArrowDown', 'ArrowDown', 40);
+    await sleep(300);
+    const preview = { theme: await evaluate('document.documentElement.dataset.theme'), editor: await evaluate(editorBg), term: await evaluate(termBg), chrome: await evaluate(chromeVar) };
+    await key('Escape', 'Escape', 27);
+    await waitFor(`!document.querySelector('[data-theme-option]')`, 3000);
+    await sleep(200);
+    const restored = { theme: await evaluate('document.documentElement.dataset.theme'), editor: await evaluate(editorBg) };
+    const savedAfterEsc = existsSync(savedFile) ? JSON.parse(readFileSync(savedFile, 'utf8')).theme : undefined;
+    record(
+      'Ctrl+K Ctrl+T previews a theme on chrome, editor and terminal; Esc restores',
+      pickerOpen && preview.theme !== before.theme && preview.editor !== before.editor && preview.term !== before.term &&
+        restored.theme === before.theme && restored.editor === before.editor && savedAfterEsc !== preview.theme,
+      JSON.stringify({ pickerOpen, before, preview, restored, savedAfterEsc }),
+    );
+
+    // Pick Sunday Ocean from the palette command and keep it with Enter.
+    await key('P', 'KeyP', 80, CTRL | 8);
+    await waitFor(`document.activeElement === document.querySelector('.sunday-palette input')`, 5000);
+    await page.send('Input.insertText', { text: 'Color Theme' });
+    await sleep(200);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    await waitFor(`!!document.querySelector('[data-theme-option="sunday-ocean"]')`, 5000);
+    for (let i = 0; i < 8 && (await evaluate(`document.querySelector('[data-theme-option][aria-selected="true"]')?.dataset.themeOption`)) !== 'sunday-ocean'; i++) {
+      await key('ArrowDown', 'ArrowDown', 40);
+      await sleep(120);
+    }
+    await key('Enter', 'Enter', 13, 0, '\r');
+    const kept = await waitFor(`document.documentElement.dataset.theme === 'sunday-ocean' && !document.querySelector('[data-theme-option]')`, 5000);
+    await sleep(300);
+    const oceanEditor = await evaluate(editorBg);
+    const oceanTerm = await evaluate(termBg);
+    const savedTheme = existsSync(savedFile) ? JSON.parse(readFileSync(savedFile, 'utf8')).theme : undefined;
+    record(
+      'choosing a theme with Enter applies it everywhere and saves it',
+      kept && savedTheme === 'sunday-ocean' && oceanEditor === 'rgb(14, 29, 34)' && oceanTerm === 'rgb(10, 22, 26)',
+      JSON.stringify({ kept, savedTheme, oceanEditor, oceanTerm }),
+    );
+    await key('`', 'Backquote', 192, CTRL);
+  }
+
   const ptyOut = await evaluate(`(async () => {
     const p = window.sunday.pty; let buf = '';
     const off = p.onData((d) => { if (d.id === 'fc') buf += d.data; });

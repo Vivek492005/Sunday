@@ -99,3 +99,25 @@
   color: var(--sunday-fg-faint);
   font-size: 12.5px;
 }
+
+/* ---------------- theme picker ---------------- */
+
+.sunday-theme-picker-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--sunday-fg);
+  cursor: default;
+}
+
+.sunday-theme-picker .sunday-palette-list:focus { outline: none; }
+
+.sunday-theme-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1px solid var(--sunday-border-strong);
+  flex: 0 0 auto;
+  margin-right: 10px;
+}
+.sunday-theme-picker .sunday-palette-title { flex: 1; }

@@ -27,6 +27,7 @@ import { taskService, getTaskRuns } from './services/taskService';
 import { defaultBuildTask } from './services/taskPick';
 import { installTaskMarkers } from './services/taskMarkers';
 import { CommandPalette } from './components/CommandPalette';
+import { ThemePicker, SHOW_THEME_PICKER_EVENT } from './components/ThemePicker';
 import { StatusBar } from './components/StatusBar';
 import './theme/sunday.css';
 
@@ -205,6 +206,12 @@ function Shell() {
       run: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }),
     });
     registerCommand({
+      id: 'sunday.colorTheme',
+      title: 'Preferences: Color Theme',
+      hint: 'Ctrl+K Ctrl+T',
+      run: () => void window.dispatchEvent(new CustomEvent(SHOW_THEME_PICKER_EVENT)),
+    });
+    registerCommand({
       id: 'sunday.openSettings',
       title: 'Open Settings',
       hint: 'Ctrl+,',
@@ -223,6 +230,30 @@ function Shell() {
       run: () => setPaletteOpen(true),
     });
   }, [dispatch, openFolder, runBuildTask, showPanel]);
+
+  // Ctrl+K Ctrl+T: colour theme picker. Capture phase, so it also works
+  // while the editor has focus (Monaco would otherwise swallow the chord).
+  useEffect(() => {
+    let armedUntil = 0;
+    const onChord = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && !e.shiftKey && !e.altKey && key === 'k') {
+        armedUntil = Date.now() + 1500;
+        return;
+      }
+      if (mod && key === 't' && Date.now() < armedUntil) {
+        armedUntil = 0;
+        e.preventDefault();
+        e.stopPropagation();
+        window.dispatchEvent(new CustomEvent(SHOW_THEME_PICKER_EVENT));
+        return;
+      }
+      if (!['Control', 'Meta', 'Shift', 'Alt'].includes(e.key)) armedUntil = 0;
+    };
+    window.addEventListener('keydown', onChord, true);
+    return () => window.removeEventListener('keydown', onChord, true);
+  }, []);
 
   // Global shortcuts.
   useEffect(() => {
@@ -306,6 +337,7 @@ function Shell() {
       )}
       <StatusBar />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <ThemePicker />
       <SettingsModal />
       <ImportModal />
     </div>

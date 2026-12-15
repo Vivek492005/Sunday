@@ -10,6 +10,18 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ## Unreleased
 
+### IDE: seven colour themes and a theme picker
+
+- **Themes:** Sunday Dark, Light, Midnight, Ocean, Forest, Dawn and High
+  Contrast. Each is one palette that paints the app, the editor, the terminal
+  and the scrollbars together. The terminal used to stay dark in Sunday Light.
+- **Ctrl+K Ctrl+T** (or *Preferences: Color Theme*) previews themes live as
+  you move through the list; Enter keeps one, Esc goes back.
+- **Readable by test:** every theme's text, syntax and terminal colours are
+  checked against WCAG contrast. This caught three colours below 4.5:1,
+  including Sunday Dark's comment colour, which are now fixed.
+- **Terminal font size** in Settings now applies (it was ignored).
+
 ### IDE: rename, references, quick fixes, signature help, formatting
 
 - **Rename (F2) across files**, from tsserver or Pyright. Files that are not

@@ -100,7 +100,7 @@
 .sunday-input:focus { border-color: var(--sunday-accent); }
 .sunday-input-num { width: 90px; font-family: var(--sunday-mono); }
 
-.sunday-theme-pick { display: flex; gap: 8px; }
+.sunday-theme-pick { display: flex; gap: 8px; flex-wrap: wrap; max-width: 440px; justify-content: flex-end; }
 
 .sunday-theme-card {
   display: flex;
@@ -121,8 +121,6 @@
   border: 1px solid var(--sunday-border-strong);
 }
 
-.sunday-theme-card[data-theme-card="sunday-dark"] .swatch { background: #1a1611; }
-.sunday-theme-card[data-theme-card="sunday-light"] .swatch { background: #f4efe4; }
 
 .sunday-theme-card.active {
   border-color: var(--sunday-accent);

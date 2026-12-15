@@ -69,6 +69,29 @@
       ]
     },
     {
+      "id": "color-themes",
+      "name": "Colour themes and theme picker",
+      "status": "beta",
+      "summary": "Seven built-in themes (Sunday Dark, Light, Midnight, Ocean, Forest, Dawn, High Contrast) generated from one palette each, so the app chrome, the editor, the terminal and the scrollbars always match. Ctrl+K Ctrl+T or \"Preferences: Color Theme\" opens a picker: arrows preview live, Enter keeps, Esc restores. Settings shows a card per theme. Every theme is tested for WCAG contrast.",
+      "packages": [
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-ide/src/theme/themes.test.ts"
+        ],
+        "checks": [
+          "Ctrl+K Ctrl+T previews a theme on chrome, editor and terminal; Esc restores",
+          "choosing a theme with Enter applies it everywhere and saves it"
+        ]
+      },
+      "gaps": [
+        "No third-party or user-defined themes, and no import of VS Code theme files.",
+        "Some component CSS still has hard-coded colours that may look off in light themes (import, update and debug panels).",
+        "The window frame colour follows the saved theme only on the next launch."
+      ]
+    },
+    {
       "id": "debugging",
       "name": "JavaScript debugging (js-debug)",
       "status": "beta",

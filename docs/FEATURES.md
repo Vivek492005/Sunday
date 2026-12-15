@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 8 · Tested 35 · Experimental 4 · Partial 1
+**Counts:** Beta 9 · Tested 35 · Experimental 4 · Partial 1
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -44,6 +44,18 @@ Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server) and Py
   - A rename that creates, moves or deletes files (for example renaming a module) is refused with a message; only text edits are applied.
   - Monaco reads which languages a server owns once at startup, so switching builtinLanguageServers off brings back Monaco's own single-file features only after a restart.
   - Adds about 50 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, typescript-language-server under 1 MB). Other languages still need a server configured in lspServers.
+
+### Colour themes and theme picker
+
+Seven built-in themes (Sunday Dark, Light, Midnight, Ocean, Forest, Dawn, High Contrast) generated from one palette each, so the app chrome, the editor, the terminal and the scrollbars always match. Ctrl+K Ctrl+T or "Preferences: Color Theme" opens a picker: arrows preview live, Enter keeps, Esc restores. Settings shows a card per theme. Every theme is tested for WCAG contrast.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [themes.test.ts](../packages/sunday-ide/src/theme/themes.test.ts)
+- **IDE feature-check:** "Ctrl+K Ctrl+T previews a theme on chrome, editor and terminal; Esc restores", "choosing a theme with Enter applies it everywhere and saves it"
+- **Gaps:**
+  - No third-party or user-defined themes, and no import of VS Code theme files.
+  - Some component CSS still has hard-coded colours that may look off in light themes (import, update and debug panels).
+  - The window frame colour follows the saved theme only on the next launch.
 
 ### JavaScript debugging (js-debug)
 

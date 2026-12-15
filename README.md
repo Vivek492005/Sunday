@@ -96,6 +96,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 |---|---|---|---|
 | Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 1 |
 | Built-in language servers (TypeScript, Python) | Beta | 6 | 4 |
+| Colour themes and theme picker | Beta | 1 | 3 |
 | JavaScript debugging (js-debug) | Beta | 5 | 3 |
 | Tasks and the Problems panel | Beta | 5 | 4 |
 | ripgrep search and the file watcher | Beta | 5 | 4 |

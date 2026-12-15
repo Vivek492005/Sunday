@@ -132,6 +132,17 @@ function lspOwnedLanguagesAtStartup(): string[] {
   return plannedLspLanguages(settings, (key) => resolveBuiltin(key).ok);
 }
 
+/** Background of the saved theme, so the window never flashes the wrong colour. */
+function savedThemeBackground(): string {
+  let theme: string | undefined;
+  try {
+    theme = (JSON.parse(readFileSync(SETTINGS_FILE, 'utf-8')) as { theme?: string }).theme;
+  } catch {
+    // no settings yet: default theme
+  }
+  return themeById(theme).palette.bg;
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -140,7 +151,7 @@ function createWindow(): void {
     minHeight: 600,
     frame: false,
     titleBarStyle: 'hidden',
-    backgroundColor: '#1a1611',
+    backgroundColor: savedThemeBackground(),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -941,7 +952,8 @@ ipcMain.handle('sunday:eval:scoreboard', async () => getScoreboard());
 import os from 'node:os';
 
 export interface SundaySettings {
-  theme: 'sunday-dark' | 'sunday-light';
+  /** A theme id from src/theme/themes.ts; unknown ids fall back to Sunday Dark. */
+  theme: string;
   editorFontSize: number;
   editorFontFamily: string;
   editorTabSize: number;
@@ -1802,6 +1814,7 @@ import { bundledRipgrep, searchText, type SearchEngine } from './searchEngine.js
 import { watchFolder, type FolderWatcher } from './fileWatcher.js';
 import { discoverTasks, TaskRun, type TaskEvent, type TaskList } from './taskRunner.js';
 import { DebugSession, findOnPath, type BreakpointSet, type DebugControl, type DebugEvent, type DebugVariable } from './debugManager.js';
+import { themeById } from '../src/theme/themes.js';
 
 setLspMessageListener((language, payload) => {
   mainWindow?.webContents.send('sunday:lsp:message', { language, payload });

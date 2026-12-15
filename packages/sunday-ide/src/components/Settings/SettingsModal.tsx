@@ -8,6 +8,7 @@ import { useIde } from '../../state/ideStore';
 import { settingsService, DEFAULT_SETTINGS, type SundaySettings } from '../../services/settingsService';
 import { agentService, type OrgPolicySummary } from '../../services/agentService';
 import { CloseIcon, SearchIcon } from '../icons';
+import { THEMES } from '../../theme/themes';
 import './settings.css';
 
 interface SettingDef {
@@ -23,7 +24,7 @@ interface SettingDef {
 
 const SETTINGS_DEFS: SettingDef[] = [
   {
-    key: 'theme', label: 'Theme', hint: 'Sunday Dark or Sunday Light',
+    key: 'theme', label: 'Color theme', hint: 'Seven built-in themes. Ctrl+K Ctrl+T opens the picker with live preview.',
     section: 'Appearance', control: 'theme',
   },
   {
@@ -154,15 +155,20 @@ export function SettingsModal() {
                     <div className="sunday-setting-control">
                       {def.control === 'theme' && (
                         <div className="sunday-theme-pick">
-                          {(['sunday-dark', 'sunday-light'] as const).map((t) => (
+                          {THEMES.map((t) => (
                             <button
-                              key={t}
-                              className={`sunday-theme-card${settings.theme === t ? ' active' : ''}`}
-                              data-theme-card={t}
-                              onClick={() => update('theme', t)}
+                              key={t.id}
+                              className={`sunday-theme-card${settings.theme === t.id ? ' active' : ''}`}
+                              data-theme-card={t.id}
+                              title={t.description}
+                              aria-pressed={settings.theme === t.id}
+                              onClick={() => update('theme', t.id)}
                             >
-                              <span className="swatch" />
-                              {t === 'sunday-dark' ? 'Dark' : 'Light'}
+                              <span
+                                className="swatch"
+                                style={{ background: `linear-gradient(135deg, ${t.palette.bg} 55%, ${t.palette.accent} 55%)` }}
+                              />
+                              {t.label.replace(/^Sunday /, '')}
                             </button>
                           ))}
                         </div>

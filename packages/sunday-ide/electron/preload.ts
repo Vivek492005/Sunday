@@ -252,7 +252,8 @@ export interface HybridSearchResult {
 }
 
 export interface SundaySettings {
-  theme: 'sunday-dark' | 'sunday-light';
+  /** A theme id from src/theme/themes.ts; unknown ids fall back to Sunday Dark. */
+  theme: string;
   editorFontSize: number;
   editorFontFamily: string;
   editorTabSize: number;

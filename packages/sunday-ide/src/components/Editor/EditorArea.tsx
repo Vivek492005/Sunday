@@ -7,7 +7,8 @@ import React, { useEffect, useRef } from 'react';
 import { useIde } from '../../state/ideStore';
 import { fileService } from '../../services/fileService';
 import { ensureSundayTheme, ensureLanguageServices, monaco } from '../../services/monacoSetup';
-import { SETTINGS_APPLIED_EVENT, type SundaySettings } from '../../services/settingsService';
+import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '../../services/settingsService';
+import { themeById } from '../../theme/themes';
 import {
   toggleBreakpoint,
   getBreakpoints,
@@ -227,7 +228,7 @@ export function EditorArea() {
     ensureSundayTheme();
     ensureLanguageServices();
     const editor = monaco.editor.create(hostRef.current, {
-      theme: 'sunday-dark',
+      theme: themeById(currentSettings().theme).id,
       automaticLayout: true,
       fontSize: 13.5,
       fontFamily: "'JetBrains Mono', 'Cascadia Code', ui-monospace, Menlo, Consolas, monospace",
@@ -334,7 +335,7 @@ export function EditorArea() {
         tabSize: s.editorTabSize,
         wordWrap: s.editorWordWrap ? 'on' : 'off',
       });
-      monaco.editor.setTheme(s.theme === 'sunday-light' ? 'sunday-light' : 'sunday-dark');
+      monaco.editor.setTheme(themeById(s.theme).id);
       lspSettingsRef.current = { servers: s.lspServers ?? {}, builtin: s.builtinLanguageServers !== false };
       configureLsp(lspSettingsRef.current.servers, rootFolderRef.current ?? '', lspSettingsRef.current.builtin);
     };
