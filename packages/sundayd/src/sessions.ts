@@ -538,7 +538,12 @@ export class SessionStore {
     const full = path.join(this.dir, `${s.id}.json`);
     const tmp = `${full}.${process.pid}.tmp`;
     await fs.writeFile(tmp, JSON.stringify(s), { mode: 0o600 });
-    await fs.rename(tmp, full);
+    try {
+      await renameWithRetry(tmp, full);
+    } catch (err) {
+      await fs.unlink(tmp).catch(() => undefined);
+      throw err;
+    }
   }
 
   /** Load every persisted session file into memory. Corrupt files are skipped
@@ -568,6 +573,35 @@ export class SessionStore {
       } catch {
         await fs.rename(full, `${full}.corrupt`).catch(() => undefined);
       }
+    }
+  }
+}
+
+/** Errors Windows raises while another process (antivirus, indexer, a
+ *  watcher) briefly holds the target file: worth retrying. */
+const TRANSIENT_RENAME = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+/**
+ * fs.rename that rides out Windows' short-lived file locks: on EPERM,
+ * EACCES or EBUSY it waits and tries again (about 1.2 s in all), as
+ * graceful-fs does. Other errors, and the last failure, are thrown.
+ */
+export async function renameWithRetry(
+  from: string,
+  to: string,
+  opts: { rename?: (a: string, b: string) => Promise<void>; attempts?: number; delayMs?: number } = {},
+): Promise<void> {
+  const rename = opts.rename ?? ((a: string, b: string) => fs.rename(a, b));
+  const attempts = opts.attempts ?? 12;
+  const delay = opts.delayMs ?? 20;
+  for (let i = 1; ; i++) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code ?? '';
+      if (i >= attempts || !TRANSIENT_RENAME.has(code)) throw err;
+      await new Promise((r) => setTimeout(r, Math.min(delay * i, 200)));
     }
   }
 }
