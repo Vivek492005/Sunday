@@ -1,4 +1,4 @@
-<!--meta {"title": "Changelog — Sunday", "description": "Every Sunday release, from the first developer preview to Sunday IDE v2.4.0."} -->
+<!--meta {"title": "Changelog — Sunday", "description": "Every Sunday release, from the first developer preview to Sunday IDE v2.5.0."} -->
 <section class="phead">
   <div class="wrap phead-grid">
     <div>
@@ -7,7 +7,7 @@
       <p class="lede reveal" style="--d:.3s">Every release, newest first. Downloads and checksums are on <a class="link" href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">GitHub Releases</a>.</p>
     </div>
     <div class="phead-meta reveal" style="--d:.4s">
-      <div><span class="label">Latest</span><span>v2.4.0 · 16 Dec 2026</span></div>
+      <div><span class="label">Latest</span><span>v2.5.0 · 16 Dec 2026</span></div>
       <div><span class="label">First release</span><span>0.1.0 · 1 Oct 2026</span></div>
     </div>
   </div>
@@ -16,6 +16,7 @@
 <div class="wrap layout">
   <nav class="side" aria-label="Releases">
     <p class="label">Releases</p>
+    <a href="#v2-5-0">v2.5.0</a>
     <a href="#v2-4-0">v2.4.0</a>
     <a href="#v2-3-0">v2.3.0</a>
     <a href="#v2-2-0">v2.2.0</a>
@@ -30,8 +31,18 @@
     <a href="#v0-1-0">v0.1.0</a>
   </nav>
   <article class="prose tl">
+    <section class="rel reveal" id="v2-5-0">
+      <div class="rel-h"><h2>v2.5.0</h2><span class="st stable">Latest</span><span class="label">16 Dec 2026 · Windows, macOS, Linux</span></div>
+      <ul>
+        <li><strong>Run File (Ctrl+Alt+N) for 22 languages:</strong> C, C++, Java, C#, Go, Rust, Python, JavaScript, TypeScript, PHP, Ruby and more, compiled and run in a terminal with the toolchain on your PATH. A missing toolchain shows how to install it.</li>
+        <li><strong>HTML, CSS, SCSS, Less and JSON:</strong> VS Code&rsquo;s own language servers ship with the app for errors, completion, hover and formatting.</li>
+        <li><strong>Language-server status:</strong> the status bar shows the server for the open file, or which one is missing and the install command for your OS.</li>
+        <li>Eight more servers are found on PATH: Vue, Svelte, Lua, Dart, Scala, Terraform, Elixir and Clojure.</li>
+        <li>Fixed: Run File could open an empty terminal when the bottom panel was closed.</li>
+      </ul>
+    </section>
     <section class="rel reveal" id="v2-4-0">
-      <div class="rel-h"><h2>v2.4.0</h2><span class="st stable">Latest</span><span class="label">16 Dec 2026 · Windows, macOS, Linux</span></div>
+      <div class="rel-h"><h2>v2.4.0</h2><span class="label">16 Dec 2026 · Windows, macOS, Linux</span></div>
       <ul>
         <li><strong>Fixed: the agent on Windows.</strong> In 2.2.0 and 2.3.0 the Sunday Agent panel answered every message with "daemon exited". The agent also now works in the folder you have open.</li>
         <li><strong>Editing from the language servers:</strong> rename across files (F2), find references (Shift+F12), quick fixes (Ctrl+.), signature help and Format Document.</li>
