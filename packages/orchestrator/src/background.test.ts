@@ -132,10 +132,9 @@ describe('background/run lifecycle', () => {
     const final = await waitForStatus(runId, store);
     expect(final).toBe('pr-created');
 
-    // Allow the best-effort notifyBackground event for the terminal phase
-    // to be delivered (setStatus saves before notifying; on slow CI the
-    // poll can observe the saved status before the event lands).
-    await new Promise((r) => setTimeout(r, 100));
+    // setStatus saves before notifying, so the saved status can be seen
+    // before the terminal event lands: wait for the event itself.
+    await vi.waitFor(() => expect(events.at(-1)?.phase).toBe('pr-created'), { timeout: 5000, interval: 20 });
 
     const state = await getBackgroundStatus(runId, store);
     expect(state.branch).toMatch(/^sunday\/bg\/[0-9a-f]{8}-add-a-health-check-endpoint$/);
@@ -179,7 +178,8 @@ describe('background/run lifecycle', () => {
 
     const state = await getBackgroundStatus(runId, store);
     expect(state.error).toContain('agent exploded');
-    expect(events.at(-1)?.phase).toBe('failed');
+    // The status is saved before the event is sent: wait for the event itself.
+    await vi.waitFor(() => expect(events.at(-1)?.phase).toBe('failed'), { timeout: 5000, interval: 20 });
   });
 
   it('marks the run failed when PR creation fails (no silent success)', async () => {
