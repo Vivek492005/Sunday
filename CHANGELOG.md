@@ -2,13 +2,20 @@
 
 All notable changes to Sunday. Versions follow semver.
 
-Full release notes: [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
+Full release notes: [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
 [1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
 [1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
 ## Unreleased
+
+## 2.5.0 — 2026-12-16
+
+Every major language: Run File (Ctrl+Alt+N) for 22 languages, VS Code's
+HTML, CSS and JSON language servers built in, and a status-bar item that
+names the language server for the open file or shows how to install a
+missing one. Release notes: [docs/releases/2.5.0.md](docs/releases/2.5.0.md).
 
 ### Added
 - **Run File for ~22 languages** (Ctrl+Alt+N): C, C++, Java, C#, Go, Rust, Python, JavaScript/TypeScript, PHP, Ruby and more. When a compiler or runtime is missing, the terminal shows how to install it. Windows Store "python" shortcuts are skipped.
