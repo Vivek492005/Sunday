@@ -2,7 +2,7 @@ import { PassThrough } from 'node:stream';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { ErrorCode, chatEventNotificationSchema, type ChatEvent } from '@sunday/protocol';
 import {
   ProviderRegistry,
@@ -81,6 +81,33 @@ interface Harness {
   close(): void;
 }
 
+/**
+ * Every daemon a test starts. After each test its stdin is ended and its
+ * session-log file handles are closed explicitly: a test may forget
+ * h.close(), and a step still finishing can reopen a log after shutdown.
+ * (Node 24+ turns a FileHandle left to the garbage collector into an error.)
+ */
+const liveDaemons = new Set<{ daemon: SundayDaemon; input: PassThrough }>();
+afterEach(async () => {
+  for (const d of [...liveDaemons]) {
+    d.input.end();
+    const inner = d.daemon as unknown as { pendingPersists: Set<Promise<void>>; sessions: { closeLogs(): Promise<void> } };
+    // turn-end is emitted before the turn's last save: wait until no save
+    // has been in flight for a moment (at most 3 s), then close the logs.
+    const until = Date.now() + 3000;
+    let quietSince = Date.now();
+    while (Date.now() < until) {
+      if (inner.pendingPersists.size) {
+        await Promise.allSettled([...inner.pendingPersists]);
+        quietSince = Date.now();
+      } else if (Date.now() - quietSince >= 100) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    await inner.sessions.closeLogs().catch(() => undefined);
+    liveDaemons.delete(d);
+  }
+});
+
 async function makeHarness(provider: ChatProvider, extra: Partial<DaemonOptions> = {}): Promise<Harness> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sundayd-test-'));
   const input = new PassThrough();
@@ -105,13 +132,15 @@ async function makeHarness(provider: ChatProvider, extra: Partial<DaemonOptions>
       providers,
       tools: createDefaultTools(),
       onShutdown: () => undefined,
-      onStdinClose: () => undefined,
+      // Closing the harness runs the real graceful shutdown, which closes the
+      // session-log file handles (Node 24+ errors on handles left to GC).
       ...extra,
     },
     input,
     output,
   );
   await daemon.start();
+  liveDaemons.add({ daemon, input });
   let nextId = 1;
   return {
     dir,
@@ -297,6 +326,9 @@ describe('sessions', () => {
     await b.init();
     expect(b.get(s.id)?.title).toBe('persisted');
     expect(b.list()).toHaveLength(1);
+    // Stores opened directly (no daemon) must close their log handles.
+    await a.closeLogs();
+    await b.closeLogs();
   });
 
   it('session/create only responds after the session file is durably written', async () => {
