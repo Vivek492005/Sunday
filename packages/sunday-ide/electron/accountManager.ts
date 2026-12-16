@@ -121,6 +121,8 @@ export interface AccountManagerDeps {
   openUrl?: (url: string) => Promise<void>;
   /** Best-effort daemon configure with the Sunday session token. */
   daemonConfigure?: (token: string) => Promise<void>;
+  /** Current local streak length, sent so the gateway can apply the streak bonus. */
+  streakDays?: () => number;
 }
 
 // ---------------------------------------------------------------------------
@@ -642,7 +644,7 @@ export async function getAccountStatus(
 }
 
 /**
- * Today's quota from GET /me/usage/today?streak_days=0. Ensures a fresh
+ * Today's quota from GET /me/usage/today?streak_days=N (N = deps.streakDays()). Ensures a fresh
  * session first (refreshing when needed). 401 from the gateway clears the
  * stored session and returns `{ error: 'session expired' }`.
  */
@@ -656,7 +658,8 @@ export async function getQuota(deps: AccountManagerDeps = {}): Promise<QuotaResu
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GATEWAY_TIMEOUT_MS);
   try {
-    const res = await fetchImpl(`${gatewayUrl}/me/usage/today?streak_days=0`, {
+    const days = Math.max(0, Math.floor(Number(deps.streakDays?.() ?? 0)) || 0);
+    const res = await fetchImpl(`${gatewayUrl}/me/usage/today?streak_days=${days}`, {
       method: 'GET',
       headers: { Authorization: `Bearer ${ensured.session.session_token}` },
       signal: controller.signal,

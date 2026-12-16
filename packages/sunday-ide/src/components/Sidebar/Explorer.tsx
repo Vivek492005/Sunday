@@ -265,6 +265,18 @@ export function Explorer() {
         </div>
       </div>
       <div className="sunday-explorer-body" onClick={() => setCtx(null)}>
+        {/* The root folder has no row of its own: a new file or folder at the
+            top level gets its name box here. */}
+        {creating && creating.dir === state.rootFolder && (
+          <div style={{ paddingLeft: 8, paddingRight: 8, paddingBottom: 4 }}>
+            <InlineInput
+              initial=""
+              placeholder={creating.kind === 'file' ? 'File name…' : 'Folder name…'}
+              onSubmit={submitCreate}
+              onCancel={() => setCreating(null)}
+            />
+          </div>
+        )}
         {rootNodes.map((n) => (
           <TreeRow
             key={n.path}

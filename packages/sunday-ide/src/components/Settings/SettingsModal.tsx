@@ -15,7 +15,7 @@ interface SettingDef {
   key: keyof SundaySettings;
   label: string;
   hint: string;
-  section: 'Appearance' | 'Editor' | 'Terminal' | 'Privacy';
+  section: 'Appearance' | 'Editor' | 'Files' | 'Language' | 'Terminal' | 'Personal' | 'Privacy';
   control: 'theme' | 'number' | 'text' | 'toggle';
   min?: number;
   max?: number;
@@ -44,8 +44,29 @@ const SETTINGS_DEFS: SettingDef[] = [
     section: 'Editor', control: 'toggle',
   },
   {
+    key: 'editorMinimap', label: 'Minimap', hint: 'Code overview strip on the right of the editor',
+    section: 'Editor', control: 'toggle',
+  },
+  {
+    key: 'autoSave', label: 'Auto save', hint: 'Save files a second after you stop typing',
+    section: 'Files', control: 'toggle',
+  },
+  {
+    key: 'builtinLanguageServers', label: 'Built-in language servers',
+    hint: 'TypeScript/JavaScript (tsserver) and Python (Pyright) that ship with Sunday. Takes effect after a restart.',
+    section: 'Language', control: 'toggle',
+  },
+  {
     key: 'terminalFontSize', label: 'Terminal font size', hint: 'In pixels',
     section: 'Terminal', control: 'number', min: 8, max: 28, step: 0.5,
+  },
+  {
+    key: 'showStreak', label: 'Show streak', hint: 'The streak flame in the status bar. Your activity is still counted when hidden.',
+    section: 'Personal', control: 'toggle',
+  },
+  {
+    key: 'streakReminders', label: 'Streak reminders', hint: 'At most one reminder a day, only when today would break your streak.',
+    section: 'Personal', control: 'toggle',
   },
   {
     key: 'checkForUpdatesOnStartup', label: 'Check for updates on startup',
@@ -54,7 +75,7 @@ const SETTINGS_DEFS: SettingDef[] = [
   },
 ];
 
-const SECTIONS = ['Appearance', 'Editor', 'Terminal', 'Privacy'] as const;
+const SECTIONS = ['Appearance', 'Editor', 'Files', 'Language', 'Terminal', 'Personal', 'Privacy'] as const;
 
 export function SettingsModal() {
   const { state, dispatch } = useIde();

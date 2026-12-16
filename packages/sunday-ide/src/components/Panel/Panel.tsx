@@ -6,7 +6,7 @@
  * closing a tab unmounts its Terminal, which kills that pty session.
  * The cwd for new terminals comes from the IDE store's rootFolder.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useIde } from '../../state/ideStore';
 import { Terminal } from './Terminal';
 import { ProblemsView, problemCounts, useProblems } from './ProblemsView';
@@ -78,6 +78,13 @@ export function Panel({ open, onClose, view = 'terminal', onView }: PanelProps) 
       return { tabs: [...p.tabs, tab], activeId: tab.id, seq: p.seq + 1 };
     });
   };
+
+  // Terminal > New Terminal (Ctrl+Shift+`).
+  useEffect(() => {
+    const onNew = () => newTab();
+    window.addEventListener('sunday:terminal-new', onNew);
+    return () => window.removeEventListener('sunday:terminal-new', onNew);
+  }, []);
 
   const closeTab = (id: string): void => {
     setPanel((p) => {

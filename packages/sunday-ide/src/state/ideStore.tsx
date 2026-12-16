@@ -35,6 +35,8 @@ type Action =
   | { type: 'CLOSE_FILE'; path: string }
   | { type: 'SET_ACTIVE'; path: string | null }
   | { type: 'SET_DIRTY'; path: string; dirty: boolean }
+  /** Change Language Mode: the tab keeps this language until it is closed. */
+  | { type: 'SET_LANGUAGE'; path: string; language: string }
   | { type: 'RENAME_FILE'; oldPath: string; newPath: string }
   | { type: 'SET_RAIL_VIEW'; view: RailView }
   | { type: 'TOGGLE_SIDEBAR' }
@@ -105,6 +107,11 @@ function reducer(state: IdeState, action: Action): IdeState {
     }
     case 'SET_ACTIVE':
       return { ...state, activePath: action.path };
+    case 'SET_LANGUAGE':
+      return {
+        ...state,
+        openFiles: state.openFiles.map((f) => (f.path === action.path ? { ...f, language: action.language } : f)),
+      };
     case 'SET_DIRTY':
       return {
         ...state,

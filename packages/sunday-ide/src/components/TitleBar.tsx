@@ -4,20 +4,25 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useIde } from '../state/ideStore';
-import { fileService, windowControls } from '../services/fileService';
+import { windowControls } from '../services/fileService';
 import { baseName } from '../services/languageMap';
 import { SunLogo, MinIcon, MaxIcon, RestoreIcon, XIcon } from './icons';
 import { AccountChip } from './Account/AccountChip';
+import { keysFor } from '../services/keybindings';
+import { runAction } from '../services/workbench';
+import { currentSettings } from '../services/settingsService';
 
 interface MenuEntry {
   label: string;
   kbd?: string;
   action?: () => void;
   separator?: boolean;
+  /** Shows a check mark (toggles like Auto Save, Minimap). */
+  checked?: boolean;
 }
 
 export function TitleBar() {
-  const { state, dispatch } = useIde();
+  const { state } = useIde();
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [maximized, setMaximized] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
@@ -34,66 +39,100 @@ export function TitleBar() {
     void windowControls.isMaximized().then(setMaximized).catch(() => undefined);
   }, []);
 
-  const openFolder = async () => {
-    try {
-      const folder = await fileService.openFolder();
-      if (folder) {
-        dispatch({ type: 'SET_ROOT', folder });
-        dispatch({ type: 'ADD_RECENT', folder });
-        void fileService.watchStart(folder).catch(() => undefined);
-        const branch = await fileService.gitBranch(folder).catch(() => null);
-        dispatch({ type: 'SET_BRANCH', branch });
-      }
-    } catch (err) {
-      console.error('open folder failed', err);
-    }
-  };
-
-  const saveActive = () => {
-    window.dispatchEvent(new CustomEvent('sunday:save-active'));
-  };
-
-  const ev = (name: string) => () => window.dispatchEvent(new CustomEvent(name));
-
+  // Every item runs a workbench action (App.tsx), and its shortcut comes
+  // from the same table the key handler uses, so menu and key always agree.
+  const act = (label: string, action: string, extra: Partial<MenuEntry> = {}): MenuEntry => ({
+    label,
+    kbd: keysFor(action),
+    action: () => runAction(action),
+    ...extra,
+  });
+  const sep: MenuEntry = { separator: true, label: '' };
+  const autoSave = currentSettings().autoSave;
   const menus: Record<string, MenuEntry[]> = {
     File: [
-      { label: 'New File', kbd: 'Ctrl+N', action: ev('sunday:new-file') },
-      { separator: true, label: '' },
-      { label: 'Open File…', action: ev('sunday:open-file') },
-      { label: 'Open Folder…', kbd: 'Ctrl+O', action: () => void openFolder() },
-      { separator: true, label: '' },
-      { label: 'Save', kbd: 'Ctrl+S', action: saveActive },
-      { label: 'Save As…', action: ev('sunday:save-as') },
-      { label: 'Save All', action: ev('sunday:save-all') },
-      { separator: true, label: '' },
-      { label: 'Import from Claude / Cursor / VS Code…', action: ev('sunday:show-import') },
-      { separator: true, label: '' },
-      { label: 'Close Window', action: () => void windowControls.close() },
+      act('New File', 'file.newFile'),
+      sep,
+      act('Open File…', 'file.openFile'),
+      act('Open Folder…', 'file.openFolder'),
+      sep,
+      act('Save', 'file.save'),
+      act('Save As…', 'file.saveAs'),
+      act('Save All', 'file.saveAll'),
+      act('Auto Save', 'file.toggleAutoSave', { checked: autoSave }),
+      sep,
+      act('Import from Claude / Cursor / VS Code…', 'file.import'),
+      act('Settings', 'view.settings'),
+      act('Color Theme', 'view.theme'),
+      sep,
+      act('Close Editor', 'file.closeEditor'),
+      act('Close Window', 'file.closeWindow'),
     ],
     Edit: [
-      { label: 'Find', kbd: 'Ctrl+F', action: ev('sunday:editor-find') },
-      { label: 'Replace', kbd: 'Ctrl+H', action: ev('sunday:editor-replace') },
-      { separator: true, label: '' },
-      { label: 'Command Palette', kbd: 'Ctrl+Shift+P', action: ev('sunday:show-palette') },
+      act('Undo', 'edit.undo'),
+      act('Redo', 'edit.redo'),
+      sep,
+      act('Find', 'edit.find'),
+      act('Replace', 'edit.replace'),
+      act('Find in Files', 'view.search'),
+      sep,
+      act('Toggle Line Comment', 'edit.toggleComment'),
+      act('Format Document', 'edit.format'),
+      act('Rename Symbol', 'edit.rename'),
+      act('Quick Fix…', 'edit.quickFix'),
+    ],
+    Selection: [
+      act('Select All', 'sel.selectAll'),
+      act('Expand Selection', 'sel.expand'),
+      act('Add Cursor Below', 'sel.addCursorBelow'),
+      act('Copy Line Down', 'sel.copyLineDown'),
     ],
     View: [
-      { label: 'Toggle Sidebar', kbd: 'Ctrl+B', action: () => dispatch({ type: 'TOGGLE_SIDEBAR' }) },
-      { separator: true, label: '' },
-      { label: 'Explorer', kbd: 'Ctrl+Shift+E', action: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'explorer' }) },
-      { label: 'Search', kbd: 'Ctrl+Shift+F', action: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'search' }) },
-      { label: 'Source Control', kbd: 'Ctrl+Shift+G', action: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'source' }) },
-      { label: 'Agent', action: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'agent' }) },
-      { label: 'Mission Control', action: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'missions' }) },
-      { label: 'Extensions', kbd: 'Ctrl+Shift+X', action: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'extensions' }) },
-      { label: 'Debug', action: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'debug' }) },
-      { label: 'Sunday Ops', action: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }) },
-      { separator: true, label: '' },
-      { label: 'Toggle Terminal', kbd: 'Ctrl+`', action: ev('sunday:toggle-terminal') },
-      { label: 'Settings', kbd: 'Ctrl+,', action: ev('sunday:show-settings') },
+      act('Command Palette…', 'view.palette'),
+      sep,
+      act('Explorer', 'view.explorer'),
+      act('Search', 'view.search'),
+      act('Source Control', 'view.source'),
+      act('Run and Debug', 'view.debug'),
+      act('Extensions', 'view.extensions'),
+      act('Agent', 'view.agent'),
+      act('Mission Control', 'view.missions'),
+      act('Sunday Ops', 'view.ops'),
+      sep,
+      act('Problems', 'view.problems'),
+      act('Terminal', 'view.terminal'),
+      act('Toggle Sidebar', 'view.sidebar'),
+      sep,
+      act('Zoom In', 'view.zoomIn'),
+      act('Zoom Out', 'view.zoomOut'),
+      act('Reset Zoom', 'view.zoomReset'),
+      sep,
+      act('Minimap', 'view.minimap', { checked: currentSettings().editorMinimap !== false }),
+      act('Word Wrap', 'view.wordWrap', { checked: currentSettings().editorWordWrap }),
     ],
+    Go: [
+      act('Go to File…', 'go.file'),
+      act('Go to Line…', 'go.line'),
+      act('Go to Symbol in File…', 'go.symbol'),
+      sep,
+      act('Go to Definition', 'go.definition'),
+      act('Go to References', 'go.references'),
+    ],
+    Run: [
+      act('Start Debugging', 'run.debug'),
+      act('Run Without Debugging', 'run.noDebug'),
+      sep,
+      act('Run Build Task', 'run.buildTask'),
+      act('Run Task…', 'run.task'),
+    ],
+    Terminal: [act('New Terminal', 'terminal.new'), act('Toggle Terminal', 'view.terminal')],
     Help: [
-      { label: 'About Sunday', action: ev('sunday:about') },
-      { label: 'Sunday on GitHub', action: () => void window.open('https://github.com/Vivek492005/Sunday', '_blank') },
+      act('Keyboard Shortcuts', 'help.shortcuts'),
+      act('Change Language Mode', 'lang.change'),
+      sep,
+      act('Toggle Developer Tools', 'help.devtools'),
+      act('Sunday on GitHub', 'help.github'),
+      act('About Sunday', 'help.about'),
     ],
   };
 
@@ -130,12 +169,20 @@ export function TitleBar() {
                   ) : (
                     <button
                       key={i}
+                      role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                      aria-checked={entry.checked}
+                      data-menu-label={entry.label}
                       onClick={() => {
                         setOpenMenu(null);
                         entry.action?.();
                       }}
                     >
-                      <span>{entry.label}</span>
+                      <span>
+                        <span className="sunday-menu-check" aria-hidden="true">
+                          {entry.checked ? '✓' : ''}
+                        </span>
+                        {entry.label}
+                      </span>
                       {entry.kbd && <span className="kbd">{entry.kbd}</span>}
                     </button>
                   ),

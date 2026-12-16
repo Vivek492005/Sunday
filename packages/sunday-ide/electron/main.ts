@@ -8,7 +8,7 @@
  * daemonClient.ts spawns the daemon this way in the packaged app, where
  * process.execPath is the Electron binary (not Node.js).
  */
-import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
@@ -132,6 +132,38 @@ function lspOwnedLanguagesAtStartup(): string[] {
   return plannedLspLanguages(settings, (key) => resolveBuiltin(key).ok);
 }
 
+/**
+ * Sunday draws its own menus in the title bar. Electron would otherwise keep
+ * its default (hidden) menu, whose accelerators still fire: Ctrl+R reloaded
+ * the IDE and Ctrl+W closed the whole window instead of the editor tab.
+ * macOS keeps a minimal menu, because copy/paste shortcuts there go through
+ * the Edit menu roles.
+ */
+function installAppMenu(): void {
+  if (process.platform !== 'darwin') {
+    Menu.setApplicationMenu(null);
+    return;
+  }
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { role: 'appMenu' },
+      {
+        label: 'Edit',
+        submenu: [
+          { role: 'undo' },
+          { role: 'redo' },
+          { type: 'separator' },
+          { role: 'cut' },
+          { role: 'copy' },
+          { role: 'paste' },
+          { role: 'selectAll' },
+        ],
+      },
+      { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'togglefullscreen' }] },
+    ]),
+  );
+}
+
 /** Background of the saved theme, so the window never flashes the wrong colour. */
 function savedThemeBackground(): string {
   let theme: string | undefined;
@@ -183,6 +215,25 @@ function createWindow(): void {
     mainWindow = null;
     void stopWatcher();
   });
+  // Unsaved files: the renderer blocks the unload, and we ask, like VS Code.
+  // Save All saves in the renderer and then closes; Don't Save closes now.
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    const win = mainWindow;
+    if (!win) return;
+    const scripted = testDialogs?.unsaved?.shift();
+    const choice = scripted !== undefined ? ['save', 'dontsave', 'cancel'].indexOf(scripted) : dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      buttons: ['Save All', "Don't Save", 'Cancel'],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true,
+      title: 'Sunday',
+      message: 'Do you want to save your changes before closing?',
+      detail: "Your changes will be lost if you don't save them.",
+    });
+    if (choice === 1) event.preventDefault();
+    else if (choice === 0) win.webContents.send('sunday:save-all-and-close');
+  });
 }
 
 async function loadDevWithRetry(win: BrowserWindow, attempts: number): Promise<void> {
@@ -210,18 +261,33 @@ import {
   installUpdate,
   DEFAULT_GATEWAY_URL,
   shouldCheckOnStartup,
+  type UpdateCheckResult,
 } from './updateManager.js';
 
-ipcMain.handle('sunday:update:check', async () =>
-  checkForUpdates({
+/**
+ * The last update the main process itself found. The renderer may only ask
+ * to download exactly that installer: it cannot name another URL, and the
+ * checksum always comes from the release, never from the renderer.
+ */
+let lastUpdateCheck: UpdateCheckResult | null = null;
+const checkAndRemember = async (): Promise<UpdateCheckResult> => {
+  const result = await checkForUpdates({
     gatewayUrl: DEFAULT_GATEWAY_URL,
     currentVersion: app.getVersion(),
     platform: process.platform,
-  }),
-);
+  });
+  lastUpdateCheck = result;
+  return result;
+};
+
+ipcMain.handle('sunday:update:check', async () => checkAndRemember());
 
 ipcMain.handle('sunday:update:download', async (_e, url: string) => {
-  const filePath = await downloadUpdate({}, url);
+  const found = lastUpdateCheck;
+  if (!found?.available || !found.downloadUrl || url !== found.downloadUrl) {
+    throw new Error('refusing to download: this is not the update Sunday found — check for updates again');
+  }
+  const filePath = await downloadUpdate({ expectedSha256: found.sha256 }, found.downloadUrl);
   const stat = await fs.stat(filePath);
   return { path: filePath, sizeBytes: stat.size };
 });
@@ -240,6 +306,11 @@ import {
   noteEditActivity,
   recordAgentTaskCompleted,
   recordCommitMade,
+  recordTestsRan,
+  streakActivity,
+  startStreakVacation,
+  markStreakRiskShown,
+  currentStreakDays,
 } from './streakService.js';
 import {
   listMemories,
@@ -250,8 +321,17 @@ import {
 } from './memoryService.js';
 
 ipcMain.handle('sunday:streak:get', async () => getStreakInfo());
+/** Tell the window the streak changed, so the flame updates at once (not on its 60 s poll). */
+function notifyStreakChanged(): void {
+  mainWindow?.webContents.send('sunday:streak-changed');
+}
 ipcMain.handle('sunday:streak:note-edit', async () => {
   noteEditActivity();
+});
+ipcMain.handle('sunday:streak:activity', async (_e, days: unknown) => streakActivity(Number(days) || 84));
+ipcMain.handle('sunday:streak:vacation', async (_e, days: unknown) => startStreakVacation(Number(days)));
+ipcMain.handle('sunday:streak:risk-shown', async () => {
+  markStreakRiskShown();
 });
 
 // ---------------------------------------------------------------- mission control
@@ -287,6 +367,7 @@ import {
 } from './accountManager.js';
 
 const accountDeps: AccountManagerDeps = {
+  streakDays: () => currentStreakDays(),
   openUrl: async (url: string) => {
     await shell.openExternal(url);
   },
@@ -353,6 +434,65 @@ ipcMain.handle('sunday:window:close', () => mainWindow?.close());
 ipcMain.handle('sunday:window:isMaximized', () => mainWindow?.isMaximized() ?? false);
 
 // ---------------------------------------------------------------- dialog IPC
+
+/**
+ * Test answers for native dialogs (the real-app feature check cannot click
+ * OS dialogs). Read from SUNDAY_TEST_DIALOGS, a JSON object set only by the
+ * test harness's environment: { openFiles: string[], saveFile: string[],
+ * unsaved: ("save"|"dontsave"|"cancel")[] }, each answered in order.
+ */
+const testDialogs: { openFiles?: string[][]; saveFile?: string[]; unsaved?: string[] } | null = (() => {
+  try {
+    return process.env.SUNDAY_TEST_DIALOGS ? JSON.parse(process.env.SUNDAY_TEST_DIALOGS) : null;
+  } catch {
+    return null;
+  }
+})();
+
+// File > Open File… : one or more files, opened as tabs.
+ipcMain.handle('sunday:dialog:openFiles', async (): Promise<string[]> => {
+  if (testDialogs?.openFiles) return testDialogs.openFiles.shift() ?? [];
+  if (!mainWindow) return [];
+  const res = await dialog.showOpenDialog(mainWindow, { properties: ['openFile', 'multiSelections'], title: 'Open File' });
+  return res.canceled ? [] : res.filePaths;
+});
+
+// File > Save As… and New File without a folder: pick where to write.
+ipcMain.handle('sunday:dialog:saveFile', async (_e, defaultPath?: string): Promise<string | null> => {
+  if (testDialogs?.saveFile) return testDialogs.saveFile.shift() ?? null;
+  if (!mainWindow) return null;
+  const res = await dialog.showSaveDialog(mainWindow, { title: 'Save As', defaultPath: defaultPath || undefined });
+  return res.canceled || !res.filePath ? null : res.filePath;
+});
+
+// Help > About: the real versions, not a hard-coded string.
+function appInfo() {
+  return {
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    platform: `${process.platform} ${process.arch}`,
+  };
+}
+ipcMain.handle('sunday:app:info', () => appInfo());
+ipcMain.handle('sunday:app:about', async () => {
+  if (!mainWindow) return;
+  const i = appInfo();
+  const detail = `Version: ${i.version}\nElectron: ${i.electron}\nChromium: ${i.chrome}\nNode.js: ${i.node}\nOS: ${i.platform}`;
+  const res = await dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: 'About Sunday',
+    message: 'Sunday',
+    detail,
+    buttons: ['Copy', 'OK'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  if (res.response === 0) clipboard.writeText(detail);
+});
+ipcMain.handle('sunday:window:toggleDevTools', () => mainWindow?.webContents.toggleDevTools());
 
 ipcMain.handle('sunday:dialog:openFolder', async () => {
   if (!mainWindow) return null;
@@ -676,6 +816,34 @@ ipcMain.handle(
   },
 );
 
+/** Every file under the workspace, for Go to File (Ctrl+P). Capped. */
+const LIST_FILES_MAX = 20000;
+ipcMain.handle('sunday:fs:listFiles', async (_e, dirPath: string): Promise<string[]> => {
+  if (!dirPath) return [];
+  const fromRg = await listFiles(dirPath, LIST_FILES_MAX, bundledRgPath());
+  if (fromRg) return fromRg;
+  // No usable ripgrep: a plain walk that skips the usual heavy folders.
+  const out: string[] = [];
+  const walk = async (dir: string): Promise<void> => {
+    if (out.length >= LIST_FILES_MAX) return;
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const ent of entries) {
+      if (out.length >= LIST_FILES_MAX) return;
+      if (SEARCH_EXCLUDES.includes(ent.name)) continue;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) await walk(full);
+      else if (ent.isFile()) out.push(full);
+    }
+  };
+  await walk(dirPath);
+  return out;
+});
+
 /** Which engine the last search used, for the Search view's footer. */
 ipcMain.handle('sunday:search:engine', () => ({ last: lastSearchEngine, bundled: bundledRgPath() !== null }));
 
@@ -758,6 +926,7 @@ ipcMain.handle(
       });
       // Engagement: a completed AI task is a real streak-day signal.
       recordAgentTaskCompleted();
+      notifyStreakChanged();
       return {
         content: r.content,
         budgetPaused: r.budgetPaused,
@@ -958,9 +1127,19 @@ export interface SundaySettings {
   editorFontFamily: string;
   editorTabSize: number;
   editorWordWrap: boolean;
+  /** Code overview strip on the right of the editor. */
+  editorMinimap: boolean;
+  /** Write files a second after typing stops. */
+  autoSave: boolean;
+  lspServers?: Record<string, string[]>;
+  builtinLanguageServers?: boolean;
   terminalFontSize: number;
   /** One update check ~30s after startup (see docs/PRIVACY.md). */
   checkForUpdatesOnStartup: boolean;
+  /** Streak flame in the status bar. */
+  showStreak?: boolean;
+  /** One "streak at risk" reminder a day. */
+  streakReminders?: boolean;
 }
 
 export const DEFAULT_SETTINGS: SundaySettings = {
@@ -969,6 +1148,8 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   editorFontFamily: "'JetBrains Mono', 'Cascadia Code', ui-monospace, Menlo, Consolas, monospace",
   editorTabSize: 2,
   editorWordWrap: false,
+  editorMinimap: true,
+  autoSave: false,
   terminalFontSize: 13,
   checkForUpdatesOnStartup: true,
 };
@@ -1072,7 +1253,10 @@ ipcMain.handle(
     const msg = (message ?? '').trim();
     if (!dirPath || !msg) return { ok: false, error: 'Commit message is empty' };
     const r = await gitRun(dirPath, ['commit', '-m', msg]);
-    if (r.ok) recordCommitMade(); // engagement: a commit is a streak-day signal
+    if (r.ok) {
+      recordCommitMade(); // engagement: a commit is a streak-day signal
+      notifyStreakChanged();
+    }
     return r.ok ? { ok: true } : { ok: false, error: r.stderr || 'git commit failed' };
   },
 );
@@ -1520,7 +1704,15 @@ ipcMain.handle('sunday:tasks:run', async (_e, root: string, id: string): Promise
   taskRuns.set(run.runId, run);
   run.on('event', (ev: TaskEvent) => {
     mainWindow?.webContents.send('sunday:task-event', ev);
-    if (ev.type === 'exit') taskRuns.delete(run.runId);
+    if (ev.type === 'exit') {
+      taskRuns.delete(run.runId);
+      // Engagement: a passing test task counts on the activity heatmap
+      // (tests alone never make a streak day; see ext-agent isStreakDay).
+      if (ev.exitCode === 0 && !ev.error && task.group === 'test') {
+        recordTestsRan();
+        notifyStreakChanged();
+      }
+    }
   });
   try {
     run.start();
@@ -1810,7 +2002,7 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
 import { LSP_OWNS_ARG, plannedLspLanguages } from '../src/services/lspProtocol.js';
-import { bundledRipgrep, searchText, type SearchEngine } from './searchEngine.js';
+import { bundledRipgrep, listFiles, searchText, SEARCH_EXCLUDES, type SearchEngine } from './searchEngine.js';
 import { watchFolder, type FolderWatcher } from './fileWatcher.js';
 import { discoverTasks, TaskRun, type TaskEvent, type TaskList } from './taskRunner.js';
 import { DebugSession, findOnPath, type BreakpointSet, type DebugControl, type DebugEvent, type DebugVariable } from './debugManager.js';
@@ -1839,6 +2031,7 @@ app.on('before-quit', () => stopAllLspServers());
 
 if (!HEADLESS_MODE) {
   app.whenReady().then(() => {
+    installAppMenu();
     createWindow();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -1852,11 +2045,7 @@ if (!HEADLESS_MODE) {
       void readSettings()
         .then((s) => {
           if (!shouldCheckOnStartup(s, process.env)) return undefined;
-          return checkForUpdates({
-            gatewayUrl: DEFAULT_GATEWAY_URL,
-            currentVersion: app.getVersion(),
-            platform: process.platform,
-          });
+          return checkAndRemember();
         })
         .then((result) => {
           if (result?.available) {

@@ -220,6 +220,22 @@ describe('getQuota', () => {
     expect(authHeader).toMatch(/^Bearer .+\..+\..+$/);
   });
 
+  it('sends the real local streak length so the gateway can apply the bonus', async () => {
+    saveStoredSession(storedSession(), homeDir);
+    const urls: string[] = [];
+    const fetchImpl = makeFetch((url: string) => {
+      urls.push(url);
+      return jsonResponse(200, { requests: 0, base_quota: 200, total_quota: 300, quota_remaining: 300 });
+    });
+    await getQuota({ homeDir, fetchImpl, streakDays: () => 14 });
+    expect(urls[0]).toContain('/me/usage/today?streak_days=14');
+    // Garbage from the streak source never reaches the URL.
+    await getQuota({ homeDir, fetchImpl, streakDays: () => Number.NaN });
+    expect(urls[1]).toContain('streak_days=0');
+    await getQuota({ homeDir, fetchImpl, streakDays: () => -3.7 });
+    expect(urls[2]).toContain('streak_days=0');
+  });
+
   it('returns not-signed-in error when there is no session', async () => {
     const quota = await getQuota({ homeDir, fetchImpl: failingFetch });
     expect(quota).toEqual({ error: 'not signed in' });

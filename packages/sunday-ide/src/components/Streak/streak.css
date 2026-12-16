@@ -1,0 +1,114 @@
+/* Streak panel: colours come from the active theme's variables. */
+
+.sunday-streak-panel { width: 560px; max-width: 92vw; max-height: 88vh; }
+
+.sunday-streak-body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: auto;
+  color: var(--sunday-fg);
+}
+
+.sunday-streak-hero { display: flex; flex-direction: column; gap: 4px; }
+
+.sunday-streak-count {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.sunday-streak-count .unit { font-size: 14px; font-weight: 600; color: var(--sunday-fg-dim); }
+.sunday-streak-sub { font-size: 12px; color: var(--sunday-fg-dim); }
+.sunday-streak-status { font-size: 13px; color: var(--sunday-fg); margin-top: 4px; }
+.sunday-streak-status.risk { color: var(--sunday-danger); font-weight: 600; }
+
+.sunday-streak-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+
+.sunday-streak-stats .stat {
+  background: var(--sunday-bg);
+  border: 1px solid var(--sunday-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.sunday-streak-stats .label,
+.sunday-streak-vacation .label {
+  font-size: 11px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--sunday-fg-faint);
+  margin-bottom: 4px;
+}
+
+.sunday-streak-stats .value { font-size: 14px; font-weight: 600; }
+.sunday-streak-stats .dim { color: var(--sunday-fg-dim); font-weight: 500; font-size: 12px; }
+
+.sunday-streak-heatmap { display: flex; gap: 3px; }
+.sunday-streak-heatmap .col { display: flex; flex-direction: column; gap: 3px; }
+
+.sunday-streak-heatmap .cell,
+.sunday-streak-legend .cell {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+/* Activity levels: transparent accent steps work on light and dark themes. */
+.cell.l0 { background: var(--sunday-hover); }
+.cell.l1 { background: color-mix(in srgb, var(--sunday-accent) 30%, transparent); }
+.cell.l2 { background: color-mix(in srgb, var(--sunday-accent) 55%, transparent); }
+.cell.l3 { background: color-mix(in srgb, var(--sunday-accent) 78%, transparent); }
+.cell.l4 { background: var(--sunday-accent); }
+.sunday-streak-heatmap .cell.today { outline: 1.5px solid var(--sunday-fg-dim); outline-offset: 1px; }
+
+.sunday-streak-legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--sunday-fg-faint);
+}
+
+.sunday-streak-vacation .buttons { display: flex; gap: 8px; }
+.sunday-streak-vacation .sunday-btn:disabled { opacity: 0.45; cursor: default; filter: none; }
+
+.sunday-streak-msg { margin-top: 8px; font-size: 12px; }
+.sunday-streak-msg.ok { color: var(--sunday-ok); }
+.sunday-streak-msg.error { color: var(--sunday-danger); }
+
+/* The status-bar pill is a button now. */
+button.sb-item.sunday-streak-pill {
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0 6px;
+}
+button.sb-item.sunday-streak-pill:hover { background: rgba(255, 255, 255, 0.08); }
+
+/* Streak-at-risk reminder: bottom-right, above the status bar. */
+.sunday-streak-toast {
+  position: fixed;
+  right: 14px;
+  bottom: 34px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 420px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--sunday-bg-2, #1d1d24);
+  color: var(--sunday-fg, #e8e6e3);
+  border: 1px solid color-mix(in srgb, #e88f2a 55%, transparent);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font-size: 12.5px;
+}
+.sunday-streak-toast .text { flex: 1; line-height: 1.4; }

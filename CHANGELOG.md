@@ -10,6 +10,59 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ## Unreleased
 
+### IDE: coding streaks you can see and control
+
+- **Click the flame** in the status bar for the streak panel: current and
+  longest streak, freezes, the next bonus, a 12-week activity heatmap and
+  1/3/7-day vacations (14 days a year).
+- **The flame updates at once** after a commit, a finished agent task or a
+  passing test task. Before, it waited up to a minute.
+- **One evening reminder** when today would break the streak. Turn the
+  flame or the reminder off in Settings > Personal.
+- **Fixed: a day was only credited if the streak was refreshed that same
+  day**, so a commit just before midnight could be lost. Activity is now
+  credited when it is recorded.
+- **The streak bonus can apply**: signed-in quota requests now send the real
+  streak length (they always sent 0).
+
+### IDE: agent modes and launch.json
+
+- **The agent mode picker now works in the IDE.** Architect and Reviewer get
+  read-only tools for that message; before, the picker was ignored.
+- **Run & Debug reads `.vscode/launch.json`** (comments and trailing commas
+  allowed, `${workspaceFolder}` and `${file}` variables, a configuration
+  picker). With nothing typed and no launch.json, Debug runs the open
+  JavaScript file.
+
+### IDE: VS Code-style menus, shortcuts and file commands
+
+- **Every menu item works and shows its real shortcut.** One keybinding
+  table drives the title bar menus, the global shortcuts and a new
+  *Help > Keyboard Shortcuts* list (42 entries). Added File > Open File,
+  Save As, New File (Ctrl+N), Close Editor (Ctrl+W), Auto Save; View > zoom
+  (Ctrl+= / Ctrl+- / Ctrl+0), Minimap and Word Wrap toggles; Go to File
+  (Ctrl+P, fuzzy); Change Language Mode from the status bar.
+- **Closing with unsaved files asks** Save All / Don't Save / Cancel, as in
+  VS Code. Before, the window just closed.
+- **Electron's hidden menu is gone**: Ctrl+R used to reload the whole IDE
+  and Ctrl+W closed the window. Sunday now installs its own (macOS keeps the
+  standard app and Edit menus).
+- **Bugs found by the new real-app checks:** shortcuts pressed in the editor
+  lost focus to Monaco, so Ctrl+P opened a box you could not type into; New
+  File at the top of a folder never showed its name box (also the Explorer's
+  own New File/New Folder buttons); Go to Line used `window.prompt`, which
+  Electron does not support.
+
+### Security: verified updates
+
+- Installers are downloaded only from Sunday's GitHub releases and must match
+  the SHA-256 published with the release (GitHub's asset digest, else
+  `SHA256SUMS`). A mismatch deletes the file; it can never be run.
+- The window can only ask to download the update the app itself found. Before,
+  any URL from the renderer was downloaded and then run with `/S`.
+- The IDE never passes an inherited `SUNDAY_WORKSPACE_TRUSTED=1` to the
+  daemon, so a project's `.sunday/mcp.json` cannot start MCP servers.
+
 ### IDE: seven colour themes and a theme picker
 
 - **Themes:** Sunday Dark, Light, Midnight, Ocean, Forest, Dawn and High

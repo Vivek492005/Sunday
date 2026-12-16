@@ -21,7 +21,25 @@ import {
   type DebugVariable,
   type DebugControl,
 } from '../../services/debugService';
+import { fileService } from '../../services/fileService';
+import { chooseLaunch, parseLaunchJson, type LaunchConfig } from '../../services/launchConfig';
 import './debug.css';
+
+/** .vscode/launch.json under a folder (keeps the folder's own separator). */
+function launchJsonPath(root: string): string {
+  const sep = root.includes('\\') && !root.includes('/') ? '\\' : '/';
+  return `${root.replace(/[\\/]+$/, '')}${sep}.vscode${sep}launch.json`;
+}
+
+async function readLaunchConfigs(root: string | null): Promise<LaunchConfig[]> {
+  if (!root) return [];
+  try {
+    const { content, isBinary } = await fileService.readFile(launchJsonPath(root));
+    return isBinary ? [] : parseLaunchJson(content);
+  } catch {
+    return []; // no launch.json
+  }
+}
 
 const CONFIG_KEY = 'sunday.debug.config.v1';
 
@@ -88,6 +106,16 @@ export function Debug() {
   const [output, setOutput] = useState<DebugOutput[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [breakpoints, setBreakpoints] = useState(getAllBreakpoints());
+  const [launchConfigs, setLaunchConfigs] = useState<LaunchConfig[]>([]);
+  const [selectedConfig, setSelectedConfig] = useState<string>('');
+
+  useEffect(() => {
+    let live = true;
+    void readLaunchConfigs(state.rootFolder).then((c) => live && setLaunchConfigs(c));
+    return () => {
+      live = false;
+    };
+  }, [state.rootFolder]);
   const consoleRef = useRef<HTMLDivElement>(null);
   const running = session.status !== 'idle';
   const paused = session.status === 'paused';
@@ -131,14 +159,36 @@ export function Debug() {
     }
   };
 
+  // Run menu / F5 with nothing running: start with the saved configuration.
+  const launchRef = useRef<(noDebug: boolean) => Promise<void>>(async () => undefined);
+  useEffect(() => {
+    const onStart = (e: Event) => void launchRef.current(Boolean((e as CustomEvent<{ noDebug?: boolean }>).detail?.noDebug));
+    window.addEventListener('sunday:debug-start', onStart);
+    return () => window.removeEventListener('sunday:debug-start', onStart);
+  }, []);
+
   const launch = async (noDebug: boolean) => {
-    if (running || !config.program.trim()) return;
+    if (running) return;
     setError(null);
-    const program = config.program.trim();
-    const args = config.args.trim() ? config.args.trim().split(/\s+/) : [];
-    setOutput([{ stream: 'stdout', text: `— ${noDebug ? 'running' : 'debugging'}: ${program} ${args.join(' ')}\n` }]);
+    // launch.json is read fresh so edits to it apply without reopening.
+    const configs = await readLaunchConfigs(state.rootFolder);
+    setLaunchConfigs(configs);
+    const choice = chooseLaunch({
+      panelProgram: config.program,
+      panelArgs: config.args,
+      launchConfigs: configs,
+      selected: selectedConfig,
+      ctx: { workspaceFolder: state.rootFolder ?? '', file: state.activePath },
+    });
+    if (!choice.ok) {
+      setError(choice.error);
+      return;
+    }
+    const { program, args } = choice;
+    const from = choice.source === 'launch.json' ? ` (launch.json: ${choice.name})` : choice.source === 'active file' ? ' (the open file)' : '';
+    setOutput([{ stream: 'stdout', text: `— ${noDebug ? 'running' : 'debugging'}: ${program} ${args.join(' ')}${from}\n` }]);
     try {
-      const r = await debugService.launch(state.rootFolder ?? '', program, args, { noDebug });
+      const r = await debugService.launch(choice.cwd, program, args, { noDebug });
       if (!r.ok) setError(r.error ?? 'Launch failed');
       else if (r.runtime) {
         const which = r.runtime === 'node' ? 'Node.js from PATH' : "Sunday's built-in Node.js (no node on PATH)";
@@ -148,6 +198,7 @@ export function Debug() {
       setError(err instanceof Error ? err.message : 'Launch failed');
     }
   };
+  launchRef.current = launch;
 
   const control = (cmd: DebugControl) => void debugService.control(cmd).catch(() => undefined);
   const stop = () => void debugService.stop().catch(() => undefined);
@@ -177,11 +228,28 @@ export function Debug() {
       <div className="sunday-debug-body">
         <div className="sunday-debug-section">
           <div className="sunday-debug-section-title">LAUNCH · NODE.JS</div>
+          {launchConfigs.length > 0 && (
+            <label className="sunday-debug-label">
+              Configuration (.vscode/launch.json)
+              <select
+                className="sunday-input sunday-debug-config"
+                value={selectedConfig || launchConfigs[0].name}
+                disabled={running}
+                onChange={(e) => setSelectedConfig(e.target.value)}
+              >
+                {launchConfigs.map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="sunday-debug-label">
             Program
             <input
               className="sunday-input sunday-debug-input"
-              placeholder="e.g. server.js or ./dist/app.js"
+              placeholder={launchConfigs.length ? 'empty: use the configuration above' : 'empty: debug the open .js file'}
               value={config.program}
               spellCheck={false}
               disabled={running}
@@ -204,7 +272,6 @@ export function Debug() {
               <>
                 <button
                   className="sunday-btn sunday-debug-run"
-                  disabled={!config.program.trim()}
                   onClick={() => void launch(false)}
                   title="Start debugging: stops at breakpoints"
                 >
@@ -212,7 +279,6 @@ export function Debug() {
                 </button>
                 <button
                   className="sunday-btn ghost sunday-debug-run-nodebug"
-                  disabled={!config.program.trim()}
                   onClick={() => void launch(true)}
                   title="Run without stopping at breakpoints"
                 >

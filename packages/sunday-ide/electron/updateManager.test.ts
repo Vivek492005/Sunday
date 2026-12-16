@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import {
   compareSemver,
@@ -20,7 +21,14 @@ import {
   installUpdate,
   __resetUpdateStateForTests,
   MIN_INSTALLER_BYTES,
+  RELEASE_DOWNLOAD_PREFIX,
+  parseSha256Sums,
 } from './updateManager.js';
+
+/** SHA-256 of the 52 MiB of zeros the download tests stream. */
+const ZEROS_52_SHA = createHash('sha256').update(Buffer.alloc(52 * 1024 * 1024)).digest('hex');
+/** Test downloads come from example.com and must hash to ZEROS_52_SHA. */
+const DL = { allowedUrlPrefix: 'https://example.com/', expectedSha256: ZEROS_52_SHA };
 
 const ASSETS = [
   { name: 'Sunday-Setup.exe', browser_download_url: 'https://example.com/dl/Sunday-Setup.exe' },
@@ -214,8 +222,14 @@ describe('pickPlatformAsset', () => {
 // ---------------------------------------------------------------------------
 
 describe('checkForUpdates', () => {
-  it('gateway path success: returns the gateway result and never calls GitHub', async () => {
+  it('gateway path success: returns the gateway result with the checksum from the GitHub release', async () => {
     const fetchImpl = jsonFetchStub((url) => {
+      if (url.includes('api.github.com')) {
+        return {
+          tag_name: 'v2.0.1',
+          assets: [{ name: 'Sunday-Setup.exe', browser_download_url: 'https://example.com/dl/Sunday-Setup.exe', digest: 'sha256:' + 'ab'.repeat(32) }],
+        };
+      }
       expect(url).toContain('/updates/check?');
       expect(url).toContain('platform=win32');
       expect(url).toContain('current=2.0.0');
@@ -241,7 +255,19 @@ describe('checkForUpdates', () => {
     expect(res.downloadUrl).toBe('https://example.com/dl/Sunday-Setup.exe');
     expect(res.assetName).toBe('Sunday-Setup.exe');
     expect(res.releaseNotes).toBe('Bug fixes');
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(res.sha256).toBe('ab'.repeat(32));
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('gateway path: a checksum from a different GitHub release is not used', async () => {
+    const fetchImpl = jsonFetchStub((url) =>
+      url.includes('api.github.com')
+        ? { tag_name: 'v2.0.0', assets: [{ name: 'Sunday-Setup.exe', browser_download_url: 'x', digest: 'sha256:' + 'cd'.repeat(32) }] }
+        : { updateAvailable: true, latest: '2.0.1', downloadUrl: 'https://example.com/dl/Sunday-Setup.exe' },
+    );
+    const res = await checkForUpdates({ gatewayUrl: 'https://g.example.com', currentVersion: '2.0.0', platform: 'win32', fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(res.available).toBe(true);
+    expect(res.sha256).toBeUndefined();
   });
 
   it('gateway up-to-date: available=false from the gateway, no GitHub call', async () => {
@@ -421,7 +447,7 @@ describe('downloadUpdate / installUpdate', () => {
   it('rejects a small download as too small and deletes the file', async () => {
     const fetchImpl = downloadFetchFor('tiny — definitely not an installer');
     await expect(
-      downloadUpdate({ fetchImpl, tmpDir }, 'https://example.com/dl/Sunday-Setup.exe'),
+      downloadUpdate({ fetchImpl, tmpDir, ...DL }, 'https://example.com/dl/Sunday-Setup.exe'),
     ).rejects.toThrow('downloaded installer is too small to be a real Sunday installer');
     expect(fs.existsSync(path.join(tmpDir, 'Sunday-Setup.exe'))).toBe(false);
   });
@@ -429,7 +455,7 @@ describe('downloadUpdate / installUpdate', () => {
   it('downloads a real-size installer (52MiB of zeros) and returns its path', async () => {
     const fetchImpl = downloadFetchFor(streamOfZeros(52 * 1024 * 1024));
     const filePath = await downloadUpdate(
-      { fetchImpl, tmpDir },
+      { fetchImpl, tmpDir, ...DL },
       'https://example.com/dl/Sunday-Setup.exe',
     );
     expect(filePath).toBe(path.join(tmpDir, 'Sunday-Setup.exe'));
@@ -442,7 +468,7 @@ describe('downloadUpdate / installUpdate', () => {
     const fetchImpl = downloadFetchFor(streamOfZeros(8 * 1024, 1024));
     await expect(
       downloadUpdate(
-        { fetchImpl, tmpDir, maxDownloadBytes: 4096, minInstallerBytes: 1 },
+        { fetchImpl, tmpDir, ...DL, maxDownloadBytes: 4096, minInstallerBytes: 1 },
         'https://example.com/dl/Sunday-Setup.exe',
       ),
     ).rejects.toThrow('400MB maximum');
@@ -467,18 +493,64 @@ describe('downloadUpdate / installUpdate', () => {
       },
     });
     const fetchImpl = downloadFetchFor(slowStream);
-    const first = downloadUpdate({ fetchImpl, tmpDir }, 'https://example.com/dl/Sunday-Setup.exe');
+    const first = downloadUpdate({ fetchImpl, tmpDir, ...DL }, 'https://example.com/dl/Sunday-Setup.exe');
     // Attach a handler immediately so the eventual rejection is not unhandled.
     const firstSettled = first.then(
       () => 'resolved',
       (e: Error) => e.message,
     );
     await expect(
-      downloadUpdate({ fetchImpl, tmpDir }, 'https://example.com/dl/Sunday-Setup.exe'),
+      downloadUpdate({ fetchImpl, tmpDir, ...DL }, 'https://example.com/dl/Sunday-Setup.exe'),
     ).rejects.toThrow('download already in progress');
     release();
     // The first download finishes but is far below the size floor.
     await expect(firstSettled).resolves.toContain('too small');
+  });
+
+  it('refuses a URL outside Sunday\'s GitHub releases without fetching it', async () => {
+    const fetchImpl = downloadFetchFor(streamOfZeros(52 * 1024 * 1024));
+    await expect(
+      downloadUpdate({ fetchImpl, tmpDir, expectedSha256: ZEROS_52_SHA }, 'https://evil.example.net/Sunday-Setup.exe'),
+    ).rejects.toThrow("only come from Sunday's GitHub releases");
+    // A look-alike path on another repository is refused too.
+    await expect(
+      downloadUpdate({ fetchImpl, tmpDir, expectedSha256: ZEROS_52_SHA }, 'https://github.com/someone/Sunday/releases/download/v9/Sunday-Setup.exe'),
+    ).rejects.toThrow('GitHub releases');
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(RELEASE_DOWNLOAD_PREFIX).toBe('https://github.com/Vivek492005/Sunday/releases/download/');
+  });
+
+  it('refuses to download when no checksum is published', async () => {
+    const fetchImpl = downloadFetchFor(streamOfZeros(52 * 1024 * 1024));
+    for (const expectedSha256 of [undefined, '', 'not-a-hash']) {
+      await expect(
+        downloadUpdate({ fetchImpl, tmpDir, allowedUrlPrefix: 'https://example.com/', expectedSha256 }, 'https://example.com/dl/Sunday-Setup.exe'),
+      ).rejects.toThrow('cannot be verified');
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('a file whose SHA-256 does not match is deleted and can never be installed', async () => {
+    const fetchImpl = downloadFetchFor(streamOfZeros(52 * 1024 * 1024));
+    await expect(
+      downloadUpdate({ fetchImpl, tmpDir, allowedUrlPrefix: 'https://example.com/', expectedSha256: 'ab'.repeat(32) }, 'https://example.com/dl/Sunday-Setup.exe'),
+    ).rejects.toThrow('failed verification');
+    const target = path.join(tmpDir, 'Sunday-Setup.exe');
+    expect(fs.existsSync(target)).toBe(false);
+    const spawnImpl = vi.fn(() => ({ unref: vi.fn() }));
+    await expect(
+      installUpdate({ spawnImpl: spawnImpl as unknown as typeof import('node:child_process').spawn, platform: 'win32' }, target),
+    ).rejects.toThrow('refusing to install');
+    expect(spawnImpl).not.toHaveBeenCalled();
+  });
+
+  it('accepts the checksum in any letter case', async () => {
+    const fetchImpl = downloadFetchFor(streamOfZeros(52 * 1024 * 1024));
+    const p = await downloadUpdate(
+      { fetchImpl, tmpDir, allowedUrlPrefix: 'https://example.com/', expectedSha256: ZEROS_52_SHA.toUpperCase() },
+      'https://example.com/dl/Sunday-Setup.exe',
+    );
+    expect(fs.existsSync(p)).toBe(true);
   });
 
   it('install refuses a path this process never downloaded', async () => {
@@ -494,7 +566,7 @@ describe('downloadUpdate / installUpdate', () => {
 
   it('install refuses a different path even after a successful download', async () => {
     const fetchImpl = downloadFetchFor(streamOfZeros(52 * 1024 * 1024));
-    await downloadUpdate({ fetchImpl, tmpDir }, 'https://example.com/dl/Sunday-Setup.exe');
+    await downloadUpdate({ fetchImpl, tmpDir, ...DL }, 'https://example.com/dl/Sunday-Setup.exe');
     const spawnImpl = vi.fn(() => ({ unref: vi.fn() }));
     await expect(
       installUpdate(
@@ -508,7 +580,7 @@ describe('downloadUpdate / installUpdate', () => {
   it('win32 install launches the downloaded installer detached with /S and unrefs it', async () => {
     const fetchImpl = downloadFetchFor(streamOfZeros(52 * 1024 * 1024));
     const filePath = await downloadUpdate(
-      { fetchImpl, tmpDir },
+      { fetchImpl, tmpDir, ...DL },
       'https://example.com/dl/Sunday-Setup.exe',
     );
     const unref = vi.fn();
@@ -528,7 +600,7 @@ describe('downloadUpdate / installUpdate', () => {
   it('darwin install opens the downloaded dmg via `open`', async () => {
     const fetchImpl = downloadFetchFor(streamOfZeros(52 * 1024 * 1024));
     const filePath = await downloadUpdate(
-      { fetchImpl, tmpDir },
+      { fetchImpl, tmpDir, ...DL },
       'https://example.com/dl/Sunday-mac.dmg',
     );
     const spawnImpl = vi.fn(() => ({ unref: vi.fn() }));
@@ -544,7 +616,7 @@ describe('downloadUpdate / installUpdate', () => {
   it('linux install opens the containing folder via xdg-open', async () => {
     const fetchImpl = downloadFetchFor(streamOfZeros(52 * 1024 * 1024));
     const filePath = await downloadUpdate(
-      { fetchImpl, tmpDir },
+      { fetchImpl, tmpDir, ...DL },
       'https://example.com/dl/Sunday-linux.tar.gz',
     );
     const spawnImpl = vi.fn(() => ({ unref: vi.fn() }));
@@ -560,7 +632,7 @@ describe('downloadUpdate / installUpdate', () => {
   it('install refuses when the downloaded file was deleted afterwards', async () => {
     const fetchImpl = downloadFetchFor(streamOfZeros(52 * 1024 * 1024));
     const filePath = await downloadUpdate(
-      { fetchImpl, tmpDir },
+      { fetchImpl, tmpDir, ...DL },
       'https://example.com/dl/Sunday-Setup.exe',
     );
     fs.unlinkSync(filePath);
@@ -592,5 +664,74 @@ describe('shouldCheckOnStartup', () => {
     for (const v of ['', '0', 'false', 'no']) {
       expect(shouldCheckOnStartup({}, { SUNDAY_NO_UPDATE_CHECK: v })).toBe(true);
     }
+  });
+});
+
+describe('published checksums', () => {
+  const hex = (c: string) => c.repeat(64);
+  it('parses sha256sum output, plain and binary-mode', () => {
+    const text = `${hex('a')}  Sunday-Setup.exe\n${hex('B')} *Sunday-mac.dmg\r\n${hex('c')}  Sunday-linux.tar.gz\n`;
+    expect(parseSha256Sums(text, 'Sunday-Setup.exe')).toBe(hex('a'));
+    expect(parseSha256Sums(text, 'Sunday-mac.dmg')).toBe(hex('b'));
+    expect(parseSha256Sums(text, 'Sunday-Setup')).toBeUndefined();
+    expect(parseSha256Sums('garbage', 'Sunday-Setup.exe')).toBeUndefined();
+  });
+
+  it('GitHub path: uses the asset digest', async () => {
+    const fetchImpl = jsonFetchStub((url) =>
+      url.includes('/updates/check')
+        ? { error: 'gateway down' }
+        : {
+            tag_name: 'v2.0.1',
+            assets: [{ name: 'Sunday-Setup.exe', browser_download_url: RELEASE_DOWNLOAD_PREFIX + 'v2.0.1/Sunday-Setup.exe', digest: 'sha256:' + hex('e') }],
+          },
+    );
+    const res = await checkForUpdates({ gatewayUrl: 'https://g.example.com', currentVersion: '2.0.0', platform: 'win32', fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(res.source).toBe('github');
+    expect(res.sha256).toBe(hex('e'));
+  });
+
+  it('GitHub path: falls back to the release SHA256SUMS file when there is no digest', async () => {
+    const sumsUrl = RELEASE_DOWNLOAD_PREFIX + 'v2.0.1/SHA256SUMS-desktop.txt';
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (url.includes('/updates/check')) return { ok: false, status: 503, json: async () => ({}) } as unknown as Response;
+      if (url === sumsUrl) {
+        return { ok: true, status: 200, text: async () => `${hex('f')}  Sunday-Setup.exe\n` } as unknown as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          tag_name: 'v2.0.1',
+          assets: [
+            { name: 'Sunday-Setup.exe', browser_download_url: RELEASE_DOWNLOAD_PREFIX + 'v2.0.1/Sunday-Setup.exe' },
+            { name: 'SHA256SUMS-desktop.txt', browser_download_url: sumsUrl },
+          ],
+        }),
+      } as unknown as Response;
+    });
+    const res = await checkForUpdates({ gatewayUrl: 'https://g.example.com', currentVersion: '2.0.0', platform: 'win32', fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(res.sha256).toBe(hex('f'));
+  });
+
+  it('ignores a SHA256SUMS file hosted anywhere but the release', async () => {
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (url.includes('evil')) throw new Error('must not fetch ' + url);
+      if (url.includes('/updates/check')) return { ok: false, status: 503, json: async () => ({}) } as unknown as Response;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          tag_name: 'v2.0.1',
+          assets: [
+            { name: 'Sunday-Setup.exe', browser_download_url: RELEASE_DOWNLOAD_PREFIX + 'v2.0.1/Sunday-Setup.exe' },
+            { name: 'SHA256SUMS.txt', browser_download_url: 'https://evil.example.net/SHA256SUMS.txt' },
+          ],
+        }),
+      } as unknown as Response;
+    });
+    const res = await checkForUpdates({ gatewayUrl: 'https://g.example.com', currentVersion: '2.0.0', platform: 'win32', fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(res.available).toBe(true);
+    expect(res.sha256).toBeUndefined();
   });
 });

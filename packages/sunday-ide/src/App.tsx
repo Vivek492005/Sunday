@@ -4,7 +4,7 @@
  * Command palette overlays everything. No VS Code workbench, no VS Code
  * CSS, no VS Code icons.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { IdeProvider, useIde } from './state/ideStore';
 import { fileService } from './services/fileService';
 import { settingsService, applySettings } from './services/settingsService';
@@ -28,7 +28,13 @@ import { defaultBuildTask } from './services/taskPick';
 import { installTaskMarkers } from './services/taskMarkers';
 import { CommandPalette } from './components/CommandPalette';
 import { ThemePicker, SHOW_THEME_PICKER_EVENT } from './components/ThemePicker';
+import { StreakPanel, SHOW_STREAK_PANEL_EVENT } from './components/Streak/StreakPanel';
 import { StatusBar } from './components/StatusBar';
+import { QuickPick, openQuickPick } from './components/QuickPick';
+import { KEYBINDINGS, matchKeybinding } from './services/keybindings';
+import { WORKBENCH_ACTION_EVENT } from './services/workbench';
+import { filesToPicks } from './services/quickOpen';
+import { monaco } from './services/monacoSetup';
 import './theme/sunday.css';
 
 function Shell() {
@@ -212,6 +218,12 @@ function Shell() {
       run: () => void window.dispatchEvent(new CustomEvent(SHOW_THEME_PICKER_EVENT)),
     });
     registerCommand({
+      id: 'sunday.showStreak',
+      title: 'Sunday: Show Streak',
+      hint: 'Heatmap, freezes, vacation',
+      run: () => void window.dispatchEvent(new CustomEvent(SHOW_STREAK_PANEL_EVENT)),
+    });
+    registerCommand({
       id: 'sunday.openSettings',
       title: 'Open Settings',
       hint: 'Ctrl+,',
@@ -255,38 +267,176 @@ function Shell() {
     return () => window.removeEventListener('keydown', onChord, true);
   }, []);
 
-  // Global shortcuts.
+  /** File > New File: inline in the Explorer with a folder open, else pick a path. */
+  const newFile = async () => {
+    if (state.rootFolder) {
+      dispatch({ type: 'SET_RAIL_VIEW', view: 'explorer' });
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent('sunday:new-file')), 50);
+      return;
+    }
+    const target = await window.sunday?.dialog.saveFile().catch(() => null);
+    if (!target) return;
+    try {
+      await fileService.writeFile(target, '');
+      dispatch({ type: 'OPEN_FILE', path: target });
+    } catch (err) {
+      console.error('new file failed', err);
+    }
+  };
+
+  /** File > Open File…: one or more files as tabs. */
+  const openFiles = async () => {
+    const paths = (await window.sunday?.dialog.openFiles().catch(() => [])) ?? [];
+    for (const p of paths) dispatch({ type: 'OPEN_FILE', path: p });
+  };
+
+  const zoomBy = (step: number) => {
+    const z = window.sunday?.zoom;
+    if (z) z.set(z.get() + step * 0.5);
+  };
+
+  /** Ctrl+P: fuzzy file list of the open folder. */
+  const goToFile = () => {
+    const root = state.rootFolder;
+    openQuickPick({
+      placeholder: 'Go to file (type part of a name)',
+      emptyText: root ? 'No files in this folder' : 'Open a folder first (Ctrl+O)',
+      load: async () => (root ? filesToPicks(root, (await window.sunday?.fs.listFiles(root)) ?? []) : []),
+      onPick: (item) => dispatch({ type: 'OPEN_FILE', path: item.id }),
+    });
+  };
+
+  /** Change Language Mode for the active tab. */
+  const changeLanguage = () => {
+    if (!state.activePath) return;
+    openQuickPick({
+      placeholder: 'Select language mode',
+      load: () =>
+        monaco.languages
+          .getLanguages()
+          .map((l) => ({ id: l.id, label: l.aliases?.[0] ?? l.id, detail: l.id }))
+          .sort((a, b) => a.label.localeCompare(b.label)),
+      onPick: (item) => window.dispatchEvent(new CustomEvent('sunday:set-language', { detail: { language: item.id } })),
+    });
+  };
+
+  /** Run > Start Debugging: the Run and Debug view, then its saved configuration. */
+  const startDebug = (noDebug: boolean) => {
+    dispatch({ type: 'SET_RAIL_VIEW', view: 'debug' });
+    window.setTimeout(() => window.dispatchEvent(new CustomEvent('sunday:debug-start', { detail: { noDebug } })), 50);
+  };
+
+  /** Help > Keyboard Shortcuts: every binding; picking one runs it. */
+  const showShortcuts = () =>
+    openQuickPick({
+      placeholder: 'Keyboard shortcuts (type to filter, Enter to run)',
+      load: () => KEYBINDINGS.map((k) => ({ id: k.action, label: k.title, detail: k.keys })),
+      onPick: (item) => window.setTimeout(() => actionsRef.current[item.id]?.(), 0),
+    });
+
+  const showAbout = async () => {
+    await window.sunday?.app.about().catch(() => undefined);
+  };
+
+  // Workbench actions: one table behind the menus, the shortcuts
+  // (services/keybindings.ts) and the palette. Rebuilt each render so every
+  // action sees current state; listeners read it through a ref.
+  const ev = (name: string, detail?: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }));
+  const editorCmd = (id: string) => ev('sunday:editor-command', { id });
+  const actions: Record<string, () => void> = {
+    'file.newFile': () => void newFile(),
+    'file.openFile': () => void openFiles(),
+    'file.openFolder': () => void openFolder(),
+    'file.save': () => ev('sunday:save-active'),
+    'file.saveAs': () => ev('sunday:save-as'),
+    'file.saveAll': () => ev('sunday:save-all'),
+    'file.toggleAutoSave': () =>
+      void settingsService.get().then((s) => settingsService.set({ autoSave: !s.autoSave })),
+    'file.closeEditor': () => ev('sunday:close-editor'),
+    'file.closeWindow': () => void window.sunday?.window.close(),
+    'file.import': () => dispatch({ type: 'SET_IMPORT_OPEN', open: true }),
+    'edit.undo': () => editorCmd('undo'),
+    'edit.redo': () => editorCmd('redo'),
+    'edit.find': () => ev('sunday:editor-find'),
+    'edit.replace': () => ev('sunday:editor-replace'),
+    'edit.toggleComment': () => editorCmd('editor.action.commentLine'),
+    'edit.format': () => editorCmd('editor.action.formatDocument'),
+    'edit.rename': () => editorCmd('editor.action.rename'),
+    'edit.quickFix': () => editorCmd('editor.action.quickFix'),
+    'sel.selectAll': () => editorCmd('editor.action.selectAll'),
+    'sel.expand': () => editorCmd('editor.action.smartSelect.expand'),
+    'sel.addCursorBelow': () => editorCmd('editor.action.insertCursorBelow'),
+    'sel.copyLineDown': () => editorCmd('editor.action.copyLinesDownAction'),
+    'view.palette': () => setPaletteOpen((v) => !v),
+    'view.sidebar': () => dispatch({ type: 'TOGGLE_SIDEBAR' }),
+    'view.explorer': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'explorer' }),
+    'view.search': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'search' }),
+    'view.source': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'source' }),
+    'view.agent': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'agent' }),
+    'view.missions': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'missions' }),
+    'view.extensions': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'extensions' }),
+    'view.debug': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'debug' }),
+    'view.ops': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }),
+    'view.problems': () => showPanel('problems'),
+    'view.terminal': () => setPanelOpen((v) => !v),
+    'view.settings': () => dispatch({ type: 'SET_SETTINGS_OPEN', open: true }),
+    'view.theme': () => ev(SHOW_THEME_PICKER_EVENT),
+    'view.zoomIn': () => zoomBy(1),
+    'view.zoomOut': () => zoomBy(-1),
+    'view.zoomReset': () => window.sunday?.zoom.set(0),
+    'view.minimap': () =>
+      void settingsService.get().then((s) => settingsService.set({ editorMinimap: !s.editorMinimap })),
+    'view.wordWrap': () =>
+      void settingsService.get().then((s) => settingsService.set({ editorWordWrap: !s.editorWordWrap })),
+    'go.file': () => goToFile(),
+    'go.line': () => ev('sunday:editor-goto-line'),
+    'go.symbol': () => editorCmd('editor.action.quickOutline'),
+    'go.definition': () => editorCmd('editor.action.revealDefinition'),
+    'go.references': () => editorCmd('editor.action.goToReferences'),
+    'lang.change': () => changeLanguage(),
+    'run.debug': () => startDebug(false),
+    'run.noDebug': () => startDebug(true),
+    'run.buildTask': () => void runBuildTask(),
+    'run.task': () => showPanel('tasks'),
+    'terminal.new': () => {
+      setPanelView('terminal');
+      setPanelOpen(true);
+      window.setTimeout(() => ev('sunday:terminal-new'), 0);
+    },
+    'help.shortcuts': () => showShortcuts(),
+    'help.about': () => void showAbout(),
+    'help.github': () => void window.open('https://github.com/Vivek492005/Sunday', '_blank'),
+    'help.devtools': () => void window.sunday?.window.toggleDevTools(),
+  };
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const mod = e.ctrlKey || e.metaKey;
-      if (!mod) return;
-      const key = e.key.toLowerCase();
-      if (key === 'o') {
-        e.preventDefault();
-        void openFolder();
-      } else if (key === 'b' && e.shiftKey) {
-        e.preventDefault();
-        void runBuildTask();
-      } else if (key === 'm' && e.shiftKey) {
-        e.preventDefault();
-        showPanel('problems');
-      } else if (key === 'b') {
-        e.preventDefault();
-        dispatch({ type: 'TOGGLE_SIDEBAR' });
-      } else if (key === '`') {
-        e.preventDefault();
-        setPanelOpen((v) => !v);
-      } else if (key === 'p' && e.shiftKey) {
-        e.preventDefault();
-        setPaletteOpen((v) => !v);
-      } else if (key === ',') {
-        e.preventDefault();
-        dispatch({ type: 'SET_SETTINGS_OPEN', open: true });
-      }
+      // Already handled (e.g. F5 = Continue while the debugger is paused).
+      if (e.defaultPrevented) return;
+      const kb = matchKeybinding(e);
+      if (!kb) return;
+      const run = actionsRef.current[kb.action];
+      if (!run) return;
+      // Workbench shortcuts win over the focused editor or terminal (as in
+      // VS Code): Monaco must not also see the key, or it takes focus back
+      // from the picker this opens.
+      e.preventDefault();
+      e.stopPropagation();
+      run();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [dispatch, openFolder, runBuildTask, showPanel]);
+    const onAction = (e: Event) => {
+      const id = (e as CustomEvent<{ id: string }>).detail?.id;
+      if (id) actionsRef.current[id]?.();
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener(WORKBENCH_ACTION_EVENT, onAction);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener(WORKBENCH_ACTION_EVENT, onAction);
+    };
+  }, []);
 
   // TitleBar menu event router — every menu item must do something real.
   useEffect(() => {
@@ -306,9 +456,7 @@ function Shell() {
       on('sunday:update:installing', () => {
         void window.sunday?.window.close().catch(() => undefined);
       }),
-      on('sunday:about', () =>
-        window.alert('Sunday IDE 2.0\n100% Sunday interface — VS Code organs, Sunday skin.\nWaves 1–3 + F1–F15 built in.'),
-      ),
+      on('sunday:about', () => void window.sunday?.app.about().catch(() => undefined)),
     ];
     return () => offs.forEach((off) => off());
   }, [dispatch]);
@@ -338,6 +486,8 @@ function Shell() {
       <StatusBar />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <ThemePicker />
+      <StreakPanel />
+      <QuickPick />
       <SettingsModal />
       <ImportModal />
     </div>

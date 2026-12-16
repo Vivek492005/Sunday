@@ -7,13 +7,17 @@ import React from 'react';
 import { useIde } from '../state/ideStore';
 import { baseName } from '../services/languageMap';
 import { BranchIcon } from './icons';
+import { runAction } from '../services/workbench';
 import { UpdatePill } from './Update/UpdateDialog';
 import { StreakPill, useStreakInfo } from './Streak/StreakPill';
+import { StreakReminder } from './Streak/StreakReminder';
+import { useSetting } from '../services/useSetting';
 
 export function StatusBar() {
   const { state, dispatch } = useIde();
   const activeFile = state.openFiles.find((f) => f.path === state.activePath);
   const streakInfo = useStreakInfo();
+  const showStreak = useSetting('showStreak');
 
   const ev = (name: string, detail?: unknown) =>
     window.dispatchEvent(new CustomEvent(name, { detail }));
@@ -38,7 +42,8 @@ export function StatusBar() {
         </button>
       )}
       <div className="sb-right">
-        <StreakPill info={streakInfo} />
+        {showStreak !== false && <StreakPill info={streakInfo} />}
+        <StreakReminder info={streakInfo} />
         <UpdatePill />
         {activeFile && (
           <button
@@ -53,7 +58,7 @@ export function StatusBar() {
           <button
             className="sb-item sb-btn"
             title="Change language mode"
-            onClick={() => ev('sunday:show-palette', { query: 'language' })}
+            onClick={() => runAction('lang.change')}
           >
             {activeFile.language}
           </button>

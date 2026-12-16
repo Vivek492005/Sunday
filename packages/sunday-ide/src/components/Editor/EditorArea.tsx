@@ -9,6 +9,7 @@ import { fileService } from '../../services/fileService';
 import { ensureSundayTheme, ensureLanguageServices, monaco } from '../../services/monacoSetup';
 import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '../../services/settingsService';
 import { themeById } from '../../theme/themes';
+import { hasUnsavedModels } from '../../services/unsaved';
 import {
   toggleBreakpoint,
   getBreakpoints,
@@ -113,6 +114,8 @@ export function EditorArea() {
    * tab that is not on screen (rename, quick fix) still marks it unsaved and
    * reaches the language server.
    */
+  const autoSaveTimer = useRef<number | null>(null);
+  const allowCloseRef = useRef(false);
   const trackModelRef = useRef<(path: string, model: monaco.editor.ITextModel, savedContent: string) => void>(
     () => undefined,
   );
@@ -128,6 +131,14 @@ export function EditorArea() {
       if (!entry || entry.model !== model) return;
       dispatch({ type: 'SET_DIRTY', path, dirty: model.getValue() !== entry.savedContent });
       if (lspServerFor(model.getLanguageId())) scheduleLspSync(model);
+      // Auto Save (File menu / setting): write a second after typing stops.
+      if (currentSettings().autoSave) {
+        if (autoSaveTimer.current !== null) window.clearTimeout(autoSaveTimer.current);
+        autoSaveTimer.current = window.setTimeout(() => {
+          autoSaveTimer.current = null;
+          window.dispatchEvent(new CustomEvent('sunday:save-all'));
+        }, 1000);
+      }
     });
   };
 
@@ -296,17 +307,36 @@ export function EditorArea() {
     const onReplace = () => editor.getAction('editor.action.startFindReplaceAction')?.run();
     window.addEventListener('sunday:editor-find', onFind);
     window.addEventListener('sunday:editor-replace', onReplace);
-    // Status bar "Ln X, Col Y" → quick go-to-line prompt.
+    // Status bar "Ln X, Col Y" / Go menu → Monaco's own Go to Line box.
+    // (window.prompt is not supported in Electron: it always returned null.)
     const onGotoLine = () => {
-      const raw = window.prompt('Go to line:', String(editor.getPosition()?.lineNumber ?? 1));
-      const line = raw ? parseInt(raw, 10) : NaN;
-      if (Number.isFinite(line) && line >= 1) {
-        editor.revealLineInCenter(line);
-        editor.setPosition({ lineNumber: line, column: 1 });
-        editor.focus();
-      }
+      if (!editor.getModel()) return;
+      editor.focus();
+      void editor.getAction('editor.action.gotoLine')?.run();
     };
     window.addEventListener('sunday:editor-goto-line', onGotoLine);
+
+    // Edit / Selection / Go menu items that act on the editor.
+    const onEditorCommand = (ev: Event) => {
+      const id = (ev as CustomEvent<{ id: string }>).detail?.id;
+      if (!id || !editor.getModel()) return;
+      editor.focus();
+      const action = editor.getAction(id);
+      if (action) void action.run();
+      else editor.trigger('menu', id, null);
+    };
+    window.addEventListener('sunday:editor-command', onEditorCommand);
+
+    // Change Language Mode for the active tab.
+    const onSetLanguage = (ev: Event) => {
+      const language = (ev as CustomEvent<{ language: string }>).detail?.language;
+      const model = editor.getModel();
+      const path = activePathRef.current;
+      if (!language || !model || !path) return;
+      monaco.editor.setModelLanguage(model, language);
+      dispatch({ type: 'SET_LANGUAGE', path, language });
+    };
+    window.addEventListener('sunday:set-language', onSetLanguage);
 
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -334,6 +364,7 @@ export function EditorArea() {
         fontFamily: s.editorFontFamily,
         tabSize: s.editorTabSize,
         wordWrap: s.editorWordWrap ? 'on' : 'off',
+        minimap: { enabled: s.editorMinimap !== false },
       });
       monaco.editor.setTheme(themeById(s.theme).id);
       lspSettingsRef.current = { servers: s.lspServers ?? {}, builtin: s.builtinLanguageServers !== false };
@@ -368,6 +399,8 @@ export function EditorArea() {
       window.removeEventListener('sunday:editor-find', onFind);
       window.removeEventListener('sunday:editor-replace', onReplace);
       window.removeEventListener('sunday:editor-goto-line', onGotoLine);
+      window.removeEventListener('sunday:editor-command', onEditorCommand);
+      window.removeEventListener('sunday:set-language', onSetLanguage);
       window.removeEventListener(SETTINGS_APPLIED_EVENT, onSettings);
       window.removeEventListener('sunday:reveal-line', onReveal);
       window.removeEventListener('keydown', onDebugKey, true);
@@ -393,31 +426,87 @@ export function EditorArea() {
         .writeFile(path, content)
         .then(() => {
           entry.savedContent = content;
-          dispatch({ type: 'SET_DIRTY', path, dirty: false });
+          dispatch({ type: 'SET_DIRTY', path, dirty: entry.model.getValue() !== content });
         })
         .catch((err) => console.error('save failed', err));
     };
     const onSaveEvent = () => saveHandlerRef.current();
+    // Save As: write the text to a new file and swap the tab to it. The
+    // original file keeps what it had on disk, as in VS Code.
+    const onSaveAs = async () => {
+      const path = state.activePath;
+      const entry = path ? modelsRef.current.get(path) : undefined;
+      if (!path || !entry) return;
+      const target = await window.sunday?.dialog.saveFile(path).catch(() => null);
+      if (!target) return;
+      const content = entry.model.getValue();
+      try {
+        await fileService.writeFile(target, content);
+      } catch (err) {
+        console.error('save as failed', err);
+        return;
+      }
+      if (target.toLowerCase() === path.toLowerCase()) {
+        entry.savedContent = content;
+        dispatch({ type: 'SET_DIRTY', path, dirty: false });
+        return;
+      }
+      entry.model.setValue(entry.savedContent);
+      dispatch({ type: 'SET_DIRTY', path, dirty: false });
+      dispatch({ type: 'OPEN_FILE', path: target });
+      dispatch({ type: 'CLOSE_FILE', path });
+    };
+    const onSaveAsEvent = () => void onSaveAs();
+    window.addEventListener('sunday:save-as', onSaveAsEvent);
     window.addEventListener('sunday:save-active', onSaveEvent);
     // Save All: every tab with unsaved edits (a rename can touch several).
-    const onSaveAll = () => {
+    // Resolves true only when every write succeeded.
+    const saveAll = async (): Promise<boolean> => {
+      const writes: Promise<boolean>[] = [];
       for (const [path, entry] of modelsRef.current) {
         if (entry.model.isDisposed()) continue;
         const content = entry.model.getValue();
         if (content === entry.savedContent) continue;
-        fileService
-          .writeFile(path, content)
-          .then(() => {
-            entry.savedContent = content;
-            dispatch({ type: 'SET_DIRTY', path, dirty: entry.model.getValue() !== content });
-          })
-          .catch((err) => console.error('save failed', path, err));
+        writes.push(
+          fileService
+            .writeFile(path, content)
+            .then(() => {
+              entry.savedContent = content;
+              dispatch({ type: 'SET_DIRTY', path, dirty: entry.model.getValue() !== content });
+              return true;
+            })
+            .catch((err) => {
+              console.error('save failed', path, err);
+              return false;
+            }),
+        );
       }
+      return (await Promise.all(writes)).every(Boolean);
     };
+    const onSaveAll = () => void saveAll();
     window.addEventListener('sunday:save-all', onSaveAll);
+
+    // Closing the window with unsaved files: block the unload so the main
+    // process can ask Save All / Don't Save / Cancel.
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (allowCloseRef.current || !hasUnsavedModels(modelsRef.current)) return;
+      e.preventDefault();
+      e.returnValue = false;
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    const offSaveAndClose = window.sunday?.window.onSaveAllAndClose(() => {
+      void saveAll().then((ok) => {
+        if (!ok) return; // a write failed: keep the window open
+        allowCloseRef.current = true;
+        void window.sunday?.window.close();
+      });
+    });
     return () => {
       window.removeEventListener('sunday:save-active', onSaveEvent);
+      window.removeEventListener('sunday:save-as', onSaveAsEvent);
       window.removeEventListener('sunday:save-all', onSaveAll);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      offSaveAndClose?.();
     };
   }, [state.activePath, dispatch]);
 
@@ -570,12 +659,25 @@ export function EditorArea() {
     return onDebugSessionChanged(paint);
   }, [state.activePath, dispatch]);
 
-  const closeTab = (e: React.MouseEvent, path: string) => {
-    e.stopPropagation();
+  const closeFile = (path: string) => {
     const file = state.openFiles.find((f) => f.path === path);
     if (file?.dirty && !window.confirm(`"${file.name}" has unsaved changes. Close anyway?`)) return;
     dispatch({ type: 'CLOSE_FILE', path });
   };
+  const closeTab = (e: React.MouseEvent, path: string) => {
+    e.stopPropagation();
+    closeFile(path);
+  };
+  // File > Close Editor (Ctrl+W): the active tab, with the same unsaved check.
+  const closeFileRef = useRef(closeFile);
+  closeFileRef.current = closeFile;
+  useEffect(() => {
+    const onClose = () => {
+      if (state.activePath) closeFileRef.current(state.activePath);
+    };
+    window.addEventListener('sunday:close-editor', onClose);
+    return () => window.removeEventListener('sunday:close-editor', onClose);
+  }, [state.activePath]);
 
   const hasTabs = state.openFiles.length > 0;
 

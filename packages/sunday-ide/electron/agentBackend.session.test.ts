@@ -140,3 +140,26 @@ describe('agentBackend stale daemon session (audit M7)', () => {
     expect(creates).toBe(2);
   });
 });
+
+describe('agentBackend forwards the mode picker to the daemon', () => {
+  it('sends architect/reviewer as chat/send mode and drops unknown modes', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    let turns = 0;
+    const h = await loadBackend(async (method, params) => {
+      if (method === 'session/create') return { id: 'sess-1' };
+      if (method === 'chat/send') {
+        sent.push(params as Record<string, unknown>);
+        return { turnId: `turn-${++turns}` };
+      }
+      throw new Error(`unexpected RPC ${method}`);
+    });
+    for (const mode of ['architect', 'reviewer', 'agent']) {
+      const p = h.backend.realAgentSend({ message: 'plan it', mode, model: 'auto' });
+      await waitForHandler(h);
+      h.emit({ type: 'turn-end', turnId: `turn-${turns}` });
+      await p;
+    }
+    expect(sent.map((s) => s.mode)).toEqual(['architect', 'reviewer', undefined]);
+    expect('mode' in sent[2]).toBe(false);
+  });
+});

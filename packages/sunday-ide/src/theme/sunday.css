@@ -590,3 +590,8 @@ body {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--sunday-scrollbar, #3a2f1e); border-radius: 6px; border: 2px solid transparent; background-clip: content-box; }
 ::-webkit-scrollbar-thumb:hover { background: var(--sunday-scrollbar-hover, #4a3d28); background-clip: content-box; border: 2px solid transparent; }
+
+/* ---------------- menu check marks, long menus ---------------- */
+
+.sunday-menu-check { display: inline-block; width: 16px; color: var(--sunday-accent); }
+.sunday-menu-dropdown { max-height: calc(100vh - 60px); overflow-y: auto; }

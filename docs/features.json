@@ -92,10 +92,45 @@
       ]
     },
     {
+      "id": "workbench",
+      "name": "Menus, shortcuts and file commands",
+      "status": "beta",
+      "summary": "VS Code-style title bar menus (File, Edit, Selection, View, Go, Run, Terminal, Help) driven by one keybinding table, so every menu item shows its real shortcut and does something. Go to File (Ctrl+P, fuzzy), Open File, Save As, New File, Close Editor, Auto Save, Change Language Mode, zoom, minimap and word wrap toggles, a Keyboard Shortcuts list, and a Save All / Don't Save / Cancel prompt when closing with unsaved files. Workbench shortcuts take priority over the focused editor or terminal, and Electron's hidden default menu (Ctrl+R reload, Ctrl+W close window) is replaced.",
+      "packages": [
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-ide/src/services/keybindings.test.ts",
+          "packages/sunday-ide/src/services/quickOpen.test.ts",
+          "packages/sunday-ide/src/services/unsaved.test.ts"
+        ],
+        "checks": [
+          "Ctrl+P goes to a file by part of its name",
+          "Ctrl+W closes the editor tab and keeps the window",
+          "Ctrl+R does not reload the IDE",
+          "Ctrl+= zooms in one step and Ctrl+0 resets",
+          "File > Open File… opens the chosen file",
+          "the status bar changes the language mode",
+          "File > Save As… writes a new file and leaves the original unchanged",
+          "Help > Keyboard Shortcuts lists the shortcuts",
+          "File > Auto Save saves after typing, and the menu shows it is on",
+          "Ctrl+N starts a new file in the Explorer",
+          "closing with unsaved changes asks; Cancel keeps the window and the edit",
+          "closing with \"Save\" writes the unsaved file and then quits"
+        ]
+      },
+      "gaps": [
+        "Keyboard shortcuts cannot be changed by the user yet (no keybindings.json).",
+        "No multi-root workspaces, split editor groups or editor tab pinning.",
+        "Native dialogs (open, save, unsaved changes) are answered by a test hook in the real-app check; their look on macOS and Linux was not checked by hand."
+      ]
+    },
+    {
       "id": "debugging",
       "name": "JavaScript debugging (js-debug)",
       "status": "beta",
-      "summary": "Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Debug Adapter Protocol: gutter breakpoints, continue, pause, step over/into/out (F5, F10, F11, Shift+F11, Shift+F5), call stack, expandable variables and the paused line in the editor, for Node.js programs. Run starts a program without stopping at breakpoints.",
+      "summary": "Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Debug Adapter Protocol: gutter breakpoints, continue, pause, step over/into/out (F5, F10, F11, Shift+F11, Shift+F5), call stack, expandable variables and the paused line in the editor, for Node.js programs. Run starts a program without stopping at breakpoints. With the Program box empty it uses .vscode/launch.json (JSONC, ${workspaceFolder}/${file} variables, config picker), else the open .js file.",
       "packages": [
         "packages/sunday-ide"
       ],
@@ -105,19 +140,21 @@
           "packages/sunday-ide/electron/debugManager.test.ts",
           "packages/sunday-ide/electron/debugManager.live.test.ts",
           "packages/sunday-ide/src/services/debugSession.test.ts",
-          "packages/sunday-ide/scripts/fetch-js-debug.test.ts"
+          "packages/sunday-ide/scripts/fetch-js-debug.test.ts",
+          "packages/sunday-ide/src/services/launchConfig.test.ts"
         ],
         "checks": [
           "debugger stops at a gutter breakpoint and shows variables",
           "F10 steps over and the variables update",
           "continue runs to the end and the output appears",
           "without Node.js, Debug says Node.js is needed",
-          "without Node.js, Run uses the built-in Node"
+          "without Node.js, Run uses the built-in Node",
+          "Debug uses .vscode/launch.json when no program is typed"
         ]
       },
       "gaps": [
         "Debugging needs Node.js on PATH: js-debug clears ELECTRON_RUN_AS_NODE for the program it starts, so Sunday's own Node can only be used for Run, not Debug.",
-        "Node.js programs only; no Python or browser debugging, no launch.json, no conditional breakpoints, logpoints, watch expressions or a debug REPL yet.",
+        "Node.js programs only; no Python or browser debugging, no conditional breakpoints, logpoints, watch expressions or a debug REPL yet. launch.json supports node launch configurations only (no attach, preLaunchTask or env).",
         "js-debug 1.151.0 is downloaded at build time (pinned, SHA-256 checked, 2.7 MB), so building needs network access to github.com."
       ]
     },
@@ -342,21 +379,53 @@
       "id": "agent-modes",
       "name": "Agent modes",
       "status": "tested",
-      "summary": "Architect (read-only), Implementer and Reviewer modes, enforced as a tool allowlist in the agent loop.",
+      "summary": "Architect (read-only), Implementer and Reviewer modes, enforced as a tool allowlist in the agent loop. The Sunday IDE sends the picked mode with each message (chat/send mode), so it applies per turn.",
       "packages": [
         "packages/tools",
         "packages/ext-agent",
-        "packages/sundayd"
+        "packages/sundayd",
+        "packages/sunday-ide"
       ],
       "evidence": {
         "tests": [
           "packages/tools/src/modes.test.ts",
           "packages/ext-agent/src/modes.test.ts",
-          "packages/sundayd/src/loop-modes.test.ts"
+          "packages/sundayd/src/loop-modes.test.ts",
+          "packages/sunday-ide/electron/agentBackend.session.test.ts"
         ]
       },
       "gaps": [
-        "Works in the VS Code extension only; in the Sunday IDE the mode picker is ignored."
+        "Modes only change which tools the agent may use; there is no mode-specific instruction in the prompt yet.",
+        "Not tried end to end with a live model (no API key on the test machine); the daemon and IDE sides are each tested."
+      ]
+    },
+    {
+      "id": "coding-streaks",
+      "name": "Coding streaks",
+      "status": "beta",
+      "summary": "A day counts when you commit, finish an agent task or edit for 30+ minutes (opening the app does not). The status-bar flame opens a panel with the streak, freezes (one per 7 days, up to 3), the next bonus, a 12-week activity heatmap and 1/3/7-day vacations (14 days a year). One quiet reminder in the evening when today would break the streak; both the flame and the reminder can be turned off in Settings > Personal. Signed-in quota requests send the streak length for the 7/14/30-day bonus.",
+      "packages": [
+        "packages/ext-agent",
+        "packages/sunday-ide",
+        "packages/hosted-gateway"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/engagement/streak.test.ts",
+          "packages/sunday-ide/electron/streakService.test.ts",
+          "packages/sunday-ide/src/components/Streak/reminderRules.test.ts",
+          "packages/sunday-ide/electron/accountManager.test.ts"
+        ],
+        "checks": [
+          "the streak flame opens the streak panel and the heatmap shows the commit made today",
+          "a 1-day vacation is saved and uses one vacation day",
+          "Esc closes the streak panel"
+        ]
+      },
+      "gaps": [
+        "The gateway trusts the streak length the client reports (v1); the bonus is capped at +500 requests a day.",
+        "The evening reminder is unit-tested; it was not seen in a real-app run (it needs an evening and a streak of several days).",
+        "Ranks, quests, achievements, leagues and XP from the engagement plan are not built."
       ]
     },
     {
@@ -825,7 +894,7 @@
       "id": "mcp",
       "name": "MCP support",
       "status": "tested",
-      "summary": "Model Context Protocol servers over stdio and Streamable HTTP, with namespaced tools, trust gating and pinned tool lists.",
+      "summary": "Model Context Protocol servers over stdio and Streamable HTTP, with namespaced tools, trust gating and pinned tool lists. A project's .sunday/mcp.json is ignored unless the workspace is trusted; the Sunday IDE has no trust prompt yet, so it never passes trust to the daemon and project MCP servers do not start.",
       "packages": [
         "packages/mcp",
         "packages/sundayd",
@@ -837,9 +906,13 @@
           "packages/mcp/src/tool-pinning.test.ts",
           "packages/mcp/src/env-scrub.test.ts",
           "packages/sundayd/src/workspace-mcp.test.ts",
-          "packages/ext-agent/src/mcpView.test.ts"
+          "packages/ext-agent/src/mcpView.test.ts",
+          "packages/sunday-ide/electron/daemonClient.test.ts"
         ]
-      }
+      },
+      "gaps": [
+        "The Sunday IDE has no workspace-trust prompt, so project-level MCP servers cannot be enabled there yet (user-level ones work)."
+      ]
     },
     {
       "id": "skills",
@@ -931,16 +1004,13 @@
       "id": "auto-update",
       "name": "Auto-update",
       "status": "tested",
-      "summary": "Checks for updates on startup and from the Help menu, then downloads and runs the installer.",
+      "summary": "Checks for updates on startup and from the Help menu, then downloads and runs the installer. Installers come only from Sunday's own GitHub releases and must match the SHA-256 published with the release (GitHub's asset digest, else SHA256SUMS); a mismatch deletes the file and it can never be run. The window can only ask to download the update the app itself found.",
       "packages": [
-        "packages/ext-agent",
         "packages/sunday-ide",
         "packages/hosted-gateway"
       ],
       "evidence": {
         "tests": [
-          "packages/ext-agent/src/update/updateService.test.ts",
-          "packages/ext-agent/src/update/installer.test.ts",
           "packages/sunday-ide/electron/updateManager.test.ts",
           "packages/hosted-gateway/src/updates.test.ts"
         ]
@@ -948,7 +1018,10 @@
       "flag": {
         "name": "sunday.update.checkOnStartup",
         "default": true
-      }
+      },
+      "gaps": [
+        "The full download-and-install path is covered by unit tests only; the real-app check exercises just the refusal of an installer the app did not find. No code signing yet."
+      ]
     },
     {
       "id": "policy-gate",

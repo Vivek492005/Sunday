@@ -40,17 +40,21 @@ function FlameGlyph({ active }: { active: boolean }) {
 export function StreakPill({ info }: { info: StreakInfoOut | null }) {
   if (!info) return null;
   const title =
-    `Longest ${info.longest} · ${info.freezesAvailable} freeze(s) · ` +
-    (info.todayIsActive ? 'active today' : 'no streak activity yet today');
+    `${info.current}-day streak · longest ${info.longest} · ${info.freezesAvailable} freeze(s) · ` +
+    (info.onVacation ? 'on vacation' : info.todayIsActive ? 'active today' : 'no streak activity yet today') +
+    ' · click for details';
   return (
-    <span
-      className="sb-item"
+    <button
+      className="sb-item sunday-streak-pill"
       title={title}
+      aria-label={title}
+      data-streak-pill={info.current}
+      onClick={() => window.dispatchEvent(new CustomEvent('sunday:show-streak-panel'))}
       style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
     >
-      <FlameGlyph active={info.todayIsActive} />
+      <FlameGlyph active={info.todayIsActive || info.onVacation} />
       {info.current}
-    </span>
+    </button>
   );
 }
 
@@ -73,12 +77,16 @@ export function useStreakInfo(): StreakInfoOut | null {
       void load();
     };
     window.addEventListener('sunday:streak:changed', onChanged);
+    // Main-process activity (commit, agent task, passing tests) pushes here.
+    const api = (window as unknown as { sunday?: { streak?: { onChanged?: (cb: () => void) => () => void } } }).sunday;
+    const offMain = api?.streak?.onChanged?.(onChanged);
     const timer = window.setInterval(() => {
       void load();
     }, 60_000);
     return () => {
       live = false;
       window.removeEventListener('sunday:streak:changed', onChanged);
+      offMain?.();
       window.clearInterval(timer);
     };
   }, []);

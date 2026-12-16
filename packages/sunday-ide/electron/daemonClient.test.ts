@@ -164,3 +164,13 @@ describe('daemonClient (fake daemon)', () => {
     }
   });
 });
+
+describe('daemonEnv', () => {
+  it('never passes workspace trust to the daemon, keeps everything else', async () => {
+    const { daemonEnv } = await import('./daemonClient.js');
+    const env = daemonEnv({ PATH: '/bin', SUNDAY_WORKSPACE_TRUSTED: '1', HOME: '/h' });
+    expect(env.SUNDAY_WORKSPACE_TRUSTED).toBeUndefined();
+    expect(env.PATH).toBe('/bin');
+    expect(env.HOME).toBe('/h');
+  });
+});

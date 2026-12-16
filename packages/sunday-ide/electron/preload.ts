@@ -2,7 +2,7 @@
  * Sunday IDE — preload bridge. Exposes a minimal, typed `window.sunday` API
  * over context isolation. No Node access leaks into the renderer.
  */
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import { parseLspOwnsArg } from '../src/services/lspProtocol.js';
 import type { BreakpointSet, DebugControl, DebugEvent, DebugVariable } from './debugManager.js';
 import type { TaskEvent, TaskList } from './taskRunner.js';
@@ -48,12 +48,32 @@ export interface SundayAPI {
     maximize(): Promise<void>;
     close(): Promise<void>;
     isMaximized(): Promise<boolean>;
+    /** Main asks the renderer to save every file and then close (unsaved-changes dialog). */
+    onSaveAllAndClose(cb: () => void): () => void;
+    /** Help > Toggle Developer Tools. */
+    toggleDevTools(): Promise<void>;
   };
   dialog: {
     openFolder(): Promise<string | null>;
+    /** File > Open File…: chosen paths, [] when cancelled. */
+    openFiles(): Promise<string[]>;
+    /** Save As / New File: chosen path, null when cancelled. */
+    saveFile(defaultPath?: string): Promise<string | null>;
+  };
+  app: {
+    info(): Promise<{ version: string; electron: string; chrome: string; node: string; platform: string }>;
+    /** Help > About: native dialog with the versions and a Copy button. */
+    about(): Promise<void>;
+  };
+  /** Window zoom (View > Zoom). Level 0 is 100%; each step is about 20%. */
+  zoom: {
+    get(): number;
+    set(level: number): void;
   };
   fs: {
     readDir(dirPath: string): Promise<FsEntry[]>;
+    /** Every file under a folder (gitignore respected), for Go to File. */
+    listFiles(dirPath: string): Promise<string[]>;
     readFile(filePath: string): Promise<{ content: string; isBinary: boolean }>;
     writeFile(filePath: string, content: string): Promise<void>;
     createFile(filePath: string): Promise<void>;
@@ -199,6 +219,11 @@ export interface SundayAPI {
   streak: {
     get(): Promise<StreakInfoOut>;
     noteEdit(): Promise<void>;
+    activity(days: number): Promise<ActivityDayOut[]>;
+    startVacation(days: number): Promise<{ until: string | null; error?: string }>;
+    markRiskShown(): Promise<void>;
+    /** Fires when a commit, agent task or test run changed the streak. */
+    onChanged(cb: () => void): () => void;
   };
   memory: {
     list(limit?: number): Promise<MemoryRecordOut[]>;
@@ -258,6 +283,10 @@ export interface SundaySettings {
   editorFontFamily: string;
   editorTabSize: number;
   editorWordWrap: boolean;
+  /** Code overview strip on the right of the editor. */
+  editorMinimap: boolean;
+  /** Write files a second after typing stops. */
+  autoSave: boolean;
   terminalFontSize: number;
   /** One automatic update check ~30s after startup. */
   checkForUpdatesOnStartup: boolean;
@@ -265,6 +294,10 @@ export interface SundaySettings {
   lspServers: Record<string, string[]>;
   /** Use the language servers that ship with Sunday (TS/JS, Python). */
   builtinLanguageServers: boolean;
+  /** Streak flame in the status bar. */
+  showStreak: boolean;
+  /** One "streak at risk" reminder a day. */
+  streakReminders: boolean;
 }
 
 export interface GitFileChange {
@@ -377,6 +410,18 @@ export interface UpdateCheckOut {
 export interface UpdateDownloadOut {
   path: string;
   sizeBytes: number;
+}
+
+/** One heatmap day (mirrors electron/streakService.ts ActivityDay). */
+export interface ActivityDayOut {
+  day: string;
+  commits: number;
+  editMinutes: number;
+  prsMerged: number;
+  aiTasks: number;
+  testsRun: number;
+  streakDay: boolean;
+  level: 0 | 1 | 2 | 3 | 4;
 }
 
 /** Streak/engagement info (mirrors ext-agent StreakInfo). */
@@ -748,12 +793,29 @@ const api: SundayAPI = {
     maximize: () => ipcRenderer.invoke('sunday:window:maximize'),
     close: () => ipcRenderer.invoke('sunday:window:close'),
     isMaximized: () => ipcRenderer.invoke('sunday:window:isMaximized'),
+    toggleDevTools: () => ipcRenderer.invoke('sunday:window:toggleDevTools'),
+    onSaveAllAndClose: (cb) => {
+      const h = () => cb();
+      ipcRenderer.on('sunday:save-all-and-close', h);
+      return () => ipcRenderer.removeListener('sunday:save-all-and-close', h);
+    },
   },
   dialog: {
     openFolder: () => ipcRenderer.invoke('sunday:dialog:openFolder'),
+    openFiles: () => ipcRenderer.invoke('sunday:dialog:openFiles'),
+    saveFile: (defaultPath) => ipcRenderer.invoke('sunday:dialog:saveFile', defaultPath),
+  },
+  app: {
+    info: () => ipcRenderer.invoke('sunday:app:info'),
+    about: () => ipcRenderer.invoke('sunday:app:about'),
+  },
+  zoom: {
+    get: () => webFrame.getZoomLevel(),
+    set: (level) => webFrame.setZoomLevel(Math.max(-3, Math.min(5, level))),
   },
   fs: {
     readDir: (dirPath) => ipcRenderer.invoke('sunday:fs:readDir', dirPath),
+    listFiles: (dirPath) => ipcRenderer.invoke('sunday:fs:listFiles', dirPath),
     readFile: (filePath) => ipcRenderer.invoke('sunday:fs:readFile', filePath),
     writeFile: (filePath, content) => ipcRenderer.invoke('sunday:fs:writeFile', filePath, content),
     createFile: (filePath) => ipcRenderer.invoke('sunday:fs:createFile', filePath),
@@ -944,6 +1006,14 @@ const api: SundayAPI = {
   streak: {
     get: () => ipcRenderer.invoke('sunday:streak:get'),
     noteEdit: () => ipcRenderer.invoke('sunday:streak:note-edit'),
+    activity: (days: number) => ipcRenderer.invoke('sunday:streak:activity', days),
+    startVacation: (days: number) => ipcRenderer.invoke('sunday:streak:vacation', days),
+    markRiskShown: () => ipcRenderer.invoke('sunday:streak:risk-shown'),
+    onChanged: (cb: () => void) => {
+      const listener = (): void => cb();
+      ipcRenderer.on('sunday:streak-changed', listener);
+      return () => ipcRenderer.removeListener('sunday:streak-changed', listener);
+    },
   },
   memory: {
     list: (limit?: number) => ipcRenderer.invoke('sunday:memory:list', limit),

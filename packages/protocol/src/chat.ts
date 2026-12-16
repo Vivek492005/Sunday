@@ -85,6 +85,8 @@ export const CHAT_METHODS = {
       message: z.union([z.string().min(1), z.array(contentPartSchema).min(1)]),
       model: z.string().optional(),
       effort: z.enum(['low', 'medium', 'high']).optional(), // orchestration depth (Phase 5)
+      // Agent mode for this turn (IDE mode picker); omitted = the daemon's own.
+      mode: z.enum(['auto', 'architect', 'implementer', 'reviewer']).optional(),
     }),
     result: z.object({ turnId: z.string().min(1) }),
   },

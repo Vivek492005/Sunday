@@ -145,6 +145,9 @@ export interface RealEstimate {
 }
 
 /** F1: real pre-run estimate via the ext-agent estimator. */
+/** Modes the daemon accepts per turn (chat/send `mode`). */
+const AGENT_TURN_MODES = new Set(['auto', 'architect', 'implementer', 'reviewer']);
+
 export function getRealEstimate(message: string, model?: string): RealEstimate {
   const e: TaskEstimate = estimateTask(message, {
     modelId: model,
@@ -503,7 +506,13 @@ export async function realAgentSend(req: {
   const attemptSend = async (sid: string): Promise<{ turnId?: string }> =>
     (await daemonRpc(
       'chat/send',
-      { sessionId: sid, message: req.message, model: req.model === 'auto' ? undefined : req.model },
+      {
+        sessionId: sid,
+        message: req.message,
+        model: req.model === 'auto' ? undefined : req.model,
+        // The mode picker: Architect and Reviewer get read-only tools.
+        ...(AGENT_TURN_MODES.has(req.mode) ? { mode: req.mode } : {}),
+      },
       30000,
     )) as { turnId?: string };
 

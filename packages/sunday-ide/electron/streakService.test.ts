@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createStreakService, type StreakService } from './streakService.js';
+import { createStreakService, activityLevel, type StreakService } from './streakService.js';
 import {
   StreakStore,
   refreshStreak,
@@ -97,5 +97,91 @@ describe('streakService (real ext-agent engagement engine)', () => {
     // for the (idle) gap across the reset.
     svc.noteEditActivity(t0 + 60 * 60_000);
     expect(svc.getStreakInfo().todayIsActive).toBe(false);
+  });
+});
+
+describe('streak panel data', () => {
+  const at = (iso: string) => () => new Date(iso);
+
+  it('activity(): one entry per day, oldest first, ending today, with real counts', () => {
+    const s = createStreakService(dir, at('2026-12-15T10:00:00'));
+    s.recordCommitMade();
+    s.recordTestsRan();
+    const days = s.activity(84);
+    expect(days).toHaveLength(84);
+    expect(days[83].day).toBe('2026-12-15');
+    expect(days[0].day).toBe('2026-09-23');
+    expect(days[83].commits).toBe(1);
+    expect(days[83].testsRun).toBe(1);
+    expect(days[83].streakDay).toBe(true);
+    expect(days[83].level).toBeGreaterThan(0);
+    expect(days[82].level).toBe(0);
+  });
+
+  it('tests alone light the heatmap but never count as a streak day', () => {
+    const s = createStreakService(dir, at('2026-12-15T10:00:00'));
+    s.recordTestsRan();
+    const today = s.activity(1)[0];
+    expect(today.testsRun).toBe(1);
+    expect(today.level).toBe(1);
+    expect(today.streakDay).toBe(false);
+  });
+
+  it('activityLevel grows with shipped work', () => {
+    const z = { commits: 0, editMinutes: 0, prsMerged: 0, aiTasks: 0, testsRun: 0 };
+    expect(activityLevel(z)).toBe(0);
+    expect(activityLevel({ ...z, editMinutes: 30 })).toBe(1);
+    expect(activityLevel({ ...z, commits: 2 })).toBe(2);
+    expect(activityLevel({ ...z, commits: 4 })).toBe(3);
+    expect(activityLevel({ ...z, commits: 5, prsMerged: 1 })).toBe(4);
+  });
+
+  it('startVacation(): pauses the streak and charges the yearly allowance', () => {
+    const s = createStreakService(dir, at('2026-12-15T10:00:00'));
+    expect(s.startVacation(3)).toEqual({ until: '2026-12-17' });
+    const info = s.getStreakInfo();
+    expect(info.onVacation).toBe(true);
+    expect(info.vacationDaysUsed).toBe(3);
+    // Over the 14-day allowance: refused with a reason, nothing charged.
+    const over = s.startVacation(12);
+    expect(over.until).toBeNull();
+    expect(over.error).toMatch(/14 vacation days a year/);
+    expect(s.getStreakInfo().vacationDaysUsed).toBe(3);
+    expect(s.startVacation(0).until).toBeNull();
+  });
+
+  it('a vacation day keeps the streak alive across a gap', () => {
+    // Active Monday and Tuesday, vacation Wednesday, active Thursday.
+    createStreakService(dir, at('2026-12-14T10:00:00')).recordCommitMade();
+    const tue = createStreakService(dir, at('2026-12-15T10:00:00'));
+    tue.recordCommitMade();
+    expect(tue.getStreakInfo().current).toBe(2);
+    createStreakService(dir, at('2026-12-16T09:00:00')).startVacation(1);
+    const thu = createStreakService(dir, at('2026-12-17T10:00:00'));
+    thu.recordCommitMade();
+    expect(thu.getStreakInfo().current).toBe(3);
+  });
+
+  it('markRiskShown() records today so the reminder shows once a day', () => {
+    const s = createStreakService(dir, at('2026-12-15T19:00:00'));
+    s.markRiskShown();
+    expect(s.getStreakInfo().lastRiskNotifiedDate).toBe('2026-12-15');
+  });
+
+  it('currentBonus() follows the gateway tiers (0 below 7 days)', () => {
+    const s = createStreakService(dir, at('2026-12-15T10:00:00'));
+    expect(s.currentBonus()).toBe(0);
+    for (let d = 1; d <= 7; d++) createStreakService(dir, at(`2026-12-${String(8 + d).padStart(2, '0')}T10:00:00`)).recordCommitMade();
+    expect(createStreakService(dir, at('2026-12-15T11:00:00')).currentBonus()).toBe(100);
+  });
+});
+
+describe('streak days are credited when the activity happens', () => {
+  it('a commit just before midnight counts even if Sunday is not opened again that day', () => {
+    // 23:59 commit on the 14th; the next read is on the 15th.
+    createStreakService(dir, () => new Date('2026-12-14T23:59:00')).recordCommitMade();
+    const next = createStreakService(dir, () => new Date('2026-12-15T09:00:00'));
+    next.recordCommitMade();
+    expect(next.getStreakInfo().current).toBe(2);
   });
 });

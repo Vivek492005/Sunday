@@ -142,3 +142,44 @@ export async function searchText(
   }
   return null;
 }
+
+// ---------------------------------------------------------------- file list
+
+/** `rg --files` arguments: every searchable file, .gitignore respected. */
+export function ripgrepFilesArgs(dirPath: string): string[] {
+  const args = ['--files', '--hidden', '-g', '!.git'];
+  for (const d of SEARCH_EXCLUDES) args.push('-g', `!${d}`);
+  args.push('--', dirPath);
+  return args;
+}
+
+/** One `rg --files` run; null when the binary cannot run. Paths are absolute. */
+export function runRipgrepFiles(command: string, dirPath: string, max: number): Promise<string[] | null> {
+  return new Promise((resolve) => {
+    execFile(
+      command,
+      ripgrepFilesArgs(dirPath),
+      { timeout: 15000, maxBuffer: 32 * 1024 * 1024, windowsHide: true },
+      (err, stdout) => {
+        const code = (err as { code?: unknown } | null)?.code;
+        if (err && code !== 1 && !(code === 2 && stdout)) return resolve(null);
+        const files = (stdout ?? '')
+          .split(/\r?\n/)
+          .filter(Boolean)
+          .slice(0, max)
+          .map((f) => (path.isAbsolute(f) ? f : path.join(dirPath, f)));
+        resolve(files);
+      },
+    );
+  });
+}
+
+/** Files for Go to File: bundled rg, then rg on PATH; null means use a Node walk. */
+export async function listFiles(dirPath: string, max: number, bundled: string | null): Promise<string[] | null> {
+  const commands = bundled ? [bundled, 'rg'] : ['rg'];
+  for (const command of commands) {
+    const files = await runRipgrepFiles(command, dirPath, max);
+    if (files) return files;
+  }
+  return null;
+}

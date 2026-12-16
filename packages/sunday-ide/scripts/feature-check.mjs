@@ -70,6 +70,19 @@ writeFileSync(
 // Tasks: the default build task runs the real TypeScript compiler (by
 // absolute path, so it works with --no-node-on-path too) with $tsc.
 mkdirSync(join(ws, '.vscode'));
+// Debugging: a JSONC launch.json (comment + trailing comma, like VS Code's).
+writeFileSync(join(ws, 'launch-target.js'), "console.log('FC_LAUNCH_' + process.argv.slice(2).join(','));\n");
+writeFileSync(
+  join(ws, '.vscode', 'launch.json'),
+  `{
+  // Sunday reads launch.json like VS Code
+  "version": "0.2.0",
+  "configurations": [
+    { "type": "node", "request": "launch", "name": "Launch target", "program": "\${workspaceFolder}/launch-target.js", "args": ["--fc"], },
+  ],
+}
+`,
+);
 writeFileSync(
   join(ws, '.vscode', 'tasks.json'),
   `// Sunday reads JSONC, like VS Code
@@ -92,6 +105,7 @@ writeFileSync(
 writeFileSync(join(ws, '.gitignore'), 'secret-notes.txt\n');
 writeFileSync(join(ws, 'secret-notes.txt'), `${TOKEN}\n`);
 writeFileSync(join(ws, 'notes.md'), 'first version\n');
+writeFileSync(join(ws, 'open-me.txt'), 'opened through File > Open File\n');
 writeFileSync(join(ws, 'CLAUDE.md'), '# Project rules\n\n- Prefer small functions.\n');
 const git = (...args) =>
   execFileSync('git', ['-c', 'user.name=feature-check', '-c', 'user.email=fc@example.invalid', ...args], {
@@ -131,6 +145,12 @@ const env = {
   APPDATA: join(home, 'AppData', 'Roaming'),
   LOCALAPPDATA: join(home, 'AppData', 'Local'),
   XDG_CONFIG_HOME: join(home, '.config'),
+  // Scripted answers for native dialogs (Open File, Save As, unsaved changes on close).
+  SUNDAY_TEST_DIALOGS: JSON.stringify({
+    openFiles: [[join(ws, 'open-me.txt')]],
+    saveFile: [join(ws, 'saved-as.txt')],
+    unsaved: ['cancel', 'save'],
+  }),
 };
 if (NO_NODE) {
   const sep = process.platform === 'win32' ? ';' : ':';
@@ -205,7 +225,13 @@ const consoleErrors = [];
 const lspWarnings = [];
 
 async function evaluate(expression) {
-  const r = await page.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  // A renderer blocked by a modal (alert/confirm) never answers: fail loudly
+  // instead of hanging the whole run.
+  let timer;
+  const r = await Promise.race([
+    page.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }),
+    new Promise((_, rej) => (timer = setTimeout(() => rej(new Error('renderer did not answer in 20 s: ' + expression.slice(0, 80))), 20000))),
+  ]).finally(() => clearTimeout(timer));
   if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? 'evaluate failed');
   return r.result?.result?.value;
 }
@@ -629,6 +655,8 @@ try {
     await key('k', 'KeyK', 75, CTRL);
     await key('t', 'KeyT', 84, CTRL);
     const pickerOpen = await waitFor(`document.querySelectorAll('[data-theme-option]').length >= 7`, 5000);
+    // A user sees the list before pressing a key: wait until it has focus.
+    await waitFor(`!!document.activeElement?.closest('[aria-label="Themes"]')`, 3000);
     await key('ArrowDown', 'ArrowDown', 40);
     await sleep(300);
     const preview = { theme: await evaluate('document.documentElement.dataset.theme'), editor: await evaluate(editorBg), term: await evaluate(termBg), chrome: await evaluate(chromeVar) };
@@ -737,6 +765,26 @@ try {
     ranOut && consoleText.includes(wantRuntime),
     ranOut ? (consoleText.includes(wantRuntime) ? '' : `expected "${wantRuntime}" in: ${consoleText.slice(0, 200)}`) : consoleText.slice(-300),
   );
+
+  // 10d2. launch.json: with the Program box empty, Debug uses the configuration.
+  await clickAt('.sunday-debug-input');
+  await key('a', 'KeyA', 65, CTRL);
+  await key('Backspace', 'Backspace', 8);
+  const cfgShown = await waitFor(`[...document.querySelectorAll('.sunday-debug-config option')].some((o) => o.textContent === 'Launch target')`, 5000);
+  await clickAt('.sunday-debug-run');
+  const fromLaunch = await waitFor(`(() => { const c = document.querySelector('.sunday-debug-console'); const s = document.querySelector('.sunday-debug-status');
+    return !!c && c.textContent.includes('FC_LAUNCH_--fc') && c.textContent.includes('(launch.json: Launch target)') && !!s && s.textContent === 'Idle'; })()`, 20000);
+  record(
+    'Debug uses .vscode/launch.json when no program is typed',
+    cfgShown && fromLaunch,
+    cfgShown ? (fromLaunch ? '' : (await debugText()).slice(-300)) : 'the launch.json configuration is not listed',
+  );
+  // Isolation: a session left running (say, paused at a breakpoint after a
+  // wrong launch) must not break the checks that follow.
+  if (await evaluate(`!!document.querySelector('.sunday-debug-toolbar .dbg-tool.stop')`)) {
+    await clickAt('.sunday-debug-toolbar .dbg-tool.stop');
+    await waitFor(`(document.querySelector('.sunday-debug-status') || {}).textContent === 'Idle'`, 10000);
+  }
   }
 
   // 10e–g. Tasks: Ctrl+Shift+B runs the default build task (real tsc with
@@ -781,6 +829,164 @@ try {
     const bad = await p.evaluate('rm -rf /', ${JSON.stringify(ws)}); const ok = await p.evaluate('git status', ${JSON.stringify(ws)});
     return { bad: bad.decision, badTier: bad.tier, ok: ok.decision }; })()`);
   record('policy denies rm -rf / and allows git status', pol?.bad === 'deny' && pol?.ok !== 'deny', JSON.stringify(pol));
+
+  // 12b. Workbench: menus, shortcuts and dialogs, driven like a user.
+  {
+    const activeTab = `(document.querySelector('.sunday-tab.active') || {}).textContent || ''`;
+    const tabCount = `document.querySelectorAll('.sunday-tab').length`;
+    const menu = async (top, item) => {
+      await evaluate(`[...document.querySelectorAll('.sunday-menu-item > button')].find((b) => b.textContent === ${JSON.stringify(top)})?.click()`);
+      await waitFor(`!!document.querySelector('[data-menu-label=${JSON.stringify(JSON.stringify(item)).slice(1, -1)}]')`, 3000);
+      return evaluate(`(() => { const b = document.querySelector('[data-menu-label=${JSON.stringify(JSON.stringify(item)).slice(1, -1)}]'); if (!b) return false; b.click(); return true; })()`);
+    };
+    const pickInput = `document.querySelector('.sunday-quick-pick input')`;
+    const focusInfo = `(() => { const a = document.activeElement; return { active: a ? a.tagName + '.' + String(a.className).slice(0, 60) : null, pick: !!document.querySelector('.sunday-quick-pick'), editors: document.querySelectorAll('.monaco-editor').length, tab: (document.querySelector('.sunday-tab.active') || {}).textContent }; })()`;
+    const typeEditor = async (text) => {
+      await clickAt('.monaco-editor .view-lines');
+      await key('End', 'End', 35, CTRL);
+      await page.send('Input.insertText', { text });
+      const firstLine = text.split('\n').filter(Boolean)[0];
+      const shown = await waitFor(`[...document.querySelectorAll('.monaco-editor .view-line')].some((l) => (l.textContent || '').includes(${JSON.stringify(firstLine)}))`, 2000);
+      if (!shown) console.log('typeEditor: text not shown', JSON.stringify(await evaluate(focusInfo)));
+      return shown;
+    };
+
+    // Ctrl+P: Go to File
+    await key('p', 'KeyP', 80, CTRL);
+    if (!(await waitFor(`document.activeElement === ${pickInput}`, 5000))) console.log('Ctrl+P: picker not focused', JSON.stringify(await evaluate(focusInfo)));
+    // "calcpy" is a fuzzy match for calc.py only (calc.js has no p or y).
+    await page.send('Input.insertText', { text: 'calcpy' });
+    await waitFor(`(document.querySelector('.sunday-quick-pick [data-pick-id]') || {}).textContent?.startsWith('calc.py')`, 8000);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    const went = await waitFor(`(${activeTab}).includes('calc.py')`, 5000);
+    record('Ctrl+P goes to a file by part of its name', went, went ? '' : JSON.stringify(await evaluate(focusInfo)));
+
+    // Ctrl+W closes the editor tab, not the window
+    const before = await evaluate(tabCount);
+    await clickAt('.monaco-editor .view-lines');
+    await key('w', 'KeyW', 87, CTRL);
+    const closedTab = await waitFor(`${tabCount} === ${before - 1} && ![...document.querySelectorAll('.sunday-tab')].some((t) => (t.textContent || '').includes('calc.py'))`, 5000);
+    record('Ctrl+W closes the editor tab and keeps the window', closedTab && (await evaluate('1 + 1')) === 2, `tabs ${before} -> ${await evaluate(tabCount)}`);
+
+    // Ctrl+R must not reload the IDE (Electron's hidden default menu did)
+    await evaluate('window.__fcAlive = 42');
+    await key('r', 'KeyR', 82, CTRL);
+    await sleep(1500);
+    record('Ctrl+R does not reload the IDE', (await evaluate('window.__fcAlive')) === 42);
+
+    // Zoom: one step per key press, and reset
+    await key('=', 'Equal', 187, CTRL);
+    await sleep(300);
+    const zIn = await evaluate('window.sunday.zoom.get()');
+    await key('0', 'Digit0', 48, CTRL);
+    await sleep(300);
+    const zReset = await evaluate('window.sunday.zoom.get()');
+    record('Ctrl+= zooms in one step and Ctrl+0 resets', zIn === 0.5 && zReset === 0, JSON.stringify({ zIn, zReset }));
+
+    // File > Open File… (menu click; the dialog answer is scripted)
+    const opened = (await menu('File', 'Open File…')) && (await waitFor(`(${activeTab}).includes('open-me.txt')`, 5000));
+    record('File > Open File… opens the chosen file', opened, String(await evaluate(activeTab)));
+
+    // Status bar language → Change Language Mode
+    await clickAt('[title="Change language mode"]');
+    await waitFor(`document.activeElement === ${pickInput}`, 5000);
+    await page.send('Input.insertText', { text: 'markdown' });
+    await waitFor(`!!document.querySelector('.sunday-quick-pick [data-pick-id="markdown"]')`, 5000);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    const lang = await waitFor(`(document.querySelector('[title="Change language mode"]') || {}).textContent === 'markdown'`, 5000);
+    record('the status bar changes the language mode', lang, String(await evaluate(`(document.querySelector('[title="Change language mode"]') || {}).textContent`)));
+
+    // File > Save As…: new file gets the text; the original stays as it was on disk
+    await typeEditor('\nsave-as-text');
+    const savedAs = (await menu('File', 'Save As…')) && (await waitFor(`(${activeTab}).includes('saved-as.txt')`, 5000));
+    const asDisk = existsSync(join(ws, 'saved-as.txt')) ? readFileSync(join(ws, 'saved-as.txt'), 'utf8') : '';
+    const origDisk = readFileSync(join(ws, 'open-me.txt'), 'utf8');
+    record(
+      'File > Save As… writes a new file and leaves the original unchanged',
+      savedAs && asDisk.includes('save-as-text') && !origDisk.includes('save-as-text') && !(await evaluate(`[...document.querySelectorAll('.sunday-tab')].some((t) => (t.textContent || '').includes('open-me.txt'))`)),
+      JSON.stringify({ savedAs, asDisk: asDisk.slice(0, 60), origDisk: origDisk.slice(0, 60) }),
+    );
+
+    // Help > Keyboard Shortcuts lists the bindings
+    await menu('Help', 'Keyboard Shortcuts');
+    const listed = await waitFor(`document.querySelectorAll('.sunday-quick-pick [data-pick-id]').length >= 30`, 5000);
+    const n = await evaluate(`document.querySelectorAll('.sunday-quick-pick [data-pick-id]').length`);
+    await key('Escape', 'Escape', 27);
+    record('Help > Keyboard Shortcuts lists the shortcuts', listed, `${n} shortcuts`);
+
+    // File > Auto Save: typing reaches disk without Ctrl+S
+    await menu('File', 'Auto Save');
+    await typeEditor('\nauto-saved');
+    let autoSaved = false;
+    for (let i = 0; i < 30 && !autoSaved; i++) {
+      autoSaved = readFileSync(join(ws, 'saved-as.txt'), 'utf8').includes('auto-saved');
+      if (!autoSaved) await sleep(200);
+    }
+    const fileTop = `[...document.querySelectorAll('.sunday-menu-item > button')].find((b) => b.textContent === 'File')`;
+    await evaluate(`${fileTop}?.click()`);
+    const checkedShown = await waitFor(`document.querySelector('[data-menu-label="Auto Save"]')?.getAttribute('aria-checked') === 'true'`, 3000);
+    await evaluate(`document.querySelector('[data-menu-label="Auto Save"]')?.click()`); // turn it off again
+    await sleep(300);
+    record('File > Auto Save saves after typing, and the menu shows it is on', autoSaved && checkedShown, JSON.stringify({ autoSaved, checkedShown }));
+
+    // Ctrl+N with a folder open: a new-file box in the Explorer
+    console.log('before Ctrl+N', JSON.stringify(await evaluate(focusInfo)));
+    await key('n', 'KeyN', 78, CTRL);
+    const newBox = await waitFor(`!!document.querySelector('.sunday-tree-rename') && document.activeElement === document.querySelector('.sunday-tree-rename')`, 5000);
+    await key('Escape', 'Escape', 27);
+    record('Ctrl+N starts a new file in the Explorer', newBox, newBox ? '' : JSON.stringify(await evaluate(focusInfo)));
+
+    // The updater only downloads what it found itself, from Sunday's releases.
+    const evil = await evaluate(`window.sunday.update.download('https://evil.example.net/Sunday-Setup.exe').then(() => 'downloaded', (e) => String(e && e.message))`);
+    record('the updater refuses an installer it did not find itself', /not the update Sunday found/.test(evil), evil);
+
+    // Closing with unsaved changes asks first: Cancel keeps the window and the edit.
+    await clickText('.sunday-tab', 'saved-as.txt');
+    await typeEditor('\nunsaved-at-close');
+    await waitFor(`[...document.querySelectorAll('.sunday-tab')].some((t) => (t.textContent || '').includes('saved-as.txt') && !!t.querySelector('.dirty-dot'))`, 5000);
+    void evaluate('window.sunday.window.close()').catch(() => undefined);
+    await sleep(1500);
+    const stillOpen = (await evaluate('1 + 1').catch(() => 0)) === 2 && app.exitCode === null;
+    const stillDirty = stillOpen && (await evaluate(`[...document.querySelectorAll('.sunday-tab')].some((t) => !!t.querySelector('.dirty-dot'))`));
+    record('closing with unsaved changes asks; Cancel keeps the window and the edit', stillOpen && stillDirty, JSON.stringify({ stillOpen, stillDirty }));
+  }
+
+  // 12c. Streak: the commit made in check 8 counts. Click the flame like a user.
+  {
+    await waitFor(`Number((document.querySelector('[data-streak-pill]') || { dataset: {} }).dataset.streakPill) >= 1`, 10000);
+    await clickAt('[data-streak-pill]');
+    const opened = await waitFor(`!!document.querySelector('.sunday-streak-panel [data-streak-current]') && document.querySelectorAll('.sunday-streak-heatmap .cell').length > 0`, 8000);
+    const readPanel = () => evaluate(`(() => { const p = document.querySelector('.sunday-streak-panel'); if (!p) return null;
+      const today = p.querySelector('.sunday-streak-heatmap .cell.today');
+      const n = (sel, key) => { const el = p.querySelector(sel); return el ? Number(el.dataset[key]) : null; };
+      return { current: n('[data-streak-current]', 'streakCurrent'), cells: p.querySelectorAll('.sunday-streak-heatmap .cell').length,
+        todayLevel: today ? Number(today.dataset.level) : -1, vacationLeft: n('[data-streak-vacation-left]', 'streakVacationLeft') }; })()`);
+    const before = await readPanel();
+    record(
+      'the streak flame opens the streak panel and the heatmap shows the commit made today',
+      opened && !!before && before.current >= 1 && before.cells >= 84 && before.todayLevel > 0,
+      JSON.stringify(before),
+    );
+    await clickAt('[data-vacation-days="1"]');
+    const vac = await waitFor(`Number((document.querySelector('.sunday-streak-panel [data-streak-vacation-left]') || { dataset: {} }).dataset.streakVacationLeft) === ${(before?.vacationLeft ?? 14) - 1}`, 8000);
+    const after = await readPanel();
+    record('a 1-day vacation is saved and uses one vacation day', vac, JSON.stringify({ before, after }));
+    await key('Escape', 'Escape', 27);
+    const closed = await waitFor(`!document.querySelector('.sunday-streak-panel')`, 3000);
+    record('Esc closes the streak panel', closed);
+  }
+
+  // 11–12 need the app; the last check closes it: "Save" saves and quits.
+  {
+    // The harness's inspector link to the main process would hold the app
+    // open ("Waiting for the debugger to disconnect"): drop it first.
+    main.close();
+    void evaluate('window.sunday.window.close()').catch(() => undefined);
+    let exited = false;
+    for (let i = 0; i < 40 && !exited; i++) { await sleep(250); exited = app.exitCode !== null; }
+    const disk = readFileSync(join(ws, 'saved-as.txt'), 'utf8');
+    record('closing with "Save" writes the unsaved file and then quits', exited && disk.includes('unsaved-at-close'), JSON.stringify({ exited, disk: disk.slice(-60) }));
+  }
 
   // 13. No renderer errors during the whole run
   record('no console errors or uncaught exceptions', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));

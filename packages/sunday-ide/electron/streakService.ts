@@ -19,14 +19,48 @@ import {
   StreakStore,
   refreshStreak,
   defaultStreakState,
+  setVacationMode,
+  markRiskNotified,
+  VACATION_MAX_DAYS_PER_YEAR,
   type StreakInfo,
 } from '../../ext-agent/src/engagement/streak.js';
 import {
   ActivityStore,
   EditActivityTracker,
+  isStreakDay,
+  localDayKey,
+  addDaysKey,
+  zeroDayActivity,
+  type DayActivity,
 } from '../../ext-agent/src/engagement/activity.js';
+import { getStreakBonus } from '../../ext-agent/src/engagement/streakBonusTiers.js';
 
 export type { StreakInfo };
+
+/** One day of the activity heatmap (oldest first). */
+export interface ActivityDay extends DayActivity {
+  day: string;
+  /** Whether the day counts toward the streak (the engine's own rule). */
+  streakDay: boolean;
+  /** 0 (nothing) … 4 (a lot), for the heatmap colour. */
+  level: 0 | 1 | 2 | 3 | 4;
+}
+
+/** Heatmap intensity: shipped work weighs most, editing time least. */
+export function activityLevel(a: DayActivity): 0 | 1 | 2 | 3 | 4 {
+  const score = a.commits * 3 + a.prsMerged * 4 + a.aiTasks * 2 + a.testsRun + Math.floor(a.editMinutes / 15);
+  if (score <= 0) return 0;
+  if (score < 3) return 1;
+  if (score < 8) return 2;
+  if (score < 15) return 3;
+  return 4;
+}
+
+export interface VacationResult {
+  /** Last vacation day (inclusive), or null when refused. */
+  until: string | null;
+  error?: string;
+}
 
 export interface StreakService {
   getStreakInfo(): StreakInfo;
@@ -35,6 +69,14 @@ export interface StreakService {
   recordTestsRan(): void;
   noteEditActivity(atMs?: number): void;
   resetEditActivity(): void;
+  /** The last `days` days of activity, oldest first, ending today. */
+  activity(days: number): ActivityDay[];
+  /** Pause the streak for `days` days starting today (14 per year). */
+  startVacation(days: number): VacationResult;
+  /** Record that today's "streak at risk" reminder was shown. */
+  markRiskShown(): void;
+  /** Bonus managed requests/day the current streak earns (gateway tiers). */
+  currentBonus(): number;
 }
 
 /**
@@ -60,16 +102,27 @@ function zeroStreakInfo(): StreakInfo {
  * stores (their constructor arg — tests point it at a temp dir; production
  * passes nothing and gets ~/.sunday/engagement).
  */
-export function createStreakService(baseDir?: string): StreakService {
-  const streakStore = new StreakStore(baseDir);
-  const activityStore = new ActivityStore(baseDir);
+export function createStreakService(baseDir?: string, now: () => Date = () => new Date()): StreakService {
+  const streakStore = new StreakStore(baseDir, now);
+  const activityStore = new ActivityStore(baseDir, now);
   const editTracker = new EditActivityTracker(activityStore);
+  // The engine credits a day only when refreshStreak runs on that day after
+  // the activity. Refresh right after recording, so a commit at 23:59 just
+  // before closing Sunday still counts.
+  const refreshNow = (): void => {
+    try {
+      refreshStreak(streakStore, activityStore, now());
+    } catch {
+      // decorative
+    }
+  };
+  let lastEditRefresh = 0;
 
   return {
     getStreakInfo(): StreakInfo {
       try {
         // refreshStreak is idempotent — safe to call on every read.
-        return refreshStreak(streakStore, activityStore);
+        return refreshStreak(streakStore, activityStore, now());
       } catch {
         return zeroStreakInfo();
       }
@@ -77,6 +130,7 @@ export function createStreakService(baseDir?: string): StreakService {
     recordAgentTaskCompleted(): void {
       try {
         activityStore.recordAITaskCompleted();
+        refreshNow();
       } catch {
         // Engagement must never break an agent turn.
       }
@@ -84,6 +138,7 @@ export function createStreakService(baseDir?: string): StreakService {
     recordCommitMade(): void {
       try {
         activityStore.recordCommit();
+        refreshNow();
       } catch {
         // Engagement must never break a commit.
       }
@@ -91,6 +146,7 @@ export function createStreakService(baseDir?: string): StreakService {
     recordTestsRan(): void {
       try {
         activityStore.recordTestRun();
+        refreshNow();
       } catch {
         // Engagement must never break a test run.
       }
@@ -99,6 +155,12 @@ export function createStreakService(baseDir?: string): StreakService {
       try {
         if (atMs === undefined) editTracker.noteEdit();
         else editTracker.noteEdit(atMs);
+        // Editing minutes can make a streak day too; refresh at most once a minute.
+        const t = now().getTime();
+        if (t - lastEditRefresh >= 60_000) {
+          lastEditRefresh = t;
+          refreshNow();
+        }
       } catch {
         // Engagement must never break editing.
       }
@@ -108,6 +170,49 @@ export function createStreakService(baseDir?: string): StreakService {
         editTracker.reset();
       } catch {
         // Engagement must never break the editor.
+      }
+    },
+    activity(days: number): ActivityDay[] {
+      const n = Math.max(1, Math.min(400, Math.floor(days) || 1));
+      let all: Record<string, DayActivity> = {};
+      try {
+        all = activityStore.load();
+      } catch {
+        all = {};
+      }
+      const today = localDayKey(now());
+      const out: ActivityDay[] = [];
+      for (let i = n - 1; i >= 0; i--) {
+        const day = addDaysKey(today, -i);
+        const a = { ...zeroDayActivity(), ...(all[day] ?? {}) };
+        out.push({ ...a, day, streakDay: isStreakDay(a), level: activityLevel(a) });
+      }
+      return out;
+    },
+    startVacation(days: number): VacationResult {
+      try {
+        const until = setVacationMode(streakStore, days, now());
+        if (until) return { until };
+        return {
+          until: null,
+          error: `Choose 1 to ${VACATION_MAX_DAYS_PER_YEAR} days; you get ${VACATION_MAX_DAYS_PER_YEAR} vacation days a year.`,
+        };
+      } catch (e) {
+        return { until: null, error: e instanceof Error ? e.message : String(e) };
+      }
+    },
+    markRiskShown(): void {
+      try {
+        markRiskNotified(streakStore, now());
+      } catch {
+        // decorative
+      }
+    },
+    currentBonus(): number {
+      try {
+        return getStreakBonus(refreshStreak(streakStore, activityStore, now()).current);
+      } catch {
+        return 0;
       }
     },
   };
@@ -123,3 +228,11 @@ export const recordCommitMade: StreakService['recordCommitMade'] = singleton.rec
 export const recordTestsRan: StreakService['recordTestsRan'] = singleton.recordTestsRan;
 export const noteEditActivity: StreakService['noteEditActivity'] = singleton.noteEditActivity;
 export const resetEditActivity: StreakService['resetEditActivity'] = singleton.resetEditActivity;
+export const streakActivity: StreakService['activity'] = singleton.activity;
+export const startStreakVacation: StreakService['startVacation'] = singleton.startVacation;
+export const markStreakRiskShown: StreakService['markRiskShown'] = singleton.markRiskShown;
+export const currentStreakBonus: StreakService['currentBonus'] = singleton.currentBonus;
+/** Current streak length in days (0 on any error). */
+export function currentStreakDays(): number {
+  return singleton.getStreakInfo().current;
+}

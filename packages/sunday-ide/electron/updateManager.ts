@@ -33,6 +33,7 @@ import fsPromises from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -60,6 +61,13 @@ export function shouldCheckOnStartup(
 export const GITHUB_LATEST_URL =
   'https://api.github.com/repos/Vivek492005/Sunday/releases/latest';
 
+/**
+ * Installers are only ever downloaded from this repository's GitHub
+ * releases (fetch follows the redirect to GitHub's CDN). A gateway or a
+ * renderer cannot point the updater at any other host.
+ */
+export const RELEASE_DOWNLOAD_PREFIX = 'https://github.com/Vivek492005/Sunday/releases/download/';
+
 /** Hard cap for a downloaded installer: 400MB. Real installers are ~106MB. */
 export const MAX_DOWNLOAD_BYTES = 400 * 1024 * 1024; // 419_430_400
 
@@ -82,6 +90,12 @@ export interface UpdateCheckResult {
   releaseNotes?: string;
   publishedAt?: string;
   source?: 'gateway' | 'github';
+  /**
+   * SHA-256 of the installer as published with the release (GitHub's asset
+   * digest, else the release's SHA256SUMS file). Without it the update
+   * cannot be verified and downloadUpdate refuses to fetch it.
+   */
+  sha256?: string;
   error?: string;
 }
 
@@ -102,6 +116,10 @@ export interface UpdateDownloadDeps {
   maxDownloadBytes?: number;
   /** Test/advanced override; defaults to MIN_INSTALLER_BYTES. */
   minInstallerBytes?: number;
+  /** SHA-256 the finished file must have (hex). Required. */
+  expectedSha256?: string;
+  /** Test override; defaults to RELEASE_DOWNLOAD_PREFIX. */
+  allowedUrlPrefix?: string;
 }
 
 export type SpawnImpl = typeof spawn;
@@ -280,7 +298,50 @@ interface GitHubReleaseResponse {
   tag_name?: string;
   body?: string | null;
   published_at?: string | null;
-  assets?: Array<{ name: string; browser_download_url: string }>;
+  assets?: Array<{ name: string; browser_download_url: string; digest?: string | null }>;
+}
+
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+/** The hash for `assetName` in a `sha256sum` listing ("<hex>  <name>"), or undefined. */
+export function parseSha256Sums(text: string, assetName: string): string | undefined {
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$/.exec(line);
+    if (m && m[2] === assetName) return m[1].toLowerCase();
+  }
+  return undefined;
+}
+
+/**
+ * The published SHA-256 of one release asset: GitHub's own asset digest
+ * when present, else the entry in the release's SHA256SUMS*.txt file.
+ */
+export async function publishedSha256(
+  fetchImpl: typeof fetch,
+  rel: GitHubReleaseResponse,
+  assetName: string,
+  timeoutMs: number,
+): Promise<string | undefined> {
+  const assets = Array.isArray(rel.assets) ? rel.assets : [];
+  const asset = assets.find((a) => a.name === assetName);
+  const digest = typeof asset?.digest === 'string' ? asset.digest.toLowerCase() : '';
+  if (digest.startsWith('sha256:') && SHA256_HEX.test(digest.slice(7))) return digest.slice(7);
+  for (const sums of assets.filter((a) => /^SHA256SUMS.*\.txt$/i.test(a.name))) {
+    if (!sums.browser_download_url.startsWith(RELEASE_DOWNLOAD_PREFIX)) continue;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetchImpl(sums.browser_download_url, { headers: { 'User-Agent': 'sunday-ide' }, signal: controller.signal });
+      if (!res.ok) continue;
+      const hit = parseSha256Sums((await res.text()).slice(0, 64 * 1024), assetName);
+      if (hit) return hit;
+    } catch {
+      // try the next listing
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return undefined;
 }
 
 async function fetchJson(
@@ -336,14 +397,33 @@ export async function checkForUpdates(deps: UpdateCheckDeps): Promise<UpdateChec
     const gw = (raw ?? {}) as GatewayCheckResponse;
     if (typeof gw === 'object') {
       if (gw.updateAvailable && gw.downloadUrl) {
+        const assetName = fileNameFromUrl(gw.downloadUrl);
+        const latest = gw.latest ? normalizeTag(gw.latest) : undefined;
+        // The gateway carries no checksum: read it from the same GitHub
+        // release, or leave it unset (the download is then refused).
+        let sha256: string | undefined;
+        try {
+          const rel = (await fetchJson(
+            fetchImpl,
+            GITHUB_LATEST_URL,
+            { Accept: 'application/vnd.github+json', 'User-Agent': 'sunday-ide' },
+            timeoutMs,
+          )) as GitHubReleaseResponse;
+          if (assetName && rel && typeof rel.tag_name === 'string' && (!latest || normalizeTag(rel.tag_name) === latest)) {
+            sha256 = await publishedSha256(fetchImpl, rel, assetName, timeoutMs);
+          }
+        } catch {
+          sha256 = undefined;
+        }
         return {
           available: true,
-          latest: gw.latest ? normalizeTag(gw.latest) : undefined,
+          latest,
           downloadUrl: gw.downloadUrl,
-          assetName: fileNameFromUrl(gw.downloadUrl),
+          assetName,
           releaseNotes: gw.releaseNotes ?? undefined,
           publishedAt: gw.publishedAt ?? undefined,
           source: 'gateway',
+          sha256,
         };
       }
       const gwLatest = gw.latest ? normalizeTag(gw.latest) : undefined;
@@ -411,6 +491,7 @@ export async function checkForUpdates(deps: UpdateCheckDeps): Promise<UpdateChec
       releaseNotes,
       publishedAt,
       source: 'github',
+      sha256: await publishedSha256(fetchImpl, rel, asset.name, timeoutMs),
     };
   } catch (e) {
     const githubError = errMessage(e);
@@ -442,6 +523,14 @@ async function deleteFileQuietly(filePath: string): Promise<void> {
  * when the finished file is below the installer sanity floor.
  */
 export async function downloadUpdate(deps: UpdateDownloadDeps, url: string): Promise<string> {
+  const prefix = deps.allowedUrlPrefix ?? RELEASE_DOWNLOAD_PREFIX;
+  if (typeof url !== 'string' || !url.startsWith(prefix)) {
+    throw new Error('refusing to download: updates only come from Sunday\'s GitHub releases');
+  }
+  const expected = (deps.expectedSha256 ?? '').toLowerCase();
+  if (!SHA256_HEX.test(expected)) {
+    throw new Error('refusing to download: the release publishes no checksum for this installer, so it cannot be verified');
+  }
   if (downloadInProgress) {
     throw new Error('download already in progress');
   }
@@ -467,9 +556,11 @@ export async function downloadUpdate(deps: UpdateDownloadDeps, url: string): Pro
     if (!res.ok) throw new Error(`download failed (${res.status})`);
 
     let total = 0;
+    const hash = createHash('sha256');
     const ws = fs.createWriteStream(destPath);
     const writeChunk = async (chunk: Uint8Array): Promise<void> => {
       total += chunk.byteLength;
+      hash.update(chunk);
       if (total > maxBytes) {
         throw new Error('download exceeds the 400MB maximum size for a Sunday installer');
       }
@@ -538,6 +629,12 @@ export async function downloadUpdate(deps: UpdateDownloadDeps, url: string): Pro
       await deleteFileQuietly(destPath);
       if (lastDownload?.path === destPath) lastDownload = null;
       throw new Error('downloaded installer is too small to be a real Sunday installer');
+    }
+    const actual = hash.digest('hex');
+    if (actual !== expected) {
+      // The catch below deletes the file: a tampered or corrupt installer
+      // never stays on disk where installUpdate could reach it.
+      throw new Error(`downloaded installer failed verification: SHA-256 ${actual.slice(0, 12)}… does not match the published ${expected.slice(0, 12)}…`);
     }
     lastDownload = { path: destPath, sizeBytes };
     return destPath;

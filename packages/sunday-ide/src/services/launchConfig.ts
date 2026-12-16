@@ -1,0 +1,174 @@
+/**
+ * Launch configurations for Run & Debug (pure; no Electron, no DOM).
+ *
+ * Reads the Node.js "launch" entries of a VS Code `.vscode/launch.json`
+ * (JSON with comments and trailing commas), substitutes the common
+ * variables, and decides what F5 should start:
+ *   1. the program typed in the Run & Debug panel, else
+ *   2. the selected (or first) launch.json configuration, else
+ *   3. the JavaScript file in the active editor tab.
+ */
+
+export interface LaunchConfig {
+  name: string;
+  program: string;
+  args: string[];
+  /** Working directory; '' means the workspace folder. */
+  cwd: string;
+}
+
+export interface LaunchContext {
+  workspaceFolder: string;
+  /** Absolute path of the active editor file, or null. */
+  file: string | null;
+}
+
+export type LaunchChoice =
+  | { ok: true; program: string; args: string[]; cwd: string; source: 'panel' | 'launch.json' | 'active file'; name?: string }
+  | { ok: false; error: string };
+
+/** Strip // and /* *\/ comments and trailing commas, outside strings. */
+export function stripJsonc(text: string): string {
+  let out = '';
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    const n = text[i + 1];
+    if (inString) {
+      out += c;
+      if (c === '\\') {
+        out += n ?? '';
+        i++;
+      } else if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') {
+      inString = true;
+      out += c;
+    } else if (c === '/' && n === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      out += '\n';
+    } else if (c === '/' && n === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i++;
+    } else out += c;
+  }
+  // Second pass: drop trailing commas before } or ], outside strings.
+  let res = '';
+  inString = false;
+  for (let i = 0; i < out.length; i++) {
+    const c = out[i];
+    if (inString) {
+      res += c;
+      if (c === '\\') {
+        res += out[i + 1] ?? '';
+        i++;
+      } else if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') inString = true;
+    if (c === ',') {
+      let j = i + 1;
+      while (j < out.length && /\s/.test(out[j])) j++;
+      if (out[j] === '}' || out[j] === ']') continue;
+    }
+    res += c;
+  }
+  return res;
+}
+
+const NODE_TYPES = new Set(['node', 'pwa-node']);
+
+/** The Node.js launch configurations in a launch.json text (bad JSON → []). */
+export function parseLaunchJson(text: string): LaunchConfig[] {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(stripJsonc(text));
+  } catch {
+    return [];
+  }
+  const configs = (doc as { configurations?: unknown })?.configurations;
+  if (!Array.isArray(configs)) return [];
+  const out: LaunchConfig[] = [];
+  for (const raw of configs) {
+    const c = raw as Record<string, unknown>;
+    if (!c || typeof c !== 'object') continue;
+    if (!NODE_TYPES.has(String(c.type)) || c.request !== 'launch') continue;
+    if (typeof c.program !== 'string' || !c.program.trim()) continue;
+    out.push({
+      name: typeof c.name === 'string' && c.name.trim() ? c.name : c.program,
+      program: c.program,
+      args: Array.isArray(c.args) ? c.args.filter((a): a is string => typeof a === 'string') : [],
+      cwd: typeof c.cwd === 'string' ? c.cwd : '',
+    });
+  }
+  return out;
+}
+
+function baseName(p: string): string {
+  return p.split(/[\\/]/).pop() ?? p;
+}
+
+/** Replace ${workspaceFolder}, ${file}, ${fileBasename}, ${fileDirname}, ${env:X} is left alone. */
+export function substitute(value: string, ctx: LaunchContext): string {
+  const file = ctx.file ?? '';
+  const dir = file ? file.slice(0, Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\'))) : '';
+  return value
+    .replace(/\$\{workspaceFolder\}/g, ctx.workspaceFolder)
+    .replace(/\$\{workspaceRoot\}/g, ctx.workspaceFolder)
+    .replace(/\$\{fileBasename\}/g, file ? baseName(file) : '')
+    .replace(/\$\{fileDirname\}/g, dir)
+    .replace(/\$\{file\}/g, file);
+}
+
+const RUNNABLE = /\.(c|m)?js$/i;
+
+/** What F5 should start, or why it cannot start anything. */
+export function chooseLaunch(opts: {
+  panelProgram: string;
+  panelArgs: string;
+  launchConfigs: LaunchConfig[];
+  selected?: string;
+  ctx: LaunchContext;
+}): LaunchChoice {
+  const typed = opts.panelProgram.trim();
+  if (typed) {
+    return {
+      ok: true,
+      program: typed,
+      args: opts.panelArgs.trim() ? opts.panelArgs.trim().split(/\s+/) : [],
+      cwd: opts.ctx.workspaceFolder,
+      source: 'panel',
+    };
+  }
+  const cfg = opts.launchConfigs.find((c) => c.name === opts.selected) ?? opts.launchConfigs[0];
+  if (cfg) {
+    const program = substitute(cfg.program, opts.ctx);
+    if (cfg.program.includes('${file}') && !opts.ctx.file) {
+      return { ok: false, error: `"${cfg.name}" debugs the current file: open a file first.` };
+    }
+    return {
+      ok: true,
+      program,
+      args: cfg.args.map((a) => substitute(a, opts.ctx)),
+      cwd: cfg.cwd ? substitute(cfg.cwd, opts.ctx) : opts.ctx.workspaceFolder,
+      source: 'launch.json',
+      name: cfg.name,
+    };
+  }
+  const file = opts.ctx.file;
+  if (file && RUNNABLE.test(file)) {
+    return { ok: true, program: file, args: [], cwd: opts.ctx.workspaceFolder, source: 'active file' };
+  }
+  if (file && /\.(c|m)?ts$/i.test(file)) {
+    return {
+      ok: false,
+      error: 'TypeScript files need a build step: compile to JavaScript and debug the output, or add a launch.json configuration.',
+    };
+  }
+  return {
+    ok: false,
+    error: 'Nothing to debug: type a program above, add .vscode/launch.json, or open a JavaScript file.',
+  };
+}

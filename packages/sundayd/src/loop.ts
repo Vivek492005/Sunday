@@ -127,6 +127,11 @@ export interface RunTurnOptions {
   signal?: AbortSignal;
   /** A2: per-turn sampling temperature (best-of-N variants). */
   temperature?: number;
+  /**
+   * Agent mode for this turn only (the IDE's mode picker). Overrides the
+   * daemon-wide mode; undefined keeps it.
+   */
+  agentMode?: AgentMode;
 }
 
 interface PendingCall {
@@ -239,6 +244,7 @@ export class AgentLoop {
 
     const modelRef = opts.model ?? session.model ?? this.defaultModel;
     const cwd = session.cwd ?? process.cwd();
+    const turnMode = opts.agentMode ?? this.agentMode;
     // F8 User Hooks: per-turn manager (trust-checked, consent-checked).
     const hooks = this.hookManagerFor(cwd);
     const hookBase = { cwd, workspaceRoot: hooks?.workspaceRoot ?? cwd, sessionId: session.id, turnId };
@@ -280,7 +286,12 @@ export class AgentLoop {
         const routed = await this.router.chat({
           model: modelRef,
           messages: session.messages,
-          tools: this.deps.tools.definitions(),
+          // A restricted mode only offers the tools it allows, so the model
+          // does not plan around tools it cannot use.
+          tools:
+            turnMode === undefined
+              ? this.deps.tools.definitions()
+              : this.deps.tools.definitions().filter((d) => canUseTool(turnMode, d.name)),
           signal: opts.signal,
           // A2: undefined = provider default; best-of-N sets per attempt.
           ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
@@ -366,6 +377,7 @@ export class AgentLoop {
               { hooks, hookBase },
               modelRef,
               beforeWrite,
+              turnMode,
             );
             emit({ type: 'tool-result', result });
             session.messages.push({ role: 'tool', toolCallId: call.id, content: result.content });
@@ -470,6 +482,7 @@ export class AgentLoop {
     hookCtx?: { hooks: HookManager | null; hookBase: Omit<HookContext, 'event'> },
     modelRef?: string,
     beforeWrite?: () => Promise<void>,
+    mode: AgentMode | undefined = this.agentMode,
   ): Promise<{ toolCallId: string; content: ContentPart[]; isError: boolean }> {
     // F8 User Hooks: pre_tool (+ pre_edit/pre_commit) run before anything
     // else. Args are deep-cloned so modify_input actions can't corrupt the
@@ -533,10 +546,10 @@ export class AgentLoop {
     // deny tools outside their allowlist with a mode-specific message,
     // before any other dispatch. The denial is fed back to the model as a
     // tool error so it can adapt.
-    if (this.agentMode !== undefined && !canUseTool(this.agentMode, call.name)) {
+    if (mode !== undefined && !canUseTool(mode, call.name)) {
       return {
         toolCallId: call.id,
-        content: [{ type: 'text', text: modeDenialMessage(this.agentMode, call.name) }],
+        content: [{ type: 'text', text: modeDenialMessage(mode, call.name) }],
         isError: true,
       };
     }

@@ -29,9 +29,24 @@ export interface StreakInfoOut {
   nextMilestone: { daysAway: number; bonus: number; atDays: number } | null;
 }
 
+/** One heatmap day (mirrors electron/streakService.ts ActivityDay). */
+export interface ActivityDayOut {
+  day: string;
+  commits: number;
+  editMinutes: number;
+  prsMerged: number;
+  aiTasks: number;
+  testsRun: number;
+  streakDay: boolean;
+  level: 0 | 1 | 2 | 3 | 4;
+}
+
 interface StreakBridge {
   get(): Promise<StreakInfoOut>;
   noteEdit(): Promise<void>;
+  activity(days: number): Promise<ActivityDayOut[]>;
+  startVacation(days: number): Promise<{ until: string | null; error?: string }>;
+  markRiskShown(): Promise<void>;
 }
 
 function streakBridge(): StreakBridge {
@@ -47,6 +62,15 @@ function streakBridge(): StreakBridge {
 export const streakService = {
   /** Current streak info (recomputed from real activity in the main process). */
   get: (): Promise<StreakInfoOut> => streakBridge().get(),
+
+  /** The last `days` days of activity, oldest first. */
+  activity: (days: number): Promise<ActivityDayOut[]> => streakBridge().activity(days),
+
+  /** Pause the streak for `days` days (14 a year). */
+  startVacation: (days: number) => streakBridge().startVacation(days),
+
+  /** Record that today's at-risk reminder was shown. */
+  markRiskShown: (): Promise<void> => streakBridge().markRiskShown(),
 
   /**
    * Report an editor edit so the main-process EditActivityTracker can accrue

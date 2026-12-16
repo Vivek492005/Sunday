@@ -32,11 +32,16 @@ export function ThemePicker() {
     return () => window.removeEventListener(SHOW_THEME_PICKER_EVENT, onShow);
   }, []);
 
-  // Focus the list so arrow keys work straight away.
+  // Focus the list so arrow keys work straight away, and again a moment
+  // later: a terminal or editor that was just opened may still be taking
+  // focus when the picker appears.
   useEffect(() => {
     if (!open) return;
-    const t = window.setTimeout(() => listRef.current?.focus(), 0);
-    return () => window.clearTimeout(t);
+    const focus = () => {
+      if (!listRef.current?.contains(document.activeElement)) listRef.current?.focus();
+    };
+    const timers = [0, 50, 150].map((ms) => window.setTimeout(focus, ms));
+    return () => timers.forEach((t) => window.clearTimeout(t));
   }, [open]);
 
   useEffect(() => {

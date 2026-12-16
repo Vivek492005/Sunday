@@ -1038,7 +1038,7 @@ export class SundayDaemon {
     const ctrl = new AbortController();
     this.turns.set(turnId, ctrl);
     void this.loop
-      .runTurn(turnId, session, p.message, { model: p.model, signal: ctrl.signal })
+      .runTurn(turnId, session, p.message, { model: p.model, signal: ctrl.signal, agentMode: p.mode })
       .catch(() => undefined) // runTurn reports failures as turn-error events
       .finally(() => {
         this.turns.delete(turnId);

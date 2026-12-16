@@ -97,7 +97,8 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 1 |
 | Built-in language servers (TypeScript, Python) | Beta | 6 | 4 |
 | Colour themes and theme picker | Beta | 1 | 3 |
-| JavaScript debugging (js-debug) | Beta | 5 | 3 |
+| Menus, shortcuts and file commands | Beta | 3 | 3 |
+| JavaScript debugging (js-debug) | Beta | 6 | 3 |
 | Tasks and the Problems panel | Beta | 5 | 4 |
 | ripgrep search and the file watcher | Beta | 5 | 4 |
 | VS Code extension | Tested | 3 | — |
@@ -108,7 +109,8 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Bring your own keys (OpenRouter, Groq) | Tested | 3 | 1 |
 | Autonomous agent and orchestration | Tested | 5 | — |
 | Checkpoints | Tested | 4 | — |
-| Agent modes | Tested | 3 | 1 |
+| Agent modes | Tested | 4 | 2 |
+| Coding streaks | Beta | 4 | 3 |
 | Best-of-N attempts | Tested | 3 | — |
 | One-prompt swarm | Tested | 2 | — |
 | Scheduled tasks | Tested | 2 | — |
@@ -134,12 +136,12 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Terminal integration | Beta | 3 | 1 |
 | Terminal command generation | Tested | 2 | — |
 | Git integration | Beta | 3 | — |
-| MCP support | Tested | 5 | — |
+| MCP support | Tested | 6 | 1 |
 | Skills | Tested | 3 | — |
 | Agent browser | Experimental | 5 | 3 |
 | Session sync | Experimental | 2 | — |
 | Usage dashboard | Tested | 3 | — |
-| Auto-update | Tested | 4 | — |
+| Auto-update | Tested | 2 | 1 |
 | Policy gate | Beta | 4 | — |
 | Prompt-injection firewall | Tested | 4 | — |
 | Loop breaker | Tested | 2 | 1 |

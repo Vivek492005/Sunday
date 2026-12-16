@@ -38,6 +38,18 @@ function daemonBin(): string {
   return path.resolve(__dirname, '..', '..', 'sundayd', 'dist', 'cli.js');
 }
 
+/**
+ * Environment for the sundayd child. The IDE has no workspace-trust prompt,
+ * so it never lets an inherited SUNDAY_WORKSPACE_TRUSTED=1 through: the
+ * daemon then ignores every project's .sunday/mcp.json (fail closed) and a
+ * cloned repository cannot start MCP server processes on its own.
+ */
+export function daemonEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env = { ...base };
+  delete env.SUNDAY_WORKSPACE_TRUSTED;
+  return env;
+}
+
 export type ChatEventHandler = (event: { type: string; [k: string]: unknown }) => void;
 const chatEventHandlers = new Set<ChatEventHandler>();
 
@@ -190,7 +202,7 @@ function ensureDaemon(): Promise<void> {
     // full IDE, which spawns another, infinitely: the 100+ windows bug.)
     const proc = spawn(process.execPath, [bin, '--sundayd-daemon'], {
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env },
+      env: daemonEnv(process.env),
     });
     daemonProc = proc;
     proc.stdout.on('data', onDaemonData);

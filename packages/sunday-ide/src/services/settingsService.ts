@@ -28,12 +28,16 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   editorFontFamily: "'JetBrains Mono', 'Cascadia Code', ui-monospace, Menlo, Consolas, monospace",
   editorTabSize: 2,
   editorWordWrap: false,
+  editorMinimap: true,
+  autoSave: false,
   terminalFontSize: 13,
   checkForUpdatesOnStartup: true,
   // LSP servers by Monaco language id. Edit in Settings → Language Servers.
   lspServers: {},
   // TS/JS (tsserver) and Python (Pyright) servers that ship with Sunday.
   builtinLanguageServers: true,
+  showStreak: true,
+  streakReminders: true,
 };
 
 /** Merge a partial settings object over the defaults (pure, tested). */

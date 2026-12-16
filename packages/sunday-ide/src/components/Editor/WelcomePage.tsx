@@ -7,6 +7,7 @@ import { useIde } from '../../state/ideStore';
 import { fileService } from '../../services/fileService';
 import { baseName } from '../../services/languageMap';
 import { SunLogo } from '../icons';
+import { runAction } from '../../services/workbench';
 
 const MODES = [
   { name: 'Auto', desc: 'Sunday picks the best strategy for your task.' },
@@ -48,7 +49,7 @@ export function WelcomePage() {
         </button>
         <button
           className="sunday-btn ghost"
-          onClick={() => window.dispatchEvent(new CustomEvent('sunday:new-file'))}
+          onClick={() => runAction('file.newFile')}
         >
           New File
         </button>

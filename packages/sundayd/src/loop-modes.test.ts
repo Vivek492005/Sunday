@@ -84,3 +84,47 @@ describe('agent-mode tool gating (B4)', () => {
     expect(texts.some((t) => t.includes('Architect mode'))).toBe(true);
   });
 });
+
+describe('per-turn agent mode (the IDE mode picker)', () => {
+  async function runWith(daemonMode: 'auto' | undefined, turnMode: 'reviewer' | 'architect' | 'implementer' | undefined) {
+    executed.length = 0;
+    const providers = new ProviderRegistry();
+    const seenTools: string[][] = [];
+    const mock = new MockChatProvider({ scripts: script(), id: 'mock' });
+    const origChat = mock.chat.bind(mock);
+    (mock as unknown as { chat: typeof mock.chat }).chat = (req) => {
+      seenTools.push((req.tools ?? []).map((t) => t.name));
+      return origChat(req);
+    };
+    providers.register(mock);
+    const loop = new AgentLoop(
+      { tools: registry(), providers },
+      { event: () => undefined },
+      { policy: new PolicyGate(), defaultModel: 'mock:mock-model', ...(daemonMode ? { agentMode: daemonMode } : {}) },
+    );
+    const now = new Date().toISOString();
+    const session: StoredSession = { id: 's1', title: 't', createdAt: now, updatedAt: now, messages: [] };
+    await loop.runTurn('turn-1', session, 'go', { model: 'mock:mock-model', ...(turnMode ? { agentMode: turnMode } : {}) });
+    return { session, seenTools };
+  }
+
+  it('a reviewer turn on an auto daemon cannot write, and is only offered read tools', async () => {
+    const { session, seenTools } = await runWith('auto', 'reviewer');
+    expect(executed).not.toContain('write_file');
+    expect(executed).toContain('read_file');
+    expect(toolTexts(session).some((t) => t.includes('Reviewer mode: writes disabled'))).toBe(true);
+    expect(seenTools[0]).toContain('read_file');
+    expect(seenTools[0]).not.toContain('write_file');
+  });
+
+  it('an implementer turn can write even with no daemon mode set', async () => {
+    const { seenTools } = await runWith(undefined, 'implementer');
+    expect(executed).toContain('write_file');
+    expect(seenTools[0]).toContain('write_file');
+  });
+
+  it('without a turn mode the daemon mode still applies', async () => {
+    await runWith(undefined, undefined);
+    expect(executed).toContain('write_file');
+  });
+});
