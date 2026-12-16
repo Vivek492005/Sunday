@@ -2,13 +2,20 @@
 
 All notable changes to Sunday. Versions follow semver.
 
-Full release notes: [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
+Full release notes: [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
 [1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
 [1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
 ## Unreleased
+
+## 2.4.0 — 2026-12-16
+
+The agent works in the Windows IDE again (it exited at once in 2.2.0 and
+2.3.0), and the editor gains rename, references, quick fixes, debugger
+extras, VS Code-style menus, seven themes and a streak panel. Release notes:
+[docs/releases/2.4.0.md](docs/releases/2.4.0.md).
 
 ### Fixed: the agent was unavailable in the Windows IDE (2.2.0, 2.3.0)
 
