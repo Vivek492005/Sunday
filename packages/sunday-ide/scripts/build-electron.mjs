@@ -5,6 +5,7 @@
 import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(dir, '..');
@@ -76,3 +77,47 @@ await build({
 });
 
 console.log('extension host bundle ok');
+
+// VS Code's HTML, CSS and JSON language servers (vscode-langservers-extracted,
+// MIT), one file each. Their scripts require ~25 packages; a single file runs
+// the same in dev and from app.asar.unpacked (see asarUnpack), where Node
+// cannot reach packages kept inside app.asar.
+// The HTML server reads TypeScript's lib.*.d.ts for <script> blocks from a
+// path that only exists in a nested npm install. Point it at the TypeScript
+// Sunday ships (unpacked, with its lib files: scripts/after-pack.cjs), which
+// stays external so it is not bundled twice.
+const extracted = path.dirname(createRequire(import.meta.url).resolve('vscode-langservers-extracted/package.json'));
+const tsLibPlugin = {
+  name: 'sunday-ts-lib-path',
+  setup(b) {
+    b.onLoad({ filter: /html-language-server[\\/]modes[\\/]javascriptLibs\.js$/ }, async (args) => {
+      const { readFile } = await import('node:fs/promises');
+      const src = await readFile(args.path, 'utf8');
+      const from = /var TYPESCRIPT_LIB_SOURCE = [^;]+;/;
+      if (!from.test(src)) throw new Error('javascriptLibs.js changed: TYPESCRIPT_LIB_SOURCE not found');
+      return { contents: src.replace(from, "var TYPESCRIPT_LIB_SOURCE = (0, path_1.dirname)(require.resolve('typescript'));"), loader: 'js' };
+    });
+  },
+};
+for (const [name, main] of [
+  ['html', 'html-language-server/node/htmlServerMain.js'],
+  ['css', 'css-language-server/node/cssServerMain.js'],
+  ['json', 'json-language-server/node/jsonServerMain.js'],
+]) {
+  await build({
+    entryPoints: [path.join(extracted, 'lib', main)],
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'node18',
+    outfile: path.join(root, 'dist-electron', 'lsp', `${name}-server.cjs`),
+    external: ['typescript'],
+    // The language-service packages ship UMD (default) and ESM builds; the
+    // UMD factories hide their requires from esbuild, the ESM ones do not.
+    mainFields: ['module', 'main'],
+    minify: true,
+    plugins: [tsLibPlugin],
+    logLevel: 'warning',
+  });
+}
+console.log('html/css/json language servers bundle ok');

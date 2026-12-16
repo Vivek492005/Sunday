@@ -7,6 +7,11 @@ import { parseLspOwnsArg } from '../src/services/lspProtocol.js';
 import type { BreakpointSet, BreakpointSpec, DebugControl, DebugEvent, DebugVariable, EvaluateResult } from './debugManager.js';
 import type { TaskEvent, TaskList } from './taskRunner.js';
 
+/** Run File plan (electron/runFile.ts). */
+export type RunPlan =
+  | { ok: true; language: string; title: string; command: string; tool: string }
+  | { ok: false; language: string; reason: 'unsupported' | 'unsafe-path' | 'missing-tool'; message: string };
+
 export interface FsEntry {
   name: string;
   path: string;
@@ -90,13 +95,15 @@ export interface SundayAPI {
   };
   lsp: {
     start(language: string, command: string, args: string[], cwd: string): Promise<{ ok: boolean; error?: string }>;
-    /** Start a server that ships with Sunday (key: 'typescript' | 'python'). */
+    /** Start a server that ships with Sunday (key: 'typescript' | 'python' | 'html' | 'css' | 'json'). */
     startBuiltin(
       key: string,
       cwd: string,
     ): Promise<{ ok: boolean; error?: string; initializationOptions?: Record<string, unknown> }>;
     /** A known language server for this language on PATH (rust-analyzer, gopls, clangd, …). */
-    detect(languageId: string): Promise<{ found: true; key: string; name: string; program: string } | { found: false }>;
+    detect(
+      languageId: string,
+    ): Promise<{ found: true; key: string; name: string; program: string } | { found: false; name?: string; install?: string }>;
     /** Start a server found by detect(), by key; the main process looks the program up again. */
     startDetected(key: string, cwd: string): Promise<{ ok: boolean; error?: string }>;
     send(language: string, json: string): Promise<boolean>;
@@ -133,6 +140,10 @@ export interface SundayAPI {
     executeCommand(id: string, args?: unknown[]): Promise<unknown>;
     onMessage(cb: (info: { kind: string; message: string }) => void): () => void;
     onOutput(cb: (info: { method: string; name: string; value?: string }) => void): () => void;
+  };
+  /** Run File: the command that compiles and runs a file with the installed toolchain. */
+  run: {
+    plan(filePath: string, language: string): Promise<RunPlan>;
   };
   debug: {
     launch(
@@ -895,6 +906,9 @@ const api: SundayAPI = {
       ipcRenderer.on('sunday:ext:output', listener);
       return () => ipcRenderer.removeListener('sunday:ext:output', listener);
     },
+  },
+  run: {
+    plan: (filePath, language) => ipcRenderer.invoke('sunday:run:plan', filePath, language),
   },
   debug: {
     launch: (cwd, program, args, opts) => ipcRenderer.invoke('sunday:debug:launch', cwd, program, args, opts),

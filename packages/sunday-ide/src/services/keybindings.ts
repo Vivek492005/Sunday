@@ -47,6 +47,7 @@ export const KEYBINDINGS: readonly Keybinding[] = [
   { action: 'run.buildTask', keys: 'Ctrl+Shift+B', title: 'Run build task' },
   { action: 'run.debug', keys: 'F5', title: 'Start debugging' },
   { action: 'run.noDebug', keys: 'Ctrl+F5', title: 'Run without debugging' },
+  { action: 'run.file', keys: 'Ctrl+Alt+N', title: 'Run file (compile and run in a terminal)' },
   // Monaco's own keys: listed for discovery, handled by the editor.
   { action: 'edit.undo', keys: 'Ctrl+Z', title: 'Undo', editorOwned: true },
   { action: 'edit.redo', keys: 'Ctrl+Y', title: 'Redo', editorOwned: true },

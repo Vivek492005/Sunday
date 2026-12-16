@@ -121,6 +121,7 @@ export function TitleBar() {
     Run: [
       act('Start Debugging', 'run.debug'),
       act('Run Without Debugging', 'run.noDebug'),
+      act('Run File', 'run.file'),
       sep,
       act('Run Build Task', 'run.buildTask'),
       act('Run Task…', 'run.task'),

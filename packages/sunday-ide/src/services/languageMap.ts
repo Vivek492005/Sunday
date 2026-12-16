@@ -49,18 +49,79 @@ const EXTENSION_LANGUAGE: Record<string, string> = {
   vue: 'vue',
   svelte: 'svelte',
   dockerfile: 'dockerfile',
+  // More languages Monaco highlights (each needs its own server for smarts).
+  hh: 'cpp',
+  hxx: 'cpp',
+  'c++': 'cpp',
+  ino: 'cpp',
+  m: 'objective-c',
+  mm: 'objective-c',
+  kts: 'kotlin',
+  scala: 'scala',
+  sc: 'scala',
+  dart: 'dart',
+  lua: 'lua',
+  r: 'r',
+  pl: 'perl',
+  pm: 'perl',
+  ex: 'elixir',
+  exs: 'elixir',
+  fs: 'fsharp',
+  fsx: 'fsharp',
+  clj: 'clojure',
+  cljs: 'clojure',
+  jl: 'julia',
+  ps1: 'powershell',
+  psm1: 'powershell',
+  bat: 'bat',
+  cmd: 'bat',
+  ini: 'ini',
+  cfg: 'ini',
+  conf: 'ini',
+  properties: 'ini',
+  proto: 'proto',
+  sol: 'sol',
+  tf: 'hcl',
+  hcl: 'hcl',
+  hbs: 'handlebars',
+  pug: 'pug',
+  twig: 'twig',
+  coffee: 'coffeescript',
+  cshtml: 'razor',
+  vb: 'vb',
+  pas: 'pascal',
+  mdx: 'mdx',
+  rst: 'restructuredtext',
+  wgsl: 'wgsl',
+  svg: 'xml',
+  xaml: 'xml',
+  csproj: 'xml',
+  plist: 'xml',
+  mk: 'makefile',
 };
 
 const FILENAME_LANGUAGE: Record<string, string> = {
   dockerfile: 'dockerfile',
   makefile: 'makefile',
   gemfile: 'ruby',
+  gnumakefile: 'makefile',
+  rakefile: 'ruby',
+  '.bashrc': 'shell',
+  '.zshrc': 'shell',
+  '.env': 'ini',
 };
+
+/** Every language id this map can return (for tests and highlighting setup). */
+export function knownLanguageIds(): string[] {
+  return [...new Set([...Object.values(EXTENSION_LANGUAGE), ...Object.values(FILENAME_LANGUAGE)])];
+}
 
 export function languageForFile(fileName: string): string {
   const lower = fileName.toLowerCase();
   const byName = FILENAME_LANGUAGE[lower];
   if (byName) return byName;
+  if (lower.startsWith('.env.')) return 'ini';
+  if (lower.startsWith('dockerfile.')) return 'dockerfile';
   const dot = lower.lastIndexOf('.');
   if (dot === -1) return 'plaintext';
   const ext = lower.slice(dot + 1);
@@ -96,6 +157,20 @@ export function badgeForFile(fileName: string): string {
     toml: 'TML',
     sql: 'SQL',
     dockerfile: 'DK',
+    'objective-c': 'OC',
+    scala: 'SC',
+    dart: 'DT',
+    lua: 'LUA',
+    r: 'R',
+    perl: 'PL',
+    elixir: 'EX',
+    fsharp: 'F#',
+    powershell: 'PS',
+    bat: 'BAT',
+    vue: 'VUE',
+    svelte: 'SV',
+    makefile: 'MK',
+    graphql: 'GQL',
   };
   return map[lang] ?? '···';
 }

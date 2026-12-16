@@ -41,7 +41,27 @@ const results = [];
 const record = (name, pass, detail = '') => {
   results.push({ name, pass: !!pass, detail });
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+  // SUNDAY_FC_SHOTS=<folder>: a screenshot of the window at each failure.
+  let live = null;
+  try {
+    live = page; // `page` is declared below; a check before it connects has no window to show
+  } catch {
+    /* not connected yet */
+  }
+  if (!pass && process.env.SUNDAY_FC_SHOTS && live) {
+    const file = join(process.env.SUNDAY_FC_SHOTS, `${results.length}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 50)}.png`);
+    shots.push(
+      live
+        .send('Page.captureScreenshot', { format: 'png' })
+        .then((m) => {
+          const data = m?.result?.data;
+          if (data) writeFileSync(file, Buffer.from(data, 'base64'));
+        })
+        .catch(() => undefined),
+    );
+  }
 };
+const shots = [];
 
 // ---------------------------------------------------------------- fixtures
 const ws = mkdtempSync(join(tmpdir(), 'sunday-fc-ws-'));
@@ -63,6 +83,7 @@ writeFileSync(
 );
 writeFileSync(join(ws, 'src', 'other.ts'), "import { shout } from './lib';\nexport const quiet = shout('x', 1);\n");
 writeFileSync(join(ws, 'main.go'), 'package main\n\nfunc main() {}\n');
+writeFileSync(join(ws, 'site.css'), 'body {\n  margin: 0;\n}\n.card {\n  color red;\n}\n');
 writeFileSync(join(ws, 'calc.py'), 'def add(a: int, b: int) -> int:\n    return a + b\n\nlabel: str = add(1, 2)\n');
 writeFileSync(
   join(ws, 'calc.js'),
@@ -109,6 +130,9 @@ writeFileSync(join(ws, 'notes.md'), 'first version\n');
 writeFileSync(join(ws, 'open-me.txt'), 'opened through File > Open File\n');
 // Late reveal: the line is asked for before the file is open.
 writeFileSync(join(ws, 'late-reveal.txt'), 'one\ntwo\nthree LATE_LINE\nfour\nfive\n');
+// Run File: a C program (compiled), a Python program that reads input.
+writeFileSync(join(ws, 'hello_run.c'), '#include <stdio.h>\nint main(void) { printf("HELLO_FROM_C %d\\n", 3 + 4); return 0; }\n');
+writeFileSync(join(ws, 'ask.py'), 'n = input("number? ")\nprint("GOT", int(n) * 2)\n');
 writeFileSync(join(ws, 'CLAUDE.md'), '# Project rules\n\n- Prefer small functions.\n');
 const git = (...args) =>
   execFileSync('git', ['-c', 'user.name=feature-check', '-c', 'user.email=fc@example.invalid', ...args], {
@@ -615,6 +639,17 @@ try {
     goHover.ok && goHover.last.includes('FAKE_LS_DIAG'),
     goHover.ok ? (goHover.last.includes('FAKE_LS_DIAG') ? '' : `hover without the server diagnostic: ${goHover.last.slice(0, 200)}`) : goHover.last,
   );
+  const lspItem = `(() => { const b = document.querySelector('.sb-lsp'); return b ? b.dataset.state + '|' + b.textContent : 'none'; })()`;
+  const goStatus = await waitFor(`(${lspItem}) === 'server|{ } gopls'`, 8000);
+  record('the status bar names the language server of the open file', goStatus, goStatus ? '' : String(await evaluate(lspItem)));
+
+  // 5d. CSS: VS Code's CSS server, shipped with Sunday. One error, shown once (Monaco's own CSS check is off).
+  await clickText('.sunday-tree-row', 'site.css');
+  await waitFor(`(() => { const l = document.querySelector('.monaco-editor .view-lines'); return !!l && l.textContent.includes('.card'); })()`, 12000);
+  const cssStatus = await waitFor(`(${lspItem}) === 'server|{ } CSS server'`, 15000);
+  const cssHover = await hoverErrorUntil('colon expected', 30000);
+  const cssOnce = cssHover.ok && cssHover.last.split('colon expected').length === 2;
+  record("CSS errors come from VS Code's CSS server, shown once", cssStatus && cssOnce, JSON.stringify({ status: await evaluate(lspItem), hover: cssHover.last.slice(0, 200) }));
 
   // 6. Search across files
   await clickRail('Search');
@@ -995,7 +1030,14 @@ try {
     const pickInput = `document.querySelector('.sunday-quick-pick input')`;
     const focusInfo = `(() => { const a = document.activeElement; return { active: a ? a.tagName + '.' + String(a.className).slice(0, 60) : null, pick: !!document.querySelector('.sunday-quick-pick'), editors: document.querySelectorAll('.monaco-editor').length, tab: (document.querySelector('.sunday-tab.active') || {}).textContent }; })()`;
     const typeEditor = async (text) => {
-      await clickAt('.monaco-editor .view-lines');
+      // A click during a tab switch (right after Save As) can be lost while the
+      // editor swaps its model: wait until the keyboard is really in the editor.
+      const inEditor = `!!document.activeElement && !!document.activeElement.closest('.monaco-editor')`;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await clickAt('.monaco-editor .view-lines');
+        if (await waitFor(inEditor, 1500)) break;
+        console.log(`NOTE  typeEditor: click ${attempt} left focus on ${JSON.stringify(await evaluate(focusInfo))}`);
+      }
       await key('End', 'End', 35, CTRL);
       await page.send('Input.insertText', { text });
       const firstLine = text.split('\n').filter(Boolean)[0];
@@ -1102,6 +1144,58 @@ try {
     await sleep(300);
     record('File > Auto Save saves after typing, and the menu shows it is on', autoSaved && checkedShown, JSON.stringify({ autoSaved, checkedShown }));
 
+    // Run File (Ctrl+Alt+N): compile and run with the installed toolchain in a new terminal.
+    {
+      const ALT = 1;
+      // What the terminal tabs show: the shells, and notices above them.
+      const termText = `[...document.querySelectorAll('.xterm-rows, .sunday-term-notice')].map((r) => r.textContent || '').join('\\n')`;
+      // An earlier check left another side bar open: files are opened from the Explorer.
+      await clickRail('Explorer');
+      await waitFor(`!!document.querySelector('.sunday-tree-row')`, 5000);
+      const runFile = async (name) => {
+        await clickText('.sunday-tree-row', name);
+        if (!(await waitFor(`(${activeTab}).includes(${JSON.stringify(name)})`, 8000))) console.log(`NOTE  Run File: ${name} did not become the active tab (${await evaluate(activeTab)})`);
+        await key('n', 'KeyN', 78, CTRL | ALT);
+      };
+      const onPath = (bin) => (process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').some((d) =>
+        ['', '.exe', '.cmd'].some((x) => d && existsSync(join(d, bin + x)) && !/WindowsApps/i.test(d)));
+      if (onPath('gcc') || onPath('clang')) {
+        await runFile('hello_run.c');
+        const ranC = await waitFor(`(() => { const t = [...document.querySelectorAll('.sunday-panel-tab, [role="tab"]')].some((e) => (e.textContent || '').includes('Run: hello_run.c'));
+          return t && (${termText}).includes('HELLO_FROM_C 7'); })()`, 60000);
+        record('Run File compiles and runs a C program in a new terminal', ranC, ranC ? '' : String(await evaluate(termText)).slice(-300));
+      } else console.log('NOTE  Run File C check skipped: no gcc or clang on PATH');
+      if (onPath('python') || onPath('python3') || onPath('py')) {
+        await runFile('ask.py');
+        const asked = await waitFor(`(${termText}).includes('number?')`, 30000);
+        // Type the answer into the terminal like a user: the program reads it.
+        await evaluate(`(() => { const tas = document.querySelectorAll('.xterm-helper-textarea'); tas[tas.length - 1]?.focus(); })()`);
+        await page.send('Input.insertText', { text: '21' });
+        await key('Enter', 'Enter', 13, 0, '\r');
+        const answered = asked && (await waitFor(`(${termText}).includes('GOT 42')`, 15000));
+        record('Run File runs Python and the program reads what is typed', answered, answered ? '' : String(await evaluate(termText)).slice(-300));
+      } else console.log('NOTE  Run File Python check skipped: no python on PATH');
+      // Go is not installed in the check's PATH (only a stand-in gopls): Sunday says what to install.
+      if (!onPath('go')) {
+        await runFile('main.go');
+        const hint = await waitFor(`(${termText}).includes('No go found on PATH')`, 15000);
+        record('Run File explains how to install a missing toolchain', hint, hint ? '' : String(await evaluate(termText)).slice(-300));
+      }
+      // C with no clangd installed: the status bar says so, and a click shows how to install it.
+      if (!onPath('clangd')) {
+        await clickText('.sunday-tree-row', 'hello_run.c');
+        await waitFor(`(${activeTab}).includes('hello_run.c')`, 8000);
+        const lspItem = `(() => { const b = document.querySelector('.sb-lsp'); return b ? b.dataset.state + '|' + b.textContent : 'none'; })()`;
+        const warned = await waitFor(`(${lspItem}) === 'missing|⚠ No clangd'`, 10000);
+        if (warned) await clickAt('.sb-lsp');
+        const want = process.platform === 'win32' ? 'winget install LLVM.LLVM' : process.platform === 'darwin' ? 'brew install llvm' : 'sudo apt install clangd';
+        const shown = warned && (await waitFor(`(() => { const t = [...document.querySelectorAll('.sunday-panel-tab, [role="tab"]')].some((e) => (e.textContent || '').includes('Install clangd')); return t && (${termText}).includes(${JSON.stringify(want)}); })()`, 10000));
+        record('a C file with no clangd says so, and a click shows the install command', !!shown, shown ? '' : `${await evaluate(lspItem)} | ${String(await evaluate(termText)).slice(-200)}`);
+      }
+      // Back to the editor for the checks below.
+      await clickAt('.monaco-editor .view-lines');
+    }
+
     // Ctrl+N with a folder open: a new-file box in the Explorer
     console.log('before Ctrl+N', JSON.stringify(await evaluate(focusInfo)));
     await key('n', 'KeyN', 78, CTRL);
@@ -1194,6 +1288,7 @@ try {
   if (lspWarnings.length) console.log(`\n--- language-server log ---\n${lspWarnings.join('\n')}`);
   if (results.some((r) => !r.pass)) console.log(`\n--- app output (last 4 KB) ---\n${appLog}`);
   const passed = results.filter((r) => r.pass).length;
+  await Promise.all(shots);
   console.log(`\n${passed}/${results.length} checks passed`);
   process.exit(exitCode);
 }

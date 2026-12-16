@@ -55,7 +55,10 @@ export function evalTaskIds(src = read('packages/eval/src/tasks.ts')) {
 export function featureCheckNames(src = read('packages/sunday-ide/scripts/feature-check.mjs')) {
   // The formatter may wrap the name onto the next line: record(\n  'name', ...).
   // 'harness' records a setup failure, not a feature, so it is never evidence.
-  return new Set([...src.matchAll(/record\(\s*'([^']+)'/g)].map((m) => m[1]).filter((n) => n !== 'harness'));
+  // Names may be single- or double-quoted (double when the name has an apostrophe).
+  return new Set(
+    [...src.matchAll(/record\(\s*(?:'([^']+)'|"([^"]+)")/g)].map((m) => m[1] ?? m[2]).filter((n) => n !== 'harness'),
+  );
 }
 
 /** Settings the VS Code extension declares, with their defaults. */

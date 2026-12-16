@@ -7,6 +7,8 @@
  *   Unlike Monaco's in-browser worker it reads the whole project:
  *   tsconfig.json, files that are not open, and types in node_modules.
  * - Python: Pyright, the open-source core of VS Code's Pylance.
+ * - HTML, CSS/SCSS/Less and JSON: VS Code's own language servers, as packaged
+ *   by the community `vscode-langservers-extracted` (MIT, code from VS Code).
  *
  * Servers run on Electron's own Node (ELECTRON_RUN_AS_NODE=1), so users need
  * no separate Node or Python tooling. The renderer only names a server key;
@@ -15,15 +17,23 @@
  */
 import path from 'node:path';
 
+export type BuiltinServerKey = 'typescript' | 'python' | 'html' | 'css' | 'json';
+
 export interface BuiltinServerSpec {
   /** Stable key; also the LSP process key (prefixed with "builtin:"). */
-  key: 'typescript' | 'python';
+  key: BuiltinServerKey;
   /** Monaco language ids this server answers for. */
   languages: string[];
   /** npm package that contains the server entry script. */
   pkg: string;
   /** Entry script, relative to the package folder. */
   entry: string;
+  /**
+   * A single-file build of the server, relative to dist-electron (made by
+   * scripts/build-electron.mjs). Used when present: the packaged app cannot
+   * resolve a server's own dependencies from outside app.asar.
+   */
+  bundle?: string;
   args: string[];
 }
 
@@ -40,6 +50,30 @@ export const BUILTIN_SERVERS: readonly BuiltinServerSpec[] = [
     languages: ['python'],
     pkg: 'pyright',
     entry: 'langserver.index.js',
+    args: ['--stdio'],
+  },
+  {
+    key: 'html',
+    languages: ['html'],
+    pkg: 'vscode-langservers-extracted',
+    entry: 'bin/vscode-html-language-server',
+    bundle: 'lsp/html-server.cjs',
+    args: ['--stdio'],
+  },
+  {
+    key: 'css',
+    languages: ['css', 'scss', 'less'],
+    pkg: 'vscode-langservers-extracted',
+    entry: 'bin/vscode-css-language-server',
+    bundle: 'lsp/css-server.cjs',
+    args: ['--stdio'],
+  },
+  {
+    key: 'json',
+    languages: ['json'],
+    pkg: 'vscode-langservers-extracted',
+    entry: 'bin/vscode-json-language-server',
+    bundle: 'lsp/json-server.cjs',
     args: ['--stdio'],
   },
 ];
@@ -92,6 +126,8 @@ export interface ResolveDeps {
   /** The Electron (or Node) binary that runs the server script. */
   execPath: string;
   exists: (p: string) => boolean;
+  /** Folder of the built main process (dist-electron), where bundles live. */
+  bundleDir?: string;
 }
 
 /**
@@ -102,14 +138,20 @@ export function resolveBuiltinLaunch(
   spec: BuiltinServerSpec,
   deps: ResolveDeps,
 ): { ok: true; launch: BuiltinLaunch } | { ok: false; error: string } {
-  let dir: string;
-  try {
-    dir = unpackedPath(deps.packageDir(spec.pkg));
-  } catch {
-    return { ok: false, error: `built-in ${spec.key} server is not installed (${spec.pkg})` };
+  const bundled = spec.bundle && deps.bundleDir ? unpackedPath(path.join(deps.bundleDir, spec.bundle)) : null;
+  let script: string;
+  if (bundled && deps.exists(bundled)) {
+    script = bundled;
+  } else {
+    let dir: string;
+    try {
+      dir = unpackedPath(deps.packageDir(spec.pkg));
+    } catch {
+      return { ok: false, error: `built-in ${spec.key} server is not installed (${spec.pkg})` };
+    }
+    script = path.join(dir, spec.entry);
+    if (!deps.exists(script)) return { ok: false, error: `built-in ${spec.key} server entry missing: ${script}` };
   }
-  const script = path.join(dir, spec.entry);
-  if (!deps.exists(script)) return { ok: false, error: `built-in ${spec.key} server entry missing: ${script}` };
 
   const initializationOptions: Record<string, unknown> = {};
   if (spec.key === 'typescript') {
@@ -128,6 +170,10 @@ export function resolveBuiltinLaunch(
     // imported name only in this file, by writing `import { old as new }`.
     initializationOptions.preferences = { providePrefixAndSuffixTextForRename: false };
   }
+  // VS Code's HTML/CSS/JSON servers offer Format Document only when asked to;
+  // the HTML one also answers for <style> and <script> blocks inside a page.
+  if (spec.key === 'html' || spec.key === 'css' || spec.key === 'json') initializationOptions.provideFormatter = true;
+  if (spec.key === 'html') initializationOptions.embeddedLanguages = { css: true, javascript: true };
   return {
     ok: true,
     launch: {

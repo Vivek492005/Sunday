@@ -10,6 +10,7 @@ import cssWorker from 'monaco-editor/language/css/css.worker?worker';
 import htmlWorker from 'monaco-editor/language/html/html.worker?worker';
 import tsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
 import { THEMES, buildTheme } from '../theme/themes';
+import { registerExtraLanguages } from './extraLanguages';
 
 self.MonacoEnvironment = {
   getWorker(_: unknown, label: string) {
@@ -42,6 +43,7 @@ let languageConfigured = false;
 export function ensureLanguageServices(): void {
   if (languageConfigured) return;
   languageConfigured = true;
+  registerExtraLanguages(monaco);
 
   // Monaco 0.55+ moved the TypeScript API from monaco.languages.typescript to
   // the top-level monaco.typescript namespace, which no longer exports the
@@ -107,6 +109,35 @@ export function ensureLanguageServices(): void {
   if (owned.includes('typescript')) ts.typescriptDefaults.setModeConfiguration(withoutProviders);
   if (owned.includes('javascript')) ts.javascriptDefaults.setModeConfiguration(withoutProviders);
 
+  // HTML, CSS and JSON: VS Code's servers answer these; Monaco keeps colours,
+  // folding and selection ranges (the client does not ask servers for them).
+  const serverAnswers = {
+    completionItems: false,
+    hovers: false,
+    documentSymbols: true,
+    definitions: false,
+    references: false,
+    documentHighlights: true,
+    rename: false,
+    colors: true,
+    foldingRanges: true,
+    diagnostics: true, // switched off at runtime once the server is ready
+    selectionRanges: true,
+    documentFormattingEdits: false,
+    documentRangeFormattingEdits: false,
+    links: true,
+    tokens: true,
+  };
+  type ModeTarget = { setModeConfiguration(c: typeof serverAnswers): void } | undefined;
+  const modeTargets: Record<string, ModeTarget> = {
+    html: monaco.html?.htmlDefaults as unknown as ModeTarget,
+    css: monaco.css?.cssDefaults as unknown as ModeTarget,
+    scss: monaco.css?.scssDefaults as unknown as ModeTarget,
+    less: monaco.css?.lessDefaults as unknown as ModeTarget,
+    json: monaco.json?.jsonDefaults as unknown as ModeTarget,
+  };
+  for (const lang of owned) modeTargets[lang]?.setModeConfiguration(serverAnswers);
+
   // JSON: allow comments + trailing commas off by default; keep validation on.
   monaco.json.jsonDefaults.setDiagnosticsOptions({
     validate: true,
@@ -141,6 +172,31 @@ export function setMonacoTypeScriptDiagnostics(enabled: boolean): void {
       monaco.editor.setModelMarkers(model, 'typescript', []);
       monaco.editor.setModelMarkers(model, 'javascript', []);
     }
+  }
+}
+
+/**
+ * Monaco's own CSS/SCSS/Less or JSON errors on or off, like the TypeScript
+ * switch above: off once VS Code's server for them is ready, on if it stops.
+ */
+export function setMonacoBuiltinDiagnostics(builtinKey: string, enabled: boolean): void {
+  if (builtinKey === 'typescript') {
+    setMonacoTypeScriptDiagnostics(enabled);
+    return;
+  }
+  if (builtinKey === 'css') {
+    for (const d of [monaco.css.cssDefaults, monaco.css.scssDefaults, monaco.css.lessDefaults]) {
+      d.setOptions({ ...d.options, validate: enabled });
+    }
+  } else if (builtinKey === 'json') {
+    const d = monaco.json.jsonDefaults;
+    d.setDiagnosticsOptions({ ...d.diagnosticsOptions, validate: enabled });
+  } else {
+    return;
+  }
+  if (!enabled) {
+    const owners = builtinKey === 'css' ? ['css', 'scss', 'less'] : ['json'];
+    for (const model of monaco.editor.getModels()) for (const o of owners) monaco.editor.setModelMarkers(model, o, []);
   }
 }
 

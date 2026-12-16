@@ -131,13 +131,16 @@ class TestClient {
   }
 }
 
-function start(key: 'typescript' | 'python', root: string): { client: TestClient; init: Record<string, unknown> } {
+function start(key: 'typescript' | 'python' | 'html' | 'css' | 'json', root: string): { client: TestClient; init: Record<string, unknown> } {
   const res = resolveBuiltinLaunch(builtinServerByKey(key)!, {
     packageDir: (pkg) => findPackageDir(pkg, (p) => req.resolve.paths(p) ?? [], existsSync),
     execPath: process.execPath,
     exists: existsSync,
+    // SUNDAY_TEST_LSP_BUNDLES=1: the single-file builds the app ships (after a build).
+    bundleDir: process.env.SUNDAY_TEST_LSP_BUNDLES === '1' ? fileURLToPath(new URL('../dist-electron', import.meta.url)) : undefined,
   });
   if (!res.ok) throw new Error(res.error);
+  if (process.env.SUNDAY_TEST_LSP_BUNDLES === '1' && ['html', 'css', 'json'].includes(key)) expect(res.launch.args[0]).toMatch(/dist-electron[\\/]lsp[\\/]/);
   const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, root, res.launch.env);
   if (!started.ok) throw new Error(started.error);
   return { client: new TestClient(`builtin:${key}`, root), init: res.launch.initializationOptions };
@@ -328,4 +331,60 @@ describe('editing features, Python (Pyright)', () => {
     expect(readFileSync(path.join(root, 'util.py'), 'utf8')).toContain('def plus(a: int, b: int)');
     expect(readFileSync(appFile, 'utf8')).toBe('from util import plus\n\ntotal = plus(1, 2)\n');
   }, 120_000);
+});
+
+describe("VS Code's HTML, CSS and JSON servers (vscode-langservers-extracted)", () => {
+  it('CSS: reports an unknown property and completes property names', async () => {
+    const css = '.a {\n  colr: red;\n  margin: 0;\n}\n';
+    const root = project({ 'style.css': css });
+    const { client, init } = start('css', root);
+    const caps = (await initialize(client, root, init)).capabilities;
+    expect(caps.completionProvider).toBeTruthy();
+    expect(caps.documentFormattingProvider).toBeTruthy();
+    const uri = await client.open(path.join(root, 'style.css'), 'css', css);
+    const diags = await client.diagnosticsMatching(uri, (d) => d.some((x) => /colr/.test(x.message)));
+    expect(diags.find((x) => /colr/.test(x.message))?.range.start.line).toBe(1);
+    const done = await client.request('textDocument/completion', { textDocument: { uri }, position: { line: 2, character: 4 } });
+    const items = (Array.isArray(done.result) ? done.result : (done.result as { items?: unknown[] })?.items ?? []) as { label: string }[];
+    expect(items.map((i) => i.label)).toContain('margin');
+  }, 60_000);
+
+  it('SCSS and Less go to the same CSS server', async () => {
+    const scss = '$c: red;\n.a { color: $c; }\n';
+    const root = project({ 'a.scss': scss });
+    const { client, init } = start('css', root);
+    await initialize(client, root, init);
+    const uri = await client.open(path.join(root, 'a.scss'), 'scss', scss);
+    const [d] = await client.diagnosticsFor([uri]);
+    expect(d).toEqual([]); // valid SCSS is not flagged as broken CSS
+  }, 60_000);
+
+  it('JSON: reports a syntax error at the right line and formats the document', async () => {
+    const json = '{\n  "a": 1,\n  "b": \n}\n';
+    const root = project({ 'data.json': json });
+    const { client, init } = start('json', root);
+    await initialize(client, root, init);
+    const uri = await client.open(path.join(root, 'data.json'), 'json', json);
+    const diags = await client.diagnosticsMatching(uri, (d) => d.length > 0);
+    expect(diags[0]?.range.start.line).toBeGreaterThanOrEqual(2);
+    const ugly = '{"x":[1,2],"y":{"z":true}}';
+    const uglyUri = await client.open(path.join(root, 'ugly.json'), 'json', ugly);
+    const fmt = await client.request('textDocument/formatting', { textDocument: { uri: uglyUri }, options: { tabSize: 2, insertSpaces: true } });
+    const edits = fmt.result as { newText: string; range: { start: { line: number; character: number }; end: { line: number; character: number } } }[];
+    expect(applyTextEdits(ugly, edits)).toBe('{\n  "x": [\n    1,\n    2\n  ],\n  "y": {\n    "z": true\n  }\n}');
+  }, 60_000);
+
+  it('HTML: completes tags, and CSS inside a <style> block', async () => {
+    const html = '<!DOCTYPE html>\n<html>\n<head><style>body { marg }</style></head>\n<body>\n<di\n</body>\n</html>\n';
+    const root = project({ 'index.html': html });
+    const { client, init } = start('html', root);
+    await initialize(client, root, init);
+    const uri = await client.open(path.join(root, 'index.html'), 'html', html);
+    const labels = async (line: number, character: number) => {
+      const r = await client.request('textDocument/completion', { textDocument: { uri }, position: { line, character } });
+      return ((Array.isArray(r.result) ? r.result : (r.result as { items?: unknown[] })?.items ?? []) as { label: string }[]).map((i) => i.label);
+    };
+    expect(await labels(4, 3)).toContain('div');
+    expect(await labels(2, 24)).toContain('margin');
+  }, 60_000);
 });

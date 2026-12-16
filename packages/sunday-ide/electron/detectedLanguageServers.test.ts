@@ -5,8 +5,10 @@ import {
   detectableServerByKey,
   detectableServerForLanguage,
   findOnPath,
+  installHintFor,
   launchFor,
 } from './detectedLanguageServers.js';
+import { knownLanguageIds } from '../src/services/languageMap.js';
 import { BUILTIN_SERVERS } from './builtinLanguageServers.js';
 
 const files = (...list: string[]) => (p: string) => list.includes(p);
@@ -85,5 +87,34 @@ describe('the table', () => {
   it('covers both C and C++ with clangd', () => {
     expect(detectableServerForLanguage('c')?.key).toBe('clangd');
     expect(detectableServerForLanguage('cpp')?.key).toBe('clangd');
+  });
+
+  it('only names languages the editor can open', () => {
+    const known = new Set(knownLanguageIds());
+    const unknown = DETECTABLE_SERVERS.flatMap((s) => s.languages).filter((l) => !known.has(l));
+    expect(unknown).toEqual([]);
+  });
+
+  it('has a server for each major language without a built-in one', () => {
+    for (const lang of ['c', 'cpp', 'java', 'csharp', 'go', 'rust', 'kotlin', 'php', 'ruby', 'swift', 'vue', 'svelte', 'dart', 'lua', 'scala']) {
+      expect(detectableServerForLanguage(lang), lang).toBeDefined();
+    }
+  });
+
+  it('says how to install every server, per OS', () => {
+    const clangd = detectableServerByKey('clangd')!;
+    expect(installHintFor(clangd, 'win32')).toBe('winget install LLVM.LLVM');
+    expect(installHintFor(clangd, 'linux')).toBe('sudo apt install clangd');
+    const java = detectableServerByKey('java')!;
+    expect(installHintFor(java, 'darwin')).toBe('brew install jdtls');
+    expect(installHintFor(java, 'win32')).toContain('eclipse.jdt.ls');
+    for (const s of DETECTABLE_SERVERS) for (const os of ['win32', 'darwin', 'linux'] as const) {
+      expect(installHintFor(s, os), `${s.key} ${os}`).not.toContain('put it on PATH');
+    }
+  });
+
+  it('starts the Dart server through the dart program', () => {
+    const r = detectServer(detectableServerByKey('dart')!, { path: '/sdk/bin', platform: 'linux', isFile: (p) => p === '/sdk/bin/dart' });
+    expect(r.found && r.launch).toEqual({ command: '/sdk/bin/dart', args: ['language-server'] });
   });
 });

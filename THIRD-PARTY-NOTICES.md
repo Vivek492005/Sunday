@@ -18,6 +18,11 @@ toolchain. Each keeps its own license; none of them is modified.
 | `@vscode/ripgrep` | 1.18.0 | MIT, Microsoft | Packages the ripgrep 15 binary for search |
 | ripgrep | 15.0.0 | MIT or Unlicense, Andrew Gallant | The search engine itself (https://github.com/BurntSushi/ripgrep) |
 | `@parcel/watcher` | 2.6.0 | MIT | Recursive file watching |
+| `vscode-langservers-extracted` | 4.10.0 | MIT, community-packaged by hrsh7th from VS Code source | HTML, CSS/SCSS/Less and JSON language servers (bundled with esbuild into `dist-electron/lsp/`) |
+| `vscode-css-languageservice`, `vscode-html-languageservice`, `vscode-json-languageservice`, `vscode-languageserver`, `vscode-jsonrpc`, `jsonc-parser`, `request-light`, `vscode-uri` | per lockfile | MIT, Microsoft | Used inside those servers |
+| `node-html-parser`, `he`, `dom-serializer`, `picomatch`, `core-js`, `regenerator-runtime` | per lockfile | MIT | Used inside those servers |
+| `css-select`, `css-what`, `domutils`, `domhandler`, `domelementtype`, `entities`, `nth-check` | per lockfile | BSD-2-Clause | Used inside those servers |
+| `boolbase` | 1.0.0 | ISC | Used inside those servers |
 
 The full license texts ship inside each package (`LICENSE` in its folder
 under `node_modules`, or under `vendor/js-debug/` for js-debug).

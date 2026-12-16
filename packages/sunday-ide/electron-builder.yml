@@ -34,6 +34,8 @@ asarUnpack:
   - "**/node_modules/typescript/**"
   - "**/node_modules/typescript-language-server/**"
   - "**/node_modules/pyright/**"
+  # VS Code's HTML/CSS/JSON servers, bundled by scripts/build-electron.mjs.
+  - "dist-electron/lsp/**"
   # Native binaries cannot run from inside app.asar.
   - "**/node_modules/@vscode/ripgrep*/**"
   - "**/node_modules/@parcel/watcher*/**"

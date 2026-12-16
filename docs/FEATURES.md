@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 13 · Tested 35 · Experimental 4 · Partial 1
+**Counts:** Beta 14 · Tested 35 · Experimental 4 · Partial 1
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -32,30 +32,43 @@ Standalone Electron, React and Monaco editor with explorer, search, source contr
 - **Gaps:**
   - The agent mode picker has no effect: realAgentSend drops the mode before chat/send.
 
-### Built-in language servers (TypeScript, Python)
+### Built-in language servers (TypeScript, Python, HTML, CSS, JSON)
 
-Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server) and Pyright and starts them with no setup: whole-project errors, completion, hover, go-to-definition, find references, rename across files (including files that are not open), signature help and quick fixes for TypeScript/JavaScript and Python, plus TypeScript/JavaScript formatting. A server set in lspServers takes precedence.
+Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server), Pyright, and VS Code's HTML, CSS (also SCSS and Less) and JSON servers (from vscode-langservers-extracted 4.10.0, bundled with esbuild) and starts them with no setup: whole-project errors, completion, hover, go-to-definition, find references, rename across files (including files that are not open), signature help and quick fixes for TypeScript/JavaScript and Python, plus TypeScript/JavaScript formatting. A server set in lspServers takes precedence. For HTML/CSS/JSON the servers give errors, completion, hover and formatting; Monaco keeps colours, folding and symbols.
 
 - **Package:** `packages/sunday-ide`
 - **Tests:** [lspProtocol.test.ts](../packages/sunday-ide/src/services/lspProtocol.test.ts), [builtinLanguageServers.test.ts](../packages/sunday-ide/electron/builtinLanguageServers.test.ts), [builtinLanguageServers.live.test.ts](../packages/sunday-ide/electron/builtinLanguageServers.live.test.ts), [after-pack.test.ts](../packages/sunday-ide/scripts/after-pack.test.ts), [lspConvert.test.ts](../packages/sunday-ide/src/services/lspConvert.test.ts), [ideStore.test.ts](../packages/sunday-ide/src/state/ideStore.test.ts)
-- **IDE feature-check:** "TypeScript errors come from the whole project (built-in tsserver)", "Python type errors from the built-in Pyright", "typing reaches tsserver: a new type error appears", "completion from tsserver shows the right kind icon", "F12 goes to the definition in another file", "signature help shows the active parameter", "quick fix (Ctrl+.) applies the fix from the server", "Shift+Alt+F formats the document", "Shift+F12 lists references, also in files that are not open", "F2 renames across files; unopened files become unsaved tabs", "Save All writes every renamed file"
+- **IDE feature-check:** "TypeScript errors come from the whole project (built-in tsserver)", "Python type errors from the built-in Pyright", "typing reaches tsserver: a new type error appears", "completion from tsserver shows the right kind icon", "F12 goes to the definition in another file", "signature help shows the active parameter", "quick fix (Ctrl+.) applies the fix from the server", "Shift+Alt+F formats the document", "Shift+F12 lists references, also in files that are not open", "F2 renames across files; unopened files become unsaved tabs", "Save All writes every renamed file", "CSS errors come from VS Code's CSS server, shown once"
 - **Gaps:**
   - Python has no formatter: Pyright does not format code, and Sunday does not ship Black or Ruff. Pyright offers few quick fixes.
   - A rename that creates, moves or deletes files (for example renaming a module) is refused with a message; only text edits are applied.
   - Monaco reads which languages a server owns once at startup, so switching builtinLanguageServers off brings back Monaco's own single-file features only after a restart.
-  - Adds about 50 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, typescript-language-server under 1 MB).
+  - Adds about 54 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, HTML/CSS/JSON server bundles 3.7 MB, typescript-language-server under 1 MB).
+  - vscode-langservers-extracted is community-packaged (not by Microsoft) and its last release is from May 2024; the HTML/CSS/JSON servers inside it are that age.
 
 ### Language servers found on PATH (Rust, Go, C/C++, Java and more)
 
-When no server is configured or built in, Sunday looks on PATH for the server the language's own toolchain installs (rust-analyzer, gopls, clangd, jdtls, csharp-ls, kotlin-language-server, ruby-lsp, intelephense, sourcekit-lsp, bash-language-server, yaml-language-server, taplo, docker-langserver) and starts it with no settings. Only absolute PATH entries are searched, so an opened project cannot supply the program; npm-style .cmd shims run through cmd.exe with the path quoted. Setting: "Language servers on PATH".
+When no server is configured or built in, Sunday looks on PATH for the server the language's own toolchain installs (rust-analyzer, gopls, clangd, jdtls, csharp-ls, kotlin-language-server, ruby-lsp, intelephense, sourcekit-lsp, bash-language-server, yaml-language-server, taplo, docker-langserver, vue-language-server, svelteserver, lua-language-server, dart, metals, terraform-ls, elixir-ls, clojure-lsp) and starts it with no settings. Only absolute PATH entries are searched, so an opened project cannot supply the program; npm-style .cmd shims run through cmd.exe with the path quoted. Setting: "Language servers on PATH". The status bar names the server for the open file; when it is missing, a click shows the install command for this OS.
 
 - **Package:** `packages/sunday-ide`
-- **Tests:** [detectedLanguageServers.test.ts](../packages/sunday-ide/electron/detectedLanguageServers.test.ts)
-- **IDE feature-check:** "a language server on PATH (gopls) is found and started with no settings"
+- **Tests:** [detectedLanguageServers.test.ts](../packages/sunday-ide/electron/detectedLanguageServers.test.ts), [lspStatusText.test.ts](../packages/sunday-ide/src/services/lspStatusText.test.ts)
+- **IDE feature-check:** "a language server on PATH (gopls) is found and started with no settings", "the status bar names the language server of the open file", "a C file with no clangd says so, and a click shows the install command"
 - **Gaps:**
   - The real-app check uses a stand-in gopls; none of the real servers listed was run on this machine (none is installed here).
   - Monaco reads only which languages TS/JS servers own at startup, so for these languages Monaco's own basic features (word completion) still run next to the server.
   - A server that is found is remembered until restart; a server installed while Sunday runs is picked up for the next language opened.
+
+### Run File (Ctrl+Alt+N) for ~22 languages
+
+Runs the open file in a new terminal with the toolchain found on PATH: compiles and runs C, C++, Java, C#, Go, Rust and others, and runs Python, JavaScript/TypeScript, PHP, Ruby and other scripts; the program can read typed input. The command uses the full path of the tool, and Windows Store python shortcuts are skipped. When no toolchain is found, the terminal shows how to install one.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [runFile.test.ts](../packages/sunday-ide/electron/runFile.test.ts), [terminalRequests.test.ts](../packages/sunday-ide/src/components/Panel/terminalRequests.test.ts)
+- **IDE feature-check:** "Run File compiles and runs a C program in a new terminal", "Run File runs Python and the program reads what is typed", "Run File explains how to install a missing toolchain"
+- **Gaps:**
+  - Only C (gcc) and Python ran for real on this machine; the other languages are covered by unit tests of the command that would run.
+  - Single-file only: no project build systems (Maven, Gradle, Cargo, CMake); use a task for those.
+  - No arguments or run configuration per file.
 
 ### Colour themes and theme picker
 

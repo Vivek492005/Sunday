@@ -11,6 +11,7 @@ import { useIde } from '../../state/ideStore';
 import { Terminal } from './Terminal';
 import { ProblemsView, problemCounts, useProblems } from './ProblemsView';
 import { TasksView } from './TasksView';
+import { takeTerminalRequests } from './terminalRequests';
 import './panel.css';
 
 export type PanelView = 'terminal' | 'problems' | 'tasks';
@@ -25,6 +26,8 @@ export interface PanelProps {
 interface TermTab {
   id: string;
   label: string;
+  initialCommand?: string;
+  notice?: string;
 }
 
 interface PanelState {
@@ -85,6 +88,19 @@ export function Panel({ open, onClose, view = 'terminal', onView }: PanelProps) 
     window.addEventListener('sunday:terminal-new', onNew);
     return () => window.removeEventListener('sunday:terminal-new', onNew);
   }, []);
+
+  // Run File: a new terminal tab that types the run command (or shows why not).
+  // Requests made while the panel was still opening wait in terminalRequests.
+  useEffect(
+    () =>
+      takeTerminalRequests((d) => {
+        setPanel((p) => {
+          const tab = { ...makeTab(p.seq + 1), label: d.title, initialCommand: d.command, notice: d.notice };
+          return { tabs: [...p.tabs, tab], activeId: tab.id, seq: p.seq + 1 };
+        });
+      }),
+    [],
+  );
 
   const closeTab = (id: string): void => {
     setPanel((p) => {
@@ -218,7 +234,13 @@ export function Panel({ open, onClose, view = 'terminal', onView }: PanelProps) 
               className="sunday-panel-term"
               style={{ display: t.id === panel.activeId ? 'flex' : 'none' }}
             >
-              <Terminal id={t.id} cwd={cwd} active={t.id === panel.activeId && open && view === 'terminal'} />
+              <Terminal
+                id={t.id}
+                cwd={cwd}
+                active={t.id === panel.activeId && open && view === 'terminal'}
+                initialCommand={t.initialCommand}
+                notice={t.notice}
+              />
             </div>
           ))
         )}

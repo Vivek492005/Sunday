@@ -12,12 +12,26 @@ import { UpdatePill } from './Update/UpdateDialog';
 import { StreakPill, useStreakInfo } from './Streak/StreakPill';
 import { StreakReminder } from './Streak/StreakReminder';
 import { useSetting } from '../services/useSetting';
+import { LSP_STATUS_EVENT, lspStatusFor } from '../services/lspService';
+import { lspStatusView, missingServerNotice } from '../services/lspStatusText';
+
+/** Re-reads the language-server status whenever it may have changed. */
+function useLspStatus(language: string | undefined) {
+  const [, bump] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => {
+    window.addEventListener(LSP_STATUS_EVENT, bump);
+    return () => window.removeEventListener(LSP_STATUS_EVENT, bump);
+  }, []);
+  return language ? lspStatusFor(language) : ({ state: 'none' } as const);
+}
 
 export function StatusBar() {
   const { state, dispatch } = useIde();
   const activeFile = state.openFiles.find((f) => f.path === state.activePath);
   const streakInfo = useStreakInfo();
   const showStreak = useSetting('showStreak');
+  const lspStatus = useLspStatus(activeFile?.language);
+  const lspView = lspStatusView(lspStatus);
 
   const ev = (name: string, detail?: unknown) =>
     window.dispatchEvent(new CustomEvent(name, { detail }));
@@ -52,6 +66,22 @@ export function StatusBar() {
             onClick={() => ev('sunday:editor-goto-line')}
           >
             Ln {state.cursor.line}, Col {state.cursor.column}
+          </button>
+        )}
+        {activeFile && lspView && (
+          <button
+            className="sb-item sb-btn sb-lsp"
+            data-state={lspStatus.state}
+            title={lspView.title}
+            onClick={() => {
+              if (lspStatus.state !== 'missing') return;
+              ev('sunday:terminal-show', {
+                title: `Install ${lspStatus.name}`,
+                notice: missingServerNotice(activeFile.language, lspStatus.name, lspStatus.install),
+              });
+            }}
+          >
+            {lspView.label}
           </button>
         )}
         {activeFile && (

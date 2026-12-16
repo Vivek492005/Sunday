@@ -72,6 +72,11 @@ describe('lspLanguageIdFor', () => {
 describe('replyToServerRequest', () => {
   const ctx = { rootUri: 'file:///c%3A/proj', rootName: 'proj' };
 
+  it("gives VS Code's CSS/HTML servers an object, not null (they crash on null)", () => {
+    const r = replyToServerRequest('workspace/configuration', { items: [{ section: 'css' }, { section: 'html' }, { section: 'gopls' }] }, ctx);
+    expect(r).toEqual({ result: [{}, {}, null] });
+  });
+
   it('answers workspace/configuration with one default per item', () => {
     expect(replyToServerRequest('workspace/configuration', { items: [{}, {}, {}] }, ctx)).toEqual({
       result: [null, null, null],
@@ -106,8 +111,12 @@ describe('plannedLspLanguages (decided once, before Monaco starts its TypeScript
   const all = () => true;
   const none = () => false;
 
-  it('a bundled tsserver owns both TypeScript and JavaScript by default', () => {
-    expect(plannedLspLanguages({}, all)).toEqual(['typescript', 'javascript']);
+  it('by default the bundled servers own TS/JS (tsserver) and HTML, CSS, SCSS, Less, JSON (VS Code servers)', () => {
+    expect(plannedLspLanguages({}, all)).toEqual(['typescript', 'javascript', 'html', 'css', 'scss', 'less', 'json']);
+  });
+
+  it('keeps Monaco for HTML/CSS/JSON when only tsserver is available', () => {
+    expect(plannedLspLanguages({}, (k) => k === 'typescript')).toEqual(['typescript', 'javascript']);
   });
 
   it('owns nothing when the bundled servers are switched off', () => {

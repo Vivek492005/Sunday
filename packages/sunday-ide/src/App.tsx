@@ -23,6 +23,7 @@ import { MissionControl } from './components/Missions/MissionControl';
 import { OpsView } from './components/Ops/OpsView';
 import { EditorArea } from './components/Editor/EditorArea';
 import { Panel, type PanelView } from './components/Panel/Panel';
+import { requestTerminal } from './components/Panel/terminalRequests';
 import { taskService, getTaskRuns } from './services/taskService';
 import { defaultBuildTask } from './services/taskPick';
 import { installTaskMarkers } from './services/taskMarkers';
@@ -320,6 +321,35 @@ function Shell() {
     });
   };
 
+  /** Run > Run File: compile (if needed) and run the open file in a new terminal. */
+  const runFile = async () => {
+    const filePath = state.activePath;
+    const file = state.openFiles.find((f) => f.path === filePath);
+    if (!filePath || !file) return;
+    ev('sunday:save-active');
+    const plan = await window.sunday?.run.plan(filePath, file.language).catch(() => null);
+    if (!plan) return;
+    showInTerminal(plan.ok ? { title: plan.title, command: plan.command } : { title: `Run: ${file.name}`, notice: plan.message });
+  };
+
+  /** Open the terminal panel, then a new tab that runs a command or shows a notice. */
+  const showInTerminal = (detail: { title: string; command?: string; notice?: string }) => {
+    setPanelView('terminal');
+    setPanelOpen(true);
+    // The panel may mount only after this render paints: the request waits for it.
+    requestTerminal(detail);
+  };
+  const showInTerminalRef = useRef(showInTerminal);
+  showInTerminalRef.current = showInTerminal;
+  useEffect(() => {
+    const onShow = (e: Event) => {
+      const d = (e as CustomEvent<{ title: string; command?: string; notice?: string }>).detail;
+      if (d?.title) showInTerminalRef.current(d);
+    };
+    window.addEventListener('sunday:terminal-show', onShow);
+    return () => window.removeEventListener('sunday:terminal-show', onShow);
+  }, []);
+
   /** Run > Start Debugging: the Run and Debug view, then its saved configuration. */
   const startDebug = (noDebug: boolean) => {
     dispatch({ type: 'SET_RAIL_VIEW', view: 'debug' });
@@ -395,7 +425,13 @@ function Shell() {
     'go.references': () => editorCmd('editor.action.goToReferences'),
     'lang.change': () => changeLanguage(),
     'run.debug': () => startDebug(false),
-    'run.noDebug': () => startDebug(true),
+    // Ctrl+F5: JavaScript and TypeScript run under js-debug; other languages use Run File.
+    'run.noDebug': () => {
+      const lang = state.openFiles.find((f) => f.path === state.activePath)?.language;
+      if (lang && lang !== 'javascript' && lang !== 'typescript') void runFile();
+      else startDebug(true);
+    },
+    'run.file': () => void runFile(),
     'run.buildTask': () => void runBuildTask(),
     'run.task': () => showPanel('tasks'),
     'terminal.new': () => {

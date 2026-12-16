@@ -21,7 +21,7 @@
  * reference list is handed to Monaco, the workspace host (EditorArea) loads
  * every target file as a model. An edited one then shows up as an unsaved tab.
  */
-import { monaco, setMonacoTypeScriptDiagnostics } from './monacoSetup';
+import { monaco, setMonacoBuiltinDiagnostics } from './monacoSetup';
 import {
   chooseServer,
   CLIENT_CAPABILITIES,
@@ -118,7 +118,9 @@ interface LspBridge {
     key: string,
     cwd: string,
   ): Promise<{ ok: boolean; error?: string; initializationOptions?: Record<string, unknown> }>;
-  detect?(languageId: string): Promise<{ found: true; key: string; name: string; program: string } | { found: false }>;
+  detect?(
+    languageId: string,
+  ): Promise<{ found: true; key: string; name: string; program: string } | { found: false; name?: string; install?: string }>;
   startDetected?(key: string, cwd: string): Promise<{ ok: boolean; error?: string }>;
   send(language: string, json: string): Promise<boolean>;
   stop(language: string): Promise<void>;
@@ -136,6 +138,39 @@ let builtinEnabled = true;
 let detectEnabled = true;
 /** Language → server found on PATH (null: looked, none). */
 const detectedChoices = new Map<string, ServerChoice | null>();
+/** Language → a known server that is not installed, and how to install it. */
+const missingServers = new Map<string, { name: string; install: string }>();
+
+/** Fired on window when what lspStatusFor returns may have changed. */
+export const LSP_STATUS_EVENT = 'sunday:lsp-status';
+
+export type LspStatus =
+  | { state: 'server'; name: string }
+  | { state: 'missing'; name: string; install: string }
+  | { state: 'none' };
+
+const BUILTIN_NAMES: Record<string, string> = {
+  typescript: 'TypeScript (tsserver)',
+  python: 'Pyright',
+  html: 'HTML server',
+  css: 'CSS server',
+  json: 'JSON server',
+};
+
+/** Which language server answers for a language, for the status bar. */
+export function lspStatusFor(languageId: string): LspStatus {
+  const choice = lspServerFor(languageId);
+  if (choice) {
+    const name = choice.kind === 'builtin' ? BUILTIN_NAMES[choice.builtinKey] : choice.kind === 'detected' ? choice.name : choice.command;
+    return { state: 'server', name: name ?? languageId };
+  }
+  const missing = detectEnabled ? missingServers.get(languageId) : undefined;
+  return missing ? { state: 'missing', ...missing } : { state: 'none' };
+}
+
+function statusChanged(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(LSP_STATUS_EVENT));
+}
 let rootPath = '';
 
 /** Apply settings and the open folder. A new folder restarts every server. */
@@ -143,10 +178,14 @@ export function configureLsp(servers: Record<string, string[]>, root: string, us
   const rootChanged = root !== rootPath;
   userServers = servers ?? {};
   builtinEnabled = useBuiltin;
-  if (detectEnabled !== useDetected) detectedChoices.clear();
+  if (detectEnabled !== useDetected) {
+    detectedChoices.clear();
+    missingServers.clear();
+  }
   detectEnabled = useDetected;
   rootPath = root;
   if (rootChanged || !useBuiltin || !useDetected) stopAllClients();
+  statusChanged();
 }
 
 function stopAllClients(): void {
@@ -167,9 +206,11 @@ async function detectFor(languageId: string): Promise<void> {
   try {
     const r = await b.detect(languageId);
     if (r.found) detectedChoices.set(languageId, { kind: 'detected', key: `detected:${r.key}`, detectedKey: r.key, name: r.name });
+    else if (r.name && r.install) missingServers.set(languageId, { name: r.name, install: r.install });
   } catch {
     /* no server */
   }
+  statusChanged();
 }
 
 /** Start the server for a language (idempotent) and register Monaco providers once. */
@@ -275,11 +316,10 @@ class LspClient {
       this.notify('initialized', {});
       this.initialized = true;
       for (const lang of this.languages) this.registerProviders(lang);
-      // tsserver now owns TS/JS errors: switch off Monaco's single-file
-      // worker's, so errors are not shown twice.
-      if (this.choice.kind === 'builtin' && this.choice.builtinKey === 'typescript') {
-        setMonacoTypeScriptDiagnostics(false);
-      }
+      // The server now owns these errors (tsserver, VS Code's CSS/JSON
+      // servers): switch off Monaco's single-file worker's, so errors are
+      // not shown twice.
+      if (this.choice.kind === 'builtin') setMonacoBuiltinDiagnostics(this.choice.builtinKey, false);
     }
     this.resolveReady();
   }
@@ -299,9 +339,7 @@ class LspClient {
     for (const p of this.pending.values()) p.reject(new Error('language server stopped'));
     this.pending.clear();
     for (const model of monaco.editor.getModels()) monaco.editor.setModelMarkers(model, `lsp-${this.key}`, []);
-    if (this.initialized && this.choice.kind === 'builtin' && this.choice.builtinKey === 'typescript') {
-      setMonacoTypeScriptDiagnostics(true);
-    }
+    if (this.initialized && this.choice.kind === 'builtin') setMonacoBuiltinDiagnostics(this.choice.builtinKey, true);
     void bridge()?.stop(this.key);
   }
 

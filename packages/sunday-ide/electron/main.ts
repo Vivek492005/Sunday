@@ -118,6 +118,7 @@ function resolveBuiltin(key: string): ReturnType<typeof resolveBuiltinLaunch> {
     packageDir: (pkg) => findPackageDir(pkg, (p) => resolvePaths(p) ?? [], existsSync),
     execPath: process.execPath,
     exists: existsSync,
+    bundleDir: __dirname,
   });
 }
 
@@ -1680,6 +1681,22 @@ ipcMain.handle('sunday:debug:setBreakpoints', async (_e, file: string, breakpoin
   await debugSession?.setBreakpoints(String(file), normalizeBreakpoints(breakpoints)).catch(() => undefined);
 });
 
+// Run File: plan the compile-and-run command for the open file (PATH only, no downloads).
+ipcMain.handle('sunday:run:plan', async (_e, filePath: unknown, language: unknown): Promise<RunPlan> => {
+  if (typeof filePath !== 'string' || typeof language !== 'string' || !path.isAbsolute(filePath)) {
+    return { ok: false, language: String(language), reason: 'unsupported', message: 'Open a saved file to run it.' };
+  }
+  const outDir = path.join(os.tmpdir(), 'sunday-run');
+  try { mkdirSync(outDir, { recursive: true }); } catch { /* the compiler reports it */ }
+  return planRun(filePath, language, {
+    platform: process.platform,
+    path: process.env.PATH ?? process.env.Path ?? '',
+    pathext: process.env.PATHEXT,
+    isFile: (p) => { try { return statSync(p).isFile(); } catch { return false; } },
+    outDir,
+  });
+});
+
 ipcMain.handle('sunday:debug:evaluate', async (_e, expression: unknown, context: unknown, frameId: unknown): Promise<EvaluateResult> => {
   if (!debugSession) return { ok: false, error: 'No debug session is running' };
   const ctx = context === 'watch' ? 'watch' : 'repl';
@@ -2015,8 +2032,10 @@ import {
   detectServer,
   detectableServerByKey,
   detectableServerForLanguage,
+  installHintFor,
   type DetectResult,
 } from './detectedLanguageServers.js';
+import { planRun, type RunPlan } from './runFile.js';
 
 /** Servers found on PATH, by key. Only hits are kept: a server installed later is found on the next file. */
 const detectedServers = new Map<string, DetectResult & { found: true }>();
@@ -2073,7 +2092,9 @@ ipcMain.handle('sunday:lsp:detect', (_e, languageId: string) => {
   const spec = detectableServerForLanguage(String(languageId));
   if (!spec) return { found: false };
   const r = detectByKey(spec.key);
-  return r.found ? { found: true, key: r.key, name: r.name, program: r.program } : { found: false };
+  if (r.found) return { found: true, key: r.key, name: r.name, program: r.program };
+  // A known server exists for this language but is not installed: say how to get it.
+  return { found: false, name: spec.name, install: installHintFor(spec, process.platform) };
 });
 ipcMain.handle('sunday:lsp:startDetected', (_e, key: string, cwd: string) => {
   const r = detectByKey(String(key));

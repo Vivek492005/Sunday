@@ -10,6 +10,16 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ## Unreleased
 
+### Added
+- **Run File for ~22 languages** (Ctrl+Alt+N): C, C++, Java, C#, Go, Rust, Python, JavaScript/TypeScript, PHP, Ruby and more. When a compiler or runtime is missing, the terminal shows how to install it. Windows Store "python" shortcuts are skipped.
+- **HTML, CSS, SCSS, Less and JSON language servers built in** (VS Code's own servers, via `vscode-langservers-extracted` 4.10.0). Errors, completion, hover and formatting come from them; Monaco keeps colours and folding.
+- **Language-server status in the status bar.** It names the server for the open file, or says which one is missing and shows the install command for your OS when clicked.
+- Detection of 8 more language servers on PATH: Vue, Svelte, Lua, Dart, Scala (Metals), Terraform, Elixir, Clojure. clangd now also covers Objective-C.
+
+### Fixed
+- Run File opened an empty terminal when the panel was closed (the request arrived before the panel listened); requests are now queued.
+- Terminal notices were erased by the Windows console clearing the screen at shell start; they now show in a box above the terminal.
+
 ## 2.4.0 — 2026-12-16
 
 The agent works in the Windows IDE again (it exited at once in 2.2.0 and

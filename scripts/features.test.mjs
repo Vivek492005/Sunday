@@ -91,6 +91,7 @@ test('the real task pack, feature check and settings are parsed', () => {
   assert.ok(evalTaskIds().size >= 31);
   assert.ok(featureCheckNames().has('Ctrl+S saves to disk'));
   assert.ok(featureCheckNames("record(\n    'wrapped name',\n    true)").has('wrapped name'));
+  assert.ok(featureCheckNames(`record("VS Code's server", true)`).has("VS Code's server"));
   // Every record('name', …) call is found, including ones split over lines.
   const src = readFileSync(new URL('../packages/sunday-ide/scripts/feature-check.mjs', import.meta.url), 'utf8');
   // Counted independently of the parser: every record( call, whatever quotes

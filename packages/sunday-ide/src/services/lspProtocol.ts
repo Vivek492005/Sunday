@@ -7,15 +7,22 @@
  * Monaco language id → built-in server key. Must match BUILTIN_SERVERS in
  * electron/builtinLanguageServers.ts (a test checks they agree).
  */
-export const BUILTIN_SERVER_FOR_LANGUAGE: Readonly<Record<string, 'typescript' | 'python'>> = {
+export type BuiltinKey = 'typescript' | 'python' | 'html' | 'css' | 'json';
+
+export const BUILTIN_SERVER_FOR_LANGUAGE: Readonly<Record<string, BuiltinKey>> = {
   typescript: 'typescript',
   javascript: 'typescript',
   python: 'python',
+  html: 'html',
+  css: 'css',
+  scss: 'css',
+  less: 'css',
+  json: 'json',
 };
 
 export type ServerChoice =
   | { kind: 'user'; key: string; command: string; args: string[] }
-  | { kind: 'builtin'; key: string; builtinKey: 'typescript' | 'python' }
+  | { kind: 'builtin'; key: string; builtinKey: BuiltinKey }
   /** A known server found on PATH (electron/detectedLanguageServers.ts). */
   | { kind: 'detected'; key: string; detectedKey: string; name: string };
 
@@ -59,7 +66,7 @@ export function toMonacoCompletionKind(kind: number | undefined, kinds: Readonly
 }
 
 /** Languages where Monaco has its own (single-file) providers to switch off. */
-export const MONACO_OWN_LANGUAGES = ['typescript', 'javascript'] as const;
+export const MONACO_OWN_LANGUAGES = ['typescript', 'javascript', 'html', 'css', 'scss', 'less', 'json'] as const;
 
 /**
  * Which of Monaco's own languages a language server will answer for, worked
@@ -130,6 +137,9 @@ export type ServerRequestReply = { result: unknown } | { error: { code: number; 
  * answers: Pyright, for example, asks for workspace/configuration before it
  * analyses anything, so an unanswered request means no diagnostics at all.
  */
+/** Settings sections whose servers need an object, never null (see below). */
+const OBJECT_SETTING_SECTIONS = new Set(['css', 'scss', 'less', 'html', 'javascript']);
+
 export function replyToServerRequest(
   method: string,
   params: unknown,
@@ -137,9 +147,15 @@ export function replyToServerRequest(
 ): ServerRequestReply {
   switch (method) {
     case 'workspace/configuration': {
-      // One entry per requested item; null means "use your defaults".
-      const items = (params as { items?: unknown[] } | undefined)?.items;
-      return { result: Array.isArray(items) ? items.map(() => null) : [] };
+      // One entry per requested item; null means "use your defaults". VS Code's
+      // own HTML/CSS servers read fields of the answer without a null check
+      // (inside VS Code it is always an object), so they get an empty one.
+      const items = (params as { items?: { section?: unknown }[] } | undefined)?.items;
+      return {
+        result: Array.isArray(items)
+          ? items.map((i) => (typeof i?.section === 'string' && OBJECT_SETTING_SECTIONS.has(i.section) ? {} : null))
+          : [],
+      };
     }
     case 'workspace/workspaceFolders':
       return { result: ctx.rootUri ? [{ uri: ctx.rootUri, name: ctx.rootName }] : null };

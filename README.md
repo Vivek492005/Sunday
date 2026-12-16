@@ -95,8 +95,9 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Feature | Status | Test files | Known gaps |
 |---|---|---|---|
 | Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 1 |
-| Built-in language servers (TypeScript, Python) | Beta | 6 | 4 |
-| Language servers found on PATH (Rust, Go, C/C++, Java and more) | Beta | 1 | 3 |
+| Built-in language servers (TypeScript, Python, HTML, CSS, JSON) | Beta | 6 | 5 |
+| Language servers found on PATH (Rust, Go, C/C++, Java and more) | Beta | 2 | 3 |
+| Run File (Ctrl+Alt+N) for ~22 languages | Beta | 2 | 3 |
 | Colour themes and theme picker | Beta | 1 | 3 |
 | Menus, shortcuts and file commands | Beta | 3 | 3 |
 | JavaScript debugging (js-debug) | Beta | 8 | 3 |

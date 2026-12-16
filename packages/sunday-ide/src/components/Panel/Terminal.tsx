@@ -26,6 +26,10 @@ export interface TerminalProps {
   cwd: string;
   /** only fit/focus the terminal while its tab is the active one */
   active: boolean;
+  /** typed into the shell once it is ready (Run File) */
+  initialCommand?: string;
+  /** shown before the shell starts (e.g. why Run File cannot run) */
+  notice?: string;
 }
 
 type TermStatus = 'starting' | 'ready' | 'error' | 'exited';
@@ -37,7 +41,9 @@ const RESIZE_DEBOUNCE_MS = 120;
 const SUNDAY_MONO =
   "'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
-export function Terminal({ id, cwd, active }: TerminalProps) {
+export function Terminal({ id, cwd, active, initialCommand, notice }: TerminalProps) {
+  const startedRef = useRef(false);
+  const [noticeClosed, setNoticeClosed] = useState(false);
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<XTerm | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -126,6 +132,11 @@ export function Terminal({ id, cwd, active }: TerminalProps) {
           }
           setStatus('ready');
           fitAndForward();
+          // Run File: type the command once, on the first start only.
+          if (initialCommand && !startedRef.current) {
+            startedRef.current = true;
+            void ptyService.write(id, `${initialCommand}\r`).catch(() => undefined);
+          }
         })
         .catch((err: unknown) => {
           setStatus('error');
@@ -192,6 +203,8 @@ export function Terminal({ id, cwd, active }: TerminalProps) {
     });
     ro.observe(host);
 
+    // A notice is shown above the terminal, not written into it: Windows'
+    // ConPTY clears the screen when the shell starts, which erased it.
     startSession();
 
     // Theme and font size change live from Settings / the theme picker.
@@ -249,6 +262,14 @@ export function Terminal({ id, cwd, active }: TerminalProps) {
 
   return (
     <div className="sunday-term">
+      {notice && !noticeClosed && (
+        <div className="sunday-term-notice" role="status">
+          <pre>{notice}</pre>
+          <button type="button" className="sunday-term-notice-close" title="Hide" aria-label="Hide notice" onClick={() => setNoticeClosed(true)}>
+            ×
+          </button>
+        </div>
+      )}
       <div ref={hostRef} className="sunday-term-host" aria-label="Terminal" />
       {status === 'starting' && (
         <div className="sunday-term-overlay" aria-live="polite">
