@@ -99,3 +99,49 @@ describe('DebugSession.control', () => {
     await expect(session.control('next')).rejects.toThrow(/connection closed/);
   });
 });
+
+describe('normalizeBreakpoints (IPC input from the renderer)', () => {
+  it('accepts plain lines and specs, one per line, sorted', async () => {
+    const { normalizeBreakpoints } = await import('./debugManager.js');
+    expect(normalizeBreakpoints([7, { line: 2, condition: ' i > 3 ' }, 7])).toEqual([
+      { line: 2, condition: 'i > 3' },
+      { line: 7 },
+    ]);
+  });
+  it('a later entry for a line replaces an earlier one', async () => {
+    const { normalizeBreakpoints } = await import('./debugManager.js');
+    expect(normalizeBreakpoints([{ line: 4, condition: 'x' }, { line: 4, logMessage: 'hit {x}' }])).toEqual([
+      { line: 4, logMessage: 'hit {x}' },
+    ]);
+  });
+  it('drops bad lines and blank text, and caps text length', async () => {
+    const { normalizeBreakpoints } = await import('./debugManager.js');
+    const out = normalizeBreakpoints([0, -1, 2.5, 'x', null, { line: 3, condition: '   ' }, { line: 9, logMessage: 'a'.repeat(5000) }]);
+    expect(out[0]).toEqual({ line: 3 });
+    expect(out[1].logMessage).toHaveLength(1000);
+    expect(out).toHaveLength(2);
+    expect(normalizeBreakpoints('not an array')).toEqual([]);
+  });
+  it('specsOf merges a launch set\'s lines with its options', async () => {
+    const { specsOf } = await import('./debugManager.js');
+    expect(specsOf({ path: '/a.js', lines: [1, 5], specs: [{ line: 5, condition: 'ok' }, { line: 8, logMessage: 'm' }] })).toEqual([
+      { line: 1 },
+      { line: 5, condition: 'ok' },
+      { line: 8, logMessage: 'm' },
+    ]);
+  });
+});
+
+describe('mergeScopes', () => {
+  it('lists every scope innermost first; inner names hide outer ones', async () => {
+    const { mergeScopes } = await import('./debugManager.js');
+    const v = (name: string, value: string) => ({ name, value, variablesReference: 0 });
+    expect(
+      mergeScopes([
+        { name: 'Block', variables: [v('sq', '9')] },
+        { name: 'Block', variables: [v('i', '3')] },
+        { name: 'Local', variables: [v('i', 'outer'), v('total', '0')] },
+      ]),
+    ).toEqual({ scope: 'Block · Local', variables: [v('sq', '9'), v('i', '3'), v('total', '0')] });
+  });
+});

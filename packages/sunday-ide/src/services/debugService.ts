@@ -11,9 +11,15 @@
  * so it is unit-tested without Electron.
  */
 import type { SundayAPI } from '../../electron/preload';
-import type { DebugControl, DebugEvent, DebugFrame, DebugVariable } from '../../electron/debugManager';
+import type { BreakpointSpec, DebugControl, DebugEvent, DebugFrame, DebugVariable, EvaluateResult } from '../../electron/debugManager';
 
-export type { DebugFrame, DebugVariable, DebugControl };
+export type { BreakpointSpec, DebugFrame, DebugVariable, DebugControl, EvaluateResult };
+
+/** A breakpoint's options: pause only when `condition` holds; print `logMessage` instead of pausing. */
+export interface BreakpointOptions {
+  condition?: string;
+  logMessage?: string;
+}
 
 declare global {
   interface Window {
@@ -34,13 +40,15 @@ function bridge(): SundayAPI {
 export interface DebugOutput {
   stream: 'stdout' | 'stderr';
   text: string;
+  /** Debug Console input echo and its result. */
+  kind?: 'eval-in' | 'eval-out';
 }
 
 // ---------------------------------------------------------------- breakpoints
 
 type BreakpointListener = () => void;
 
-const breakpoints = new Map<string, Set<number>>();
+const breakpoints = new Map<string, Map<number, BreakpointOptions>>();
 const listeners = new Set<BreakpointListener>();
 
 function normalize(filePath: string): string {
@@ -61,7 +69,7 @@ function emit(): void {
 function syncFile(key: string): void {
   if (session.status === 'idle') return;
   try {
-    void bridge().debug.setBreakpoints(key, getBreakpoints(key)).catch(() => undefined);
+    void bridge().debug.setBreakpoints(key, getBreakpointSpecs(key)).catch(() => undefined);
   } catch {
     // no bridge (tests / browser preview)
   }
@@ -71,11 +79,11 @@ export function toggleBreakpoint(filePath: string, line: number): boolean {
   const key = normalize(filePath);
   let set = breakpoints.get(key);
   if (!set) {
-    set = new Set<number>();
+    set = new Map<number, BreakpointOptions>();
     breakpoints.set(key, set);
   }
   const nowOn = !set.has(line);
-  if (nowOn) set.add(line);
+  if (nowOn) set.set(line, {});
   else {
     set.delete(line);
     if (set.size === 0) breakpoints.delete(key);
@@ -87,12 +95,44 @@ export function toggleBreakpoint(filePath: string, line: number): boolean {
 
 export function getBreakpoints(filePath: string): number[] {
   const set = breakpoints.get(normalize(filePath));
-  return set ? [...set].sort((a, b) => a - b) : [];
+  return set ? [...set.keys()].sort((a, b) => a - b) : [];
 }
 
-export function getAllBreakpoints(): { filePath: string; lines: number[] }[] {
-  return [...breakpoints.entries()]
-    .map(([filePath, set]) => ({ filePath, lines: [...set].sort((a, b) => a - b) }))
+/** One file's breakpoints with their options, sorted by line. */
+export function getBreakpointSpecs(filePath: string): BreakpointSpec[] {
+  const set = breakpoints.get(normalize(filePath));
+  if (!set) return [];
+  return [...set.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([line, o]) => ({
+      line,
+      ...(o.condition ? { condition: o.condition } : {}),
+      ...(o.logMessage ? { logMessage: o.logMessage } : {}),
+    }));
+}
+
+/**
+ * Sets a breakpoint's condition and log message (blank clears one), adding
+ * the breakpoint when the line has none. Applied live to a running session.
+ */
+export function setBreakpointOptions(filePath: string, line: number, opts: BreakpointOptions): void {
+  const key = normalize(filePath);
+  let set = breakpoints.get(key);
+  if (!set) {
+    set = new Map<number, BreakpointOptions>();
+    breakpoints.set(key, set);
+  }
+  const clean: BreakpointOptions = {};
+  if (opts.condition?.trim()) clean.condition = opts.condition.trim();
+  if (opts.logMessage?.trim()) clean.logMessage = opts.logMessage.trim();
+  set.set(line, clean);
+  emit();
+  syncFile(key);
+}
+
+export function getAllBreakpoints(): { filePath: string; lines: number[]; specs: BreakpointSpec[] }[] {
+  return [...breakpoints.keys()]
+    .map((filePath) => ({ filePath, lines: getBreakpoints(filePath), specs: getBreakpointSpecs(filePath) }))
     .sort((a, b) => a.filePath.localeCompare(b.filePath));
 }
 
@@ -218,7 +258,7 @@ export const debugService = {
     opts?: { noDebug?: boolean },
   ): Promise<{ ok: boolean; error?: string; runtime?: string }> {
     hookBridge();
-    const bps = getAllBreakpoints().map((b) => ({ path: b.filePath, lines: b.lines }));
+    const bps = getAllBreakpoints().map((b) => ({ path: b.filePath, lines: b.lines, specs: b.specs }));
     setSession(reduceDebugState(session, { type: 'launched' }));
     const r = await bridge().debug.launch(cwd, program, args, { breakpoints: bps, noDebug: !!opts?.noDebug });
     if (!r.ok) setSession(IDLE_DEBUG_STATE);
@@ -230,6 +270,16 @@ export const debugService = {
   },
   variables(ref: number): Promise<DebugVariable[]> {
     return bridge().debug.variables(ref);
+  },
+  /** Watch / Debug Console: evaluates in the selected stack frame when paused. */
+  async evaluate(expression: string, context: 'watch' | 'repl'): Promise<EvaluateResult> {
+    if (session.status === 'idle') return { ok: false, error: 'No debug session is running' };
+    const frame = session.status === 'paused' ? session.frames[session.selectedFrame] : undefined;
+    try {
+      return await bridge().debug.evaluate(expression, context, frame?.id);
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
   },
   async selectFrame(index: number): Promise<void> {
     const frame = session.frames[index];

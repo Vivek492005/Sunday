@@ -163,3 +163,39 @@ describe('agentBackend forwards the mode picker to the daemon', () => {
     expect('mode' in sent[2]).toBe(false);
   });
 });
+
+describe('agentBackend works in the folder open in the IDE', () => {
+  it('creates the session in that folder and a new one when the folder changes', async () => {
+    const created: unknown[] = [];
+    let turns = 0;
+    const h = await loadBackend(async (method, params) => {
+      if (method === 'session/create') {
+        created.push((params as { cwd?: string }).cwd);
+        return { id: `sess-${created.length}` };
+      }
+      if (method === 'chat/send') return { turnId: `turn-${++turns}` };
+      throw new Error(`unexpected RPC ${method}`);
+    });
+    for (const cwd of ['/work/a', '/work/a', '/work/b']) {
+      const p = h.backend.realAgentSend({ message: 'hi', mode: 'auto', model: 'auto', cwd });
+      await waitForHandler(h);
+      h.emit({ type: 'turn-end', turnId: `turn-${turns}` });
+      await p;
+    }
+    // Same folder reuses the session; a different folder gets its own.
+    expect(created).toEqual(['/work/a', '/work/b']);
+  });
+
+  it('agentWorkdir keeps a real absolute folder and otherwise uses a scratch folder', async () => {
+    const { agentWorkdir } = await import('./agentBackend.js');
+    const path = await import('node:path');
+    const made: string[] = [];
+    const deps = { isDir: (p: string) => p === path.resolve('/proj'), home: path.resolve('/home/u'), mkdir: (p: string) => void made.push(p) };
+    expect(agentWorkdir(path.resolve('/proj'), deps)).toBe(path.resolve('/proj'));
+    const scratch = path.join(path.resolve('/home/u'), '.sunday', 'scratch');
+    for (const bad of [undefined, '', 'relative/dir', path.resolve('/missing'), 42]) {
+      expect(agentWorkdir(bad, deps)).toBe(scratch);
+    }
+    expect(made[0]).toBe(scratch);
+  });
+});

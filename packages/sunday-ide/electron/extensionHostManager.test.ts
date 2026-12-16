@@ -103,6 +103,9 @@ describe('extensionHostManager (fake host)', () => {
     // circuit-breaker rejection on the very first call.
     expect(spawnMock).toHaveBeenCalledTimes(1);
     expect(procs[0].killed).toBe(false);
+    // Node mode: Electron's main-process stdin never delivers piped data.
+    const opts = (spawnMock.mock.calls[0] as unknown[])[2] as { env: NodeJS.ProcessEnv };
+    expect(opts.env.ELECTRON_RUN_AS_NODE).toBe('1');
   });
 
   it('a spawn failure clears state so the next call retries with a fresh host', async () => {

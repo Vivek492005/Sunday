@@ -39,6 +39,8 @@ import {
   type DesignChip,
 } from '../../services/designContext';
 import './agent.css';
+import { useIde } from '../../state/ideStore';
+import { enterToSend } from './enterToSend';
 
 const SUGGESTIONS = [
   'Explain the selected file',
@@ -49,6 +51,8 @@ const SUGGESTIONS = [
 const ESTIMATE_DEBOUNCE_MS = 600;
 
 export function AgentPanel() {
+  const { state: ide } = useIde();
+  const rootFolder = ide.rootFolder;
   const [messages, setMessages] = useState<AgentMessage[]>(() => loadHistory());
   const [mode, setMode] = useState<AgentMode>('auto');
   const [model, setModel] = useState<string>(AGENT_MODELS[0].id);
@@ -188,6 +192,8 @@ export function AgentPanel() {
           mode,
           model,
           history: withUser,
+          // The agent works in the open folder (a scratch folder when none is open).
+          cwd: rootFolder ?? undefined,
         });
         const assistantMsg: AgentMessage = { role: 'assistant', content: reply.content };
         const next = [...withUser, assistantMsg];
@@ -206,7 +212,7 @@ export function AgentPanel() {
         void refreshUsage();
       }
     },
-    [messages, mode, model, sending, refreshUsage, designChip],
+    [messages, mode, model, sending, refreshUsage, designChip, rootFolder],
   );
 
   const handleSendClick = () => {
@@ -220,9 +226,15 @@ export function AgentPanel() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    const text = enterToSend({
+      key: e.key,
+      shiftKey: e.shiftKey,
+      isComposing: e.nativeEvent.isComposing,
+      value: e.currentTarget.value,
+    });
+    if (text !== null) {
       e.preventDefault();
-      void doSend(input);
+      void doSend(text);
     }
   };
 

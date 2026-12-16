@@ -21,7 +21,7 @@ import { EventEmitter } from 'node:events';
 import { existsSync, realpathSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { DapConnection, type DapMessage } from './dapConnection.js';
+import { DapConnection, DapError, type DapMessage } from './dapConnection.js';
 
 export interface DebugFrame {
   id: number;
@@ -49,7 +49,69 @@ export type DebugEvent =
 export interface BreakpointSet {
   path: string;
   lines: number[];
+  /** Per-line options; lines listed here but not in `lines` are still set. */
+  specs?: BreakpointSpec[];
 }
+
+/** One breakpoint. A condition pauses only when true; a log message prints instead of pausing. */
+export interface BreakpointSpec {
+  line: number;
+  condition?: string;
+  logMessage?: string;
+}
+
+const MAX_BP_TEXT = 1000;
+
+/**
+ * Breakpoints from the renderer (untrusted IPC input) as clean specs:
+ * positive whole lines, trimmed text capped at 1000 characters, one per line
+ * (a later entry for the same line wins), sorted.
+ */
+export function normalizeBreakpoints(input: unknown): BreakpointSpec[] {
+  const byLine = new Map<number, BreakpointSpec>();
+  for (const raw of Array.isArray(input) ? input : []) {
+    const o = typeof raw === 'number' ? { line: raw } : (raw as Partial<BreakpointSpec> | null);
+    const line = Number(o?.line);
+    if (!Number.isInteger(line) || line < 1 || line > 10_000_000) continue;
+    const spec: BreakpointSpec = { line };
+    const text = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, MAX_BP_TEXT) : '');
+    const condition = text(o?.condition);
+    const logMessage = text(o?.logMessage);
+    if (condition) spec.condition = condition;
+    if (logMessage) spec.logMessage = logMessage;
+    byLine.set(line, spec);
+  }
+  return [...byLine.values()].sort((a, b) => a.line - b.line);
+}
+
+/** The breakpoints of one launch set: plain lines plus per-line options. */
+export function specsOf(set: BreakpointSet): BreakpointSpec[] {
+  return normalizeBreakpoints([...(set.lines ?? []), ...(set.specs ?? [])]);
+}
+
+/**
+ * One variables list from several scopes, innermost first: a name in an
+ * inner scope hides the same name further out (as in JavaScript), and the
+ * label lists the scope names without repeats ("Block · Local").
+ */
+export function mergeScopes(scopes: Array<{ name: string; variables: DebugVariable[] }>): { scope: string; variables: DebugVariable[] } {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  const variables: DebugVariable[] = [];
+  for (const s of scopes) {
+    if (s.name && !names.includes(s.name)) names.push(s.name);
+    for (const v of s.variables) {
+      if (seen.has(v.name)) continue;
+      seen.add(v.name);
+      variables.push(v);
+    }
+  }
+  return { scope: names.join(' · '), variables };
+}
+
+export type EvaluateResult =
+  | { ok: true; result: string; type?: string; variablesReference: number }
+  | { ok: false; error: string };
 
 export interface DebugLaunchOptions {
   /** js-debug's src/dapDebugServer.js. */
@@ -194,7 +256,7 @@ export class DebugSession extends EventEmitter {
   private server: ChildProcess | null = null;
   private parent: DapConnection | null = null;
   private child: DapConnection | null = null;
-  private breakpoints = new Map<string, number[]>();
+  private breakpoints = new Map<string, BreakpointSpec[]>();
   private threadId = 0;
   private stoppedFrame: number | null = null;
   private finished = false;
@@ -205,7 +267,7 @@ export class DebugSession extends EventEmitter {
 
   constructor(private readonly opts: DebugLaunchOptions) {
     super();
-    for (const bp of opts.breakpoints ?? []) this.breakpoints.set(path.normalize(bp.path), [...bp.lines]);
+    for (const bp of opts.breakpoints ?? []) this.breakpoints.set(path.normalize(bp.path), specsOf(bp));
     this.openedRoot = path.resolve(opts.cwd || path.dirname(path.resolve(opts.program)));
     let real = this.openedRoot;
     try {
@@ -287,7 +349,7 @@ export class DebugSession extends EventEmitter {
       case 'initialized':
         // js-debug sends this twice; configure once.
         if (!firstInit()) return;
-        for (const [file, lines] of this.breakpoints) await this.sendBreakpoints(child, file, lines);
+        for (const [file, specs] of this.breakpoints) await this.sendBreakpoints(child, file, specs);
         await child.request('configurationDone').catch(() => undefined);
         return;
       case 'output':
@@ -340,13 +402,22 @@ export class DebugSession extends EventEmitter {
     }
   }
 
-  /** Variables of the first cheap scope (Local) of a frame on the paused stack. */
+  /**
+   * Variables of every cheap scope of a frame (Block, Local, Closure…),
+   * merged innermost first. Expensive scopes (Global) are left out, as VS
+   * Code leaves them collapsed; if a frame has only those, the first is used.
+   */
   async frameVariables(frameId: number): Promise<{ scope: string; variables: DebugVariable[] }> {
     if (!this.child || this.finished) return { scope: '', variables: [] };
     const sc = await this.child.request<{ scopes?: Array<Record<string, unknown>> }>('scopes', { frameId });
-    const first = (sc.scopes ?? []).find((s) => !s.expensive) ?? sc.scopes?.[0];
-    if (!first) return { scope: '', variables: [] };
-    return { scope: String(first.name ?? ''), variables: await this.variables(Number(first.variablesReference)) };
+    const all = sc.scopes ?? [];
+    const cheap = all.filter((s) => !s.expensive);
+    const pick = cheap.length ? cheap : all.slice(0, 1);
+    if (!pick.length) return { scope: '', variables: [] };
+    const lists = await Promise.all(
+      pick.map(async (s) => ({ name: String(s.name ?? ''), variables: await this.variables(Number(s.variablesReference)) })),
+    );
+    return mergeScopes(lists);
   }
 
   async variables(variablesReference: number): Promise<DebugVariable[]> {
@@ -374,19 +445,42 @@ export class DebugSession extends EventEmitter {
   }
 
   /** Replaces the breakpoints of one file; applied live when a session runs. */
-  async setBreakpoints(file: string, lines: number[]): Promise<void> {
+  async setBreakpoints(file: string, breakpoints: Array<number | BreakpointSpec>): Promise<void> {
     const key = path.normalize(file);
-    this.breakpoints.set(key, [...lines]);
-    if (this.child && !this.finished) await this.sendBreakpoints(this.child, key, lines);
+    const specs = normalizeBreakpoints(breakpoints);
+    this.breakpoints.set(key, specs);
+    if (this.child && !this.finished) await this.sendBreakpoints(this.child, key, specs);
+  }
+
+  /**
+   * Evaluates an expression in the paused frame (watch, Debug Console) or,
+   * for the console while running, in the program's global scope.
+   */
+  async evaluate(expression: string, context: 'watch' | 'repl', frameId?: number): Promise<EvaluateResult> {
+    const expr = expression.trim();
+    if (!expr) return { ok: false, error: 'Nothing to evaluate' };
+    if (!this.child || this.finished) return { ok: false, error: 'No debug session is running' };
+    const frame = frameId ?? this.stoppedFrame ?? undefined;
+    if (context === 'watch' && frame === undefined) return { ok: false, error: 'not available (program is running)' };
+    try {
+      const res = await this.child.request<{ result?: string; type?: string; variablesReference?: number }>(
+        'evaluate',
+        { expression: expr, context, ...(frame !== undefined ? { frameId: frame } : {}) },
+        10_000,
+      );
+      return { ok: true, result: String(res.result ?? ''), type: res.type, variablesReference: Number(res.variablesReference ?? 0) };
+    } catch (err) {
+      return { ok: false, error: err instanceof DapError ? err.detail : err instanceof Error ? err.message : String(err) };
+    }
   }
 
   private real(p: string): string {
     return toRealPath(p, this.openedRoot, this.realRoot);
   }
 
-  private async sendBreakpoints(conn: DapConnection, file: string, lines: number[]): Promise<void> {
+  private async sendBreakpoints(conn: DapConnection, file: string, specs: BreakpointSpec[]): Promise<void> {
     await conn
-      .request('setBreakpoints', { source: { path: this.real(file) }, breakpoints: lines.map((line) => ({ line })), lines })
+      .request('setBreakpoints', { source: { path: this.real(file) }, breakpoints: specs.map((s) => ({ ...s })), lines: specs.map((s) => s.line) })
       .catch(() => undefined);
   }
 

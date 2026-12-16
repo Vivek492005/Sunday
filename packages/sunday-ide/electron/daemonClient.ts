@@ -47,6 +47,11 @@ function daemonBin(): string {
 export function daemonEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env = { ...base };
   delete env.SUNDAY_WORKSPACE_TRUSTED;
+  // Run the bundle as plain Node. In Electron's own main process (Electron
+  // 45, Windows) piped stdin never delivers data and ends at once, so the
+  // daemon saw "IDE closed the pipe" and exited before the first request:
+  // the agent was unavailable. The daemon drops this again for what it starts.
+  env.ELECTRON_RUN_AS_NODE = '1';
   return env;
 }
 
@@ -206,8 +211,10 @@ function ensureDaemon(): Promise<void> {
     });
     daemonProc = proc;
     proc.stdout.on('data', onDaemonData);
-    proc.stderr.on('data', () => {
-      // Daemon logs go to stderr; ignore in normal operation
+    // Daemon logs go to stderr: kept (last 4 KB) so an unexpected exit says why.
+    let stderrTail = '';
+    proc.stderr.on('data', (d: Buffer) => {
+      stderrTail = (stderrTail + d.toString('utf8')).slice(-4096);
     });
     proc.stdin.on('error', () => {
       // EPIPE class (audit L2): the daemon died mid-write. The exit/error
@@ -222,11 +229,14 @@ function ensureDaemon(): Promise<void> {
       }
       reject(e);
     });
-    proc.on('exit', () => {
+    proc.on('exit', (code, signal) => {
       if (daemonProc === proc) {
         daemonProc = null;
         daemonReady = null;
-        for (const [, p] of pending) p.reject(new Error('daemon exited'));
+        if (pending.size > 0 || code !== 0) {
+          console.error(`[sundayd] exited (code ${code}, signal ${signal}); last output:\n${stderrTail.trim().split('\n').slice(-12).join('\n')}`);
+        }
+        for (const [, p] of pending) p.reject(new Error(`daemon exited (code ${code ?? signal})`));
         pending.clear();
       }
     });

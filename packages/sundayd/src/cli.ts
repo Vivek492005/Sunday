@@ -442,6 +442,11 @@ async function listenWithStaleRecovery(server: net.Server, socketPath: string): 
 }
 
 async function main(): Promise<void> {
+  // The IDE starts this daemon with its Electron binary in Node mode
+  // (ELECTRON_RUN_AS_NODE=1). Commands the agent runs must not inherit that:
+  // an Electron app started from a terminal command would run as plain Node.
+  // (browserd, which this daemon starts with process.execPath, gets it back.)
+  delete process.env.ELECTRON_RUN_AS_NODE;
   const socketPath = socketFlag();
   if (socketPath) {
     await serveSocket(socketPath);

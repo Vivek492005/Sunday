@@ -493,7 +493,13 @@ export class BrowserdManager {
       proc = spawn(cmd.command, cmd.args, {
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
-        env: { ...process.env, ...this.opts.env },
+        env: {
+          ...process.env,
+          // A .js browserd is run with process.execPath: inside the IDE that
+          // is the Electron binary, which must run in Node mode, not open a window.
+          ...(cmd.command === process.execPath && process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
+          ...this.opts.env,
+        },
       });
       // Publish early so stop() can find and kill the child even mid-handshake.
       this.proc = proc;

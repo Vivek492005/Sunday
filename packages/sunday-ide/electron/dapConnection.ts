@@ -63,10 +63,26 @@ export function encodeDapMessage(msg: Omit<DapMessage, 'seq'> & { seq: number })
 export class DapError extends Error {
   constructor(
     readonly command: string,
-    message: string,
+    /** The adapter's own words, without the command prefix (shown to users). */
+    readonly detail: string,
   ) {
-    super(`${command}: ${message}`);
+    super(`${command}: ${detail}`);
   }
+}
+
+/**
+ * The text of a failed DAP response. Adapters may leave `message` empty and
+ * put the reason in body.error (a Message: `format` with {name}
+ * placeholders filled from `variables`), as js-debug does for a
+ * ReferenceError in evaluate.
+ */
+export function dapErrorText(msg: { message?: string; body?: Record<string, unknown> }): string {
+  const err = (msg.body?.error ?? null) as { format?: unknown; variables?: Record<string, unknown> } | null;
+  if (err && typeof err.format === 'string' && err.format) {
+    const vars = err.variables ?? {};
+    return err.format.replace(/\{([^}]+)\}/g, (all, name: string) => (name in vars ? String(vars[name]) : all));
+  }
+  return msg.message || 'request failed';
 }
 
 type ReverseHandler = (args: Record<string, unknown>) => Promise<Record<string, unknown>> | Record<string, unknown>;
@@ -151,7 +167,7 @@ export class DapConnection extends EventEmitter {
       if (!p) return;
       this.pending.delete(msg.request_seq);
       if (msg.success) p.resolve(msg.body ?? {});
-      else p.reject(new DapError(p.command, msg.message || 'request failed'));
+      else p.reject(new DapError(p.command, dapErrorText(msg)));
       return;
     }
     if (msg.type === 'event') {

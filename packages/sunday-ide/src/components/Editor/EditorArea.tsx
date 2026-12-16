@@ -9,10 +9,11 @@ import { fileService } from '../../services/fileService';
 import { ensureSundayTheme, ensureLanguageServices, monaco } from '../../services/monacoSetup';
 import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '../../services/settingsService';
 import { themeById } from '../../theme/themes';
+import { isEditableElement, sameFilePath, shouldFocusAfterReveal } from './revealFocus';
 import { hasUnsavedModels } from '../../services/unsaved';
 import {
   toggleBreakpoint,
-  getBreakpoints,
+  getBreakpointSpecs,
   onBreakpointsChanged,
   debugKeyCommand,
   debugService,
@@ -41,8 +42,8 @@ import { WelcomePage } from './WelcomePage';
 
 /** Ensure the LSP server for a language is up and sync the model with it. */
 async function lspEnsureAndSync(languageId: string, model: monaco.editor.ITextModel): Promise<void> {
-  if (!lspServerFor(languageId)) return; // no server for this language — Monaco built-ins handle it
-  await ensureLspForLanguage(languageId);
+  // No server (configured, built-in or on PATH) for this language: Monaco's built-ins handle it.
+  if (!(await ensureLspForLanguage(languageId))) return;
   await lspSyncDocument(languageId, model);
 }
 
@@ -70,10 +71,10 @@ function fsPathFromUri(uri: monaco.Uri): string {
 function revealPending(
   editor: monaco.editor.IStandaloneCodeEditor,
   path: string,
-  pending: { current: { path: string; at?: monaco.IRange | monaco.IPosition } | null },
+  pending: { current: { path: string; at?: monaco.IRange | monaco.IPosition; requestedAt?: number } | null },
 ): void {
   const p = pending.current;
-  if (!p || p.path.toLowerCase() !== path.toLowerCase()) return;
+  if (!p || !sameFilePath(p.path, path)) return;
   pending.current = null;
   if (!p.at) return;
   if ('startLineNumber' in p.at) {
@@ -83,7 +84,19 @@ function revealPending(
     editor.setPosition(p.at);
     editor.revealPositionInCenter(p.at);
   }
-  editor.focus();
+  focusUnlessTypingElsewhere(editor, p.requestedAt);
+}
+
+/** Move the keyboard to the editor, unless a late reveal would pull it out of a box being typed in. */
+function focusUnlessTypingElsewhere(editor: monaco.editor.IStandaloneCodeEditor, requestedAt?: number): void {
+  const active = document.activeElement;
+  const dom = editor.getDomNode();
+  const ok = shouldFocusAfterReveal({
+    ageMs: requestedAt === undefined ? 0 : Date.now() - requestedAt,
+    activeIsEditable: isEditableElement(active),
+    activeInsideEditor: !!dom && !!active && dom.contains(active),
+  });
+  if (ok) editor.focus();
 }
 
 interface ModelEntry {
@@ -227,10 +240,11 @@ export function EditorArea() {
   const pausedDecorationsRef = useRef<string[]>([]);
   const openFilesRef = useRef<string[]>([]);
   openFilesRef.current = state.openFiles.map((f) => f.path);
-  const pendingRevealRef = useRef<{ path: string; at?: monaco.IRange | monaco.IPosition } | null>(null);
-  const lspSettingsRef = useRef<{ servers: Record<string, string[]>; builtin: boolean }>({
+  const pendingRevealRef = useRef<{ path: string; at?: monaco.IRange | monaco.IPosition; requestedAt?: number } | null>(null);
+  const lspSettingsRef = useRef<{ servers: Record<string, string[]>; builtin: boolean; detect: boolean }>({
     servers: {},
     builtin: true,
+    detect: true,
   });
 
   // create the Monaco instance once
@@ -292,7 +306,7 @@ export function EditorArea() {
       openCodeEditor(_source, resource, selectionOrPosition) {
         if (resource.scheme !== 'file') return false;
         const target = fsPathFromUri(resource);
-        pendingRevealRef.current = { path: target, at: selectionOrPosition };
+        pendingRevealRef.current = { path: target, at: selectionOrPosition, requestedAt: Date.now() };
         dispatch({ type: 'OPEN_FILE', path: target });
         return true;
       },
@@ -367,18 +381,31 @@ export function EditorArea() {
         minimap: { enabled: s.editorMinimap !== false },
       });
       monaco.editor.setTheme(themeById(s.theme).id);
-      lspSettingsRef.current = { servers: s.lspServers ?? {}, builtin: s.builtinLanguageServers !== false };
-      configureLsp(lspSettingsRef.current.servers, rootFolderRef.current ?? '', lspSettingsRef.current.builtin);
+      lspSettingsRef.current = {
+        servers: s.lspServers ?? {},
+        builtin: s.builtinLanguageServers !== false,
+        detect: s.detectLanguageServers !== false,
+      };
+      const l = lspSettingsRef.current;
+      configureLsp(l.servers, rootFolderRef.current ?? '', l.builtin, l.detect);
     };
     window.addEventListener(SETTINGS_APPLIED_EVENT, onSettings);
 
     // Wave 3: debug panel asks us to reveal a breakpoint line.
     const onReveal = (ev: Event) => {
-      const { line } = (ev as CustomEvent<{ filePath: string; line: number }>).detail ?? {};
+      const { filePath, line } = (ev as CustomEvent<{ filePath?: string; line: number }>).detail ?? {};
       if (typeof line !== 'number') return;
+      const at = { lineNumber: line, column: 1 };
+      const current = editor.getModel()?.uri.fsPath;
+      if (filePath && !(current && sameFilePath(current, filePath))) {
+        // That file is still loading: reveal once its text is in the editor,
+        // never in whichever file happens to be showing now.
+        pendingRevealRef.current = { path: filePath, at, requestedAt: Date.now() };
+        return;
+      }
       editor.revealLineInCenter(line);
-      editor.setPosition({ lineNumber: line, column: 1 });
-      editor.focus();
+      editor.setPosition(at);
+      focusUnlessTypingElsewhere(editor, Date.now());
     };
     window.addEventListener('sunday:reveal-line', onReveal);
 
@@ -589,7 +616,8 @@ export function EditorArea() {
     }
     previewsRef.current.clear();
     // A different folder is a different project: restart the servers there.
-    configureLsp(lspSettingsRef.current.servers, state.rootFolder ?? '', lspSettingsRef.current.builtin);
+    const l = lspSettingsRef.current;
+    configureLsp(l.servers, state.rootFolder ?? '', l.builtin, l.detect);
   }, [state.rootFolder]);
 
   // Wave 3: paint breakpoint gutter decorations for the active file.
@@ -600,14 +628,15 @@ export function EditorArea() {
       const ed = editorRef.current;
       const filePath = activePathRef.current;
       if (!ed || !filePath) return;
-      const lines = getBreakpoints(filePath);
+      const specs = getBreakpointSpecs(filePath);
       bpDecorationsRef.current = ed.deltaDecorations(
         bpDecorationsRef.current,
-        lines.map((line) => ({
+        specs.map(({ line, condition, logMessage }) => ({
           range: new monaco.Range(line, 1, line, 1),
           options: {
             isWholeLine: false,
-            glyphMarginClassName: 'sunday-bp-glyph',
+            glyphMarginClassName: `sunday-bp-glyph${logMessage ? ' log' : condition ? ' conditional' : ''}`,
+            glyphMarginHoverMessage: logMessage ? { value: `Logpoint: ${logMessage}` } : condition ? { value: `Breakpoint if ${condition}` } : undefined,
             stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
           },
         })),

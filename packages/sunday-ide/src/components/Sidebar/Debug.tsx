@@ -13,6 +13,8 @@ import {
   debugService,
   getAllBreakpoints,
   clearBreakpoints,
+  setBreakpointOptions,
+  type EvaluateResult,
   onBreakpointsChanged,
   getDebugSession,
   onDebugSessionChanged,
@@ -23,6 +25,7 @@ import {
 } from '../../services/debugService';
 import { fileService } from '../../services/fileService';
 import { chooseLaunch, parseLaunchJson, type LaunchConfig } from '../../services/launchConfig';
+import { addWatch, loadWatches, removeWatch, saveWatches, watchText } from '../../services/watchList';
 import './debug.css';
 
 /** .vscode/launch.json under a folder (keeps the folder's own separator). */
@@ -108,6 +111,11 @@ export function Debug() {
   const [breakpoints, setBreakpoints] = useState(getAllBreakpoints());
   const [launchConfigs, setLaunchConfigs] = useState<LaunchConfig[]>([]);
   const [selectedConfig, setSelectedConfig] = useState<string>('');
+  const [watches, setWatches] = useState<string[]>(loadWatches);
+  const [watchValues, setWatchValues] = useState<Record<string, EvaluateResult>>({});
+  const [watchDraft, setWatchDraft] = useState('');
+  const [replDraft, setReplDraft] = useState('');
+  const [editingBp, setEditingBp] = useState<{ file: string; line: number; condition: string; logMessage: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -126,6 +134,47 @@ export function Debug() {
   }, []);
 
   useEffect(() => onDebugSessionChanged(setSession), []);
+
+  // WATCH: re-evaluate every expression each time the program pauses or a
+  // different stack frame is picked.
+  const pausedFrameId = paused ? session.frames[session.selectedFrame]?.id : undefined;
+  useEffect(() => {
+    if (!paused) {
+      setWatchValues({});
+      return;
+    }
+    let live = true;
+    void Promise.all(watches.map(async (w) => [w, await debugService.evaluate(w, 'watch')] as const)).then((pairs) => {
+      if (live) setWatchValues(Object.fromEntries(pairs));
+    });
+    return () => {
+      live = false;
+    };
+  }, [paused, pausedFrameId, watches]);
+
+  const updateWatches = (next: string[]) => {
+    setWatches(next);
+    saveWatches(next);
+  };
+
+  // Debug Console input: evaluate in the paused frame (or globally while running).
+  const runRepl = async () => {
+    const expr = replDraft.trim();
+    if (!expr) return;
+    setReplDraft('');
+    setOutput((prev) => [...prev.slice(-500), { stream: 'stdout', text: `> ${expr}\n`, kind: 'eval-in' }]);
+    const r = await debugService.evaluate(expr, 'repl');
+    setOutput((prev) => [
+      ...prev.slice(-500),
+      r.ok ? { stream: 'stdout', text: `${r.result}\n`, kind: 'eval-out' } : { stream: 'stderr', text: `${r.error}\n`, kind: 'eval-out' },
+    ]);
+  };
+
+  const saveBpEdit = () => {
+    if (!editingBp) return;
+    setBreakpointOptions(editingBp.file, editingBp.line, { condition: editingBp.condition, logMessage: editingBp.logMessage });
+    setEditingBp(null);
+  };
 
   useEffect(() => {
     const offOut = debugService.onOutput((info) => {
@@ -347,6 +396,37 @@ export function Debug() {
         )}
 
         <div className="sunday-debug-section">
+          <div className="sunday-debug-section-title">WATCH</div>
+          <div className="sunday-debug-watches">
+            {watches.map((w) => {
+              const shown = watchText(watchValues[w], paused);
+              return (
+                <div key={w} className="sunday-debug-watch" data-expr={w}>
+                  <span className="watch-expr">{w}</span>
+                  <span className={`watch-value${shown.error ? ' error' : ''}`}>{shown.text}</span>
+                  <button className="sunday-icon-btn watch-remove" aria-label={`Remove watch ${w}`} onClick={() => updateWatches(removeWatch(watches, w))}>
+                    ✕
+                  </button>
+                </div>
+              );
+            })}
+            <input
+              className="sunday-input sunday-debug-watch-input"
+              placeholder="Add expression to watch"
+              value={watchDraft}
+              spellCheck={false}
+              onChange={(e) => setWatchDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  updateWatches(addWatch(watches, watchDraft));
+                  setWatchDraft('');
+                }
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="sunday-debug-section">
           <div className="sunday-debug-section-title">
             BREAKPOINTS · {breakpoints.reduce((n, b) => n + b.lines.length, 0)}
             <button className="sunday-sc-link" onClick={() => clearBreakpoints()}>
@@ -361,12 +441,59 @@ export function Debug() {
               <div className="sunday-debug-bpfile-name" title={b.filePath}>
                 {b.filePath.split('/').pop()}
               </div>
-              {b.lines.map((line) => (
-                <button key={line} className="sunday-debug-bpline" onClick={() => openAt(b.filePath, line)}>
-                  <span className="bp-dot" />
-                  Line {line}
-                </button>
-              ))}
+              {b.specs.map((spec) => {
+                const line = spec.line;
+                const kind = spec.logMessage ? 'log' : spec.condition ? 'conditional' : 'plain';
+                const editing = editingBp && editingBp.file === b.filePath && editingBp.line === line;
+                return (
+                  <div key={line} className="sunday-debug-bprow" data-line={line} data-kind={kind}>
+                    <button className="sunday-debug-bpline" onClick={() => openAt(b.filePath, line)}>
+                      <span className={`bp-dot ${kind}`} />
+                      Line {line}
+                      {spec.condition && <span className="bp-detail">if {spec.condition}</span>}
+                      {spec.logMessage && <span className="bp-detail">log {spec.logMessage}</span>}
+                    </button>
+                    <button
+                      className="sunday-icon-btn sunday-debug-bpedit"
+                      aria-label={`Edit breakpoint on line ${line}`}
+                      title="Condition or log message"
+                      onClick={() =>
+                        setEditingBp(editing ? null : { file: b.filePath, line, condition: spec.condition ?? '', logMessage: spec.logMessage ?? '' })
+                      }
+                    >
+                      ✎
+                    </button>
+                    {editing && (
+                      <div
+                        className="sunday-debug-bpform"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') saveBpEdit();
+                          if (e.key === 'Escape') setEditingBp(null);
+                        }}
+                      >
+                        <input
+                          className="sunday-input sunday-debug-bpcond"
+                          placeholder="Condition: pause only when true (e.g. i === 3)"
+                          value={editingBp.condition}
+                          spellCheck={false}
+                          autoFocus
+                          onChange={(e) => setEditingBp({ ...editingBp, condition: e.target.value })}
+                        />
+                        <input
+                          className="sunday-input sunday-debug-bplog"
+                          placeholder="Log message: print instead of pausing, {expr} is replaced"
+                          value={editingBp.logMessage}
+                          spellCheck={false}
+                          onChange={(e) => setEditingBp({ ...editingBp, logMessage: e.target.value })}
+                        />
+                        <button className="sunday-btn sunday-debug-bpsave" onClick={saveBpEdit}>
+                          Save
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           ))}
         </div>
@@ -381,11 +508,22 @@ export function Debug() {
           <div className="sunday-debug-console" ref={consoleRef}>
             {output.length === 0 && <span className="sunday-debug-hint">Program output appears here.</span>}
             {output.map((o, i) => (
-              <span key={i} className={o.stream === 'stderr' ? 'dbg-err' : 'dbg-out'}>
+              <span key={i} className={`${o.stream === 'stderr' ? 'dbg-err' : 'dbg-out'}${o.kind ? ` ${o.kind}` : ''}`}>
                 {o.text}
               </span>
             ))}
           </div>
+          <input
+            className="sunday-input sunday-debug-repl"
+            placeholder={running ? (paused ? 'Evaluate in the paused frame (Enter)' : 'Evaluate (Enter)') : 'Start debugging to evaluate expressions'}
+            value={replDraft}
+            disabled={!running}
+            spellCheck={false}
+            onChange={(e) => setReplDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void runRepl();
+            }}
+          />
         </div>
       </div>
     </div>

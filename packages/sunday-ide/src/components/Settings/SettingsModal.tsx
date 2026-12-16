@@ -57,6 +57,11 @@ const SETTINGS_DEFS: SettingDef[] = [
     section: 'Language', control: 'toggle',
   },
   {
+    key: 'detectLanguageServers', label: 'Language servers on PATH',
+    hint: 'Start rust-analyzer, gopls, clangd, jdtls and other known servers when they are installed. Takes effect for the next file you open.',
+    section: 'Language', control: 'toggle',
+  },
+  {
     key: 'terminalFontSize', label: 'Terminal font size', hint: 'In pixels',
     section: 'Terminal', control: 'number', min: 8, max: 28, step: 0.5,
   },

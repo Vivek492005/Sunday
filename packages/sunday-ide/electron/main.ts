@@ -858,6 +858,7 @@ import {
   getRealEstimate,
   getRealUsage,
   realAgentSend,
+  agentWorkdir,
   continueBudget,
   getLoopGuardStatus,
   getContextUsage,
@@ -922,7 +923,8 @@ ipcMain.handle(
         message: req.message,
         mode: req.mode ?? 'auto',
         model,
-        cwd: req.cwd,
+        // The open folder (checked), else a scratch folder: never the IDE's own cwd.
+        cwd: agentWorkdir(req.cwd),
       });
       // Engagement: a completed AI task is a real streak-day signal.
       recordAgentTaskCompleted();
@@ -1132,6 +1134,7 @@ export interface SundaySettings {
   /** Write files a second after typing stops. */
   autoSave: boolean;
   lspServers?: Record<string, string[]>;
+  detectLanguageServers?: boolean;
   builtinLanguageServers?: boolean;
   terminalFontSize: number;
   /** One update check ~30s after startup (see docs/PRIVACY.md). */
@@ -1673,8 +1676,15 @@ ipcMain.handle('sunday:debug:frameVariables', async (_e, frameId: number) => {
   return (await debugSession?.frameVariables(Number(frameId)).catch(() => null)) ?? { scope: '', variables: [] };
 });
 
-ipcMain.handle('sunday:debug:setBreakpoints', async (_e, file: string, lines: number[]) => {
-  await debugSession?.setBreakpoints(file, Array.isArray(lines) ? lines.map(Number) : []).catch(() => undefined);
+ipcMain.handle('sunday:debug:setBreakpoints', async (_e, file: string, breakpoints: unknown) => {
+  await debugSession?.setBreakpoints(String(file), normalizeBreakpoints(breakpoints)).catch(() => undefined);
+});
+
+ipcMain.handle('sunday:debug:evaluate', async (_e, expression: unknown, context: unknown, frameId: unknown): Promise<EvaluateResult> => {
+  if (!debugSession) return { ok: false, error: 'No debug session is running' };
+  const ctx = context === 'watch' ? 'watch' : 'repl';
+  const frame = Number.isInteger(frameId) ? Number(frameId) : undefined;
+  return debugSession.evaluate(String(expression ?? '').slice(0, 10_000), ctx, frame);
 });
 
 ipcMain.handle('sunday:debug:stop', async () => {
@@ -2001,11 +2011,45 @@ import {
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
+import {
+  detectServer,
+  detectableServerByKey,
+  detectableServerForLanguage,
+  type DetectResult,
+} from './detectedLanguageServers.js';
+
+/** Servers found on PATH, by key. Only hits are kept: a server installed later is found on the next file. */
+const detectedServers = new Map<string, DetectResult & { found: true }>();
+function detectByKey(key: string): DetectResult {
+  const hit = detectedServers.get(key);
+  if (hit) return hit;
+  const spec = detectableServerByKey(key);
+  if (!spec) return { found: false };
+  const isFile = (p: string): boolean => {
+    try {
+      return statSync(p).isFile();
+    } catch {
+      return false;
+    }
+  };
+  const r = detectServer(spec, { path: process.env.PATH ?? '', pathext: process.env.PATHEXT, platform: process.platform, isFile }, process.env.ComSpec);
+  if (r.found) detectedServers.set(key, r);
+  return r;
+}
 import { LSP_OWNS_ARG, plannedLspLanguages } from '../src/services/lspProtocol.js';
 import { bundledRipgrep, listFiles, searchText, SEARCH_EXCLUDES, type SearchEngine } from './searchEngine.js';
 import { watchFolder, type FolderWatcher } from './fileWatcher.js';
 import { discoverTasks, TaskRun, type TaskEvent, type TaskList } from './taskRunner.js';
-import { DebugSession, findOnPath, type BreakpointSet, type DebugControl, type DebugEvent, type DebugVariable } from './debugManager.js';
+import {
+  DebugSession,
+  findOnPath,
+  normalizeBreakpoints,
+  type BreakpointSet,
+  type DebugControl,
+  type DebugEvent,
+  type DebugVariable,
+  type EvaluateResult,
+} from './debugManager.js';
 import { themeById } from '../src/theme/themes.js';
 
 setLspMessageListener((language, payload) => {
@@ -2022,6 +2066,21 @@ ipcMain.handle('sunday:lsp:startBuiltin', (_e, key: string, cwd: string) => {
   if (!res.ok) return res;
   const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, cwd, res.launch.env);
   return started.ok ? { ok: true, initializationOptions: res.launch.initializationOptions } : started;
+});
+// Servers on PATH: the renderer names a language or key; the program is
+// looked up here, on absolute PATH entries only (detectedLanguageServers.ts).
+ipcMain.handle('sunday:lsp:detect', (_e, languageId: string) => {
+  const spec = detectableServerForLanguage(String(languageId));
+  if (!spec) return { found: false };
+  const r = detectByKey(spec.key);
+  return r.found ? { found: true, key: r.key, name: r.name, program: r.program } : { found: false };
+});
+ipcMain.handle('sunday:lsp:startDetected', (_e, key: string, cwd: string) => {
+  const r = detectByKey(String(key));
+  if (!r.found) return { ok: false, error: `no ${String(key)} language server on PATH` };
+  return startLspServer(`detected:${r.key}`, r.launch.command, r.launch.args, cwd, {}, {
+    windowsVerbatimArguments: r.launch.windowsVerbatimArguments,
+  });
 });
 ipcMain.handle('sunday:lsp:send', (_e, language: string, json: string) => sendLspMessage(language, json));
 ipcMain.handle('sunday:lsp:stop', (_e, language: string) => {

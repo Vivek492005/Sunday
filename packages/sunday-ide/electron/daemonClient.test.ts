@@ -173,4 +173,9 @@ describe('daemonEnv', () => {
     expect(env.PATH).toBe('/bin');
     expect(env.HOME).toBe('/h');
   });
+
+  it('runs the daemon bundle as plain Node (Electron main stdin is unusable)', async () => {
+    const { daemonEnv } = await import('./daemonClient.js');
+    expect(daemonEnv({ PATH: '/bin' }).ELECTRON_RUN_AS_NODE).toBe('1');
+  });
 });

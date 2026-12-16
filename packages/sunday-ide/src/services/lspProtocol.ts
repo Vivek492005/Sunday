@@ -15,7 +15,9 @@ export const BUILTIN_SERVER_FOR_LANGUAGE: Readonly<Record<string, 'typescript' |
 
 export type ServerChoice =
   | { kind: 'user'; key: string; command: string; args: string[] }
-  | { kind: 'builtin'; key: string; builtinKey: 'typescript' | 'python' };
+  | { kind: 'builtin'; key: string; builtinKey: 'typescript' | 'python' }
+  /** A known server found on PATH (electron/detectedLanguageServers.ts). */
+  | { kind: 'detected'; key: string; detectedKey: string; name: string };
 
 /**
  * Which server answers for a language. A server the user configured in
@@ -73,7 +75,7 @@ export function plannedLspLanguages(
   for (const lang of MONACO_OWN_LANGUAGES) {
     const choice = chooseServer(lang, settings.lspServers ?? {}, settings.builtinLanguageServers !== false);
     if (!choice) continue;
-    if (choice.kind === 'user' || builtinAvailable(choice.builtinKey)) out.push(lang);
+    if (choice.kind === 'user' || (choice.kind === 'builtin' && builtinAvailable(choice.builtinKey))) out.push(lang);
   }
   return out;
 }

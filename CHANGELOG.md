@@ -10,6 +10,36 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ## Unreleased
 
+### Fixed: the agent was unavailable in the Windows IDE (2.2.0, 2.3.0)
+
+- **The Sunday Agent panel answered every message with "daemon exited".**
+  Since the move to Electron 45, the IDE started its agent daemon inside
+  Electron's own main process, where piped stdin never delivers data on
+  Windows; the daemon read that as "the IDE closed the pipe" and quit before
+  the first request. The daemon and the extension host now run in Node mode
+  (`ELECTRON_RUN_AS_NODE`), and the daemon drops that setting again for the
+  commands the agent runs, so an Electron app started from the agent still
+  opens normally.
+- **The agent now works in the folder open in the IDE.** The chat panel never
+  sent it, so files the agent wrote landed in whatever folder Sunday was
+  started from. Opening another folder starts a fresh agent session there;
+  with no folder open the agent uses `~/.sunday/scratch`.
+- **Typing in the agent box could end up in the code editor.** Clicking a
+  problem, a call-stack frame or a breakpoint hit opened the file and, a
+  moment later, moved the keyboard to the editor even if you had already
+  started typing elsewhere. A late reveal now leaves the keyboard where it
+  is, and the line is revealed in the right file once it has loaded (before,
+  a slow file could get the line in whichever file was showing).
+- **Enter in the agent box always sends what is in the box**, also when it
+  is pressed right after pasting, and Enter that confirms an IME composition
+  (Hindi, Japanese and other input methods) no longer sends half a word.
+- **An unexpected daemon exit is now logged** with its exit code and last
+  output, instead of being thrown away.
+- **New end-to-end check:** the real-app check sends a chat message through
+  the whole product (panel, daemon, gateway, streamed tool call, file on
+  disk, answer) against a scripted local gateway, so this cannot regress
+  silently again.
+
 ### IDE: coding streaks you can see and control
 
 - **Click the flame** in the status bar for the streak panel: current and
@@ -24,6 +54,27 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
   credited when it is recorded.
 - **The streak bonus can apply**: signed-in quota requests now send the real
   streak length (they always sent 0).
+
+### IDE: language servers found on PATH
+
+- **Rust, Go, C/C++, Java, C#, Kotlin, Ruby, PHP, Swift, Bash, YAML, TOML and
+  Dockerfile** get errors, hover and completion when their usual language
+  server is installed (rust-analyzer, gopls, clangd, jdtls, …): Sunday finds
+  it on PATH and starts it, no settings needed. Turn it off in Settings →
+  Language → "Language servers on PATH".
+
+### IDE: debugger extras (VS Code parity)
+
+- **WATCH expressions** in Run & Debug, re-evaluated at every pause and kept
+  between sessions.
+- **Debug Console input:** type an expression and press Enter; it runs in the
+  paused frame (or globally while the program runs). Errors show js-debug's
+  own message instead of "request failed".
+- **Conditional breakpoints and logpoints:** the pencil on a BREAKPOINTS row
+  sets a condition (`i === 3`) or a log message (`value={x}`); the gutter
+  shows a ringed dot or an orange diamond for them.
+- **Variables now show every local scope.** Before, only the innermost block
+  was listed, so a loop variable could be missing.
 
 ### IDE: agent modes and launch.json
 

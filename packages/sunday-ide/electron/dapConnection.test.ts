@@ -108,3 +108,18 @@ describe('DapConnection', () => {
     expect(no).toMatchObject({ type: 'response', success: false });
   });
 });
+
+describe('dapErrorText', () => {
+  it('uses body.error.format with its variables when the adapter gives one', async () => {
+    const { dapErrorText } = await import('./dapConnection.js');
+    expect(dapErrorText({ message: '', body: { error: { format: 'ReferenceError: {name} is not defined', variables: { name: 'x' } } } })).toBe(
+      'ReferenceError: x is not defined',
+    );
+    expect(dapErrorText({ body: { error: { format: 'keeps {unknown}' } } })).toBe('keeps {unknown}');
+  });
+  it('falls back to message, then to a generic text', async () => {
+    const { dapErrorText } = await import('./dapConnection.js');
+    expect(dapErrorText({ message: 'not paused' })).toBe('not paused');
+    expect(dapErrorText({})).toBe('request failed');
+  });
+});

@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 11 · Tested 35 · Experimental 4 · Partial 1
+**Counts:** Beta 13 · Tested 35 · Experimental 4 · Partial 1
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -43,7 +43,19 @@ Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server) and Py
   - Python has no formatter: Pyright does not format code, and Sunday does not ship Black or Ruff. Pyright offers few quick fixes.
   - A rename that creates, moves or deletes files (for example renaming a module) is refused with a message; only text edits are applied.
   - Monaco reads which languages a server owns once at startup, so switching builtinLanguageServers off brings back Monaco's own single-file features only after a restart.
-  - Adds about 50 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, typescript-language-server under 1 MB). Other languages still need a server configured in lspServers.
+  - Adds about 50 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, typescript-language-server under 1 MB).
+
+### Language servers found on PATH (Rust, Go, C/C++, Java and more)
+
+When no server is configured or built in, Sunday looks on PATH for the server the language's own toolchain installs (rust-analyzer, gopls, clangd, jdtls, csharp-ls, kotlin-language-server, ruby-lsp, intelephense, sourcekit-lsp, bash-language-server, yaml-language-server, taplo, docker-langserver) and starts it with no settings. Only absolute PATH entries are searched, so an opened project cannot supply the program; npm-style .cmd shims run through cmd.exe with the path quoted. Setting: "Language servers on PATH".
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [detectedLanguageServers.test.ts](../packages/sunday-ide/electron/detectedLanguageServers.test.ts)
+- **IDE feature-check:** "a language server on PATH (gopls) is found and started with no settings"
+- **Gaps:**
+  - The real-app check uses a stand-in gopls; none of the real servers listed was run on this machine (none is installed here).
+  - Monaco reads only which languages TS/JS servers own at startup, so for these languages Monaco's own basic features (word completion) still run next to the server.
+  - A server that is found is remembered until restart; a server installed while Sunday runs is picked up for the next language opened.
 
 ### Colour themes and theme picker
 
@@ -71,14 +83,14 @@ VS Code-style title bar menus (File, Edit, Selection, View, Go, Run, Terminal, H
 
 ### JavaScript debugging (js-debug)
 
-Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Debug Adapter Protocol: gutter breakpoints, continue, pause, step over/into/out (F5, F10, F11, Shift+F11, Shift+F5), call stack, expandable variables and the paused line in the editor, for Node.js programs. Run starts a program without stopping at breakpoints. With the Program box empty it uses .vscode/launch.json (JSONC, ${workspaceFolder}/${file} variables, config picker), else the open .js file.
+Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Debug Adapter Protocol: gutter breakpoints, continue, pause, step over/into/out (F5, F10, F11, Shift+F11, Shift+F5), call stack, variables from every local scope, WATCH expressions, a Debug Console that evaluates in the paused frame, conditional breakpoints and logpoints (edited in the BREAKPOINTS list, with their own gutter glyphs), and the paused line in the editor, for Node.js programs. Run starts a program without stopping at breakpoints. With the Program box empty it uses .vscode/launch.json (JSONC, ${workspaceFolder}/${file} variables, config picker), else the open .js file.
 
 - **Package:** `packages/sunday-ide`
-- **Tests:** [dapConnection.test.ts](../packages/sunday-ide/electron/dapConnection.test.ts), [debugManager.test.ts](../packages/sunday-ide/electron/debugManager.test.ts), [debugManager.live.test.ts](../packages/sunday-ide/electron/debugManager.live.test.ts), [debugSession.test.ts](../packages/sunday-ide/src/services/debugSession.test.ts), [fetch-js-debug.test.ts](../packages/sunday-ide/scripts/fetch-js-debug.test.ts), [launchConfig.test.ts](../packages/sunday-ide/src/services/launchConfig.test.ts)
-- **IDE feature-check:** "debugger stops at a gutter breakpoint and shows variables", "F10 steps over and the variables update", "continue runs to the end and the output appears", "without Node.js, Debug says Node.js is needed", "without Node.js, Run uses the built-in Node", "Debug uses .vscode/launch.json when no program is typed"
+- **Tests:** [dapConnection.test.ts](../packages/sunday-ide/electron/dapConnection.test.ts), [debugManager.test.ts](../packages/sunday-ide/electron/debugManager.test.ts), [debugManager.live.test.ts](../packages/sunday-ide/electron/debugManager.live.test.ts), [debugSession.test.ts](../packages/sunday-ide/src/services/debugSession.test.ts), [fetch-js-debug.test.ts](../packages/sunday-ide/scripts/fetch-js-debug.test.ts), [launchConfig.test.ts](../packages/sunday-ide/src/services/launchConfig.test.ts), [debugManager.phase6.live.test.ts](../packages/sunday-ide/electron/debugManager.phase6.live.test.ts), [watchList.test.ts](../packages/sunday-ide/src/services/watchList.test.ts)
+- **IDE feature-check:** "debugger stops at a gutter breakpoint and shows variables", "F10 steps over and the variables update", "continue runs to the end and the output appears", "without Node.js, Debug says Node.js is needed", "without Node.js, Run uses the built-in Node", "Debug uses .vscode/launch.json when no program is typed", "a WATCH expression is evaluated in the paused frame", "the Debug Console evaluates an expression in the paused frame", "a logpoint prints its message and does not pause", "a conditional breakpoint pauses only when its condition is true"
 - **Gaps:**
   - Debugging needs Node.js on PATH: js-debug clears ELECTRON_RUN_AS_NODE for the program it starts, so Sunday's own Node can only be used for Run, not Debug.
-  - Node.js programs only; no Python or browser debugging, no conditional breakpoints, logpoints, watch expressions or a debug REPL yet. launch.json supports node launch configurations only (no attach, preLaunchTask or env).
+  - Node.js programs only; no Python or browser debugging, no hit-count breakpoints, exception breakpoints or data breakpoints. launch.json supports node launch configurations only (no attach, preLaunchTask or env).
   - js-debug 1.151.0 is downloaded at build time (pinned, SHA-256 checked, 2.7 MB), so building needs network access to github.com.
 
 ### Tasks and the Problems panel
@@ -86,8 +98,8 @@ Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Deb
 Runs build tasks from .vscode/tasks.json (JSONC, platform overrides, variables) and package.json scripts with the folder's package manager. Problem matchers ($tsc, $eslint-stylish, $gcc, custom) turn tool output into Problems and editor markers; Ctrl+Shift+B runs the default build task, and clicking a problem opens the file at its line.
 
 - **Package:** `packages/sunday-ide`
-- **Tests:** [problemMatchers.test.ts](../packages/sunday-ide/src/services/problemMatchers.test.ts), [taskRunner.test.ts](../packages/sunday-ide/electron/taskRunner.test.ts), [taskRunner.live.test.ts](../packages/sunday-ide/electron/taskRunner.live.test.ts), [taskService.test.ts](../packages/sunday-ide/src/services/taskService.test.ts), [problemsMerge.test.ts](../packages/sunday-ide/src/components/Panel/problemsMerge.test.ts)
-- **IDE feature-check:** "Ctrl+Shift+B runs the default build task", "build errors from the task appear in Problems", "clicking a problem opens its file"
+- **Tests:** [problemMatchers.test.ts](../packages/sunday-ide/src/services/problemMatchers.test.ts), [taskRunner.test.ts](../packages/sunday-ide/electron/taskRunner.test.ts), [taskRunner.live.test.ts](../packages/sunday-ide/electron/taskRunner.live.test.ts), [taskService.test.ts](../packages/sunday-ide/src/services/taskService.test.ts), [problemsMerge.test.ts](../packages/sunday-ide/src/components/Panel/problemsMerge.test.ts), [revealFocus.test.ts](../packages/sunday-ide/src/components/Editor/revealFocus.test.ts)
+- **IDE feature-check:** "Ctrl+Shift+B runs the default build task", "build errors from the task appear in Problems", "clicking a problem opens its file at the problem line", "a late reveal goes to its line without taking the keyboard from the agent box"
 - **Gaps:**
   - Not supported yet: dependsOn, background/watch tasks (isBackground), ${input:...} and ${file} variables, presentation options.
   - Task markers in the editor are covered by the Problems check only; no real-app check reads the squiggle itself.
@@ -106,6 +118,18 @@ Search runs on the ripgrep Sunday ships (@vscode/ripgrep, the engine VS Code use
   - A file with unsaved edits that changes on disk keeps your version silently; there is no compare-or-overwrite prompt on save yet.
   - The real-app checks run on Windows, where Node's fs.watch was already recursive; the Linux gain (recursive watching) is covered by the live watcher tests in CI, not by a real-app check.
   - The ripgrep binary adds about 5 MB per platform to the installer.
+
+### Agent chat in the desktop IDE
+
+The Sunday Agent panel sends each message to the local daemon (sundayd), which calls the model, runs tools such as write_file in the folder open in the IDE, and streams the answer back. With no folder open the agent works in ~/.sunday/scratch. The daemon runs as plain Node (ELECTRON_RUN_AS_NODE), which fixed a Windows bug in 2.2.0 and 2.3.0 where it exited at once and the panel showed "daemon exited".
+
+- **Package:** `packages/sunday-ide`, `packages/sundayd`
+- **Tests:** [daemonClient.test.ts](../packages/sunday-ide/electron/daemonClient.test.ts), [agentBackend.session.test.ts](../packages/sunday-ide/electron/agentBackend.session.test.ts), [enterToSend.test.ts](../packages/sunday-ide/src/components/Agent/enterToSend.test.ts)
+- **IDE feature-check:** "an agent turn calls the model, runs write_file and shows the answer"
+- **Gaps:**
+  - The real-app check uses a local stand-in model gateway; a turn against the hosted gateway or a real provider was not run (it needs the user's sign-in or an API key).
+  - Answer quality depends entirely on the model chosen; the check proves the wiring, not how good the answers are.
+  - The real-app check ran on Windows only; on macOS and Linux only the unit tests run (in CI).
 
 ### Coding streaks
 

@@ -25,6 +25,16 @@ let stdinBuffer = '';
 /** Cap on a single newline-free partial line from the host (audit M2). */
 const MAX_HOST_BUFFER = 16 * 1024 * 1024;
 
+/**
+ * The host runs as plain Node: Electron's main-process stdin never delivers
+ * piped data (Electron 45, Windows), which is the host's only channel. Kept
+ * for what extensions start, as in VS Code: fork() and process.execPath
+ * children of an extension need Node mode too.
+ */
+export function extensionHostEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return { ...base, ELECTRON_RUN_AS_NODE: '1' };
+}
+
 function hostBin(): string {
   return path.resolve(__dirname, 'exthost.cjs');
 }
@@ -145,7 +155,7 @@ export function ensureExtensionHost(): Promise<void> {
   hostReady = new Promise<void>((resolve, reject) => {
     const proc = spawn(process.execPath, [bin, '--sunday-extension-host'], {
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env },
+      env: extensionHostEnv(process.env),
     });
     hostProc = proc;
     proc.stdout.on('data', onHostData);

@@ -465,14 +465,45 @@ function summarizeResultContent(content: unknown): string {
 }
 
 let ideSessionId: string | null = null;
+/** The folder the cached session works in: a different folder needs a new session. */
+let ideSessionCwd: string | undefined;
 
 async function ensureIdeSession(cwd?: string): Promise<string> {
-  if (ideSessionId) return ideSessionId;
+  if (ideSessionId && ideSessionCwd === cwd) return ideSessionId;
   const res = (await daemonRpc('session/create', { cwd })) as { session?: { id?: string }; id?: string };
   const id = res.session?.id ?? res.id;
   if (!id) throw new Error('daemon session/create returned no id');
   ideSessionId = id;
+  ideSessionCwd = cwd;
   return id;
+}
+
+/**
+ * The folder an agent turn works in: the folder open in the IDE when the
+ * renderer names a real, absolute directory; otherwise a scratch folder
+ * (~/.sunday/scratch), never the IDE's own working directory (its install or
+ * source folder) and never the whole home folder.
+ */
+export function agentWorkdir(
+  requested: unknown,
+  deps: { isDir: (p: string) => boolean; home: string; mkdir: (p: string) => void } = {
+    isDir: (p) => {
+      try {
+        return fs.statSync(p).isDirectory();
+      } catch {
+        return false;
+      }
+    },
+    home: os.homedir(),
+    mkdir: (p) => fs.mkdirSync(p, { recursive: true }),
+  },
+): string {
+  if (typeof requested === 'string' && requested && path.isAbsolute(requested) && deps.isDir(requested)) {
+    return path.resolve(requested);
+  }
+  const scratch = path.join(deps.home, '.sunday', 'scratch');
+  deps.mkdir(scratch);
+  return scratch;
 }
 
 /** The daemon's SessionNotFound RPC error surfaces with this message. */

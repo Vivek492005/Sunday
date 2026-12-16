@@ -36,6 +36,8 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   lspServers: {},
   // TS/JS (tsserver) and Python (Pyright) servers that ship with Sunday.
   builtinLanguageServers: true,
+  // rust-analyzer, gopls, clangd, … when they are on PATH.
+  detectLanguageServers: true,
   showStreak: true,
   streakReminders: true,
 };

@@ -96,10 +96,11 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 |---|---|---|---|
 | Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 1 |
 | Built-in language servers (TypeScript, Python) | Beta | 6 | 4 |
+| Language servers found on PATH (Rust, Go, C/C++, Java and more) | Beta | 1 | 3 |
 | Colour themes and theme picker | Beta | 1 | 3 |
 | Menus, shortcuts and file commands | Beta | 3 | 3 |
-| JavaScript debugging (js-debug) | Beta | 6 | 3 |
-| Tasks and the Problems panel | Beta | 5 | 4 |
+| JavaScript debugging (js-debug) | Beta | 8 | 3 |
+| Tasks and the Problems panel | Beta | 6 | 4 |
 | ripgrep search and the file watcher | Beta | 5 | 4 |
 | VS Code extension | Tested | 3 | — |
 | CLI (sunday) | Tested | 2 | — |
@@ -109,6 +110,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Bring your own keys (OpenRouter, Groq) | Tested | 3 | 1 |
 | Autonomous agent and orchestration | Tested | 5 | — |
 | Checkpoints | Tested | 4 | — |
+| Agent chat in the desktop IDE | Beta | 3 | 3 |
 | Agent modes | Tested | 4 | 2 |
 | Coding streaks | Beta | 4 | 3 |
 | Best-of-N attempts | Tested | 3 | — |

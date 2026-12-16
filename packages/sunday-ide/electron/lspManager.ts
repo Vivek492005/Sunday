@@ -11,6 +11,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 interface ServerProc {
   proc: ChildProcess;
   buffer: Buffer;
+  /** Started through cmd.exe: stopping must end the whole process tree. */
+  viaShell?: boolean;
 }
 
 const servers = new Map<string, ServerProc>();
@@ -40,6 +42,7 @@ export function startLspServer(
   args: string[],
   cwd: string,
   extraEnv: Record<string, string> = {},
+  opts: { windowsVerbatimArguments?: boolean } = {},
 ): { ok: boolean; error?: string } {
   if (servers.has(language)) return { ok: true };
   if (!spawnAllowed(language)) {
@@ -52,8 +55,10 @@ export function startLspServer(
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env, ...extraEnv },
       shell: false,
+      windowsHide: true,
+      windowsVerbatimArguments: opts.windowsVerbatimArguments === true,
     });
-    const entry: ServerProc = { proc, buffer: Buffer.alloc(0) };
+    const entry: ServerProc = { proc, buffer: Buffer.alloc(0), viaShell: opts.windowsVerbatimArguments === true };
     servers.set(language, entry);
     proc.stdout.on('data', (chunk: Buffer) => {
       entry.buffer = Buffer.concat([entry.buffer, chunk]);
@@ -123,6 +128,10 @@ export function stopLspServer(language: string): void {
   if (!entry) return;
   servers.delete(language);
   try {
+    // cmd.exe does not pass a kill on to the server it started.
+    if (entry.viaShell && process.platform === 'win32' && entry.proc.pid) {
+      spawn('taskkill', ['/pid', String(entry.proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => undefined);
+    }
     entry.proc.kill();
   } catch {
     // already dead

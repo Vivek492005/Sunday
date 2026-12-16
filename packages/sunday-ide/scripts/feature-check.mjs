@@ -20,7 +20,7 @@
 // native dialog cannot be clicked by automation.
 
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -62,6 +62,7 @@ writeFileSync(
   "import { shout } from './lib';\nexport const loud = shout('hey', 2);\nconsol.log(loud);\nconst  spaced={a:1};\nexport { spaced };\n",
 );
 writeFileSync(join(ws, 'src', 'other.ts'), "import { shout } from './lib';\nexport const quiet = shout('x', 1);\n");
+writeFileSync(join(ws, 'main.go'), 'package main\n\nfunc main() {}\n');
 writeFileSync(join(ws, 'calc.py'), 'def add(a: int, b: int) -> int:\n    return a + b\n\nlabel: str = add(1, 2)\n');
 writeFileSync(
   join(ws, 'calc.js'),
@@ -106,6 +107,8 @@ writeFileSync(join(ws, '.gitignore'), 'secret-notes.txt\n');
 writeFileSync(join(ws, 'secret-notes.txt'), `${TOKEN}\n`);
 writeFileSync(join(ws, 'notes.md'), 'first version\n');
 writeFileSync(join(ws, 'open-me.txt'), 'opened through File > Open File\n');
+// Late reveal: the line is asked for before the file is open.
+writeFileSync(join(ws, 'late-reveal.txt'), 'one\ntwo\nthree LATE_LINE\nfour\nfive\n');
 writeFileSync(join(ws, 'CLAUDE.md'), '# Project rules\n\n- Prefer small functions.\n');
 const git = (...args) =>
   execFileSync('git', ['-c', 'user.name=feature-check', '-c', 'user.email=fc@example.invalid', ...args], {
@@ -147,7 +150,7 @@ const env = {
   XDG_CONFIG_HOME: join(home, '.config'),
   // Scripted answers for native dialogs (Open File, Save As, unsaved changes on close).
   SUNDAY_TEST_DIALOGS: JSON.stringify({
-    openFiles: [[join(ws, 'open-me.txt')]],
+    openFiles: [[join(ws, 'open-me.txt')], [join(ws, 'late-reveal.txt')]],
     saveFile: [join(ws, 'saved-as.txt')],
     unsaved: ['cancel', 'save'],
   }),
@@ -159,6 +162,36 @@ if (NO_NODE) {
   env[pathKey] = (env[pathKey] ?? '').split(sep).filter((d) => d && !names.some((n) => existsSync(join(d.replace(/^"|"$/g, ''), n)))).join(sep);
   console.log('Launching with no node on PATH');
 }
+// A language server on PATH: a stand-in `gopls` (fake-language-server.cjs)
+// proves Sunday finds a server on PATH and starts it. On Windows it is a
+// .cmd shim, like the ones npm installs, so the cmd.exe route is used too.
+{
+  const sep = process.platform === 'win32' ? ';' : ':';
+  const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+  const fakeBin = join(home, 'fake-bin');
+  mkdirSync(fakeBin, { recursive: true });
+  const fakeLs = join(IDE, 'scripts', 'fake-language-server.cjs');
+  if (process.platform === 'win32') {
+    writeFileSync(join(fakeBin, 'gopls.cmd'), `@"${process.execPath}" "${fakeLs}" %*\r\n`);
+  } else {
+    writeFileSync(join(fakeBin, 'gopls'), `#!/bin/sh\nexec "${process.execPath}" "${fakeLs}" "$@"\n`);
+    chmodSync(join(fakeBin, 'gopls'), 0o755);
+  }
+  env[pathKey] = fakeBin + sep + (env[pathKey] ?? '');
+}
+// The agent talks to a scripted stand-in for the Sunday AI gateway on
+// 127.0.0.1 (fake-model-gateway.mjs) with a made-up local token, so a full
+// agent turn runs with no real model or account. Real provider keys from the
+// shell are removed so nothing leaves this machine.
+const gatewayPortFile = join(home, 'fake-gateway.port');
+const gatewayLog = join(home, 'fake-gateway.log');
+const gateway = spawn(process.execPath, [join(IDE, 'scripts', 'fake-model-gateway.mjs'), gatewayPortFile, gatewayLog], { stdio: 'ignore' });
+process.on('exit', () => gateway.kill());
+for (let i = 0; i < 100 && !existsSync(gatewayPortFile); i++) await sleep(50);
+const gatewayPort = existsSync(gatewayPortFile) ? readFileSync(gatewayPortFile, 'utf8').trim() : '';
+for (const k of ['OPENROUTER_API_KEY', 'GROQ_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OLLAMA_BASE_URL']) delete env[k];
+env.SUNDAY_API_URL = `http://127.0.0.1:${gatewayPort}`;
+env.SUNDAY_API_TOKEN = 'fc-local-test-token';
 // Chromium crashes at startup (0x80000003) if these folders do not exist yet.
 for (const d of [env.APPDATA, env.LOCALAPPDATA, env.XDG_CONFIG_HOME]) mkdirSync(d, { recursive: true });
 // A packaged app carries its own code, so it takes no app-folder argument.
@@ -255,7 +288,13 @@ async function key(keyName, code, vk, modifiers = 0, text) {
 const CTRL = process.platform === 'darwin' ? 4 : 2;
 async function clickAt(selector) {
   const box = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)});
-    if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + Math.min(r.height / 2, 20) }; })()`);
+    if (!el) return null;
+    const point = () => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + Math.min(r.height / 2, 20) }; };
+    let p = point(); const hit = document.elementFromPoint(p.x, p.y);
+    // Scroll only when the element is not under its own click point (e.g. below a long panel):
+    // scrolling an element that is already visible can shift the whole layout.
+    if (!hit || !(hit === el || el.contains(hit))) { el.scrollIntoView({ block: 'nearest' }); p = point(); }
+    return p; })()`);
   if (!box) return false;
   for (const type of ['mousePressed', 'mouseReleased']) {
     await page.send('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1 });
@@ -455,14 +494,24 @@ try {
       evaluate(`[...document.querySelectorAll('.monaco-editor .view-line')].map((l) => (l.textContent || '').replace(/\\u00a0/g, ' ')).join('\\n')`);
     const clickWord = async (lineText, word) => {
       const p = await wordPoint(lineText, word);
-      if (!p) throw new Error(`feature-check: no "${word}" on a line with "${lineText}"`);
+      if (!p) {
+        // Fail the check that needed it, not the whole run.
+        console.log(`NOTE  no "${word}" on a line with "${lineText}"; editor shows: ${(await lines()).slice(0, 200)}`);
+        return false;
+      }
       for (const type of ['mousePressed', 'mouseReleased']) {
         await page.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
       }
       return true;
     };
-    await clickText('.sunday-tree-row', 'use.ts');
-    await waitFor(`(() => { const t = document.querySelector('.sunday-tab.active'); return !!t && (t.textContent || '').includes('use.ts'); })()`, 8000);
+    // Open use.ts from the Explorer and wait until its text is on screen.
+    const useOpen = `(() => { const t = document.querySelector('.sunday-tab.active'); const l = document.querySelector('.monaco-editor .view-lines');
+      return !!t && (t.textContent || '').includes('use.ts') && !!l && l.textContent.includes('consol.log'); })()`;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const row = await clickText('.sunday-tree-row', 'use.ts');
+      if (await waitFor(useOpen, 8000)) break;
+      console.log(`NOTE  use.ts not open after click ${attempt} (row found: ${row}; active tab: ${await evaluate(`(document.querySelector('.sunday-tab.active') || {}).textContent || 'none'`)})`);
+    }
     // tsserver's error for 'consol' must have arrived before asking for fixes.
     // Wait for use.ts's own error on the consol line (not a squiggle left from the previous tab).
     const typoShown = await waitFor(`(() => { const line = [...document.querySelectorAll('.monaco-editor .view-line')].find((l) => (l.textContent || '').includes('consol.log'));
@@ -555,6 +604,17 @@ try {
   await waitFor(`(() => { const l = document.querySelector('.monaco-editor .view-lines'); return !!l && l.textContent.includes('add(1, 2)'); })()`, 12000);
   const pyHover = await hoverErrorUntil('is not assignable to declared type "str"');
   record('Python type errors from the built-in Pyright', pyHover.ok, pyHover.ok ? '' : pyHover.last);
+
+  // 5c. A language server found on PATH (no settings): the stand-in gopls.
+  await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').includes('main.go'))`);
+  await clickText('.sunday-tree-row', 'main.go');
+  await waitFor(`(() => { const l = document.querySelector('.monaco-editor .view-lines'); return !!l && l.textContent.includes('func main'); })()`, 12000);
+  const goHover = await hoverErrorUntil('FAKE_LS_HOVER', 30000);
+  record(
+    'a language server on PATH (gopls) is found and started with no settings',
+    goHover.ok && goHover.last.includes('FAKE_LS_DIAG'),
+    goHover.ok ? (goHover.last.includes('FAKE_LS_DIAG') ? '' : `hover without the server diagnostic: ${goHover.last.slice(0, 200)}`) : goHover.last,
+  );
 
   // 6. Search across files
   await clickRail('Search');
@@ -751,6 +811,20 @@ try {
     bpShown ? (paused ? '' : (await debugText()).slice(0, 300)) : 'no breakpoint glyph after the gutter click',
   );
 
+  // 10c2. Phase 6 while paused: a WATCH expression and the Debug Console input.
+  await clickAt('.sunday-debug-watch-input');
+  await page.send('Input.insertText', { text: 'n * 2' });
+  await key('Enter', 'Enter', 13);
+  const watchOk = await waitFor(`((document.querySelector('.sunday-debug-watch[data-expr="n * 2"] .watch-value') || {}).textContent || '') === '42'`, 10000);
+  record('a WATCH expression is evaluated in the paused frame', watchOk, watchOk ? '' : (await debugText()).slice(0, 300));
+  await clickAt('.sunday-debug-repl');
+  await page.send('Input.insertText', { text: 'n + 1' });
+  await key('Enter', 'Enter', 13);
+  const replOk = await waitFor(`(() => { const c = document.querySelector('.sunday-debug-console'); if (!c) return false;
+    const outs = [...c.querySelectorAll('.eval-out')].map((e) => e.textContent.trim());
+    return c.textContent.includes('> n + 1') && outs.includes('22'); })()`, 10000);
+  record('the Debug Console evaluates an expression in the paused frame', replOk, replOk ? '' : (await evaluate(`(document.querySelector('.sunday-debug-console') || {}).textContent || ''`)).slice(-300));
+
   await key('F10', 'F10', 121);
   const stepped = await waitFor(`${varValue('twice')} === '42' && (document.querySelector('.sunday-debug-frame.active .frame-loc') || {}).textContent === 'calc.js:3'`, 15000);
   record('F10 steps over and the variables update', stepped, stepped ? '' : (await debugText()).slice(0, 300));
@@ -765,6 +839,50 @@ try {
     ranOut && consoleText.includes(wantRuntime),
     ranOut ? (consoleText.includes(wantRuntime) ? '' : `expected "${wantRuntime}" in: ${consoleText.slice(0, 200)}`) : consoleText.slice(-300),
   );
+
+  // 10c3. Phase 6: turn the gutter breakpoint into a logpoint, then a
+  // conditional breakpoint, through the BREAKPOINTS editor.
+  const statusIs = (s) => `(document.querySelector('.sunday-debug-status') || {}).textContent === '${s}'`;
+  const editBp = async (condition, logMessage) => {
+    if (!(await clickAt('.sunday-debug-bprow[data-line="2"] .sunday-debug-bpedit'))) return false;
+    if (!(await waitFor(`!!document.querySelector('.sunday-debug-bpform')`, 3000))) return false;
+    for (const [sel, text] of [['.sunday-debug-bpcond', condition], ['.sunday-debug-bplog', logMessage]]) {
+      await clickAt(sel);
+      await key('a', 'KeyA', 65, CTRL);
+      await key('Backspace', 'Backspace', 8);
+      if (text) await page.send('Input.insertText', { text });
+    }
+    await clickAt('.sunday-debug-bpsave');
+    return waitFor(`!document.querySelector('.sunday-debug-bpform')`, 3000);
+  };
+  const logSaved = await editBp('', 'FC_LOG_n={n}');
+  const logGlyph = await waitFor(`!!document.querySelector('.monaco-editor .sunday-bp-glyph.log')`, 3000);
+  await clickAt('.sunday-debug-run');
+  const logged = await waitFor(`(() => { const c = document.querySelector('.sunday-debug-console');
+    return !!c && c.textContent.includes('FC_LOG_n=21') && c.textContent.includes('FC_DEBUG_42') && ${statusIs('Idle')}; })()`, 20000);
+  record(
+    'a logpoint prints its message and does not pause',
+    logSaved && logGlyph && logged,
+    !logSaved ? 'could not edit the breakpoint' : !logGlyph ? 'no logpoint glyph in the gutter' : logged ? '' : (await debugText()).slice(-300),
+  );
+
+  const falseSaved = await editBp('n === 5', '');
+  await clickAt('.sunday-debug-run');
+  const skipped = await waitFor(`(() => { const c = document.querySelector('.sunday-debug-console');
+    return !!c && c.textContent.includes('FC_DEBUG_42') && ${statusIs('Idle')}; })()`, 20000);
+  const trueSaved = await editBp('n === 21', '');
+  const condGlyph = await waitFor(`!!document.querySelector('.monaco-editor .sunday-bp-glyph.conditional')`, 3000);
+  await clickAt('.sunday-debug-run');
+  const condPaused = await waitFor(`!!document.querySelector('.monaco-editor .sunday-paused-line') && ${varValue('n')} === '21'`, 30000);
+  record(
+    'a conditional breakpoint pauses only when its condition is true',
+    falseSaved && skipped && trueSaved && condGlyph && condPaused,
+    !falseSaved || !trueSaved ? 'could not edit the breakpoint' : !skipped ? `false condition still paused: ${(await debugText()).slice(-200)}` : !condGlyph ? 'no conditional glyph in the gutter' : condPaused ? '' : (await debugText()).slice(-300),
+  );
+  if (await evaluate(`!!document.querySelector('.sunday-debug-toolbar .dbg-tool.stop')`)) {
+    await clickAt('.sunday-debug-toolbar .dbg-tool.stop');
+    await waitFor(statusIs('Idle'), 10000);
+  }
 
   // 10d2. launch.json: with the Program box empty, Debug uses the configuration.
   await clickAt('.sunday-debug-input');
@@ -815,14 +933,49 @@ try {
   await clickAt('[data-fc-target]');
   const openedFromProblem = await waitFor(`(() => { const t = document.querySelector('.sunday-tab.active');
     const l = document.querySelector('.monaco-editor .view-lines');
-    return !!t && (t.textContent || '').includes('main.ts') && !!l && l.textContent.includes("greet('x')"); })()`, 10000);
-  record('clicking a problem opens its file', openedFromProblem, openedFromProblem ? '' : await editorText());
+    return !!t && (t.textContent || '').includes('main.ts') && !!l && l.textContent.includes("greet('x')")
+      && /Ln 2,/.test((document.querySelector('.sunday-statusbar') || {}).textContent || ''); })()`, 10000);
+  record('clicking a problem opens its file at the problem line', openedFromProblem, openedFromProblem ? '' : String(await evaluate(`(document.querySelector('.sunday-statusbar') || {}).textContent || ''`)).slice(0, 120) + ' | ' + (await editorText()));
 
   // 11. Importer finds CLAUDE.md and plans an AGENTS.md (dry run, nothing written)
   const imp = await evaluate(`(async () => { const d = await window.sunday.importer.detect(${JSON.stringify(ws)});
     const p = await window.sunday.importer.plan(${JSON.stringify(ws)});
     return { detected: d.some((x) => x.label === 'CLAUDE.md'), plansAgents: p.writes.some((w) => w.path.endsWith('AGENTS.md') && w.action === 'create') }; })()`);
   record('importer detects CLAUDE.md and plans AGENTS.md', imp?.detected && imp?.plansAgents && !existsSync(join(ws, 'AGENTS.md')));
+
+  // 11c. The agent, end to end: the chat panel sends a message, the daemon
+  // calls the (scripted) gateway, runs the write_file tool it asks for, sends
+  // the result back and shows the final answer.
+  {
+    await clickRail('Sunday Agent');
+    const panel = await waitFor(`!!document.querySelector('.sunday-agent-input')`, 10000);
+    let typed = '';
+    if (panel) {
+      await clickAt('.sunday-agent-input');
+      await page.send('Input.insertText', { text: 'FC_AGENT please create the file' });
+      typed = await evaluate(`(() => { const i = document.querySelector('.sunday-agent-input'); const a = document.activeElement;
+        return 'value=' + JSON.stringify(i ? i.value : null) + ' focus=' + (a ? a.tagName + '.' + String(a.className).slice(0, 40) : 'none'); })()`);
+      await key('Enter', 'Enter', 13, 0, '\r');
+      await sleep(800);
+      typed += ' | after Enter: ' + (await evaluate(`(() => { const i = document.querySelector('.sunday-agent-input'); const a = document.activeElement;
+        return 'value=' + JSON.stringify(i ? i.value : null) + ' focus=' + (a ? a.tagName + '.' + String(a.className).slice(0, 40) : 'none') + ' userMsgs=' + document.querySelectorAll('.sunday-agent-msg.user').length; })()`));
+    }
+    const done = panel && (await waitFor(`[...document.querySelectorAll('.sunday-agent-msg.assistant')].some((m) => (m.textContent || '').includes('FAKE_AGENT_DONE'))`, 60000));
+    const made = existsSync(join(ws, 'agent-made.txt')) ? readFileSync(join(ws, 'agent-made.txt'), 'utf8') : null;
+    const calls = existsSync(gatewayLog) ? readFileSync(gatewayLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+    const first = calls.find((c) => c.lastRole === 'user' && c.lastText.includes('FC_AGENT'));
+    const toolTurn = calls.find((c) => c.lastRole === 'tool');
+    const ok = !!done && made === 'made by the agent\n' && !!first && first.stream && first.auth === 'fc-local-test-token' && first.tools.includes('write_file') && !!toolTurn;
+    record(
+      'an agent turn calls the model, runs write_file and shows the answer',
+      ok,
+      ok
+        ? ''
+        : !panel
+          ? 'agent panel did not open'
+          : `typed: ${typed}; done=${!!done} file=${JSON.stringify(made)} requests=${JSON.stringify(calls).slice(0, 300)} panel: ${(await evaluate(`(document.querySelector('.sunday-agent-messages') || {}).textContent || ''`)).slice(-300)}`,
+    );
+  }
 
   // 12. Safety policy: destructive command denied, harmless one not denied
   const pol = await evaluate(`(async () => { const p = window.sunday.policy;
@@ -847,7 +1000,7 @@ try {
       await page.send('Input.insertText', { text });
       const firstLine = text.split('\n').filter(Boolean)[0];
       const shown = await waitFor(`[...document.querySelectorAll('.monaco-editor .view-line')].some((l) => (l.textContent || '').includes(${JSON.stringify(firstLine)}))`, 2000);
-      if (!shown) console.log('typeEditor: text not shown', JSON.stringify(await evaluate(focusInfo)));
+      if (!shown) console.log('typeEditor: text not shown', JSON.stringify(await evaluate(focusInfo)), String(await evaluate(`(() => { const el = document.querySelector('.monaco-editor .view-lines'); if (!el) return 'no editor'; const r = el.getBoundingClientRect(); const h = document.elementFromPoint(r.x + r.width / 2, r.y + Math.min(r.height / 2, 20)); return 'at click point: ' + (h ? h.tagName + '.' + String(h.className).slice(0, 60) : 'none') + ' rect=' + [r.x, r.y, r.width, r.height].map(Math.round).join(','); })()`)));
       return shown;
     };
 
@@ -886,6 +1039,26 @@ try {
     // File > Open File… (menu click; the dialog answer is scripted)
     const opened = (await menu('File', 'Open File…')) && (await waitFor(`(${activeTab}).includes('open-me.txt')`, 5000));
     record('File > Open File… opens the chosen file', opened, String(await evaluate(activeTab)));
+
+    // A reveal that lands after its file loads goes to the right line but does not
+    // pull the keyboard out of the agent box the user is typing in.
+    {
+      const railBefore = await evaluate(`(document.querySelector('.sunday-rail-btn.active') || {}).title || ''`);
+      await clickRail('Sunday Agent');
+      await waitFor(`!!document.querySelector('.sunday-agent-input')`, 10000);
+      await evaluate(`window.dispatchEvent(new CustomEvent('sunday:reveal-line', { detail: { filePath: ${JSON.stringify(join(ws, 'late-reveal.txt'))}, line: 3 } }))`);
+      await evaluate(`document.querySelector('.sunday-agent-input').focus()`);
+      await sleep(600); // older than a reveal from a click
+      const lateOpened = (await menu('File', 'Open File…')) && (await waitFor(`(${activeTab}).includes('late-reveal.txt') && /Ln 3,/.test(document.querySelector('.sunday-statusbar')?.textContent || '')`, 8000));
+      await sleep(300);
+      const keptFocus = await evaluate(`document.activeElement === document.querySelector('.sunday-agent-input')`);
+      record('a late reveal goes to its line without taking the keyboard from the agent box', !!lateOpened && keptFocus === true,
+        JSON.stringify({ lateOpened, keptFocus, focus: await evaluate(focusInfo), status: await evaluate(`(document.querySelector('.sunday-statusbar') || {}).textContent || ''`) }).slice(0, 400));
+      // The checks below work on open-me.txt, with the side bar as it was.
+      if (railBefore && railBefore !== 'Sunday Agent') await clickRail(railBefore);
+      await clickText('.sunday-tab', 'open-me.txt');
+      await waitFor(`(${activeTab}).includes('open-me.txt')`, 5000);
+    }
 
     // Status bar language → Change Language Mode
     await clickAt('[title="Change language mode"]');

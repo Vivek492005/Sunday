@@ -118,6 +118,8 @@ interface LspBridge {
     key: string,
     cwd: string,
   ): Promise<{ ok: boolean; error?: string; initializationOptions?: Record<string, unknown> }>;
+  detect?(languageId: string): Promise<{ found: true; key: string; name: string; program: string } | { found: false }>;
+  startDetected?(key: string, cwd: string): Promise<{ ok: boolean; error?: string }>;
   send(language: string, json: string): Promise<boolean>;
   stop(language: string): Promise<void>;
   onMessage(cb: (info: { language: string; payload: string }) => void): () => void;
@@ -131,15 +133,20 @@ function bridge(): LspBridge | null {
 const clients = new Map<string, LspClient>();
 let userServers: Record<string, string[]> = {};
 let builtinEnabled = true;
+let detectEnabled = true;
+/** Language → server found on PATH (null: looked, none). */
+const detectedChoices = new Map<string, ServerChoice | null>();
 let rootPath = '';
 
 /** Apply settings and the open folder. A new folder restarts every server. */
-export function configureLsp(servers: Record<string, string[]>, root: string, useBuiltin = true): void {
+export function configureLsp(servers: Record<string, string[]>, root: string, useBuiltin = true, useDetected = true): void {
   const rootChanged = root !== rootPath;
   userServers = servers ?? {};
   builtinEnabled = useBuiltin;
+  if (detectEnabled !== useDetected) detectedChoices.clear();
+  detectEnabled = useDetected;
   rootPath = root;
-  if (rootChanged || !useBuiltin) stopAllClients();
+  if (rootChanged || !useBuiltin || !useDetected) stopAllClients();
 }
 
 function stopAllClients(): void {
@@ -149,13 +156,27 @@ function stopAllClients(): void {
 
 /** The server that would answer for a language, or null (Monaco built-ins only). */
 export function lspServerFor(languageId: string): ServerChoice | null {
-  return chooseServer(languageId, userServers, builtinEnabled);
+  return chooseServer(languageId, userServers, builtinEnabled) ?? (detectEnabled ? (detectedChoices.get(languageId) ?? null) : null);
+}
+
+/** Look for a known server for this language on PATH (once per language). */
+async function detectFor(languageId: string): Promise<void> {
+  const b = bridge();
+  if (!detectEnabled || detectedChoices.has(languageId) || !b?.detect) return;
+  detectedChoices.set(languageId, null); // one lookup at a time per language
+  try {
+    const r = await b.detect(languageId);
+    if (r.found) detectedChoices.set(languageId, { kind: 'detected', key: `detected:${r.key}`, detectedKey: r.key, name: r.name });
+  } catch {
+    /* no server */
+  }
 }
 
 /** Start the server for a language (idempotent) and register Monaco providers once. */
-export async function ensureLspForLanguage(languageId: string): Promise<void> {
+export async function ensureLspForLanguage(languageId: string): Promise<boolean> {
+  if (!lspServerFor(languageId)) await detectFor(languageId);
   const choice = lspServerFor(languageId);
-  if (!choice) return;
+  if (!choice) return false;
   let client = clients.get(choice.key);
   if (!client) {
     client = new LspClient(choice);
@@ -163,6 +184,7 @@ export async function ensureLspForLanguage(languageId: string): Promise<void> {
     void client.start();
   }
   client.addLanguage(languageId);
+  return true;
 }
 
 /** Sync a model's content with its language server (didOpen on first call). */
@@ -223,6 +245,14 @@ class LspClient {
         return this.resolveReady();
       }
       initializationOptions = 'initializationOptions' in res ? res.initializationOptions : undefined;
+    } else if (this.choice.kind === 'detected') {
+      const res = b.startDetected
+        ? await b.startDetected(this.choice.detectedKey, rootPath)
+        : { ok: false, error: 'this build cannot start servers found on PATH' };
+      if (!res.ok) {
+        console.warn(`[lsp] ${this.choice.name} failed to start: ${res.error ?? 'unknown'}`);
+        return this.resolveReady();
+      }
     } else {
       const res = await b.start(this.key, this.choice.command, this.choice.args, rootPath);
       if (!res.ok) {

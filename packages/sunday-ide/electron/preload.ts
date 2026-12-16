@@ -4,7 +4,7 @@
  */
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import { parseLspOwnsArg } from '../src/services/lspProtocol.js';
-import type { BreakpointSet, DebugControl, DebugEvent, DebugVariable } from './debugManager.js';
+import type { BreakpointSet, BreakpointSpec, DebugControl, DebugEvent, DebugVariable, EvaluateResult } from './debugManager.js';
 import type { TaskEvent, TaskList } from './taskRunner.js';
 
 export interface FsEntry {
@@ -95,6 +95,10 @@ export interface SundayAPI {
       key: string,
       cwd: string,
     ): Promise<{ ok: boolean; error?: string; initializationOptions?: Record<string, unknown> }>;
+    /** A known language server for this language on PATH (rust-analyzer, gopls, clangd, …). */
+    detect(languageId: string): Promise<{ found: true; key: string; name: string; program: string } | { found: false }>;
+    /** Start a server found by detect(), by key; the main process looks the program up again. */
+    startDetected(key: string, cwd: string): Promise<{ ok: boolean; error?: string }>;
     send(language: string, json: string): Promise<boolean>;
     stop(language: string): Promise<void>;
     onMessage(cb: (info: { language: string; payload: string }) => void): () => void;
@@ -140,7 +144,9 @@ export interface SundayAPI {
     control(cmd: DebugControl): Promise<void>;
     variables(ref: number): Promise<DebugVariable[]>;
     frameVariables(frameId: number): Promise<{ scope: string; variables: DebugVariable[] }>;
-    setBreakpoints(file: string, lines: number[]): Promise<void>;
+    setBreakpoints(file: string, breakpoints: Array<number | BreakpointSpec>): Promise<void>;
+    /** Watch / Debug Console evaluation in the paused frame (or global while running, console only). */
+    evaluate(expression: string, context: 'watch' | 'repl', frameId?: number): Promise<EvaluateResult>;
     onEvent(cb: (ev: DebugEvent) => void): () => void;
     stop(): Promise<void>;
     onOutput(cb: (info: { stream: 'stdout' | 'stderr'; text: string }) => void): () => void;
@@ -294,6 +300,8 @@ export interface SundaySettings {
   lspServers: Record<string, string[]>;
   /** Use the language servers that ship with Sunday (TS/JS, Python). */
   builtinLanguageServers: boolean;
+  /** Start language servers found on PATH (rust-analyzer, gopls, clangd, …). */
+  detectLanguageServers: boolean;
   /** Streak flame in the status bar. */
   showStreak: boolean;
   /** One "streak at risk" reminder a day. */
@@ -343,6 +351,8 @@ export interface AgentRequest {
   mode: AgentMode;
   model: string;
   history: AgentMessage[];
+  /** The folder open in the IDE: the agent works there. */
+  cwd?: string;
 }
 
 export interface AgentReply {
@@ -838,6 +848,8 @@ const api: SundayAPI = {
   lsp: {
     start: (language, command, args, cwd) => ipcRenderer.invoke('sunday:lsp:start', language, command, args, cwd),
     startBuiltin: (key, cwd) => ipcRenderer.invoke('sunday:lsp:startBuiltin', key, cwd),
+    detect: (languageId) => ipcRenderer.invoke('sunday:lsp:detect', languageId),
+    startDetected: (key, cwd) => ipcRenderer.invoke('sunday:lsp:startDetected', key, cwd),
     send: (language, json) => ipcRenderer.invoke('sunday:lsp:send', language, json),
     stop: (language) => ipcRenderer.invoke('sunday:lsp:stop', language),
     onMessage: (cb) => {
@@ -889,7 +901,8 @@ const api: SundayAPI = {
     control: (cmd) => ipcRenderer.invoke('sunday:debug:control', cmd),
     variables: (ref) => ipcRenderer.invoke('sunday:debug:variables', ref),
     frameVariables: (frameId) => ipcRenderer.invoke('sunday:debug:frameVariables', frameId),
-    setBreakpoints: (file, lines) => ipcRenderer.invoke('sunday:debug:setBreakpoints', file, lines),
+    setBreakpoints: (file, breakpoints) => ipcRenderer.invoke('sunday:debug:setBreakpoints', file, breakpoints),
+    evaluate: (expression, context, frameId) => ipcRenderer.invoke('sunday:debug:evaluate', expression, context, frameId),
     onEvent: (cb) => {
       const listener = (_e: unknown, ev: DebugEvent): void => cb(ev);
       ipcRenderer.on('sunday:debug-event', listener);
