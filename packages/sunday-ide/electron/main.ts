@@ -1725,29 +1725,29 @@ ipcMain.handle('sunday:tasks:list', async (_e, root: string): Promise<TaskList> 
 
 ipcMain.handle('sunday:tasks:run', async (_e, root: string, id: string): Promise<{ ok: boolean; runId?: number; label?: string; error?: string }> => {
   if (!root) return { ok: false, error: 'Open a folder first' };
-  const task = discoverTasks(root).tasks.find((t) => t.id === id);
+  const { tasks } = discoverTasks(root);
+  const task = tasks.find((t) => t.id === id);
   if (!task) return { ok: false, error: `No task "${id}" in this folder` };
-  const run = new TaskRun(task);
-  taskRuns.set(run.runId, run);
-  run.on('event', (ev: TaskEvent) => {
-    mainWindow?.webContents.send('sunday:task-event', ev);
-    if (ev.type === 'exit') {
-      taskRuns.delete(run.runId);
-      // Engagement: a passing test task counts on the activity heatmap
-      // (tests alone never make a streak day; see ext-agent isStreakDay).
-      if (ev.exitCode === 0 && !ev.error && task.group === 'test') {
-        recordTestsRan();
-        notifyStreakChanged();
-      }
-    }
+  // The task and each dependsOn task it starts are runs of their own.
+  const top = launchTask(task, tasks, {
+    onRun: (run) => {
+      taskRuns.set(run.runId, run);
+      run.on('event', (ev: TaskEvent) => {
+        mainWindow?.webContents.send('sunday:task-event', ev);
+        if (ev.type === 'exit') {
+          taskRuns.delete(run.runId);
+          // Engagement: a passing test task counts on the activity heatmap
+          // (tests alone never make a streak day; see ext-agent isStreakDay).
+          if (ev.exitCode === 0 && !ev.error && run.task.group === 'test') {
+            recordTestsRan();
+            notifyStreakChanged();
+          }
+        }
+      });
+    },
+    active: (taskId) => [...taskRuns.values()].find((r) => r.task.id === taskId && !r.isEnded),
   });
-  try {
-    run.start();
-    return { ok: true, runId: run.runId, label: task.label };
-  } catch (err) {
-    taskRuns.delete(run.runId);
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
+  return { ok: true, runId: top.runId, label: task.label };
 });
 
 ipcMain.handle('sunday:tasks:stop', async (_e, runId: number) => {
@@ -2058,7 +2058,7 @@ function detectByKey(key: string): DetectResult {
 import { LSP_OWNS_ARG, plannedLspLanguages } from '../src/services/lspProtocol.js';
 import { bundledRipgrep, listFiles, searchText, SEARCH_EXCLUDES, type SearchEngine } from './searchEngine.js';
 import { watchFolder, type FolderWatcher } from './fileWatcher.js';
-import { discoverTasks, TaskRun, type TaskEvent, type TaskList } from './taskRunner.js';
+import { discoverTasks, launchTask, TaskRun, type TaskEvent, type TaskList } from './taskRunner.js';
 import {
   DebugSession,
   findOnPath,

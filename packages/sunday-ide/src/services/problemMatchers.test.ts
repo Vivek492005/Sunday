@@ -114,3 +114,54 @@ describe('helpers', () => {
     expect(stripAnsi('\u001b[1;31mred\u001b[0m \u001b]8;;http://x\u0007link\u001b]8;;\u0007')).toBe('red link');
   });
 });
+
+// tsc 5.9 --watch -p . --pretty false with piped output, as a task runs it:
+// round 1 finds an error, the file is fixed, round 2 is clean.
+const TSC_WATCH_OUT =
+  "\u001b[2J\u001b[3J\u001b[H11:04:18 AM - Starting compilation in watch mode...\n\nsrc/a.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.\r\n\n" +
+  '11:04:19 AM - Found 1 error. Watching for file changes.\n';
+const TSC_WATCH_ROUND_2 =
+  '\u001b[2J\u001b[3J\u001b[H11:04:20 AM - File change detected. Starting incremental compilation...\n\n\n' +
+  '11:04:20 AM - Found 0 errors. Watching for file changes.\n';
+
+describe('watchers (background matchers)', () => {
+  it('$tsc-watch reads real tsc --watch rounds: the clean round clears the old error', () => {
+    const c = new ProblemCollector(resolveMatchers('$tsc-watch'), '/w');
+    expect(c.watches).toBe(true);
+    c.push(TSC_WATCH_OUT);
+    expect(c.takeStateChange()).toBe('idle');
+    expect(c.completedRounds).toBe(1);
+    expect(c.problems.map((p) => [p.file, p.line, p.code])).toEqual([['/w/src/a.ts', 1, '2322']]);
+    c.push(TSC_WATCH_ROUND_2);
+    expect(c.takeStateChange()).toBe('idle');
+    expect(c.takeStateChange()).toBeNull();
+    expect(c.completedRounds).toBe(2);
+    expect(c.problems).toEqual([]);
+  });
+
+  it('keeps the old list while a round runs, without listing a problem twice', () => {
+    const matcher = {
+      owner: 'w',
+      pattern: { regexp: '^(\\S+):(\\d+) (.*)$', file: 1, line: 2, message: 3 },
+      background: { beginsPattern: '^BEGIN$', endsPattern: '^END$' },
+    };
+    const c = new ProblemCollector(resolveMatchers(matcher), '/w');
+    expect(c.takeStateChange()).toBeNull(); // not active until BEGIN
+    c.push('BEGIN\na.ts:1 old\nb.ts:2 stale\nEND\n');
+    expect(c.problems.map((p) => p.message)).toEqual(['old', 'stale']);
+    c.push('BEGIN\na.ts:1 old\n');
+    expect(c.takeStateChange()).toBe('busy');
+    // Mid-round: nothing removed yet, and "old" is not doubled.
+    expect(c.problems.map((p) => p.message)).toEqual(['old', 'stale']);
+    c.push('c.ts:3 new\nEND\n');
+    expect(c.takeStateChange()).toBe('idle');
+    expect(c.problems.map((p) => p.message)).toEqual(['old', 'new']);
+  });
+
+  it('a tasks.json matcher based on $tsc-watch keeps its rounds; plain $tsc has none', () => {
+    const [m] = resolveMatchers({ base: '$tsc-watch', owner: 'mine' });
+    expect(m.owner).toBe('mine');
+    expect(m.background?.endsPattern).toBe(BUILTIN_MATCHERS['$tsc-watch'].background?.endsPattern);
+    expect(new ProblemCollector(resolveMatchers('$tsc'), '/w').watches).toBe(false);
+  });
+});

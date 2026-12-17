@@ -10,6 +10,11 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ## Unreleased
 
+### Added
+- **Background tasks:** a task with `"isBackground": true` (a watcher or dev server) keeps running. With a background problem matcher, such as the new built-in `$tsc-watch`, each round of work replaces the last round's problems, and the Tasks panel shows **Watching** between rounds.
+- **dependsOn:** a task can run other tasks first, all at once (the default) or one after another (`"dependsOrder": "sequence"`). A task with only `dependsOn` and no command is allowed. A failing dependency stops the tasks that need it; a missing label or a loop is reported instead of running anything. A watcher counts as ready after its first round, keeps running afterwards, and is reused the next time.
+- Task output no longer shows colour or screen-clearing codes (`tsc --watch` printed them).
+
 ## 2.5.1 — 2026-12-17
 
 A cleaner, easier-to-read IDE: every agent control fits, popups are

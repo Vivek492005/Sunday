@@ -109,15 +109,15 @@ Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Deb
 
 ### Tasks and the Problems panel
 
-Runs build tasks from .vscode/tasks.json (JSONC, platform overrides, variables) and package.json scripts with the folder's package manager. Problem matchers ($tsc, $eslint-stylish, $gcc, custom) turn tool output into Problems and editor markers; Ctrl+Shift+B runs the default build task, and clicking a problem opens the file at its line.
+Runs build tasks from .vscode/tasks.json (JSONC, platform overrides, variables) and package.json scripts with the folder's package manager. Problem matchers ($tsc, $tsc-watch, $eslint-stylish, $gcc, custom) turn tool output into Problems and editor markers; Ctrl+Shift+B runs the default build task, and clicking a problem opens the file at its line. Background tasks (isBackground) such as tsc --watch keep running and replace their problems each round; dependsOn runs other tasks first, in parallel or in sequence, waits for a watcher's first round, and reuses a watcher that is already running.
 
 - **Package:** `packages/sunday-ide`
 - **Tests:** [problemMatchers.test.ts](../packages/sunday-ide/src/services/problemMatchers.test.ts), [taskRunner.test.ts](../packages/sunday-ide/electron/taskRunner.test.ts), [taskRunner.live.test.ts](../packages/sunday-ide/electron/taskRunner.live.test.ts), [taskService.test.ts](../packages/sunday-ide/src/services/taskService.test.ts), [problemsMerge.test.ts](../packages/sunday-ide/src/components/Panel/problemsMerge.test.ts), [revealFocus.test.ts](../packages/sunday-ide/src/components/Editor/revealFocus.test.ts)
-- **IDE feature-check:** "Ctrl+Shift+B runs the default build task", "build errors from the task appear in Problems", "clicking a problem opens its file at the problem line", "a late reveal goes to its line without taking the keyboard from the agent box", "Problems shows a separate count next to each file name"
+- **IDE feature-check:** "Ctrl+Shift+B runs the default build task", "build errors from the task appear in Problems", "clicking a problem opens its file at the problem line", "a late reveal goes to its line without taking the keyboard from the agent box", "Problems shows a separate count next to each file name", "a task with dependsOn starts its watcher first and runs once the watcher is ready", "the watcher keeps running as "Watching", and each run is listed once", "a watcher's problem is listed, and its next clean round clears it", "Stop ends the watcher"
 - **Gaps:**
-  - Not supported yet: dependsOn, background/watch tasks (isBackground), ${input:...} and ${file} variables, presentation options.
+  - Not supported yet: ${input:...} and ${file} variables, presentation options, and asking whether to restart a task that is already running.
   - Task markers in the editor are covered by the Problems check only; no real-app check reads the squiggle itself.
-  - $eslint-stylish and $tsc are tested on real tool output; $gcc only on sample text.
+  - $eslint-stylish, $tsc and $tsc-watch are tested on real tool output; $gcc only on sample text.
   - package.json scripts are read from the opened folder only, not from workspace sub-packages.
 
 ### ripgrep search and the file watcher

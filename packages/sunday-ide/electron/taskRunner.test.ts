@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  dependencyProblem,
+  dependsOnLabels,
   detectPackageManager,
   discoverTasks,
   parseJsonc,
@@ -134,5 +136,45 @@ describe('Windows quoting', () => {
   it('leaves backslash paths bare for cmd', () => {
     const json = { tasks: [{ label: 'x', command: 'tsc', args: ['-p', 'C:\\w\\tsconfig.json'] }] };
     expect(tasksFromTasksJson(json, 'C:\\w', 'npm', 'win32')[0].command).toBe('tsc -p C:\\w\\tsconfig.json');
+  });
+});
+
+describe('dependsOn and background tasks', () => {
+  const json = {
+    tasks: [
+      { label: 'watch', type: 'shell', command: 'tsc -w', isBackground: true, problemMatcher: '$tsc-watch' },
+      { label: 'lint', type: 'shell', command: 'eslint .' },
+      { label: 'Build all', dependsOn: ['watch', 'lint'], dependsOrder: 'sequence' },
+      { label: 'serve', type: 'shell', command: 'node server.js', dependsOn: 'watch' },
+      { label: 'nothing' },
+      { type: 'npm', script: 'test', dependsOn: [{ type: 'npm', script: 'build' }] },
+    ],
+  };
+  const tasks = tasksFromTasksJson(json, '/w', 'npm', 'linux');
+  const get = (label: string) => tasks.find((t) => t.label === label)!;
+
+  it('reads isBackground, dependsOn in all its forms and dependsOrder', () => {
+    expect(get('watch')).toMatchObject({ isBackground: true, dependsOn: [], dependsOrder: 'parallel' });
+    expect(get('serve').dependsOn).toEqual(['watch']);
+    expect(get('npm: test').dependsOn).toEqual(['npm: build']);
+    expect(get('Build all')).toMatchObject({ command: '', dependsOn: ['watch', 'lint'], dependsOrder: 'sequence', isBackground: false });
+  });
+
+  it('keeps a task with only dependsOn, and still skips one with neither a command nor dependsOn', () => {
+    expect(tasks.map((t) => t.label)).not.toContain('nothing');
+    expect(dependsOnLabels([' a ', '', 3, { label: 'b' }])).toEqual(['a', 'b']);
+  });
+
+  it('finds labels that are not tasks and loops, and accepts a diamond', () => {
+    const t = (label: string, dependsOn: string[] = []) => ({ ...get('lint'), id: label, label, dependsOn });
+    const diamond = [t('top', ['a', 'b']), t('a', ['base']), t('b', ['base']), t('base')];
+    expect(dependencyProblem(diamond[0], diamond)).toBeNull();
+    expect(dependencyProblem(get('npm: test'), tasks)).toBe('"npm: test" depends on "npm: build", which is not a task in this folder');
+    const loop = [t('x', ['y']), t('y', ['z']), t('z', ['y'])];
+    expect(dependencyProblem(loop[0], loop)).toBe('These tasks depend on each other in a loop: y → z → y');
+  });
+
+  it('package.json scripts are plain tasks with no dependencies', () => {
+    expect(tasksFromPackageJson({ scripts: { dev: 'vite' } }, '/w', 'npm')[0]).toMatchObject({ isBackground: false, dependsOn: [] });
   });
 });

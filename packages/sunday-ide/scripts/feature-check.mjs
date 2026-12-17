@@ -132,9 +132,34 @@ writeFileSync(
       "problemMatcher": "$tsc",
       "group": { "kind": "build", "isDefault": true },
     },
+    {
+      // A watcher: a round with a problem, then a clean round once go.txt exists.
+      "label": "Watch",
+      "type": "shell",
+      "command": ${JSON.stringify(`"${process.execPath}" fc-watch.js`)},
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "fc",
+        "pattern": { "regexp": "^(\\\\S+):(\\\\d+) (.*)$", "file": 1, "line": 2, "message": 3 },
+        "background": { "activeBegins": true, "beginsPattern": "^BEGIN", "endsPattern": "^END" },
+      },
+    },
+    {
+      "label": "Serve",
+      "type": "shell",
+      "command": ${JSON.stringify(`"${process.execPath}" -e "console.log('FC_SERVE_RAN')"`)},
+      "dependsOn": ["Watch"],
+    },
   ],
 }
 `,
+);
+writeFileSync(join(ws, 'watched.txt'), 'watched by the Watch task\n');
+writeFileSync(
+  join(ws, 'fc-watch.js'),
+  "const fs = require('fs');\nconsole.log('BEGIN');\nsetTimeout(() => { console.log('watched.txt:1 FC_WATCH_PROBLEM'); console.log('END'); }, 300);\n" +
+    "const t = setInterval(() => { if (fs.existsSync('go.txt')) { clearInterval(t); console.log('BEGIN'); console.log('END'); } }, 150);\n" +
+    'setInterval(() => {}, 1000);\n',
 );
 // Search: a git-ignored file holds the token too and must not be listed.
 // Watcher: notes.md is changed on disk while open.
@@ -1034,6 +1059,46 @@ try {
     return !!t && (t.textContent || '').includes('main.ts') && !!l && l.textContent.includes("greet('x')")
       && /Ln 2,/.test((document.querySelector('.sunday-statusbar') || {}).textContent || ''); })()`, 10000);
   record('clicking a problem opens its file at the problem line', openedFromProblem, openedFromProblem ? '' : String(await evaluate(`(document.querySelector('.sunday-statusbar') || {}).textContent || ''`)).slice(0, 120) + ' | ' + (await editorText()));
+
+  // 10h. Background tasks and dependsOn: running Serve first starts Watch and
+  // waits for its first round; Watch keeps running ("Watching"), its problem
+  // is listed, and its next (clean) round clears it.
+  {
+    await clickAt('.sunday-panel-view[data-view="tasks"]');
+    await waitFor(`!!document.querySelector('.sunday-task[data-task="Serve"] .sunday-task-btn')`, 10000);
+    await clickAt('.sunday-task[data-task="Serve"] .sunday-task-btn');
+    const runsText = `[...document.querySelectorAll('.sunday-task-run')].map((b) => b.textContent + ':' + [...b.classList].find((c) => c.startsWith('st-')))`;
+    const served = await waitFor(`(() => { const r = ${runsText}; const s = (document.querySelector('.sunday-task-status') || {}).textContent || '';
+      return r.includes('Serve:st-succeeded') && r.includes('Watch:st-running') && s.startsWith('Serve · Succeeded'); })()`, 30000);
+    const serveOut = await evaluate(`(document.querySelector('.sunday-task-output') || {}).textContent || ''`);
+    record(
+      'a task with dependsOn starts its watcher first and runs once the watcher is ready',
+      served && serveOut.includes('FC_SERVE_RAN'),
+      String(await evaluate(`JSON.stringify(${runsText})`)) + ' | ' + serveOut.slice(-200),
+    );
+    await snap('10h-tasks-serve');
+    await evaluate(`(() => { const b = [...document.querySelectorAll('.sunday-task-run')].find((x) => x.textContent === 'Watch'); if (b) b.setAttribute('data-fc-run', 'watch'); })()`);
+    await clickAt('[data-fc-run="watch"]');
+    const watching = await waitFor(`(() => { const s = document.querySelector('.sunday-task-status'); return !!s && s.textContent.startsWith('Watch · Watching') && s.textContent.includes('1 problem'); })()`, 10000);
+    const runLabels = await evaluate(`[...document.querySelectorAll('.sunday-task-run')].map((b) => b.textContent)`);
+    record(
+      'the watcher keeps running as "Watching", and each run is listed once',
+      watching && runLabels.filter((t) => t === 'Watch').length === 1 && runLabels.filter((t) => t === 'Serve').length === 1,
+      String(await evaluate(`(document.querySelector('.sunday-task-status') || {}).textContent`)) + ' | ' + JSON.stringify(runLabels),
+    );
+    await snap('10h-tasks-watching');
+    await clickAt('.sunday-panel-view[data-view="problems"]');
+    const watchProblem = `[...document.querySelectorAll('.sunday-problem[data-origin="task"]')].some((b) => (b.textContent || '').includes('FC_WATCH_PROBLEM'))`;
+    const listedW = await waitFor(watchProblem, 10000);
+    writeFileSync(join(ws, 'go.txt'), '');
+    const clearedW = listedW && (await waitFor(`!(${watchProblem})`, 10000));
+    record("a watcher's problem is listed, and its next clean round clears it", clearedW, `listed=${listedW}`);
+    await clickAt('.sunday-panel-view[data-view="tasks"]');
+    const stopBtn = `.sunday-task[data-task="Watch"] .sunday-task-btn.stop`;
+    if (await waitFor(`!!document.querySelector('${stopBtn}')`, 5000)) await clickAt(stopBtn);
+    const stoppedW = await waitFor(`!document.querySelector('${stopBtn}') && [...document.querySelectorAll('.sunday-task-run')].some((b) => b.textContent === 'Watch' && b.classList.contains('st-stopped'))`, 15000);
+    record('Stop ends the watcher', stoppedW, String(await evaluate(`JSON.stringify(${runsText})`)));
+  }
 
   // 11. Importer finds CLAUDE.md and plans an AGENTS.md (dry run, nothing written)
   const imp = await evaluate(`(async () => { const d = await window.sunday.importer.detect(${JSON.stringify(ws)});

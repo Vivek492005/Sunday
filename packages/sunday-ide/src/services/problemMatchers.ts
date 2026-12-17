@@ -37,12 +37,25 @@ export interface MatcherPattern {
   loop?: boolean;
 }
 
+/**
+ * How a watcher (a background task such as `tsc --watch`) marks one round
+ * of work: a line matching beginsPattern starts it, endsPattern ends it.
+ */
+export interface BackgroundMatcher {
+  /** The watcher is already working when the task starts. */
+  activeBegins?: boolean;
+  beginsPattern: string | { regexp: string };
+  endsPattern: string | { regexp: string };
+}
+
 export interface ProblemMatcher {
   owner: string;
   /** "relative" (to the task cwd, the default), "absolute", or ["relative", base]. */
   fileLocation?: 'relative' | 'absolute' | 'autoDetect' | [string, string];
   severity?: ProblemSeverity;
   pattern: MatcherPattern | MatcherPattern[];
+  /** Set for watchers: each round replaces the problems of the last one. */
+  background?: BackgroundMatcher;
 }
 
 export const BUILTIN_MATCHERS: Record<string, ProblemMatcher> = {
@@ -103,6 +116,19 @@ export const BUILTIN_MATCHERS: Record<string, ProblemMatcher> = {
       severity: 4,
       message: 5,
     },
+  },
+};
+
+// tsc --watch: the $tsc lines, in rounds that start with "Starting
+// compilation in watch mode..." or "File change detected. Starting
+// incremental compilation..." and end with "Found N errors. Watching for
+// file changes." (a time stamp comes first; its format follows the locale).
+BUILTIN_MATCHERS['$tsc-watch'] = {
+  ...BUILTIN_MATCHERS.$tsc,
+  background: {
+    activeBegins: true,
+    beginsPattern: '(?:Starting compilation in watch mode|File change detected\\. Starting incremental compilation)\\.\\.\\.',
+    endsPattern: 'Found \\d+ errors?\\. Watching for file changes\\.',
   },
 };
 
@@ -177,16 +203,57 @@ function compile(m: ProblemMatcher): CompiledPattern[] {
  * Feeds output one line at a time and collects problems. Keeps the state a
  * multi-line matcher needs (the file seen on an earlier line).
  */
+export type BackgroundState = 'busy' | 'idle';
+
+function backgroundRegExp(p: string | { regexp: string }): RegExp {
+  return new RegExp(typeof p === 'string' ? p : p.regexp);
+}
+
+function problemKey(p: Problem): string {
+  return `${p.file}|${p.line}|${p.column}|${p.message}`;
+}
+
 export class ProblemCollector {
   readonly problems: Problem[] = [];
   private readonly matchers: { m: ProblemMatcher; pats: CompiledPattern[]; step: number; acc: Record<string, string> }[];
   private partial = '';
+  private readonly rounds: { begins: RegExp; ends: RegExp }[];
+  /** Watchers only: busy inside a round, idle between rounds. */
+  private state: BackgroundState | null = null;
+  private stateChanged = false;
+  /** Problems seen in the round now running; they replace the old list when it ends. */
+  private round: Problem[] | null = null;
+  private roundsEnded = 0;
 
   constructor(
     matchers: ProblemMatcher[],
     private readonly cwd: string,
   ) {
     this.matchers = matchers.map((m) => ({ m, pats: compile(m), step: 0, acc: {} }));
+    const bg = matchers.filter((m) => m.background);
+    this.rounds = bg.map((m) => ({ begins: backgroundRegExp(m.background!.beginsPattern), ends: backgroundRegExp(m.background!.endsPattern) }));
+    if (bg.length) {
+      const active = bg.some((m) => m.background!.activeBegins);
+      this.state = active ? 'busy' : 'idle';
+      this.round = active ? [] : null;
+    }
+  }
+
+  /** True when a matcher has background patterns (the task is a watcher). */
+  get watches(): boolean {
+    return this.rounds.length > 0;
+  }
+
+  /** How many rounds have ended: a watcher is ready after the first. */
+  get completedRounds(): number {
+    return this.roundsEnded;
+  }
+
+  /** The watcher's state if it changed since the last call, else null. */
+  takeStateChange(): BackgroundState | null {
+    if (!this.stateChanged) return null;
+    this.stateChanged = false;
+    return this.state;
   }
 
   /** Raw output chunk; splits lines itself, keeps a trailing partial line. */
@@ -209,6 +276,26 @@ export class ProblemCollector {
   private line(raw: string): Problem[] {
     const line = stripAnsi(raw);
     const found: Problem[] = [];
+    for (const r of this.rounds) {
+      if (r.begins.test(line)) {
+        // A new round: old problems stay listed until it ends, so the list
+        // does not flicker while the watcher works.
+        this.round = [];
+        this.setState('busy');
+        for (const st of this.matchers) {
+          st.step = 0;
+          st.acc = {};
+        }
+        return found;
+      }
+      if (r.ends.test(line)) {
+        if (this.round) this.problems.splice(0, this.problems.length, ...this.round);
+        this.round = null;
+        this.roundsEnded += 1;
+        this.setState('idle');
+        return found;
+      }
+    }
     for (const st of this.matchers) {
       const { pats } = st;
       const last = pats.length - 1;
@@ -236,8 +323,19 @@ export class ProblemCollector {
       }
       this.advance(st, pat, m, found);
     }
-    this.problems.push(...found);
+    if (this.round) {
+      // Inside a round: keep each problem once, though it may still be listed from the last round.
+      const listed = new Set(this.problems.map(problemKey));
+      this.round.push(...found);
+      this.problems.push(...found.filter((p) => !listed.has(problemKey(p))));
+    } else this.problems.push(...found);
     return found;
+  }
+
+  /** Every begin or end line is news, even when the state stays the same. */
+  private setState(next: BackgroundState): void {
+    this.state = next;
+    this.stateChanged = true;
   }
 
   private advance(st: (typeof this.matchers)[number], pat: CompiledPattern, m: RegExpExecArray, found: Problem[]): void {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Problem } from './problemMatchers';
 import { defaultBuildTask } from './taskPick';
-import { MAX_OUTPUT, groupProblemsByFile, latestProblems, reduceTaskEvent, startedRun } from './taskService';
+import { MAX_OUTPUT, MAX_RUNS, addRun, groupProblemsByFile, latestProblems, reduceTaskEvent, startedRun, statusText, type TaskRunState } from './taskService';
 
 const prob = (file: string, line: number, severity: Problem['severity'] = 'error', message = 'x'): Problem =>
   ({ file, line, column: 1, severity, message }) as Problem;
@@ -66,5 +66,40 @@ describe('defaultBuildTask', () => {
     expect(defaultBuildTask(t)?.id).toBe('b');
     expect(defaultBuildTask([t[0]])?.id).toBe('a');
     expect(defaultBuildTask([{ id: 'c', isDefaultBuild: false, group: 'test' }])).toBeUndefined();
+  });
+});
+
+describe('dependency runs and watchers', () => {
+  it('a started event adds the run once, with its parent and kind', () => {
+    const ev = { type: 'started', runId: 7, taskId: 'tasks.json:watch', label: 'watch', background: true, parentRunId: 6 } as const;
+    const runs = reduceTaskEvent([], ev);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ runId: 7, status: 'running', isBackground: true, parentRunId: 6 });
+    expect(reduceTaskEvent(runs, ev)).toBe(runs);
+  });
+
+  it('a watcher round replaces the problems and sets busy or idle', () => {
+    let runs = [{ ...startedRun(1, 'w', 'w'), problems: [prob('a', 1), prob('b', 2)] }];
+    runs = reduceTaskEvent(runs, { type: 'background', runId: 1, state: 'idle', problems: [prob('a', 1)] });
+    expect(runs[0].problems).toHaveLength(1);
+    expect(runs[0].background).toBe('idle');
+    expect(statusText(runs[0])).toBe('Watching');
+    runs = reduceTaskEvent(runs, { type: 'background', runId: 1, state: 'busy', problems: [prob('a', 1)] });
+    expect(statusText(runs[0])).toBe('Running…');
+  });
+
+  it('drops colour and screen-clearing codes from the output', () => {
+    const runs = reduceTaskEvent([startedRun(1, 't', 't')], { type: 'output', runId: 1, text: '\u001b[2J\u001b[H10:00 - Found 0 errors.\n' });
+    expect(runs[0].output).toBe('10:00 - Found 0 errors.\n');
+  });
+
+  it('when the list is full, finished runs go and running ones stay', () => {
+    let runs: TaskRunState[] = [];
+    for (let i = 1; i <= MAX_RUNS; i++) runs = addRun(runs, { ...startedRun(i, `t${i}`, `t${i}`), status: i === 1 ? 'running' : 'succeeded' });
+    runs = addRun(runs, startedRun(99, 'new', 'new'));
+    expect(runs).toHaveLength(MAX_RUNS);
+    expect(runs[0].runId).toBe(99);
+    expect(runs.some((r) => r.runId === 1)).toBe(true); // the oldest, but still running
+    expect(runs.some((r) => r.runId === 2)).toBe(false); // oldest finished one
   });
 });

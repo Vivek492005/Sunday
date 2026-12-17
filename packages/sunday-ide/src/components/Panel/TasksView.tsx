@@ -7,17 +7,11 @@ import { useIde } from '../../state/ideStore';
 import {
   getTaskRuns,
   onTaskRunsChanged,
+  statusText,
   taskService,
   type TaskDefinition,
   type TaskRunState,
 } from '../../services/taskService';
-
-const STATUS_TEXT: Record<TaskRunState['status'], string> = {
-  running: 'Running…',
-  succeeded: 'Succeeded',
-  failed: 'Failed',
-  stopped: 'Stopped',
-};
 
 export function TasksView() {
   const { state } = useIde();
@@ -58,7 +52,8 @@ export function TasksView() {
     setStartError(null);
     const r = await taskService.run(root, t);
     if (!r.ok) setStartError(r.error ?? 'Could not start the task');
-    else setSelected(null); // follow the newest run
+    // Show the task that was asked for, not a dependency it started after it.
+    else setSelected(r.runId ?? null);
   };
 
   const runningFor = (id: string) => runs.find((r) => r.taskId === id && r.status === 'running');
@@ -121,8 +116,8 @@ export function TasksView() {
         )}
         {current ? (
           <>
-            <div className={`sunday-task-status st-${current.status}`}>
-              {current.label} · {STATUS_TEXT[current.status]}
+            <div className={`sunday-task-status st-${current.status}`} data-background={current.background ?? ''}>
+              {current.label} · {statusText(current)}
               {current.status !== 'running' && current.exitCode !== null ? ` (exit ${current.exitCode})` : ''}
               {current.problems.length ? ` · ${current.problems.length} problem${current.problems.length === 1 ? '' : 's'}` : ''}
               {current.error ? ` · ${current.error}` : ''}
