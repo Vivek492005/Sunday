@@ -161,6 +161,18 @@
       "percent": 100,
       "status": "done",
       "detail": "A live test in real Chrome (Playwright, opt-in) found that audit item 7's guard missed redirect chains and loaded a page unchecked when its own fetch failed; both fixed (d7d8f1bd), unit 17/17, live 4/4, mutation proofs. Debug runs JavaScript on Sunday's own runtime when Node.js is missing (d3008179): real-app check 92/92 with no Node in dev and packaged. Eval publish tests get a 20 s limit for slow git starts (b7fec68a)."
+    },
+    {
+      "name": "Agent memory — ranked search and recall_memory tool",
+      "percent": 100,
+      "status": "done",
+      "detail": "DONE 2026-12-17 (696f272a): Second Brain search ranks notes with BM25 over stemmed words (Unicode tokens, so Hindi words stay whole) and can filter by project; the agent gets a read-only recall_memory tool that searches every saved note for this project and global notes, and the prompt tells it to use it. Tests: skills 103/103, sundayd 597 passed; a real AgentLoop turn calls recall_memory without approval and excludes another project. Mutations caught: no stemming, flat word weights, no \\p{M}, no project filter, recall marked dangerous. Real-app check 97/97; CI green on Windows, macOS and Linux. Left: still word matching, not meaning (embeddings need a download decision)."
+    },
+    {
+      "name": "Engagement — daily quests, XP and badges",
+      "percent": 100,
+      "status": "done",
+      "detail": "DONE 2026-12-17 (32285fce): three date-hashed quests a day, XP from commits, finished agent tasks and passing test tasks (daily caps, +25 a streak day, nothing for opening Sunday), ten badges (4 starter, 6 rare) kept in a ledger that survives activity pruning. Progress panel tabs Streak / Quests / Badges at one fixed size; notices only after the agent is used in the session, with a setting to turn them off. Tests: progress 12, progressRules 5, streakService 4 new; mutations caught: notices ignoring agent use, no daily cap, ledger forgetting pruned days, same quests every day, tab bar moving. Real-app check 102/102 dev and packaged; CI green on all three OSes. Left: ranks wait for quality signals; leagues and squads need a server."
     }
   ],
   "project": "Sunday IDE",
