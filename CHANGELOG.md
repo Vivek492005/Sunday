@@ -2,13 +2,15 @@
 
 All notable changes to Sunday. Versions follow semver.
 
-Full release notes: [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
+Full release notes: [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
 [1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
 [1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
-## Unreleased
+## 2.6.0 — 2026-12-17
+
+Tasks that keep running, search and replace across files, six security fixes from the December audit, and a release gate that starts every installer before it is published. [Release notes](docs/releases/2.6.0.md).
 
 ### Added
 - **Release gate:** before any installer reaches a release, CI now starts it on Windows, macOS and Linux, opens a folder, checks it stays one window, and has the agent answer a message through the real daemon. v2.2.0 and v2.3.0 shipped with the Windows agent unable to start because only the installer file was checked. A version check also fails the build when the release notes, changelog or website name a different version ([docs/maintainers/RELEASING.md](docs/maintainers/RELEASING.md)).

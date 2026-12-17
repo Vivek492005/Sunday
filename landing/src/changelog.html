@@ -1,4 +1,4 @@
-<!--meta {"title": "Changelog — Sunday", "description": "Every Sunday release, from the first developer preview to Sunday IDE v2.5.1."} -->
+<!--meta {"title": "Changelog — Sunday", "description": "Every Sunday release, from the first developer preview to Sunday IDE v2.6.0."} -->
 <section class="phead">
   <div class="wrap phead-grid">
     <div>
@@ -7,7 +7,7 @@
       <p class="lede reveal" style="--d:.3s">Every release, newest first. Downloads and checksums are on <a class="link" href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">GitHub Releases</a>.</p>
     </div>
     <div class="phead-meta reveal" style="--d:.4s">
-      <div><span class="label">Latest</span><span>v2.5.1 · 17 Dec 2026</span></div>
+      <div><span class="label">Latest</span><span>v2.6.0 · 17 Dec 2026</span></div>
       <div><span class="label">First release</span><span>0.1.0 · 1 Oct 2026</span></div>
     </div>
   </div>
@@ -16,6 +16,7 @@
 <div class="wrap layout">
   <nav class="side" aria-label="Releases">
     <p class="label">Releases</p>
+    <a href="#v2-6-0">v2.6.0</a>
     <a href="#v2-5-1">v2.5.1</a>
     <a href="#v2-5-0">v2.5.0</a>
     <a href="#v2-4-0">v2.4.0</a>
@@ -32,8 +33,18 @@
     <a href="#v0-1-0">v0.1.0</a>
   </nav>
   <article class="prose tl">
+    <section class="rel reveal" id="v2-6-0">
+      <div class="rel-h"><h2>v2.6.0</h2><span class="st stable">Latest</span><span class="label">17 Dec 2026 · Windows, macOS, Linux</span></div>
+      <ul>
+        <li><strong>Background tasks:</strong> watchers and dev servers keep running, and a task can run other tasks first (<code>dependsOn</code>).</li>
+        <li><strong>Search and replace:</strong> match case, whole word and regular expressions, files to include or exclude, and Replace in files with a preview of every change (Ctrl+Shift+H).</li>
+        <li><strong>Saving over a newer file</strong> asks first: Overwrite, Compare or Cancel.</li>
+        <li><strong>Security:</strong> six fixes from the December audit, covering folder trust, workspace MCP servers, secrets in the agent&rsquo;s commands and credential files.</li>
+        <li><strong>Release gate:</strong> every installer is started and used on Windows, macOS and Linux before it can be published.</li>
+      </ul>
+    </section>
     <section class="rel reveal" id="v2-5-1">
-      <div class="rel-h"><h2>v2.5.1</h2><span class="st stable">Latest</span><span class="label">17 Dec 2026 · Windows, macOS, Linux</span></div>
+      <div class="rel-h"><h2>v2.5.1</h2><span class="label">17 Dec 2026 · Windows, macOS, Linux</span></div>
       <ul>
         <li><strong>Agent panel:</strong> Clear and Local-only are always in view, mode and model names are never cut off, and the Activity summary stays on one line.</li>
         <li><strong>Light themes:</strong> the command palette, theme picker and account menu are readable in Sunday Light and Sunday Dawn.</li>
