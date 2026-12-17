@@ -82,7 +82,10 @@ describe('Replace All on disk (live)', () => {
   it('changes matching files, skips ignored, binary and open ones, and keeps CRLF', async () => {
     const dir = fixture();
     const open = path.join(dir, 'open.ts');
-    const r = await replaceInFolder(dir, 'foo', { wholeWord: true }, 'bar', { skip: [open.toUpperCase()] }, files(dir, { wholeWord: true }));
+    // Windows and macOS paths ignore case, so the editor's spelling of the
+    // open file may differ from the one on disk. Linux paths do not.
+    const openAsEditorSaysIt = process.platform === 'linux' ? open : open.toUpperCase();
+    const r = await replaceInFolder(dir, 'foo', { wholeWord: true }, 'bar', { skip: [openAsEditorSaysIt] }, files(dir, { wholeWord: true }));
     expect(names(dir, r.files.map((f) => f.path))).toEqual(['a.ts', 'crlf.txt', 'sub/c.ts']);
     // Whole word, any case: a.ts 3 (foo, Foo, foo; not "food"), crlf.txt 2, sub/c.ts 1.
     expect(r.total).toBe(6);

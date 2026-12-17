@@ -38,7 +38,9 @@ export function isInside(root: string, file: string): boolean {
 
 function key(p: string): string {
   const n = path.resolve(p);
-  return process.platform === 'win32' ? n.toLowerCase() : n;
+  // Windows and macOS disks ignore case by default (VS Code treats both so);
+  // Linux paths that differ only in case are different files.
+  return process.platform === 'linux' ? n : n.toLowerCase();
 }
 
 /** Files to visit without ripgrep: every file under the folder, minus the usual heavy folders. */
