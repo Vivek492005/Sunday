@@ -196,21 +196,27 @@ export class WorkspaceMcpToolSync {
     },
   ) {}
 
-  /** Register the hub's tools now and whenever its servers change. */
+  /**
+   * Register the hub's tools now and whenever its servers change. Every map
+   * here is keyed by the canonical root, so sync(), drop() and toolsOf()
+   * agree even when a caller passes an unresolved path (macOS /var is
+   * /private/var; a folder opened through a symlink resolves too).
+   */
   sync(entry: Pick<WorkspaceHub, 'root' | 'hub'>): void {
-    this.registerFrom(entry);
-    const current = this.listeners.get(entry.root);
+    const key = canonicalizeWorkspaceRoot(entry.root);
+    this.registerFrom(entry, key);
+    const current = this.listeners.get(key);
     if (current?.hub === entry.hub) return;
     if (current) current.hub.events.off('tools-changed', current.onChange);
     const onChange = (): void => {
       try {
-        this.registerFrom(entry);
+        this.registerFrom(entry, key);
       } catch (e) {
         console.error(`[sundayd] MCP tool sync failed for ${entry.root}: ${(e as Error).message}`);
       }
     };
     entry.hub.events.on('tools-changed', onChange);
-    this.listeners.set(entry.root, { hub: entry.hub, onChange });
+    this.listeners.set(key, { hub: entry.hub, onChange });
   }
 
   /** Stop listening to the workspace's hub and remove the tools it added. */
@@ -230,12 +236,12 @@ export class WorkspaceMcpToolSync {
     return [...(this.owned.get(canonicalizeWorkspaceRoot(root)) ?? [])];
   }
 
-  private registerFrom(entry: Pick<WorkspaceHub, 'root' | 'hub'>): void {
+  private registerFrom(entry: Pick<WorkspaceHub, 'root' | 'hub'>, key: string): void {
     const present = new Set(this.deps.registry.names());
-    let mine = this.owned.get(entry.root);
+    let mine = this.owned.get(key);
     if (!mine) {
       mine = new Set();
-      this.owned.set(entry.root, mine);
+      this.owned.set(key, mine);
     }
     for (const t of entry.hub.toTools()) {
       const name = t.definition.name;

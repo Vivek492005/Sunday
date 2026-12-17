@@ -1,5 +1,5 @@
 // Phase 8 Stage 3: per-workspace MCP hub manager + tool gating tests.
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
@@ -251,5 +251,20 @@ describe('WorkspaceMcpToolSync', () => {
     sync.sync(entry(fakeHub(['shared', 'mine'])));
     sync.drop(root);
     expect(registry.names()).toEqual(['shared']);
+  });
+
+  // The macOS CI caught this: tmpdir() is /var/..., its real path /private/var/...
+  // A folder link reproduces it on every OS (a junction needs no admin on Windows).
+  it('finds and drops a workspace\'s tools by its real path when synced through a link', () => {
+    const { registry, sync } = setup();
+    const real = mkdtempSync(join(tmpdir(), 'ws-real-'));
+    const link = join(mkdtempSync(join(tmpdir(), 'ws-link-')), 'alias');
+    symlinkSync(real, link, 'junction');
+    sync.sync(entry(fakeHub(['mcp_linked']), link));
+    expect(sync.toolsOf(real)).toEqual(['mcp_linked']);
+    expect(sync.toolsOf(link)).toEqual(['mcp_linked']);
+    sync.drop(real);
+    expect(registry.names()).toEqual([]);
+    expect(sync.toolsOf(link)).toEqual([]);
   });
 });
