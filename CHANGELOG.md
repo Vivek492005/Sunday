@@ -2,13 +2,20 @@
 
 All notable changes to Sunday. Versions follow semver.
 
-Full release notes: [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
+Full release notes: [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
 [1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
 [1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
 ## Unreleased
+
+## 2.5.1 — 2026-12-17
+
+A cleaner, easier-to-read IDE: every agent control fits, popups are
+readable in the light themes, and no label repeats itself or names a
+shortcut that does nothing. Release notes:
+[docs/releases/2.5.1.md](docs/releases/2.5.1.md).
 
 ### Fixed
 - **Agent panel:** Clear and Local-only were pushed out of view at the default width, and long mode and model names were cut off. The header is now two rows; every control fits.

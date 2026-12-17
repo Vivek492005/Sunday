@@ -54,5 +54,5 @@
     "fetch:js-debug": "node scripts/fetch-js-debug.mjs"
   },
   "type": "module",
-  "version": "2.5.0"
+  "version": "2.5.1"
 }
