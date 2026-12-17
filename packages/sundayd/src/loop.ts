@@ -20,6 +20,7 @@ import {
   type UntrustedSource,
 } from './injection-firewall.js';
 import { credentialGateReason } from './credential-gate.js';
+import { closeUnansweredToolCalls } from './tool-history.js';
 import type { StoredSession } from './sessions.js';
 // F8 User Hooks: deterministic lifecycle hooks (block/modify/run/annotate).
 // The manager is pure + testable; the loop fires events around tool dispatch.
@@ -240,6 +241,9 @@ export class AgentLoop {
       this.events.event(session.id, turnId, event, turnRelay);
     const content: ContentPart[] =
       typeof message === 'string' ? [{ type: 'text', text: message }] : message;
+    // A session saved by an older version after a stopped turn can hold tool
+    // calls without results, which providers reject. Repair it first.
+    closeUnansweredToolCalls(session.messages);
     session.messages.push({ role: 'user', content });
 
     const modelRef = opts.model ?? session.model ?? this.defaultModel;
@@ -450,6 +454,10 @@ export class AgentLoop {
           message: (e as Error)?.message ?? 'turn failed',
         });
       }
+    } finally {
+      // Cancel, error or loop guard can stop a batch part way: give the
+      // calls that never ran a result, so the next turn is not rejected.
+      closeUnansweredToolCalls(session.messages);
     }
   }
 
