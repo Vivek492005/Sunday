@@ -202,6 +202,16 @@ blocked; first navigation to a new public origin needs approval; `eval`
 denied by default; `verify_ui` macro for UI checks. No access to the user's
 real browser profile.
 
+The address rules apply to every request, not only the URL the agent opens:
+`request-guard.ts` is installed with `context.route` and checks each
+request the browser makes. Pages and frames from untrusted hosts have their
+hostname resolved first and are fetched with redirects off, so each redirect
+hop is checked before the browser follows it; subresources to private
+addresses are aborted. Loopback and user-approved hosts pass untouched.
+Service workers are blocked because `context.route` cannot see their
+requests. Chrome still resolves names itself, so a DNS-rebinding server that
+changes its answer between the two lookups is not stopped (SEC-11).
+
 ## Browser agent (`@sunday/browserd` + Agent Browser panel)
 
 browserd is a managed child process of sundayd (crash-isolated, lazy-spawned

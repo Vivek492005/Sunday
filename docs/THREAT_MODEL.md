@@ -85,7 +85,7 @@ in workspaces the user may not fully trust.
 | SEC-08 | A | `policy/approve` has no origin check | Low | Accepted | Same-user stdio client is not a privilege boundary (documented). |
 | SEC-09 | B, D | No taint escalation (state-changing call right after untrusted content → ask) | Medium | Deferred | Delimiters + guard landed; full taint tracking is post-beta. See `docs/audit/SECURITY_DISPOSITIONS_1.0-beta.md`. |
 | SEC-10 | F | Credential-file reads (`.env`, `*.pem`) not ask-gated (design §15.2 class R+) | Low | Deferred | Output redaction (SEC-03) contains the blast radius; ask-gating is post-beta. See `docs/audit/SECURITY_DISPOSITIONS_1.0-beta.md`. |
-| SEC-11 | B | Browser policy: DNS rebinding can bypass private-IP block | Low | Accepted | Documented limitation; real-Chromium verification pending. See `docs/audit/SECURITY_DISPOSITIONS_1.0-beta.md`. |
+| SEC-11 | B | Browser policy: DNS rebinding can bypass private-IP block | Low | Accepted | Redirect hops, frames and subresources are now checked, and page hostnames are resolved before loading (`request-guard.ts`); a server that changes its DNS answer between that lookup and Chrome's own still gets through. Real-Chromium verification pending. See `docs/audit/SECURITY_DISPOSITIONS_1.0-beta.md`. |
 | SEC-12 | A | Session files world-readable; full history incl. tool args on disk | Medium | **Fixed** | `sessions.ts`: 0700 dir + 0600 files; `sessions-permissions.test.ts` (1) |
 
 ## Residual risk statement

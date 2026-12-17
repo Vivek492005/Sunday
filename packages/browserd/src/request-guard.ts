@@ -1,0 +1,139 @@
+/**
+ * Request guard for the agent browser.
+ *
+ * The policy check in server.ts sees only the URL the agent asked to open.
+ * Without this guard, that page could redirect, frame or fetch an address on
+ * the user's network (a router admin page, the cloud metadata service at
+ * 169.254.169.254) and the agent would read the answer. The guard runs on
+ * every request the browser context makes:
+ *
+ *  - a request to a blocked address is aborted;
+ *  - pages and frames from untrusted hosts have their hostname resolved
+ *    first, and a name that points at a private address is refused;
+ *  - pages and frames from untrusted hosts are fetched with redirects
+ *    switched off, so each hop is checked before the browser follows it.
+ *
+ * Loopback and user-approved hosts load untouched, so dev servers keep live
+ * reload and streaming responses.
+ */
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { isLoopbackAddress, isNonPublicAddress, type BrowserPolicy } from './policy.js';
+
+/** The parts of a Playwright Route the guard uses. */
+export interface GuardRoute {
+  request(): { url(): string; resourceType(): string };
+  abort(errorCode?: string): Promise<void>;
+  continue(): Promise<void>;
+  fetch(opts: { maxRedirects: number }): Promise<GuardResponse>;
+  fulfill(opts: { response: GuardResponse }): Promise<void>;
+}
+
+/** The parts of a Playwright APIResponse the guard uses. */
+export interface GuardResponse {
+  status(): number;
+  headers(): Record<string, string>;
+}
+
+export type LookupFn = (host: string) => Promise<Array<{ address: string }>>;
+
+export interface RequestGuardOptions {
+  policy: BrowserPolicy;
+  /** Resolves a hostname to every address it has. Tests inject one. */
+  lookup?: LookupFn;
+  /** Told about every request the guard refuses: a page or frame load, or
+   *  any other resource. */
+  onBlocked?: (url: string, reason: string, kind: 'page' | 'resource') => void;
+}
+
+const defaultLookup: LookupFn = (host) => dnsLookup(host, { all: true, verbatim: true });
+
+/** Resource types that load a page: the main frame and iframes. */
+function isPageLoad(resourceType: string): boolean {
+  return resourceType === 'document';
+}
+
+/**
+ * Why loading `url` as a page or frame is blocked, or null. Combines the
+ * address rules with a DNS check: a public name that points at a private
+ * address is refused. A name that points at loopback is allowed, the same as
+ * the 127.0.0.1 literal. A name that does not resolve is left to the browser,
+ * which shows its own error page.
+ */
+export async function pageLoadBlockReason(
+  policy: BrowserPolicy,
+  url: string,
+  lookup: LookupFn = defaultLookup,
+): Promise<string | null> {
+  const direct = policy.checkRequest(url);
+  if (direct) return direct;
+  const host = policy.hostToResolve(url);
+  if (!host) return null;
+  let answers: Array<{ address: string }>;
+  try {
+    answers = await lookup(host);
+  } catch {
+    return null;
+  }
+  for (const { address } of answers) {
+    if (isNonPublicAddress(address) && !isLoopbackAddress(address)) {
+      return `"${host}" resolves to a private network address (${address})`;
+    }
+  }
+  return null;
+}
+
+/** Build the handler to install with `context.route('**\/*', handler)`. */
+export function createRequestGuard(opts: RequestGuardOptions): (route: GuardRoute) => Promise<void> {
+  const { policy, onBlocked } = opts;
+  const lookup = opts.lookup ?? defaultLookup;
+  const block = async (
+    route: GuardRoute,
+    url: string,
+    reason: string,
+    kind: 'page' | 'resource',
+  ): Promise<void> => {
+    onBlocked?.(url, reason, kind);
+    await route.abort('blockedbyclient');
+  };
+
+  return async (route) => {
+    const request = route.request();
+    const url = request.url();
+    if (!isPageLoad(request.resourceType())) {
+      const reason = policy.checkRequest(url);
+      if (reason) return block(route, url, reason, 'resource');
+      return route.continue();
+    }
+
+    const reason = await pageLoadBlockReason(policy, url, lookup);
+    if (reason) return block(route, url, reason, 'page');
+    if (policy.isTrustedTarget(url)) return route.continue();
+
+    // Fetch without following redirects, so the next hop is checked before
+    // the browser sees it. The browser follows a fulfilled 3xx itself, and
+    // that new request comes back through this guard.
+    let response: GuardResponse;
+    try {
+      response = await route.fetch({ maxRedirects: 0 });
+    } catch {
+      // Network failure: let the browser make the request and show its own
+      // error page. Its address was already checked above.
+      return route.continue();
+    }
+    const status = response.status();
+    const location = response.headers()['location'];
+    if (status >= 300 && status < 400 && location) {
+      let next: string | null = null;
+      try {
+        next = new URL(location, url).toString();
+      } catch {
+        next = null;
+      }
+      if (next) {
+        const hopReason = await pageLoadBlockReason(policy, next, lookup);
+        if (hopReason) return block(route, next, `redirect to ${hopReason}`, 'page');
+      }
+    }
+    return route.fulfill({ response });
+  };
+}

@@ -17,6 +17,8 @@ import {
   type SnapshotResult,
   type AxNode,
 } from './driver.js';
+import { BrowserPolicyError, type BrowserPolicy } from './policy.js';
+import { createRequestGuard, type GuardRoute } from './request-guard.js';
 
 /**
  * Accessibility-tree snapshot script, injected into the page. Walks the DOM
@@ -114,6 +116,12 @@ export interface PlaywrightDriverOptions {
   headless?: boolean;
   /** Extra Chromium launch args. */
   args?: string[];
+  /**
+   * Navigation policy. When set, every request the browser makes goes
+   * through the request guard (redirect hops, frames, subresources), so a
+   * page cannot reach a private address the agent could not open directly.
+   */
+  policy?: BrowserPolicy;
 }
 
 /** Own profile dir per workspace: ~/.sunday/browser/<sha16(workspaceRoot)>. */
@@ -146,6 +154,8 @@ export class PlaywrightDriver implements Driver {
   private videoActive = false;
   private tracingActive = false;
   private recordingDir: string | undefined;
+  /** The last page or frame load the request guard refused, if any. */
+  private lastBlockedPage: { url: string; reason: string } | undefined;
 
   constructor(private readonly opts: PlaywrightDriverOptions = {}, evalAllowed = false) {
     this.evalAllowed = evalAllowed;
@@ -164,6 +174,9 @@ export class PlaywrightDriver implements Driver {
       headless: this.opts.headless ?? true,
       // §18.2: never touch the user's real profile; no passwords, no downloads.
       acceptDownloads: false,
+      // Requests a service worker makes never reach context.route, so the
+      // request guard could not see them.
+      serviceWorkers: 'block',
       args: this.opts.args ?? [],
     };
     if (this.videoDir) {
@@ -189,6 +202,13 @@ export class PlaywrightDriver implements Driver {
       );
     }
     this.videoActive = this.videoDir !== undefined;
+    if (this.opts.policy) {
+      const guard = createRequestGuard({
+        policy: this.opts.policy,
+        onBlocked: (url, reason, kind) => this.recordBlocked(url, reason, kind),
+      });
+      await this.ctx.route('**/*', (route: GuardRoute) => guard(route));
+    }
     this.page = this.ctx.pages()[0] ?? (await this.ctx.newPage());
     this.attachPageListeners(this.page);
   }
@@ -246,10 +266,44 @@ export class PlaywrightDriver implements Driver {
     return `[data-sr="${ref}"]`;
   }
 
+  private blockedPage(): { url: string; reason: string } | undefined {
+    return this.lastBlockedPage;
+  }
+
+  /** Note a request the guard refused, in the console buffer the agent reads. */
+  private recordBlocked(url: string, reason: string, kind: 'page' | 'resource'): void {
+    if (kind === 'page') this.lastBlockedPage = { url, reason };
+    this.consoleBuf.push({
+      type: 'warn',
+      text: `Sunday blocked ${url.slice(0, 500)}: ${reason}`,
+      ts: Date.now(),
+    });
+    if (this.consoleBuf.length > 200) this.consoleBuf.shift();
+  }
+
   async open(url: string): Promise<OpenResult> {
     const page = await this.ensurePage();
-    const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    this.lastBlockedPage = undefined;
+    let res: any;
+    try {
+      res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    } catch (err) {
+      // Read through a method: the guard callback set the field during the
+      // await, which TypeScript's narrowing above cannot see.
+      const blocked = this.blockedPage();
+      if (blocked && /ERR_BLOCKED_BY_CLIENT/.test(String((err as Error)?.message ?? err))) {
+        throw new BrowserPolicyError(`blocked: ${blocked.reason}`);
+      }
+      throw err;
+    }
     if (!res) throw new DriverError(`navigation produced no response: ${url}`);
+    // Belt and braces: whatever route the page took, never hand the agent a
+    // page that ended up on a blocked address.
+    const landed = this.opts.policy?.checkRequest(page.url());
+    if (landed) {
+      await page.goto('about:blank').catch(() => undefined);
+      throw new BrowserPolicyError(`blocked: the page ended up on a ${landed}`);
+    }
     this.lastUrl = page.url();
     return { url: page.url(), title: await page.title() };
   }

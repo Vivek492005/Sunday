@@ -178,7 +178,11 @@ export class BrowserdServer {
     this.mediaBaseDir = config.mediaBaseDir ?? join(homedir(), '.sunday', 'browser-sessions');
     this.createDriver =
       config.createDriver ??
-      (() => new PlaywrightDriver({ workspaceRoot: this.workspaceRoot, headless: this.headless }, this.allowEval));
+      (() =>
+        new PlaywrightDriver(
+          { workspaceRoot: this.workspaceRoot, headless: this.headless, policy: this.policy },
+          this.allowEval,
+        ));
   }
 
   /** Test hook: the live driver, if any. */

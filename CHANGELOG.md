@@ -8,6 +8,15 @@ Full release notes: [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
+## Unreleased
+
+### Security
+- **Agent browser: a page can no longer lead the browser onto your network.** The private-address check ran only on the URL the agent asked to open, so that page could redirect, frame or `fetch()` a router admin page or the cloud metadata service (169.254.169.254) and the agent would read the answer. Every request the agent browser makes is now checked: pages and frames from sites you have not trusted are fetched with redirects switched off, so each hop is checked before the browser follows it, and their hostname is looked up first, so a public name pointing at a private address is refused. Images, scripts and `fetch()` calls to a private address are refused too, and each refusal shows in the browser console the agent reads. Service workers are switched off in the agent browser, because their requests skip this check. Your dev servers on `localhost` and the domains you approved load exactly as before.
+- The address check now covers carrier-grade NAT (100.64.0.0/10), multicast, reserved and broadcast addresses, all of `fe80::/10`, and IPv6 addresses that carry a private IPv4 one (`[::ffff:169.254.169.254]`, NAT64, 6to4).
+
+### Fixed
+- **Agent browser:** sites whose names start with `fc`, `fd` or `fe80` (`fcbarcelona.com`, `fdic.gov`) were refused as private network addresses. `*.localhost` names now count as this machine, as in Chrome.
+
 ## 2.6.0 — 2026-12-17
 
 Tasks that keep running, search and replace across files, six security fixes from the December audit, and a release gate that starts every installer before it is published. [Release notes](docs/releases/2.6.0.md).
