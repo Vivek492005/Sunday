@@ -8,6 +8,8 @@
 //   --exit-code N          (default 1)
 //   --no-chat-events       chat/send responds but emits no chat/event stream
 //   --bad-hello-shape      hello responds with a wrong result shape
+//   --shutdown-exit-ms N   after sunday/shutdown, exit (code 0) N ms later, like a
+//                          daemon saving its sessions (default 50)
 import { createInterface } from 'node:readline';
 
 const args = process.argv.slice(2);
@@ -23,6 +25,7 @@ const EXIT_AFTER_MS = opt('--exit-after-ms', null);
 const EXIT_CODE = Number(opt('--exit-code', '1'));
 const NO_CHAT_EVENTS = has('--no-chat-events');
 const BAD_HELLO_SHAPE = has('--bad-hello-shape');
+const SHUTDOWN_EXIT_MS = Number(opt('--shutdown-exit-ms', '50'));
 
 if (has('--greet-garbage')) {
   process.stdout.write('this is not json-rpc\n');
@@ -71,7 +74,7 @@ rl.on('line', (line) => {
       break;
     case 'sunday/shutdown':
       ok(id, { ok: true });
-      setTimeout(() => process.exit(0), 50); // let the response flush
+      setTimeout(() => process.exit(0), SHUTDOWN_EXIT_MS); // let the response flush
       break;
     case 'session/create':
       ok(id, {

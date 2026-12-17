@@ -7,6 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { PROTOCOL_VERSION, helloResultSchema, type HelloResult, ErrorCode } from '@sunday/protocol';
 import { RpcClient } from './rpc.js';
+import { hasExited, waitForExit } from './processExit.js';
 
 /**
  * Env var handed to the sundayd child to opt in to the agent browser
@@ -265,21 +266,22 @@ export class SidecarManager {
     const proc = this.proc;
     this.intentionalStop = true;
     try {
+      let accepted = false;
       if (rpc && this.status === 'ready') {
         try {
           await rpc.request('sunday/shutdown', {}, { timeoutMs: this.opts.shutdownTimeoutMs ?? 3000 });
+          accepted = true;
         } catch {
           /* daemon may already be gone — fall through to kill */
         }
       }
       rpc?.close();
-      if (proc && proc.exitCode === null && !proc.killed) {
+      // A daemon that accepted the shutdown saves its sessions and exits by
+      // itself: killing it at once could cut that short.
+      if (proc && accepted) await waitForExit(proc, this.opts.shutdownTimeoutMs ?? 3000);
+      if (proc && !hasExited(proc) && !proc.killed) {
         proc.kill(); // SIGTERM on POSIX, TerminateProcess on Windows
-        const deadline = Date.now() + 2000;
-        while (proc.exitCode === null && Date.now() < deadline) {
-          await new Promise((r) => setTimeout(r, 50));
-        }
-        if (proc.exitCode === null) {
+        if (!(await waitForExit(proc, 2000))) {
           try {
             proc.kill('SIGKILL');
           } catch {
@@ -329,7 +331,7 @@ export class SidecarManager {
       return rpc;
     } catch (err) {
       rpc?.close();
-      if (proc && proc.exitCode === null) {
+      if (proc && !hasExited(proc)) {
         try {
           proc.kill();
         } catch {

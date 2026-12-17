@@ -258,6 +258,28 @@ function waitForSpawn(proc: ChildProcess, source: string): Promise<void> {
   });
 }
 
+/**
+ * True once the child has ended. A killed process gets a signalCode and keeps
+ * exitCode null, so checking exitCode alone made stop() wait 2 s after every kill.
+ */
+function childHasExited(proc: ChildProcess): boolean {
+  return proc.exitCode !== null || proc.signalCode !== null;
+}
+
+/** Wait for the child to end, at most `ms`. Resolves true when it has. */
+function waitForChildExit(proc: ChildProcess, ms: number): Promise<boolean> {
+  if (childHasExited(proc)) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      proc.off('exit', done);
+      resolve(childHasExited(proc));
+    };
+    const timer = setTimeout(done, ms);
+    proc.once('exit', done);
+  });
+}
+
 export class BrowserdManager {
   private status: BrowserdStatus = 'stopped';
   private proc: ChildProcess | undefined;
@@ -433,13 +455,9 @@ export class BrowserdManager {
         }
       }
       rpc?.close();
-      if (proc && proc.exitCode === null && !proc.killed) {
+      if (proc && !childHasExited(proc) && !proc.killed) {
         proc.kill(); // SIGTERM on POSIX, TerminateProcess on Windows
-        const deadline = Date.now() + 2000;
-        while (proc.exitCode === null && Date.now() < deadline) {
-          await new Promise((r) => setTimeout(r, 50));
-        }
-        if (proc.exitCode === null) {
+        if (!(await waitForChildExit(proc, 2000))) {
           try {
             proc.kill('SIGKILL');
           } catch {
@@ -516,7 +534,7 @@ export class BrowserdManager {
       return rpc;
     } catch (err) {
       rpc?.close();
-      if (proc && proc.exitCode === null) {
+      if (proc && !childHasExited(proc)) {
         try {
           proc.kill();
         } catch {

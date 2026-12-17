@@ -209,6 +209,28 @@ describe('SidecarManager lifecycle', () => {
     await manager.stop();
   });
 
+  it('stop() returns as soon as the daemon has exited', async () => {
+    const { manager } = makeManager(FIXTURE);
+    await manager.start();
+    const t0 = Date.now();
+    await manager.stop();
+    // It used to wait 2 s more: a killed process keeps exitCode null.
+    expect(Date.now() - t0).toBeLessThan(1500);
+    expect(manager.getStatus()).toBe('stopped');
+  });
+
+  it('stop() lets a daemon that accepted the shutdown finish instead of killing it', async () => {
+    const wrapper = makeWrapper(['--shutdown-exit-ms', '700']);
+    const { manager } = makeManager(wrapper);
+    await manager.start();
+    const child = (manager as unknown as { proc?: import('node:child_process').ChildProcess }).proc!;
+    const exited = new Promise<[number | null, string | null]>((r) => child.once('exit', (code, signal) => r([code, signal])));
+    await manager.stop();
+    // The wrapper exits with the fixture's code: 0 means the daemon ended by itself.
+    expect(await exited).toEqual([0, null]);
+    fs.rmSync(wrapper, { force: true });
+  });
+
   it('stop() on a stopped manager is a no-op', async () => {
     const { manager } = makeManager(FIXTURE);
     await manager.stop();

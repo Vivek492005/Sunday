@@ -114,7 +114,8 @@ describe('BrowserdManager', () => {
     const t0 = Date.now();
     await hung.stop();
     expect(hung.getStatus()).toBe('stopped');
-    expect(Date.now() - t0).toBeLessThan(10_000);
+    // Kill and done: it used to wait 2 s more, because a killed process keeps exitCode null.
+    expect(Date.now() - t0).toBeLessThan(1500);
   }, 15_000);
 
   it('gives up after maxRapidCrashes and reports crashed', async () => {

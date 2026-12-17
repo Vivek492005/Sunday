@@ -29,6 +29,7 @@ import {
   releaseDaemonLockIfOurs,
 } from '@sunday/protocol';
 import { RpcClient } from './rpc.js';
+import { hasExited, waitForExit } from './processExit.js';
 // Re-exported for callers/tests so the well-known paths have one import surface.
 export { sharedDaemonSocketPath, sharedDaemonLockPath, isSharedDaemonSocket } from '@sunday/protocol';
 
@@ -351,7 +352,7 @@ export class DaemonConnector {
       // (no one could have attached yet — the socket never came up),
       // release our claim, surface as a spawn failure.
       try {
-        if (proc.exitCode === null) proc.kill();
+        if (!hasExited(proc)) proc.kill();
       } catch {
         /* ignore */
       }
@@ -409,12 +410,14 @@ export class DaemonConnector {
     const singleFlight = this.opts.singleFlight !== undefined;
     const rpc = this.rpc;
     this.rpc = undefined;
+    let accepted = false;
     if (rpc && !rpc.isClosed) {
       if (singleFlight) {
         this.opts.log?.('detaching from the shared sundayd; leaving the daemon running');
       } else {
         try {
           await rpc.request('sunday/shutdown', {}, { timeoutMs: 5000 });
+          accepted = true;
         } catch {
           /* best-effort */
         }
@@ -430,18 +433,23 @@ export class DaemonConnector {
     }
     const proc = this.proc;
     this.proc = undefined;
-    if (proc && !singleFlight && proc.exitCode === null) {
-      try {
-        proc.kill();
-      } catch {
-        /* ignore */
-      }
-      // SIGKILL fallback if it ignores SIGTERM.
-      await sleep(2000);
-      try {
-        if (proc.exitCode === null) proc.kill('SIGKILL');
-      } catch {
-        /* ignore */
+    if (proc && !singleFlight) {
+      // It accepted the shutdown: let it save its sessions and exit by itself.
+      if (accepted) await waitForExit(proc, 5000);
+      if (!hasExited(proc)) {
+        try {
+          proc.kill();
+        } catch {
+          /* ignore */
+        }
+        // SIGKILL fallback if it ignores SIGTERM.
+        if (!(await waitForExit(proc, 2000))) {
+          try {
+            proc.kill('SIGKILL');
+          } catch {
+            /* ignore */
+          }
+        }
       }
     }
   }
