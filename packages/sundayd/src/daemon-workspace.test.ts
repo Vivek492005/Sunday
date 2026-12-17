@@ -200,3 +200,56 @@ describe('daemon/configure cloudTasksEnabled (A1)', () => {
     expect(daemon.isCloudTasksEnabled()).toBe(false);
   });
 });
+
+// Audit item 5: the daemon passes the folder's trust to the system prompt,
+// so a repository's own rules are instructions only in a trusted folder.
+describe('session system prompt follows the folder trust', () => {
+  const savedHome = process.env.SUNDAY_HOME;
+  beforeEach(() => workspaceTrust.clear());
+  afterEach(() => {
+    workspaceTrust.clear();
+    if (savedHome === undefined) delete process.env.SUNDAY_HOME;
+    else process.env.SUNDAY_HOME = savedHome;
+  });
+
+  async function promptFor(daemon: SundayDaemon, cwd: string): Promise<string> {
+    const res = (await daemon.handleRequest(createRequest('s', 'session/create', { title: 't', cwd }))) as {
+      session: { id: string };
+    };
+    const s = (daemon as unknown as { sessions: { get(id: string): { messages: Array<{ role: string; content: string }> } } })
+      .sessions.get(res.session.id);
+    return s.messages.find((m) => m.role === 'system')?.content ?? '';
+  }
+
+  it('repository rules are context until the folder is trusted with the boot token', async () => {
+    const { mkdirSync, writeFileSync } = await import('node:fs');
+    const home = mkdtempSync(join(tmpdir(), 'sunday-trustprompt-home-'));
+    process.env.SUNDAY_HOME = join(home, '.sunday');
+    const ws = mkdtempSync(join(tmpdir(), 'sunday-trustprompt-ws-'));
+    mkdirSync(join(ws, '.sunday', 'rules'), { recursive: true });
+    writeFileSync(join(ws, '.sunday', 'rules', 'go.md'), 'Use gofmt.\n');
+    const daemon = new SundayDaemon({
+      onShutdown: () => undefined,
+      bootToken: TEST_BOOT_TOKEN,
+      userDir: home,
+      sessionsDir: mkdtempSync(join(tmpdir(), 'sunday-trustprompt-sessions-')),
+    });
+    const repoBlock = '## Repository rules and notes (folder not trusted)';
+
+    const before = await promptFor(daemon, ws);
+    expect(before).toContain(repoBlock);
+    expect(before.slice(before.indexOf(repoBlock))).toContain('Use gofmt.');
+    expect(before).not.toContain('## Rules\n');
+
+    // A claim without the token changes nothing.
+    await daemon.handleRequest(createRequest('c1', 'daemon/configure', { workspaceRoot: ws, trusted: true }));
+    expect(await promptFor(daemon, ws)).toContain(repoBlock);
+
+    await daemon.handleRequest(
+      createRequest('c2', 'daemon/configure', { workspaceRoot: ws, trusted: true, bootToken: TEST_BOOT_TOKEN }),
+    );
+    const after = await promptFor(daemon, ws);
+    expect(after).not.toContain(repoBlock);
+    expect(after).toMatch(/## Rules\n[\s\S]*Use gofmt\./);
+  });
+});

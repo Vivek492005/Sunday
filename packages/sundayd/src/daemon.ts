@@ -571,10 +571,12 @@ export class SundayDaemon {
         s.messages.push({ role: 'system', content: buildSystemPrompt({ skills: [], rules: [], memory: {} }) });
         return;
       }
+      const workspaceDir = s.cwd ?? process.cwd();
       const prompt = await buildSessionSystemPrompt({
-        workspaceDir: s.cwd ?? process.cwd(),
+        workspaceDir,
         userDir: this.userDir,
         agentMode: this.agentMode,
+        workspaceTrusted: isWorkspaceTrusted(workspaceDir),
       });
       s.messages.push({ role: 'system', content: prompt });
     } catch (e) {

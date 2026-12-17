@@ -278,6 +278,13 @@ One `sundayd` per OS user instead of one per VS Code window.
   `trusted: true` without it is ignored (`trustApplied: false`), and a drive
   root or the home folder is never trusted. Lowering trust needs no token.
   The CLI and the JetBrains plugin send no trust claim.
+  Trust also decides what the system prompt treats as instructions: in an
+  untrusted folder the folder's own `.sunday/rules`, skills and
+  `.sunday/memory.md` are shown as delimited repository content (like
+  AGENTS.md), not as rules to follow; the user's own `~/.sunday` rules,
+  memory, learned rules and Second Brain always count. The desktop IDE
+  runs its own daemon and has no "trust this folder" step yet, so there
+  every folder's own files are repository content.
 - **Lifecycle.** Dispose detaches only; a client never kills a daemon it
   didn't spawn. Daemon restart reconciles in-flight background/orchestration
   runs to a terminal state.
