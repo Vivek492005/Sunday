@@ -1745,10 +1745,30 @@ ipc.handle(
     cwd: string,
     program: string,
     args: string[],
-    opts?: { breakpoints?: BreakpointSet[]; noDebug?: boolean },
+    opts?: { breakpoints?: BreakpointSet[]; noDebug?: boolean; kind?: 'node' | 'python' },
   ): Promise<{ ok: boolean; error?: string; runtime?: string }> => {
     if (!program) return { ok: false, error: 'No program to launch' };
     stopDebugSession();
+    if (opts?.kind === 'python') {
+      // debugpy from the user's own Python; nothing is downloaded.
+      const py = await findPythonForDebug();
+      if (!py.ok) return { ok: false, error: py.error };
+      return startDebugSession(
+        new DebugSession({
+          adapter: 'debugpy',
+          python: py.python,
+          serverEntry: '',
+          serverRuntime: '',
+          program,
+          cwd: cwd || undefined,
+          args: args ?? [],
+          breakpoints: opts?.breakpoints ?? [],
+          noDebug: !!opts?.noDebug,
+          runtimeEnv: { ELECTRON_RUN_AS_NODE: null },
+        }),
+        'python',
+      );
+    }
     // js-debug clears ELECTRON_RUN_AS_NODE for the program it starts, so it
     // cannot use Electron as the Node runtime: it needs a real node.
     const node = findOnPath('node');
@@ -1761,32 +1781,41 @@ ipc.handle(
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
       }
     }
-    const session = new DebugSession({
-      serverEntry: jsDebugEntry(),
-      serverRuntime: process.execPath,
-      program,
-      cwd: cwd || undefined,
-      args: args ?? [],
-      breakpoints: opts?.breakpoints ?? [],
-      noDebug: !!opts?.noDebug,
-      runtimeExecutable: node,
-      // The IDE runs with it set for its child processes; the program must not.
-      runtimeEnv: { ELECTRON_RUN_AS_NODE: null },
-    });
-    debugSession = session;
-    session.on('event', (ev: DebugEvent) => {
-      sendDebugEvent(ev);
-      if (ev.type === 'terminated' && debugSession === session) debugSession = null;
-    });
-    try {
-      await session.start();
-      return { ok: true, runtime: 'node' };
-    } catch (err) {
-      if (debugSession === session) debugSession = null;
-      return { ok: false, error: err instanceof Error ? err.message : String(err) };
-    }
+    return startDebugSession(
+      new DebugSession({
+        serverEntry: jsDebugEntry(),
+        serverRuntime: process.execPath,
+        program,
+        cwd: cwd || undefined,
+        args: args ?? [],
+        breakpoints: opts?.breakpoints ?? [],
+        noDebug: !!opts?.noDebug,
+        runtimeExecutable: node,
+        // The IDE runs with it set for its child processes; the program must not.
+        runtimeEnv: { ELECTRON_RUN_AS_NODE: null },
+      }),
+      'node',
+    );
   },
 );
+
+async function startDebugSession(
+  session: DebugSession,
+  runtime: 'node' | 'python',
+): Promise<{ ok: boolean; error?: string; runtime?: string }> {
+  debugSession = session;
+  session.on('event', (ev: DebugEvent) => {
+    sendDebugEvent(ev);
+    if (ev.type === 'terminated' && debugSession === session) debugSession = null;
+  });
+  try {
+    await session.start();
+    return { ok: true, runtime };
+  } catch (err) {
+    if (debugSession === session) debugSession = null;
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
 
 ipc.handle('sunday:debug:control', async (_e, cmd: DebugControl) => {
   if (!['continue', 'next', 'stepIn', 'stepOut', 'pause'].includes(cmd)) return;
@@ -2195,6 +2224,7 @@ import {
   type DebugVariable,
   type EvaluateResult,
 } from './debugManager.js';
+import { findPythonForDebug } from './pythonDebug.js';
 import { themeById } from '../src/theme/themes.js';
 
 setLspMessageListener((language, payload) => {

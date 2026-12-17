@@ -9,8 +9,19 @@
  *   3. the JavaScript file in the active editor tab.
  */
 
+/** Which debugger runs a program: js-debug for JavaScript, debugpy for Python. */
+export type DebugKind = 'node' | 'python';
+
+/** The debugger for a file by its extension, or null when Sunday cannot debug it. */
+export function debugKindOf(file: string): DebugKind | null {
+  if (/\.(c|m)?js$/i.test(file)) return 'node';
+  if (/\.pyw?$/i.test(file)) return 'python';
+  return null;
+}
+
 export interface LaunchConfig {
   name: string;
+  kind: DebugKind;
   program: string;
   args: string[];
   /** Working directory; '' means the workspace folder. */
@@ -24,7 +35,7 @@ export interface LaunchContext {
 }
 
 export type LaunchChoice =
-  | { ok: true; program: string; args: string[]; cwd: string; source: 'panel' | 'launch.json' | 'active file'; name?: string }
+  | { ok: true; kind: DebugKind; program: string; args: string[]; cwd: string; source: 'panel' | 'launch.json' | 'active file'; name?: string }
   | { ok: false; error: string };
 
 /** Strip // and /* *\/ comments and trailing commas, outside strings. */
@@ -78,9 +89,10 @@ export function stripJsonc(text: string): string {
   return res;
 }
 
-const NODE_TYPES = new Set(['node', 'pwa-node']);
+/** launch.json "type" values Sunday can run, as VS Code names them. */
+const LAUNCH_TYPES: Record<string, DebugKind> = { node: 'node', 'pwa-node': 'node', python: 'python', debugpy: 'python' };
 
-/** The Node.js launch configurations in a launch.json text (bad JSON → []). */
+/** The Node.js and Python launch configurations in a launch.json text (bad JSON → []). */
 export function parseLaunchJson(text: string): LaunchConfig[] {
   let doc: unknown;
   try {
@@ -94,10 +106,12 @@ export function parseLaunchJson(text: string): LaunchConfig[] {
   for (const raw of configs) {
     const c = raw as Record<string, unknown>;
     if (!c || typeof c !== 'object') continue;
-    if (!NODE_TYPES.has(String(c.type)) || c.request !== 'launch') continue;
+    const kind = LAUNCH_TYPES[String(c.type)];
+    if (!kind || c.request !== 'launch') continue;
     if (typeof c.program !== 'string' || !c.program.trim()) continue;
     out.push({
       name: typeof c.name === 'string' && c.name.trim() ? c.name : c.program,
+      kind,
       program: c.program,
       args: Array.isArray(c.args) ? c.args.filter((a): a is string => typeof a === 'string') : [],
       cwd: typeof c.cwd === 'string' ? c.cwd : '',
@@ -122,8 +136,6 @@ export function substitute(value: string, ctx: LaunchContext): string {
     .replace(/\$\{file\}/g, file);
 }
 
-const RUNNABLE = /\.(c|m)?js$/i;
-
 /** What F5 should start, or why it cannot start anything. */
 export function chooseLaunch(opts: {
   panelProgram: string;
@@ -136,6 +148,7 @@ export function chooseLaunch(opts: {
   if (typed) {
     return {
       ok: true,
+      kind: debugKindOf(typed) ?? 'node',
       program: typed,
       args: opts.panelArgs.trim() ? opts.panelArgs.trim().split(/\s+/) : [],
       cwd: opts.ctx.workspaceFolder,
@@ -150,6 +163,7 @@ export function chooseLaunch(opts: {
     }
     return {
       ok: true,
+      kind: cfg.kind,
       program,
       args: cfg.args.map((a) => substitute(a, opts.ctx)),
       cwd: cfg.cwd ? substitute(cfg.cwd, opts.ctx) : opts.ctx.workspaceFolder,
@@ -158,8 +172,9 @@ export function chooseLaunch(opts: {
     };
   }
   const file = opts.ctx.file;
-  if (file && RUNNABLE.test(file)) {
-    return { ok: true, program: file, args: [], cwd: opts.ctx.workspaceFolder, source: 'active file' };
+  const kind = file ? debugKindOf(file) : null;
+  if (file && kind) {
+    return { ok: true, kind, program: file, args: [], cwd: opts.ctx.workspaceFolder, source: 'active file' };
   }
   if (file && /\.(c|m)?ts$/i.test(file)) {
     return {
@@ -169,6 +184,6 @@ export function chooseLaunch(opts: {
   }
   return {
     ok: false,
-    error: 'Nothing to debug: type a program above, add .vscode/launch.json, or open a JavaScript file.',
+    error: 'Nothing to debug: type a program above, add .vscode/launch.json, or open a JavaScript or Python file.',
   };
 }

@@ -13,6 +13,11 @@
  *   4. The child connection carries stopped / continued / output / exited /
  *      terminated; all stepping and inspection requests go to it.
  *
+ * Python runs through debugpy instead (`python -m debugpy.adapter`, the
+ * user's own install): one DAP connection over the adapter's stdin/stdout
+ * that behaves like js-debug's child session (initialized → breakpoints →
+ * configurationDone; then stopped / output / exited / terminated).
+ *
  * No Electron imports: main.ts passes in paths and a sink for events, so the
  * live test drives this class against the real js-debug without Electron.
  */
@@ -21,6 +26,7 @@ import { EventEmitter } from 'node:events';
 import { existsSync, realpathSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { Duplex } from 'node:stream';
 import { DapConnection, DapError, type DapMessage } from './dapConnection.js';
 
 export interface DebugFrame {
@@ -120,6 +126,10 @@ export type EvaluateResult =
   | { ok: false; error: string };
 
 export interface DebugLaunchOptions {
+  /** Which debugger runs the program: js-debug (default) or debugpy for Python. */
+  adapter?: 'js-debug' | 'debugpy';
+  /** Python interpreter with debugpy installed (adapter 'debugpy'). */
+  python?: string;
   /** js-debug's src/dapDebugServer.js. */
   serverEntry: string;
   /** Executable that runs the server (Electron with ELECTRON_RUN_AS_NODE, or node). */
@@ -291,6 +301,7 @@ export class DebugSession extends EventEmitter {
 
   async start(): Promise<void> {
     const { opts } = this;
+    if (opts.adapter === 'debugpy') return this.startDebugpy();
     if (!existsSync(opts.serverEntry)) throw new Error(`js-debug is not installed (${opts.serverEntry} missing)`);
     const { proc, port } = await startServer(opts.serverRuntime, opts.serverEntry);
     this.server = proc;
@@ -335,6 +346,49 @@ export class DebugSession extends EventEmitter {
     // The launch response only arrives once the child session is set up, so
     // do not await it here: a stuck launch must not block stop().
     parent.request('launch', config, 60_000).catch((err: Error) => this.finishUnexpected(err.message));
+  }
+
+  /** Python: one stdio connection to debugpy's adapter carries everything. */
+  private async startDebugpy(): Promise<void> {
+    const { opts } = this;
+    if (!opts.python) throw new Error('No Python interpreter to run debugpy with');
+    // The program inherits the adapter's environment, so runtimeEnv applies here.
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    for (const [k, v] of Object.entries(opts.runtimeEnv ?? {})) {
+      if (v === null) delete env[k];
+      else env[k] = v;
+    }
+    const proc = spawn(opts.python, ['-m', 'debugpy.adapter'], { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    this.server = proc;
+    proc.stderr?.on('data', (d: Buffer) => {
+      this.serverStderr = (this.serverStderr + d.toString('utf8')).slice(-4000);
+    });
+    proc.on('error', (err) => this.finishUnexpected(err.message));
+    proc.on('exit', () => this.finishUnexpected());
+    const conn = new DapConnection(Duplex.from({ readable: proc.stdout!, writable: proc.stdin! }));
+    this.child = conn;
+    let configured = false;
+    conn.on('event', (e: DapMessage) => void this.onChildEvent(conn, e, () => {
+      if (configured) return false;
+      configured = true;
+      return true;
+    }));
+    conn.on('close', () => this.finishUnexpected());
+
+    await conn.request('initialize', { ...INITIALIZE_ARGS, adapterID: 'debugpy', supportsStartDebuggingRequest: false });
+    const config: Record<string, unknown> = {
+      type: 'debugpy',
+      request: 'launch',
+      name: 'Sunday',
+      program: this.real(path.resolve(opts.cwd ?? '.', opts.program)),
+      cwd: this.real(opts.cwd || path.dirname(path.resolve(opts.program))),
+      args: opts.args ?? [],
+      console: 'internalConsole',
+      justMyCode: true,
+      noDebug: !!opts.noDebug,
+    };
+    // The launch response comes after configurationDone; do not block on it.
+    conn.request('launch', config, 60_000).catch((err: Error) => this.finishUnexpected(err.message));
   }
 
   private async openChild(port: number, configuration: Record<string, unknown>): Promise<void> {
@@ -419,6 +473,12 @@ export class DebugSession extends EventEmitter {
     if (!this.child || this.finished) return { scope: '', variables: [] };
     const sc = await this.child.request<{ scopes?: Array<Record<string, unknown>> }>('scopes', { frameId });
     const all = sc.scopes ?? [];
+    // debugpy marks Globals as cheap too; like VS Code, show Locals only.
+    const locals = this.opts.adapter === 'debugpy' ? all.filter((s) => s.presentationHint === 'locals') : [];
+    if (locals.length) {
+      const variables = await this.variables(Number(locals[0]!.variablesReference));
+      return { scope: String(locals[0]!.name ?? 'Locals'), variables };
+    }
     const cheap = all.filter((s) => !s.expensive);
     const pick = cheap.length ? cheap : all.slice(0, 1);
     if (!pick.length) return { scope: '', variables: [] };

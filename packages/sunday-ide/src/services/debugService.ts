@@ -255,12 +255,12 @@ export const debugService = {
     cwd: string,
     program: string,
     args: string[],
-    opts?: { noDebug?: boolean },
+    opts?: { noDebug?: boolean; kind?: 'node' | 'python' },
   ): Promise<{ ok: boolean; error?: string; runtime?: string }> {
     hookBridge();
     const bps = getAllBreakpoints().map((b) => ({ path: b.filePath, lines: b.lines, specs: b.specs }));
     setSession(reduceDebugState(session, { type: 'launched' }));
-    const r = await bridge().debug.launch(cwd, program, args, { breakpoints: bps, noDebug: !!opts?.noDebug });
+    const r = await bridge().debug.launch(cwd, program, args, { breakpoints: bps, noDebug: !!opts?.noDebug, kind: opts?.kind });
     if (!r.ok) setSession(IDLE_DEBUG_STATE);
     return r;
   },

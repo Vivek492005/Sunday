@@ -16,6 +16,8 @@ const LAUNCH = `{
     { "type": "chrome", "request": "launch", "name": "Web", "url": "http://localhost" },
     { "type": "node", "request": "attach", "name": "Attach", "port": 9229 },
     { "type": "pwa-node", "request": "launch", "name": "Current file", "program": "\${file}", "cwd": "\${fileDirname}" },
+    { "type": "debugpy", "request": "launch", "name": "Script", "program": "\${workspaceFolder}/tool.py", "args": ["-v"] },
+    { "type": "python", "request": "attach", "name": "Attach Python", "connect": { "port": 5678 } },
   ],
 }`;
 
@@ -28,9 +30,9 @@ describe('launch.json', () => {
     expect(JSON.parse(stripJsonc('{"a": "x, ]", "b": "y,}",}'))).toEqual({ a: 'x, ]', b: 'y,}' });
   });
 
-  it('keeps only Node.js launch configurations', () => {
+  it('keeps only Node.js and Python launch configurations', () => {
     const c = parseLaunchJson(LAUNCH);
-    expect(c.map((x) => x.name)).toEqual(['Server', 'Current file']);
+    expect(c.map((x) => x.name)).toEqual(['Server', 'Current file', 'Script']);
     expect(c[0].args).toEqual(['--port', '8080']);
   });
 
@@ -52,7 +54,15 @@ describe('what F5 starts', () => {
 
   it('the program typed in the panel wins', () => {
     const r = chooseLaunch({ panelProgram: ' app.js ', panelArgs: 'a  b', launchConfigs: configs, ctx });
-    expect(r).toEqual({ ok: true, program: 'app.js', args: ['a', 'b'], cwd: '/w', source: 'panel' });
+    expect(r).toEqual({ ok: true, kind: 'node', program: 'app.js', args: ['a', 'b'], cwd: '/w', source: 'panel' });
+    const py = chooseLaunch({ panelProgram: 'tool.py', panelArgs: '', launchConfigs: configs, ctx });
+    expect(py).toMatchObject({ ok: true, kind: 'python', program: 'tool.py' });
+  });
+
+  it('a Python configuration is debugged with debugpy (launch only)', () => {
+    expect(configs.map((c) => `${c.name}:${c.kind}`)).toEqual(['Server:node', 'Current file:node', 'Script:python']);
+    const r = chooseLaunch({ panelProgram: '', panelArgs: '', launchConfigs: configs, selected: 'Script', ctx });
+    expect(r).toMatchObject({ ok: true, kind: 'python', program: '/w/tool.py', args: ['-v'], source: 'launch.json' });
   });
 
   it('then the selected launch.json configuration, else the first', () => {
@@ -67,13 +77,17 @@ describe('what F5 starts', () => {
     expect(r.ok).toBe(false);
   });
 
-  it('then the active JavaScript file', () => {
+  it('then the active JavaScript or Python file', () => {
     for (const f of ['/w/a.js', '/w/a.mjs', '/w/a.cjs']) {
       expect(chooseLaunch({ panelProgram: '', panelArgs: '', launchConfigs: [], ctx: { workspaceFolder: '/w', file: f } })).toMatchObject({
         ok: true,
+        kind: 'node',
         program: f,
         source: 'active file',
       });
+    }
+    for (const f of ['/w/a.py', '/w/gui.pyw']) {
+      expect(chooseLaunch({ panelProgram: '', panelArgs: '', launchConfigs: [], ctx: { workspaceFolder: '/w', file: f } })).toMatchObject({ ok: true, kind: 'python', program: f });
     }
   });
 

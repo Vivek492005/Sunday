@@ -1,5 +1,6 @@
 /**
- * Sunday Run & Debug — real debugging through js-debug (Node.js programs).
+ * Sunday Run & Debug — real debugging through js-debug (Node.js programs)
+ * and debugpy (Python programs, using the user's own debugpy).
  *
  * Launch a program from the open folder; it stops at gutter breakpoints.
  * While paused: continue / step over / step into / step out, the call stack
@@ -237,10 +238,15 @@ export function Debug() {
     const from = choice.source === 'launch.json' ? ` (launch.json: ${choice.name})` : choice.source === 'active file' ? ' (the open file)' : '';
     setOutput([{ stream: 'stdout', text: `— ${noDebug ? 'running' : 'debugging'}: ${program} ${args.join(' ')}${from}\n` }]);
     try {
-      const r = await debugService.launch(choice.cwd, program, args, { noDebug });
+      const r = await debugService.launch(choice.cwd, program, args, { noDebug, kind: choice.kind });
       if (!r.ok) setError(r.error ?? 'Launch failed');
       else if (r.runtime) {
-        const which = r.runtime === 'node' ? 'Node.js from PATH' : "Sunday's built-in Node.js (no node on PATH)";
+        const which =
+          r.runtime === 'python'
+            ? 'Python from PATH (debugpy)'
+            : r.runtime === 'node'
+              ? 'Node.js from PATH'
+              : "Sunday's built-in Node.js (no node on PATH)";
         setOutput((prev) => [...prev, { stream: 'stdout', text: `— using ${which}\n` }]);
       }
     } catch (err) {
@@ -276,7 +282,7 @@ export function Debug() {
 
       <div className="sunday-debug-body">
         <div className="sunday-debug-section">
-          <div className="sunday-debug-section-title">LAUNCH · NODE.JS</div>
+          <div className="sunday-debug-section-title">LAUNCH · NODE.JS · PYTHON</div>
           {launchConfigs.length > 0 && (
             <label className="sunday-debug-label">
               Configuration (.vscode/launch.json)
@@ -298,7 +304,7 @@ export function Debug() {
             Program
             <input
               className="sunday-input sunday-debug-input"
-              placeholder={launchConfigs.length ? 'empty: use the configuration above' : 'empty: debug the open .js file'}
+              placeholder={launchConfigs.length ? 'empty: use the configuration above' : 'empty: debug the open .js or .py file'}
               value={config.program}
               spellCheck={false}
               disabled={running}

@@ -113,6 +113,7 @@ writeFileSync(join(ws, 'src', 'other.ts'), "import { shout } from './lib';\nexpo
 writeFileSync(join(ws, 'main.go'), 'package main\n\nfunc main() {}\n');
 writeFileSync(join(ws, 'site.css'), 'body {\n  margin: 0;\n}\n.card {\n  color red;\n}\n');
 writeFileSync(join(ws, 'calc.py'), 'def add(a: int, b: int) -> int:\n    return a + b\n\nlabel: str = add(1, 2)\n');
+writeFileSync(join(ws, 'debug_me.py'), "def add(a, b):\n    total = a + b\n    return total\n\nprint('FC_PY_' + str(add(40, 2)))\n");
 writeFileSync(
   join(ws, 'calc.js'),
   "function double(n) {\n  const twice = n * 2;\n  return twice;\n}\nconst total = double(21);\nconsole.log('FC_DEBUG_' + total);\n",
@@ -223,8 +224,21 @@ if (!packaged && (!existsSync(join(IDE, 'dist', 'index.html')) || !existsSync(jo
   console.error('Build output missing. Run: pnpm --filter sunday-ide build');
   process.exit(2);
 }
+// The app runs with its own home folders (below), which would also hide the
+// Python packages installed with "pip install --user" (debugpy, for one).
+// Keep the machine's real per-user Python folder, as a real user has it.
+const pythonUserBase = (() => {
+  if (process.env.PYTHONUSERBASE) return process.env.PYTHONUSERBASE;
+  for (const exe of process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python']) {
+    try {
+      return execFileSync(exe, ['-m', 'site', '--user-base'], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch { /* not this one */ }
+  }
+  return undefined;
+})();
 const env = {
   ...process.env,
+  ...(pythonUserBase ? { PYTHONUSERBASE: pythonUserBase } : {}),
   HOME: home,
   USERPROFILE: home,
   APPDATA: join(home, 'AppData', 'Roaming'),
@@ -1257,6 +1271,59 @@ try {
     await waitFor(`(document.querySelector('.sunday-debug-status') || {}).textContent === 'Idle'`, 10000);
   }
   }
+
+  // 10d3. Python debugging through the user's own debugpy (no Node.js needed):
+  // gutter breakpoint, Debug, paused with the arguments shown, Continue to the end.
+  const pyWithDebugpy = (process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python']).find((exe) => {
+    // With the app's environment: the check must see what Sunday sees.
+    try { execFileSync(exe, ['-c', 'import debugpy'], { stdio: 'ignore', timeout: 15000, env }); return true; } catch { return false; }
+  });
+  if (pyWithDebugpy) {
+    const pyDebugText = () => evaluate(`(document.querySelector('.sunday-debug-root') || {}).textContent || ''`);
+    const pyVar = (name) => `((document.querySelector('.sunday-debug-var[data-name="${name}"] .var-value') || {}).textContent || null)`;
+    await clickRail('Explorer');
+    await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').includes('debug_me.py'))`);
+    await clickText('.sunday-tree-row', 'debug_me.py');
+    await waitFor(`[...document.querySelectorAll('.monaco-editor .view-line')].some((l) => (l.textContent || '').replace(/\u00a0/g, ' ').includes('total = a + b'))`, 12000);
+    const pyGutter = await evaluate(`(() => {
+      const line = [...document.querySelectorAll('.monaco-editor .view-line')].find((l) => (l.textContent || '').replace(/\u00a0/g, ' ').includes('total = a + b'));
+      const glyph = document.querySelector('.monaco-editor .margin .glyph-margin') || document.querySelector('.monaco-editor .margin');
+      if (!line || !glyph) return null;
+      const l = line.getBoundingClientRect(); const g = glyph.getBoundingClientRect();
+      return { x: g.left + 8, y: l.top + l.height / 2 }; })()`);
+    if (pyGutter) {
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await page.send('Input.dispatchMouseEvent', { type, x: pyGutter.x, y: pyGutter.y, button: 'left', clickCount: 1 });
+      }
+    }
+    const pyBp = await waitFor(`!!document.querySelector('.monaco-editor .sunday-bp-glyph')`, 3000);
+    await clickRail('Run & Debug');
+    await waitFor(`!!document.querySelector('.sunday-debug-input')`);
+    await clickAt('.sunday-debug-input');
+    await key('a', 'KeyA', 65, CTRL);
+    await key('Backspace', 'Backspace', 8);
+    await page.send('Input.insertText', { text: 'debug_me.py' });
+    await clickAt('.sunday-debug-run');
+    const pyPaused = await waitFor(`!!document.querySelector('.monaco-editor .sunday-paused-line') && ${pyVar('a')} === '40' && ${pyVar('b')} === '2'
+      && (document.querySelector('.sunday-debug-frame.active .frame-loc') || {}).textContent === 'debug_me.py:2'
+      && ((document.querySelector('.sunday-debug-console') || {}).textContent || '').includes('Python from PATH (debugpy)')`, 45000);
+    await snap('10-debug-python-paused');
+    record(
+      'Python: debugger stops at a gutter breakpoint and shows the arguments',
+      pyBp && pyPaused,
+      pyBp ? (pyPaused ? '' : (await pyDebugText()).slice(0, 400)) : 'no breakpoint glyph after the gutter click',
+    );
+    if (pyPaused) {
+      await clickAt('.sunday-debug-toolbar .dbg-tool[aria-label="Continue"]');
+      const pyDone = await waitFor(`((document.querySelector('.sunday-debug-console') || {}).textContent || '').includes('FC_PY_42')
+        && (document.querySelector('.sunday-debug-status') || {}).textContent === 'Idle'`, 30000);
+      record('Python: Continue runs the program to the end', pyDone, pyDone ? '' : (await pyDebugText()).slice(-300));
+    }
+    if (await evaluate(`!!document.querySelector('.sunday-debug-toolbar .dbg-tool.stop')`)) {
+      await clickAt('.sunday-debug-toolbar .dbg-tool.stop');
+      await waitFor(`(document.querySelector('.sunday-debug-status') || {}).textContent === 'Idle'`, 10000);
+    }
+  } else console.log('NOTE  Python debugging check skipped: no python with debugpy on PATH');
 
   // 10e–g. Tasks: Ctrl+Shift+B runs the default build task (real tsc with
   // the $tsc matcher); its errors show in Problems, and a click opens the file.
