@@ -2,13 +2,15 @@
 
 All notable changes to Sunday. Versions follow semver.
 
-Full release notes: [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
+Full release notes: [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
 [1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
 [1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
-## Unreleased
+## 2.7.0 — 2026-12-17
+
+Python debugging with the debugpy you already have, the IDE window and the agent browser locked down (two more audit fixes), request budgets that count real use, and fixes for the VS Code chat, Loop Guard, sign-in and sign-out. [Release notes](docs/releases/2.7.0.md).
 
 ### Added
 - **Python debugging.** Run & Debug now debugs `.py` files with debugpy, the debugger VS Code's Python extension uses: gutter breakpoints, step over/into/out, the call stack, Locals, WATCH, the Debug Console, logpoints and conditional breakpoints, plus Run without stopping. It uses the debugpy of the Python on your PATH and downloads nothing; if debugpy is missing, Sunday says how to install it (`python -m pip install debugpy`). `.vscode/launch.json` configurations of type `python` or `debugpy` work too.

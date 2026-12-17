@@ -152,9 +152,9 @@
     },
     {
       "name": "Sunday IDE 2.7.0 — Python debugging, audit items 2 and 7, wiring gaps, real budgets",
-      "percent": 90,
-      "status": "in-progress",
-      "detail": "Python debugging through the user's own debugpy (live tests 4/4, real-app checks 2). Audit High items 2 (IDE window: sandbox, navigation lock, sender check; ca9988ea) and 7 (agent browser checks every request; 7cce0ad5). Wiring gaps a-g and i fixed (7d466816, c48336b8, 7b65e74f, f6dac6b2), h deferred. IDE budgets charge real requests; stop() no longer kills a daemon that accepted shutdown, nor waits 2 s after a kill. Release pending."
+      "percent": 100,
+      "status": "done",
+      "detail": "Python debugging through the user's own debugpy (live tests 4/4, real-app checks 2). Audit High items 2 (IDE window: sandbox, navigation lock, sender check; ca9988ea) and 7 (agent browser checks every request; 7cce0ad5). Wiring gaps a-g and i fixed (7d466816, c48336b8, 7b65e74f, f6dac6b2), h deferred. IDE budgets charge real requests; stop() no longer kills a daemon that accepted shutdown, nor waits 2 s after a kill. Released as v2.7.0 after real-app checks 97/97 (dev and packaged), the full suite and green CI on Windows, macOS and Linux."
     }
   ],
   "project": "Sunday IDE",
