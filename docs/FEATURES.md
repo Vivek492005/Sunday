@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 14 · Tested 35 · Experimental 4 · Partial 1
+**Counts:** Beta 14 · Tested 36 · Experimental 4 · Partial 1
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -195,7 +195,10 @@ The main frontend: chat, manager, MCP, memory, rules, browser and home views, pl
 
 - **Package:** `packages/ext-agent`, `packages/ui-chat`, `packages/ui-manager`
 - **Setting:** `sunday.sidecar.autoStart` (default `true`)
-- **Tests:** [sidecar.test.ts](../packages/ext-agent/src/sidecar.test.ts), [hostBridge.test.ts](../packages/ext-agent/src/hostBridge.test.ts), [chatView.test.ts](../packages/ext-agent/src/chatView.test.ts), [manifest.test.ts](../packages/ext-agent/src/manifest.test.ts)
+- **Tests:** [sidecar.test.ts](../packages/ext-agent/src/sidecar.test.ts), [hostBridge.test.ts](../packages/ext-agent/src/hostBridge.test.ts), [chatView.test.ts](../packages/ext-agent/src/chatView.test.ts), [manifest.test.ts](../packages/ext-agent/src/manifest.test.ts), [nativeChat.test.ts](../packages/ext-agent/src/nativeChat.test.ts), [bridgeChat.test.ts](../packages/ext-agent/src/bridgeChat.test.ts), [hostedToken.test.ts](../packages/ext-agent/src/hostedToken.test.ts), [accountView.register.test.ts](../packages/ext-agent/src/accountView.register.test.ts)
+- **Gaps:**
+  - @sunday and the Sunday models in VS Code's own chat answer read-only (no file writes or commands); edits happen in the Sunday panel.
+  - Tested with a mocked vscode API and a fake daemon; the extension was not run inside a real VS Code for this check.
 
 ### CLI (sunday)
 
@@ -238,6 +241,8 @@ An orchestrator splits work into up to 8 units, feature agents run them, and a v
 - **Package:** `packages/orchestrator`, `packages/sundayd`
 - **Tests:** [parallel.test.ts](../packages/orchestrator/src/parallel.test.ts), [planner.test.ts](../packages/orchestrator/src/planner.test.ts), [orchestration-integration.test.ts](../packages/sundayd/src/orchestration-integration.test.ts), [entitlement-caps.test.ts](../packages/orchestrator/src/entitlement-caps.test.ts), [eval.test.ts](../packages/eval/src/eval.test.ts) (eval task: orchestrate-plan (real planner))
 - **Eval tasks:** `parallel-disjoint-refactors`
+- **Gaps:**
+  - The verifier reviews the diff with read-only tools and does not run the project's tests: the existing test runner calls npm test through a shell with no sandbox or approval, so it is not wired in until it goes through the same sandbox and policy gate as run_terminal.
 
 ### Checkpoints
 
@@ -293,9 +298,9 @@ Submit a task to the gateway, then get notified when it finishes. The extension 
 One dashboard for running work, refreshed every 2 seconds, with Stop and Restart.
 
 - **Package:** `packages/ext-agent`, `packages/sunday-ide`
-- **Tests:** [missionControl.test.ts](../packages/ext-agent/src/mission-control/missionControl.test.ts), [missionService.test.ts](../packages/sunday-ide/electron/missionService.test.ts)
+- **Tests:** [missionControl.test.ts](../packages/ext-agent/src/mission-control/missionControl.test.ts), [missionService.test.ts](../packages/sunday-ide/electron/missionService.test.ts), [browserPanel.test.ts](../packages/ext-agent/src/browserPanel.test.ts) (lists the open page for Mission Control, and Stop there closes it)
 - **Gaps:**
-  - The browser-sessions section is always empty (no session-list call exists).
+  - In the VS Code extension, the browser section lists only the page open in the Agent Browser panel; pages the agent opens through its own tools are not listed, because the daemon has no call that reports them.
   - Only the active orchestration run is shown.
 
 ### Proactive mode
@@ -438,7 +443,7 @@ The agent turns a plain-language request into one shell command, using the curre
 Model Context Protocol servers over stdio and Streamable HTTP, with namespaced tools, trust gating and pinned tool lists. A project's .sunday/mcp.json is ignored unless the workspace is trusted; the Sunday IDE has no trust prompt yet, so it never passes trust to the daemon and project MCP servers do not start.
 
 - **Package:** `packages/mcp`, `packages/sundayd`, `packages/ext-agent`
-- **Tests:** [mcp.test.ts](../packages/mcp/src/mcp.test.ts), [tool-pinning.test.ts](../packages/mcp/src/tool-pinning.test.ts), [env-scrub.test.ts](../packages/mcp/src/env-scrub.test.ts), [workspace-mcp.test.ts](../packages/sundayd/src/workspace-mcp.test.ts), [mcpView.test.ts](../packages/ext-agent/src/mcpView.test.ts), [daemonClient.test.ts](../packages/sunday-ide/electron/daemonClient.test.ts)
+- **Tests:** [mcp.test.ts](../packages/mcp/src/mcp.test.ts), [tool-pinning.test.ts](../packages/mcp/src/tool-pinning.test.ts), [env-scrub.test.ts](../packages/mcp/src/env-scrub.test.ts), [workspace-mcp.test.ts](../packages/sundayd/src/workspace-mcp.test.ts), [mcpView.test.ts](../packages/ext-agent/src/mcpView.test.ts), [daemonClient.test.ts](../packages/sunday-ide/electron/daemonClient.test.ts), [workspace-mcp.test.ts](../packages/sundayd/src/workspace-mcp.test.ts)
 - **Gaps:**
   - The Sunday IDE has no workspace-trust prompt, so project-level MCP servers cannot be enabled there yet (user-level ones work).
 
@@ -455,6 +460,17 @@ Per-model token use and a 7-day chart drawn as inline SVG, from the gateway (nee
 
 - **Package:** `packages/ext-agent`, `packages/hosted-gateway`
 - **Tests:** [usagePanel.test.ts](../packages/ext-agent/src/usage/usagePanel.test.ts), [gatewayClient.test.ts](../packages/ext-agent/src/usage/gatewayClient.test.ts), [usage.test.ts](../packages/hosted-gateway/src/usage.test.ts)
+
+### Request budgets
+
+Soft and hard limits on model requests per task, session and day. A soft limit warns; a hard limit stops the turn and refuses new messages until you continue the budget or raise the limit.
+
+- **Package:** `packages/ext-agent`, `packages/sunday-ide`
+- **Tests:** [budgetStore.test.ts](../packages/ext-agent/src/budgets/budgetStore.test.ts), [turnSpend.test.ts](../packages/ext-agent/src/budgets/turnSpend.test.ts), [chatView.test.ts](../packages/ext-agent/src/chatView.test.ts) (refuses to send while a budget is paused, and sends again once it is continued)
+- **Gaps:**
+  - VS Code extension: requests are counted from the agent's chat events; a request that fails before producing any output is not counted.
+  - Desktop IDE: each finished turn is charged an estimate made before the turn, not the number of requests it really made, and failed turns are not charged.
+  - No real-app check: covered by unit tests with a mocked vscode API.
 
 ### Auto-update
 
@@ -478,9 +494,9 @@ Checks every tool call against untrusted content (taint tracking) before it runs
 Pauses the agent when it repeats the same call, the same failure, or spends without progress.
 
 - **Package:** `packages/ext-agent`, `packages/sundayd`
-- **Tests:** [loopGuard.test.ts](../packages/ext-agent/src/loopGuard/loopGuard.test.ts), [loop-guard.test.ts](../packages/sundayd/src/loop-guard.test.ts)
+- **Tests:** [loopGuard.test.ts](../packages/ext-agent/src/loopGuard/loopGuard.test.ts), [loop-guard.test.ts](../packages/sundayd/src/loop-guard.test.ts), [loopGuardEnv.test.ts](../packages/ext-agent/src/loopGuardEnv.test.ts), [chatClient.test.ts](../packages/ui-chat/src/chatClient.test.ts)
 - **Gaps:**
-  - The sunday.loopGuard.* settings have no effect: the daemon reads only SUNDAY_LOOPGUARD_* environment variables, which the extension does not set.
+  - Changes to the sunday.loopGuard.* settings apply when the agent restarts, not to a running agent.
 
 ## Experimental
 

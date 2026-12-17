@@ -317,13 +317,21 @@
           "packages/ext-agent/src/sidecar.test.ts",
           "packages/ext-agent/src/hostBridge.test.ts",
           "packages/ext-agent/src/chatView.test.ts",
-          "packages/ext-agent/src/manifest.test.ts"
+          "packages/ext-agent/src/manifest.test.ts",
+          "packages/ext-agent/src/nativeChat.test.ts",
+          "packages/ext-agent/src/bridgeChat.test.ts",
+          "packages/ext-agent/src/hostedToken.test.ts",
+          "packages/ext-agent/src/accountView.register.test.ts"
         ]
       },
       "flag": {
         "name": "sunday.sidecar.autoStart",
         "default": true
-      }
+      },
+      "gaps": [
+        "@sunday and the Sunday models in VS Code's own chat answer read-only (no file writes or commands); edits happen in the Sunday panel.",
+        "Tested with a mocked vscode API and a fake daemon; the extension was not run inside a real VS Code for this check."
+      ]
     },
     {
       "id": "cli",
@@ -440,7 +448,10 @@
         "evalTasks": [
           "parallel-disjoint-refactors"
         ]
-      }
+      },
+      "gaps": [
+        "The verifier reviews the diff with read-only tools and does not run the project's tests: the existing test runner calls npm test through a shell with no sandbox or approval, so it is not wired in until it goes through the same sandbox and policy gate as run_terminal."
+      ]
     },
     {
       "id": "checkpoints",
@@ -632,11 +643,12 @@
       "evidence": {
         "tests": [
           "packages/ext-agent/src/mission-control/missionControl.test.ts",
-          "packages/sunday-ide/electron/missionService.test.ts"
+          "packages/sunday-ide/electron/missionService.test.ts",
+          "packages/ext-agent/src/browserPanel.test.ts#lists the open page for Mission Control, and Stop there closes it"
         ]
       },
       "gaps": [
-        "The browser-sessions section is always empty (no session-list call exists).",
+        "In the VS Code extension, the browser section lists only the page open in the Agent Browser panel; pages the agent opens through its own tools are not listed, because the daemon has no call that reports them.",
         "Only the active orchestration run is shown."
       ]
     },
@@ -1040,7 +1052,8 @@
           "packages/mcp/src/env-scrub.test.ts",
           "packages/sundayd/src/workspace-mcp.test.ts",
           "packages/ext-agent/src/mcpView.test.ts",
-          "packages/sunday-ide/electron/daemonClient.test.ts"
+          "packages/sunday-ide/electron/daemonClient.test.ts",
+          "packages/sundayd/src/workspace-mcp.test.ts"
         ]
       },
       "gaps": [
@@ -1134,6 +1147,28 @@
       }
     },
     {
+      "id": "request-budgets",
+      "name": "Request budgets",
+      "status": "tested",
+      "summary": "Soft and hard limits on model requests per task, session and day. A soft limit warns; a hard limit stops the turn and refuses new messages until you continue the budget or raise the limit.",
+      "packages": [
+        "packages/ext-agent",
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/ext-agent/src/budgets/budgetStore.test.ts",
+          "packages/ext-agent/src/budgets/turnSpend.test.ts",
+          "packages/ext-agent/src/chatView.test.ts#refuses to send while a budget is paused, and sends again once it is continued"
+        ]
+      },
+      "gaps": [
+        "VS Code extension: requests are counted from the agent's chat events; a request that fails before producing any output is not counted.",
+        "Desktop IDE: each finished turn is charged an estimate made before the turn, not the number of requests it really made, and failed turns are not charged.",
+        "No real-app check: covered by unit tests with a mocked vscode API."
+      ]
+    },
+    {
       "id": "auto-update",
       "name": "Auto-update",
       "status": "tested",
@@ -1209,11 +1244,13 @@
       "evidence": {
         "tests": [
           "packages/ext-agent/src/loopGuard/loopGuard.test.ts",
-          "packages/sundayd/src/loop-guard.test.ts"
+          "packages/sundayd/src/loop-guard.test.ts",
+          "packages/ext-agent/src/loopGuardEnv.test.ts",
+          "packages/ui-chat/src/chatClient.test.ts"
         ]
       },
       "gaps": [
-        "The sunday.loopGuard.* settings have no effect: the daemon reads only SUNDAY_LOOPGUARD_* environment variables, which the extension does not set."
+        "Changes to the sunday.loopGuard.* settings apply when the agent restarts, not to a running agent."
       ]
     }
   ]

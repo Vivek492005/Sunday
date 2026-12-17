@@ -1,213 +1,233 @@
 {
- "phases": [
-  {
-   "detail": "VSIX + Windows installer shipped, release live",
-   "name": "v0.1.0 Extension Release",
-   "percent": 100,
-   "status": "done"
+  "phases": [
+    {
+      "detail": "VSIX + Windows installer shipped, release live",
+      "name": "v0.1.0 Extension Release",
+      "percent": 100,
+      "status": "done"
+    },
+    {
+      "detail": "569/569 tests, MCP + autocomplete + mentions",
+      "name": "Editor Intelligence",
+      "percent": 100,
+      "status": "done"
+    },
+    {
+      "detail": "668/668 tests, orchestration + merge",
+      "name": "Parallel Agents",
+      "percent": 100,
+      "status": "done"
+    },
+    {
+      "detail": "742/742 tests, browserd + panel",
+      "name": "Browser Agent UI",
+      "percent": 100,
+      "status": "done"
+    },
+    {
+      "detail": "805/805 tests, security + docs + Apache-2.0",
+      "name": "Hardening",
+      "percent": 100,
+      "status": "done"
+    },
+    {
+      "detail": "3/3 CI green; black-screen root cause fixed (d7ab19b7 had deleted defaultChatAgent; b55f390e restored it) — fixed Beta.1 release live with 5 assets; CI guard added so it can never silently regress",
+      "name": "Fork Build (Full IDE)",
+      "percent": 100,
+      "status": "done"
+    },
+    {
+      "detail": "All 7 items done: P-030, daemon (3 stages), next-edit, background agents, voice, CLI, hosted gateway",
+      "name": "Phase 8 (Backlog)",
+      "percent": 100,
+      "status": "done"
+    },
+    {
+      "name": "Five Productivity Features",
+      "percent": 100,
+      "status": "done",
+      "detail": "Second Brain, Self-Improving Agent, Swarm UI, Proactive Mode, Zero-Config — 129 tests"
+    },
+    {
+      "name": "Security Hardening (P0+P1)",
+      "percent": 100,
+      "status": "done",
+      "detail": "14 fixes: 8 P0 + 6 P1, 15/15 typecheck, adversarial verified"
+    },
+    {
+      "name": "Hosted Gateway Live",
+      "percent": 100,
+      "status": "done",
+      "detail": "sunday-final-ide.onrender.com live, 200 req/day free tier, Google OAuth published; admin gateway: /admin/login allowlist, role=admin JWT, bypasses switch-limit+quota (f124bffe)"
+    },
+    {
+      "name": "Phase 9.a/9.b (Accounts)",
+      "percent": 100,
+      "status": "done",
+      "detail": "Session JWT, entitlements, Basic/Smart/Pro plans, Plan & Billing UI"
+    },
+    {
+      "name": "Auto-Update",
+      "percent": 100,
+      "status": "done",
+      "detail": "Help → Check for Updates, startup auto-check, /updates/check endpoint live"
+    },
+    {
+      "name": "18 Competitive Features",
+      "percent": 100,
+      "status": "done",
+      "detail": "Artifacts, Mission Control, Best-of-N, AGENTS.md, PR automation, and 13 more — 1,885 tests total"
+    },
+    {
+      "name": "Beta.3 Release",
+      "percent": 100,
+      "status": "done",
+      "detail": "ide-v1.0.0-beta.3 released 2026-10-11 (commit c73ed80e, CI run 38116884695): Sunday Dark default theme verified in built code, User Guide auto-opens + Ctrl+Alt+G, google-auth compile fix (explicit tsc), 5 assets live on GitHub (both Windows setups 208.6/208.6 MB, Linux 314.8 MB, macOS 214.3 MB, VSIX 0.55 MB); user install verdict pending."
+    },
+    {
+      "name": "Sunday IDE 2.0 (Custom Shell + F1-F15)",
+      "status": "done",
+      "percent": 100,
+      "detail": "Waves 1-3 + F1-F15 + Sunday Ops UI + daemon bundle. Windows installer built on CI, release sunday-ide-v2.0.0 live with Sunday-Setup.exe (106MB)."
+    },
+    {
+      "name": "Sunday IDE 2.0.1 (Safety + Full Functionality)",
+      "status": "done",
+      "percent": 100,
+      "detail": "100+ windows crash fix, safety hardening, extension host (verified), LSP, Monaco power, wired menus+statusbar. 74/74 tests, CI green, release live."
+    },
+    {
+      "name": "Sunday IDE — Plan-Gap Integration (7 features)",
+      "percent": 100,
+      "status": "done",
+      "detail": "Auto-update, sign-in/account, Mission Control, streaks, Plan+Trace, Session Replay + Memory, Design Mode — all real + wired; 180/180 IDE tests, typecheck clean; critical daemon-RPC bug found + fixed en route (client could never complete an RPC)"
+    },
+    {
+      "name": "Sunday IDE 2.1.2 — CI Green (Windows EBUSY + scoreboard build)",
+      "percent": 100,
+      "status": "done",
+      "detail": "Hook runner waits for child exit after timeout kill (root cause of Windows EBUSY); rmSync retry in hooks.test.ts; scoreboard pnpm pinned 9.15.0; eval + sunday-agent built with dep closures (TS2307 on fresh runner). Product tests 3/3 green (run 45947135655), scoreboard green (run 45948478535). Release pending."
+    },
+    {
+      "name": "Sunday IDE 2.1.3 — Security Audit Fixes + Sunday Auto",
+      "percent": 100,
+      "status": "done",
+      "detail": "Dec 12 audit (docs/internal/AUDIT_2026-12.md): 2 Critical + High security fixes (agent .git/config code-exec, MS nOAuth admin takeover, Google token substitution, dangling-symlink escape, quota/paid-model bypass, vulnerable deps); Sunday Auto live free-first model catalog + auto-route; React 19, Electron 45, Monaco 0.58, zod 4, vite 8; landing redesign live; read-then-edit fixed; E2E feature check. Release pending."
+    },
+    {
+      "name": "Sunday IDE 2.2.0 — macOS + Linux installers, agent depth (tag v2.2.0)",
+      "percent": 100,
+      "status": "done",
+      "detail": "First Windows/macOS/Linux release of the Electron IDE from one CI commit. Automatic checkpoints, Second Brain memory, learned rules, swarm board, proactive mode (opt-in), terminal command generation fix. Honest eval tasks (E1), reproducible publish + held-out tasks (E8), feature inventory (docs/features.json) enforced in CI. Notes: docs/releases/2.2.0.md. Later found: the Windows agent panel answered \"daemon exited\" (fixed in 2.4.0)."
+    },
+    {
+      "name": "Sunday IDE 2.3.0 — VS Code backend, fork removed (tag v2.3.0)",
+      "percent": 100,
+      "status": "done",
+      "detail": "Phases 1–4: built-in TypeScript and Python language servers, js-debug debugger, tasks.json + problem matchers, bundled ripgrep and @parcel/watcher. vscode/ fork removed (ADR-007, commit b73a77af). Notes: docs/releases/2.3.0.md. Windows agent still dead in this release (see 2.4.0)."
+    },
+    {
+      "name": "Sunday IDE 2.4.0 — Windows agent fixed, Phase 5–6 (tag v2.4.0)",
+      "percent": 100,
+      "status": "done",
+      "detail": "Daemon runs as plain Node (ELECTRON_RUN_AS_NODE), so the Windows agent panel works again; agent works in the open folder. Rename, references, quick fixes, signature help, formatting, debugger extras, VS Code-style menus, seven themes, streak panel. Notes: docs/releases/2.4.0.md."
+    },
+    {
+      "name": "Sunday IDE 2.5.0 — languages (tag v2.5.0)",
+      "percent": 100,
+      "status": "done",
+      "detail": "Run File (Ctrl+Alt+N) for about 20 languages; HTML/CSS/SCSS/JSON servers bundled (vscode-langservers-extracted 4.10.0); language servers on PATH detected for C/C++, Java, Go, Rust and others. Notes: docs/releases/2.5.0.md."
+    },
+    {
+      "name": "Sunday IDE 2.5.1 — UI cleanup (tag v2.5.1)",
+      "percent": 100,
+      "status": "done",
+      "detail": "Ops tab labels, welcome repeats, status bar items; Run Without Debugging lost the last output of short programs on macOS (race fixed). Notes: docs/releases/2.5.1.md."
+    },
+    {
+      "name": "Sunday IDE 2.6.0 — tasks, search, audit fixes, smoke gate (tag v2.6.0)",
+      "percent": 100,
+      "status": "done",
+      "detail": "Background tasks + dependsOn, search Match Case/Whole Word/Regex, Replace in files, save-over-newer-file prompt. Audit High items 3, 4, 5, 6, 8 fixed (d0ec1154, e26eb78c, f99c344b, 354b8759). Packaged-app smoke gate launches every installer in CI and sends an agent message before release (f95e3a18). Notes: docs/releases/2.6.0.md."
+    }
+  ],
+  "project": "Sunday IDE",
+  "release_gates": {
+    "detail": "Docs green; Build/Tests/Security/Privacy/Perf/A11y partial; Legal done (Apache-2.0)",
+    "green": 1,
+    "total": 11
   },
-  {
-   "detail": "569/569 tests, MCP + autocomplete + mentions",
-   "name": "Editor Intelligence",
-   "percent": 100,
-   "status": "done"
-  },
-  {
-   "detail": "668/668 tests, orchestration + merge",
-   "name": "Parallel Agents",
-   "percent": 100,
-   "status": "done"
-  },
-  {
-   "detail": "742/742 tests, browserd + panel",
-   "name": "Browser Agent UI",
-   "percent": 100,
-   "status": "done"
-  },
-  {
-   "detail": "805/805 tests, security + docs + Apache-2.0",
-   "name": "Hardening",
-   "percent": 100,
-   "status": "done"
-  },
-  {
-   "detail": "3/3 CI green; black-screen root cause fixed (d7ab19b7 had deleted defaultChatAgent; b55f390e restored it) — fixed Beta.1 release live with 5 assets; CI guard added so it can never silently regress",
-   "name": "Fork Build (Full IDE)",
-   "percent": 100,
-   "status": "done"
-  },
-  {
-   "detail": "All 7 items done: P-030, daemon (3 stages), next-edit, background agents, voice, CLI, hosted gateway",
-   "name": "Phase 8 (Backlog)",
-   "percent": 100,
-   "status": "done"
-  },
-  {
-   "name": "Five Productivity Features",
-   "percent": 100,
-   "status": "done",
-   "detail": "Second Brain, Self-Improving Agent, Swarm UI, Proactive Mode, Zero-Config — 129 tests"
-  },
-  {
-   "name": "Security Hardening (P0+P1)",
-   "percent": 100,
-   "status": "done",
-   "detail": "14 fixes: 8 P0 + 6 P1, 15/15 typecheck, adversarial verified"
-  },
-  {
-   "name": "Hosted Gateway Live",
-   "percent": 100,
-   "status": "done",
-   "detail": "sunday-final-ide.onrender.com live, 200 req/day free tier, Google OAuth published; admin gateway: /admin/login allowlist, role=admin JWT, bypasses switch-limit+quota (f124bffe)"
-  },
-  {
-   "name": "Phase 9.a/9.b (Accounts)",
-   "percent": 100,
-   "status": "done",
-   "detail": "Session JWT, entitlements, Basic/Smart/Pro plans, Plan & Billing UI"
-  },
-  {
-   "name": "Auto-Update",
-   "percent": 100,
-   "status": "done",
-   "detail": "Help → Check for Updates, startup auto-check, /updates/check endpoint live"
-  },
-  {
-   "name": "18 Competitive Features",
-   "percent": 100,
-   "status": "done",
-   "detail": "Artifacts, Mission Control, Best-of-N, AGENTS.md, PR automation, and 13 more — 1,885 tests total"
-  },
-  {
-   "name": "Beta.3 Release",
-   "percent": 100,
-   "status": "done",
-   "detail": "ide-v1.0.0-beta.3 released 2026-10-11 (commit c73ed80e, CI run 38116884695): Sunday Dark default theme verified in built code, User Guide auto-opens + Ctrl+Alt+G, google-auth compile fix (explicit tsc), 5 assets live on GitHub (both Windows setups 208.6/208.6 MB, Linux 314.8 MB, macOS 214.3 MB, VSIX 0.55 MB); user install verdict pending."
-  },
-  {
-   "name": "Sunday IDE 2.0 (Custom Shell + F1-F15)",
-   "status": "done",
-   "percent": 100,
-   "detail": "Waves 1-3 + F1-F15 + Sunday Ops UI + daemon bundle. Windows installer built on CI, release sunday-ide-v2.0.0 live with Sunday-Setup.exe (106MB)."
-  },
-  {
-   "name": "Sunday IDE 2.0.1 (Safety + Full Functionality)",
-   "status": "done",
-   "percent": 100,
-   "detail": "100+ windows crash fix, safety hardening, extension host (verified), LSP, Monaco power, wired menus+statusbar. 74/74 tests, CI green, release live."
-  },
-  {
-   "name": "Sunday IDE — Plan-Gap Integration (7 features)",
-   "percent": 100,
-   "status": "done",
-   "detail": "Auto-update, sign-in/account, Mission Control, streaks, Plan+Trace, Session Replay + Memory, Design Mode — all real + wired; 180/180 IDE tests, typecheck clean; critical daemon-RPC bug found + fixed en route (client could never complete an RPC)"
-  },
-  {
-   "name": "Sunday IDE 2.1.2 — CI Green (Windows EBUSY + scoreboard build)",
-   "percent": 100,
-   "status": "done",
-   "detail": "Hook runner waits for child exit after timeout kill (root cause of Windows EBUSY); rmSync retry in hooks.test.ts; scoreboard pnpm pinned 9.15.0; eval + sunday-agent built with dep closures (TS2307 on fresh runner). Product tests 3/3 green (run 45947135655), scoreboard green (run 45948478535). Release pending."
-  },
-  {
-   "name": "Sunday IDE 2.1.3 — Security Audit Fixes + Sunday Auto",
-   "percent": 100,
-   "status": "done",
-   "detail": "Dec 12 audit (docs/internal/AUDIT_2026-12.md): 2 Critical + High security fixes (agent .git/config code-exec, MS nOAuth admin takeover, Google token substitution, dangling-symlink escape, quota/paid-model bypass, vulnerable deps); Sunday Auto live free-first model catalog + auto-route; React 19, Electron 45, Monaco 0.58, zod 4, vite 8; landing redesign live; read-then-edit fixed; E2E feature check. Release pending."
-  },
-  {
-   "name": "Sunday IDE 2.2.0 — macOS + Linux installers, agent depth (tag v2.2.0)",
-   "percent": 100,
-   "status": "done",
-   "detail": "First Windows/macOS/Linux release of the Electron IDE from one CI commit. Automatic checkpoints, Second Brain memory, learned rules, swarm board, proactive mode (opt-in), terminal command generation fix. Honest eval tasks (E1), reproducible publish + held-out tasks (E8), feature inventory (docs/features.json) enforced in CI. Notes: docs/releases/2.2.0.md. Later found: the Windows agent panel answered \"daemon exited\" (fixed in 2.4.0)."
-  },
-  {
-   "name": "Sunday IDE 2.3.0 — VS Code backend, fork removed (tag v2.3.0)",
-   "percent": 100,
-   "status": "done",
-   "detail": "Phases 1–4: built-in TypeScript and Python language servers, js-debug debugger, tasks.json + problem matchers, bundled ripgrep and @parcel/watcher. vscode/ fork removed (ADR-007, commit b73a77af). Notes: docs/releases/2.3.0.md. Windows agent still dead in this release (see 2.4.0)."
-  },
-  {
-   "name": "Sunday IDE 2.4.0 — Windows agent fixed, Phase 5–6 (tag v2.4.0)",
-   "percent": 100,
-   "status": "done",
-   "detail": "Daemon runs as plain Node (ELECTRON_RUN_AS_NODE), so the Windows agent panel works again; agent works in the open folder. Rename, references, quick fixes, signature help, formatting, debugger extras, VS Code-style menus, seven themes, streak panel. Notes: docs/releases/2.4.0.md."
-  },
-  {
-   "name": "Sunday IDE 2.5.0 — languages (tag v2.5.0)",
-   "percent": 100,
-   "status": "done",
-   "detail": "Run File (Ctrl+Alt+N) for about 20 languages; HTML/CSS/SCSS/JSON servers bundled (vscode-langservers-extracted 4.10.0); language servers on PATH detected for C/C++, Java, Go, Rust and others. Notes: docs/releases/2.5.0.md."
-  },
-  {
-   "name": "Sunday IDE 2.5.1 — UI cleanup (tag v2.5.1)",
-   "percent": 100,
-   "status": "done",
-   "detail": "Ops tab labels, welcome repeats, status bar items; Run Without Debugging lost the last output of short programs on macOS (race fixed). Notes: docs/releases/2.5.1.md."
-  },
-  {
-   "name": "Sunday IDE 2.6.0 — tasks, search, audit fixes, smoke gate (tag v2.6.0)",
-   "percent": 100,
-   "status": "done",
-   "detail": "Background tasks + dependsOn, search Match Case/Whole Word/Regex, Replace in files, save-over-newer-file prompt. Audit High items 3, 4, 5, 6, 8 fixed (d0ec1154, e26eb78c, f99c344b, 354b8759). Packaged-app smoke gate launches every installer in CI and sends an agent message before release (f95e3a18). Notes: docs/releases/2.6.0.md."
-  }
- ],
- "project": "Sunday IDE",
- "release_gates": {
-  "detail": "Docs green; Build/Tests/Security/Privacy/Perf/A11y partial; Legal done (Apache-2.0)",
-  "green": 1,
-  "total": 11
- },
- "updated": "2026-12-17T09:12:33+00:00",
- "open_items": [
-  {
-   "id": "M8-recording",
-   "status": "done",
-   "detail": "DONE 2026-11-25 (commit 008f7c16): takeover finalizes the in-progress recording segment (video.webm/trace.zip preserved in the session media dir) and resumes on release into a takeover-<n> segment subdir; browser/recording/start blocked during takeover; explicit stop during the pause reports the paused segment and cancels resume. PlaywrightDriver.stopRecording now truly stops video capture (relaunch without recordVideo — previously the context kept recording after a stop). Tests: 3 new M8-recording tests; browserd suite 77/77, typecheck clean."
-  },
-  {
-   "id": "M9-dns-rebinding",
-   "status": "closed-accepted-risk",
-   "detail": "Privacy M9 (DNS rebinding, policy.ts header + SECURITY_DISPOSITIONS.md SEC-11, Low): CLOSED by decision — documented as accepted residual risk; robust fix needs DNS pinning at socket-connect time. No code change unless newly scoped."
-  },
-  {
-   "id": "F12-eval-sandbox",
-   "status": "done",
-   "detail": "DONE 2026-11-25 (commit 44cc3242): FakeModelAdapter takes a sandbox config stamped on ctx.sandbox; CLI --sandbox off|docker|bubblewrap (default off) + --sandbox-image; fail-fast with a clear error on a missing backend (never silently unsandboxed); trust rule documented in docs/EVAL.md + CLI --help. Also fixed 2 latent bwrap bugs in packages/tools/sandbox.ts (missing --unshare-user; --ro-bind / / breaking /work creation — now binds toolchain dirs read-only, /home+/root deliberately unbound). Verified LIVE on this VM (bwrap 0.9.0): full 31-task benchmark 31/31 under --sandbox bubblewrap; eval suite 52/52, tools 119/119, typechecks clean. Docker NOT installed here — docker-mode runs need a machine with Docker."
-  },
-  {
-   "id": "sign-out-token",
-   "status": "open",
-   "detail": "Known partial since 2.1.1: sign-out cannot unset the token in the running daemon (accountView delegates to auth extension sunday.google.signOut; no daemon-side token clear found in sundayd)."
-  },
-  {
-   "id": "labels-correction-2026-11-25",
-   "status": "note",
-   "detail": "CORRECTION: memory recorded open items as \"M8 sync IO, M9 watchdog, F12 fake model\" — those labels are unverified shorthand with no matching definitions in repo/docs. True items are as listed here (privacy-audit M8/M9 numbering; F12 = eval FakeModelAdapter sandbox)."
-  },
-  {
-   "id": "sundayd-panel-test-stale",
-   "status": "done",
-   "detail": "DONE 2026-11-25 (unpushed, needs PAT): EXPECTED_METHODS updated 8 -> 11 (F11 added accessibility-scan, viewport-matrix, visual-diff) + disabled-error test now passes valid params for viewport-matrix (url) and visual-diff (beforePng/afterPng), which validate params before the enabled check. sundayd suite 515/515 local, typecheck clean."
-  },
-  {
-   "id": "eval-quota-fairness-flake",
-   "status": "done",
-   "detail": "DONE 2026-12-17: root cause found. The task recorded grant order in .then callbacks; when wall-clock time moved during the enqueue loop (CPU load, GC), one acquire() could grant its own request and later waiters in a single pump, and its .then ran after theirs, so the recorded order differed from the real grant order (\"unit-b starved\" with a correct scheduler). A 20,000-run fuzz of the real MultiAgentScheduler with grants recorded at the moment they happen never broke round-robin. Fix: the task drives the scheduler with a virtual clock (time stands still while the 12 requests queue, then moves one 30 ms window per step), so the order is the same every run (80/80 idle and under full CPU load). Mutation: removing round-robin from the built scheduler fails the task 5/5. Not reproduced: the original flake did not recur on this machine with the old task (60/60 under load)."
-  },
-  {
-   "id": "openrouter-free-models",
-   "status": "done",
-   "detail": "DONE 2026-11-25 (unpushed, needs PAT): all 12 live OpenRouter free models added as selectable entries in DEFAULT_OPENROUTER_MODELS (packages/gateway/src/providers.ts) — openrouter/free auto-router + Gemma 4 26B/31B, Nemotron Lightning/Nano-reasoning/Ultra-550B/Super-VL, Ling 3.2 Flash, Ernie 5.5 Flash, Particle 1, Flint v1.0, LFM 3 1.7B; context windows from the live /v1/models API (prompt price $0). supportsTools=false (unverified on free tier), supportsFim=false; paid defaults stay first, routing defaults unchanged. Picker shows them via daemon models/list (BYOK models pass gateModelList ungated). Docs: docs/PROVIDER_SETUP.md free-models table. Tests: 1 new gateway test; gateway suite 107/107, typecheck clean. NOTE: free set rotates — old :free variants of llama-3.3-70b/qwen-coder are no longer free (verified 2026-11-25); Lyria audio models excluded (not chat)."
-  },
-  {
-   "id": "ci-evidence-hardcoded-path",
-   "status": "done",
-   "detail": "DONE 2026-11-25 (unpushed, needs PAT): CI 'Product tests' on d951915b failed on ALL 3 platforms at packages/orchestrator/src/evidence.test.ts:159 — detectChecks() was called with the hardcoded absolute path '/home/hatch/workspace/sunday-product/packages/orchestrator', which exists only on the author's VM; on CI runners it returned [] so 'expected [] to include test' failed. Root cause is pre-existing at 879ca6f6, unrelated to the M8/F12 changes. Fix: path derived from the test file location via fileURLToPath(import.meta.url). Orchestrator suite 121/121 local, typecheck clean. Only hardcoded /home/hatch path in any test."
-  },
-  {
-   "id": "ci-round2-eval-skills",
-   "status": "done",
-   "detail": "DONE 2026-11-25 (pushed, PAT used once + shredded): CI on 18cf1b21 still red on all 3 platforms (run 45573772409) with 3 failures previously masked by the orchestrator bail. (1) Ubuntu eval sandbox.test.ts:56 — new F12 test assumed docker absent, but CI Ubuntu runners have docker; fixed hermetically with the existing setSandboxProbeForTests(() => false) seam. (2) macOS eval sandbox.test.ts:72/108 — new F12 live-bubblewrap tests ran unconditionally; bubblewrap is Linux-only; fixed with describe.skipIf(process.platform !== 'linux'). (3) Windows skills importers.test.ts:74/113/225 — memoryFsLike.readdir matched prefixes with a hardcoded '/' separator, so backslash paths never matched and cursor-rules-dir went missing; fixed by normalizing separators in the mock fs + added a Windows-shape regression test (verified: fails without the fix, passes with it). Local: eval 52/52, skills 97/97, typechecks clean. CI re-check scheduled after push; remaining known risk: eval quota-fairness timing flake."
-  }
- ]
+  "updated": "2026-12-17",
+  "open_items": [
+    {
+      "id": "M8-recording",
+      "status": "done",
+      "detail": "DONE 2026-11-25 (commit 008f7c16): takeover finalizes the in-progress recording segment (video.webm/trace.zip preserved in the session media dir) and resumes on release into a takeover-<n> segment subdir; browser/recording/start blocked during takeover; explicit stop during the pause reports the paused segment and cancels resume. PlaywrightDriver.stopRecording now truly stops video capture (relaunch without recordVideo — previously the context kept recording after a stop). Tests: 3 new M8-recording tests; browserd suite 77/77, typecheck clean."
+    },
+    {
+      "id": "M9-dns-rebinding",
+      "status": "closed-accepted-risk",
+      "detail": "Privacy M9 (DNS rebinding, policy.ts header + SECURITY_DISPOSITIONS.md SEC-11, Low): CLOSED by decision — documented as accepted residual risk; robust fix needs DNS pinning at socket-connect time. No code change unless newly scoped."
+    },
+    {
+      "id": "F12-eval-sandbox",
+      "status": "done",
+      "detail": "DONE 2026-11-25 (commit 44cc3242): FakeModelAdapter takes a sandbox config stamped on ctx.sandbox; CLI --sandbox off|docker|bubblewrap (default off) + --sandbox-image; fail-fast with a clear error on a missing backend (never silently unsandboxed); trust rule documented in docs/EVAL.md + CLI --help. Also fixed 2 latent bwrap bugs in packages/tools/sandbox.ts (missing --unshare-user; --ro-bind / / breaking /work creation — now binds toolchain dirs read-only, /home+/root deliberately unbound). Verified LIVE on this VM (bwrap 0.9.0): full 31-task benchmark 31/31 under --sandbox bubblewrap; eval suite 52/52, tools 119/119, typechecks clean. Docker NOT installed here — docker-mode runs need a machine with Docker."
+    },
+    {
+      "id": "sign-out-token",
+      "status": "done",
+      "detail": "DONE 2026-12-17: daemon/configure accepts sundayApiToken: null and deletes SUNDAY_API_TOKEN (sundayd daemon-workspace.test.ts). The IDE sends null on sign-out (accountManager.test.ts). The VS Code extension tracks the token it sent and sends null on sign-out, and re-sends after a daemon restart from the single attachBridge path (hostedToken.test.ts). Mutations of the daemon and the extension were each caught."
+    },
+    {
+      "id": "labels-correction-2026-11-25",
+      "status": "note",
+      "detail": "CORRECTION: memory recorded open items as \"M8 sync IO, M9 watchdog, F12 fake model\" — those labels are unverified shorthand with no matching definitions in repo/docs. True items are as listed here (privacy-audit M8/M9 numbering; F12 = eval FakeModelAdapter sandbox)."
+    },
+    {
+      "id": "sundayd-panel-test-stale",
+      "status": "done",
+      "detail": "DONE 2026-11-25 (unpushed, needs PAT): EXPECTED_METHODS updated 8 -> 11 (F11 added accessibility-scan, viewport-matrix, visual-diff) + disabled-error test now passes valid params for viewport-matrix (url) and visual-diff (beforePng/afterPng), which validate params before the enabled check. sundayd suite 515/515 local, typecheck clean."
+    },
+    {
+      "id": "eval-quota-fairness-flake",
+      "status": "done",
+      "detail": "DONE 2026-12-17: root cause found. The task recorded grant order in .then callbacks; when wall-clock time moved during the enqueue loop (CPU load, GC), one acquire() could grant its own request and later waiters in a single pump, and its .then ran after theirs, so the recorded order differed from the real grant order (\"unit-b starved\" with a correct scheduler). A 20,000-run fuzz of the real MultiAgentScheduler with grants recorded at the moment they happen never broke round-robin. Fix: the task drives the scheduler with a virtual clock (time stands still while the 12 requests queue, then moves one 30 ms window per step), so the order is the same every run (80/80 idle and under full CPU load). Mutation: removing round-robin from the built scheduler fails the task 5/5. Not reproduced: the original flake did not recur on this machine with the old task (60/60 under load)."
+    },
+    {
+      "id": "openrouter-free-models",
+      "status": "done",
+      "detail": "DONE 2026-11-25 (unpushed, needs PAT): all 12 live OpenRouter free models added as selectable entries in DEFAULT_OPENROUTER_MODELS (packages/gateway/src/providers.ts) — openrouter/free auto-router + Gemma 4 26B/31B, Nemotron Lightning/Nano-reasoning/Ultra-550B/Super-VL, Ling 3.2 Flash, Ernie 5.5 Flash, Particle 1, Flint v1.0, LFM 3 1.7B; context windows from the live /v1/models API (prompt price $0). supportsTools=false (unverified on free tier), supportsFim=false; paid defaults stay first, routing defaults unchanged. Picker shows them via daemon models/list (BYOK models pass gateModelList ungated). Docs: docs/PROVIDER_SETUP.md free-models table. Tests: 1 new gateway test; gateway suite 107/107, typecheck clean. NOTE: free set rotates — old :free variants of llama-3.3-70b/qwen-coder are no longer free (verified 2026-11-25); Lyria audio models excluded (not chat)."
+    },
+    {
+      "id": "ci-evidence-hardcoded-path",
+      "status": "done",
+      "detail": "DONE 2026-11-25 (unpushed, needs PAT): CI 'Product tests' on d951915b failed on ALL 3 platforms at packages/orchestrator/src/evidence.test.ts:159 — detectChecks() was called with the hardcoded absolute path '/home/hatch/workspace/sunday-product/packages/orchestrator', which exists only on the author's VM; on CI runners it returned [] so 'expected [] to include test' failed. Root cause is pre-existing at 879ca6f6, unrelated to the M8/F12 changes. Fix: path derived from the test file location via fileURLToPath(import.meta.url). Orchestrator suite 121/121 local, typecheck clean. Only hardcoded /home/hatch path in any test."
+    },
+    {
+      "id": "ci-round2-eval-skills",
+      "status": "done",
+      "detail": "DONE 2026-11-25 (pushed, PAT used once + shredded): CI on 18cf1b21 still red on all 3 platforms (run 45573772409) with 3 failures previously masked by the orchestrator bail. (1) Ubuntu eval sandbox.test.ts:56 — new F12 test assumed docker absent, but CI Ubuntu runners have docker; fixed hermetically with the existing setSandboxProbeForTests(() => false) seam. (2) macOS eval sandbox.test.ts:72/108 — new F12 live-bubblewrap tests ran unconditionally; bubblewrap is Linux-only; fixed with describe.skipIf(process.platform !== 'linux'). (3) Windows skills importers.test.ts:74/113/225 — memoryFsLike.readdir matched prefixes with a hardcoded '/' separator, so backslash paths never matched and cursor-rules-dir went missing; fixed by normalizing separators in the mock fs + added a Windows-shape regression test (verified: fails without the fix, passes with it). Local: eval 52/52, skills 97/97, typechecks clean. CI re-check scheduled after push; remaining known risk: eval quota-fairness timing flake."
+    },
+    {
+      "id": "audit-wiring-gaps-2026-12",
+      "status": "done-except-h",
+      "detail": "Wiring gaps from the 12 Dec audit, re-verified against code 2026-12-17. a (@sunday and vscode.lm stuck on \"starting up\"): fixed, bridgeChat.ts over session/create + chat/send + chat/event, read-only architect mode (bridgeChat.test.ts, nativeChat.test.ts). b (sign-in modal never registered): fixed (accountView.register.test.ts). c (budgets recordSpend never called): fixed in the extension, TurnSpendFeed charges each model request, stops a turn at a hard limit, chat view refuses sends while paused (turnSpend.test.ts, chatView.test.ts). d (loop-guard settings never reach the daemon): fixed via loopGuardEnv; chat now renders loop-guard-paused and no longer crashes on unknown events (loopGuardEnv.test.ts, chatClient.test.ts). e (session corruption on abort mid-batch): fixed, closeUnansweredToolCalls (tool-history.test.ts). f (MCP rebuild orphans servers): fixed, and revoked trust now unregisters the old tools (workspace-mcp.test.ts). g (Mission Control browser sessions always empty): fixed for the panel page; agent-tool pages are not listed (browserPanel.test.ts). h (verifier cannot run tests): DEFERRED, see verifier-runs-tests. i (sign-out cannot unset token): fixed, see sign-out-token. Every fix has a mutation that its tests catch."
+    },
+    {
+      "id": "verifier-runs-tests",
+      "status": "open",
+      "detail": "Deferred 2026-12-17. The verifier only has read-only tools. orchestrator/src/evidence.ts runCheck executes package.json test scripts through cmd.exe/sh with no sandbox and no approval, and collectEvidencePack has no callers. Wiring it in as is would run repo-defined code without consent. Plan: a verifier run-tests tool that goes through the same sandbox and policy gate as run_terminal."
+    },
+    {
+      "id": "ide-budget-estimate",
+      "status": "open",
+      "detail": "Found 2026-12-17. The desktop IDE charges each finished turn an estimate made before the turn (agentBackend.ts recordTurn with estimate.min/max), not the requests it really made, and failed turns are not charged. The VS Code extension now counts real requests from chat events (TurnSpendFeed); the IDE should use the same counting."
+    },
+    {
+      "id": "debug-live-noDebug-load-timeout",
+      "status": "note",
+      "detail": "2026-12-17: in one full-suite run, debugManager.live.test.ts \"noDebug keeps the last line of output, run after run\" timed out with no debugger events in 20 s while 61 vitest workers ran. Not reproduced in 3 isolated runs (7/7) and 2 full IDE-package runs (672/672). The 20 s timer also covers js-debug and Node start-up; watch for it in CI."
+    }
+  ]
 }

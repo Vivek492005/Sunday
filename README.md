@@ -103,13 +103,13 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | JavaScript debugging (js-debug) | Beta | 8 | 3 |
 | Tasks and the Problems panel | Beta | 6 | 4 |
 | Search, Replace and the file watcher | Beta | 8 | 5 |
-| VS Code extension | Tested | 4 | — |
+| VS Code extension | Tested | 8 | 2 |
 | CLI (sunday) | Tested | 2 | — |
 | JetBrains plugin | Partial | 2 | 1 |
 | Hosted gateway | Tested | 4 | 1 |
 | Zero-config free tier | Tested | 5 | 1 |
 | Bring your own keys (OpenRouter, Groq) | Tested | 3 | 1 |
-| Autonomous agent and orchestration | Tested | 5 | — |
+| Autonomous agent and orchestration | Tested | 5 | 1 |
 | Checkpoints | Tested | 4 | — |
 | Agent chat in the desktop IDE | Beta | 3 | 3 |
 | Agent modes | Tested | 4 | 2 |
@@ -118,7 +118,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | One-prompt swarm | Tested | 2 | 2 |
 | Scheduled tasks | Tested | 2 | — |
 | Cloud async tasks | Tested | 4 | — |
-| Mission Control | Tested | 2 | 2 |
+| Mission Control | Tested | 3 | 2 |
 | Proactive mode | Tested | 3 | 1 |
 | AGENTS.md support | Tested | 4 | — |
 | Style inference | Tested | 2 | 1 |
@@ -139,15 +139,16 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Terminal integration | Beta | 3 | 1 |
 | Terminal command generation | Tested | 2 | 1 |
 | Git integration | Beta | 3 | — |
-| MCP support | Tested | 6 | 1 |
+| MCP support | Tested | 7 | 1 |
 | Skills | Tested | 3 | — |
 | Agent browser | Experimental | 5 | 3 |
 | Session sync | Experimental | 2 | — |
 | Usage dashboard | Tested | 3 | — |
+| Request budgets | Tested | 3 | 3 |
 | Auto-update | Tested | 2 | 1 |
 | Policy gate | Beta | 4 | — |
 | Prompt-injection firewall | Tested | 4 | — |
-| Loop breaker | Tested | 2 | 1 |
+| Loop breaker | Tested | 4 | 1 |
 
 <!-- features:end -->
 
