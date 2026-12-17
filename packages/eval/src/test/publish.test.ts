@@ -72,7 +72,12 @@ describe('task-level interval', () => {
   });
 });
 
-describe('publish (scripted adapter)', () => {
+// These run whole scripted tasks: the git-status task and the run manifest
+// start git several times. Where starting git is slow (about 0.6 s a call on
+// some Windows machines), the 5 s default is too tight under a full-suite load.
+const RUN_TIMEOUT = { timeout: 20_000 };
+
+describe('publish (scripted adapter)', RUN_TIMEOUT, () => {
   it('runs every repeat, and the table re-renders exactly from its data', async () => {
     const summary = await executeConfig(fakeConfig(), {
       repoRoot: REPO,
@@ -103,7 +108,7 @@ describe('publish (scripted adapter)', () => {
   });
 });
 
-describe('held-out tasks', () => {
+describe('held-out tasks', RUN_TIMEOUT, () => {
   const heldOutModule = `
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -161,7 +166,7 @@ describe('committed published tables', () => {
   });
 });
 
-describe('request cap (E10)', () => {
+describe('request cap (E10)', RUN_TIMEOUT, () => {
   it('stops before the next task once the cap is reached and marks the run partial', async () => {
     // The scripted adapter reports no request counts, so each task counts its tool calls.
     const config = { ...fakeConfig({ repeats: 2 }), maxRequests: 1 };
