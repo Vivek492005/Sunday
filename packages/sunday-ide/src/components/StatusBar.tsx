@@ -1,11 +1,11 @@
 /**
  * Sunday status bar — signature yellow bar per the Sunday Dark theme.
- * Every item is actionable: folder → explorer, branch → source control,
- * cursor → go-to-line, language → palette, UTF-8 → encoding info.
+ * Each item says one thing once: branch → source control, cursor → go to
+ * line, language server status, language → change language mode. The folder
+ * name lives in the title bar, so it is not repeated here.
  */
 import React from 'react';
 import { useIde } from '../state/ideStore';
-import { baseName } from '../services/languageMap';
 import { BranchIcon } from './icons';
 import { runAction } from '../services/workbench';
 import { UpdatePill } from './Update/UpdateDialog';
@@ -13,7 +13,8 @@ import { StreakPill, useStreakInfo } from './Streak/StreakPill';
 import { StreakReminder } from './Streak/StreakReminder';
 import { useSetting } from '../services/useSetting';
 import { LSP_STATUS_EVENT, lspStatusFor } from '../services/lspService';
-import { lspStatusView, missingServerNotice } from '../services/lspStatusText';
+import { languageLabel, lspStatusView, missingServerNotice } from '../services/lspStatusText';
+import { monaco } from '../services/monacoSetup';
 
 /** Re-reads the language-server status whenever it may have changed. */
 function useLspStatus(language: string | undefined) {
@@ -32,19 +33,13 @@ export function StatusBar() {
   const showStreak = useSetting('showStreak');
   const lspStatus = useLspStatus(activeFile?.language);
   const lspView = lspStatusView(lspStatus);
+  const languageName = activeFile ? languageLabel(activeFile.language, monaco.languages.getLanguages()) : '';
 
   const ev = (name: string, detail?: unknown) =>
     window.dispatchEvent(new CustomEvent(name, { detail }));
 
   return (
     <div className="sunday-statusbar">
-      <button
-        className="sb-item sb-btn"
-        title={state.rootFolder ?? 'No folder open — click to open'}
-        onClick={() => dispatch({ type: 'SET_RAIL_VIEW', view: 'explorer' })}
-      >
-        {state.rootFolder ? baseName(state.rootFolder) : 'Sunday'}
-      </button>
       {state.branch && (
         <button
           className="sb-item sb-btn"
@@ -77,7 +72,7 @@ export function StatusBar() {
               if (lspStatus.state !== 'missing') return;
               ev('sunday:terminal-show', {
                 title: `Install ${lspStatus.name}`,
-                notice: missingServerNotice(activeFile.language, lspStatus.name, lspStatus.install),
+                notice: missingServerNotice(languageName, lspStatus.name, lspStatus.install),
               });
             }}
           >
@@ -86,17 +81,18 @@ export function StatusBar() {
         )}
         {activeFile && (
           <button
-            className="sb-item sb-btn"
+            className="sb-item sb-btn sb-lang"
             title="Change language mode"
             onClick={() => runAction('lang.change')}
           >
-            {activeFile.language}
+            {languageName}
           </button>
         )}
-        <span className="sb-item" title="File encoding">
-          UTF-8
-        </span>
-        <span className="sb-item sb-sun">☀ Sunday</span>
+        {activeFile && (
+          <span className="sb-item" title="File encoding">
+            UTF-8
+          </span>
+        )}
       </div>
     </div>
   );

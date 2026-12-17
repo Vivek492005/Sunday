@@ -153,7 +153,7 @@
 
 .sunday-import-primary {
   background: var(--sunday-accent, #f5b942);
-  color: #1a1611;
+  color: var(--sunday-accent-fg, #1a1611);
   border-color: transparent;
   font-weight: 700;
 }

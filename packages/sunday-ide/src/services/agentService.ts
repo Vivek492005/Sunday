@@ -55,7 +55,8 @@ export const AGENT_MODES: { id: AgentMode; label: string; hint: string }[] = [
 ];
 
 export const AGENT_MODELS: { id: string; label: string }[] = [
-  { id: 'auto', label: 'Auto (recommended)' },
+  // Not "Auto": the mode picker already has an Auto mode, and this is a model.
+  { id: 'auto', label: 'Recommended model' },
   { id: 'llama-3.3-70b', label: 'Llama 3.3 70B' },
   { id: 'qwen-2.5-coder-32b', label: 'Qwen 2.5 Coder 32B' },
   { id: 'llama-3.1-8b', label: 'Llama 3.1 8B (fast)' },

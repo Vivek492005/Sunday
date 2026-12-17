@@ -209,6 +209,9 @@ export function AgentPanel() {
         setMessages([...withUser, failed]);
       } finally {
         setSending(false);
+        // The activity strip polls every 2 s; tell it now so it never says
+        // "running" next to a finished answer.
+        window.dispatchEvent(new Event('sunday:agent-turn-done'));
         void refreshUsage();
       }
     },
@@ -259,6 +262,18 @@ export function AgentPanel() {
           </span>
           Sunday Agent
         </span>
+        <button
+          type="button"
+          className="sunday-agent-clear"
+          onClick={handleClear}
+          title="Clear chat history"
+        >
+          Clear
+        </button>
+      </div>
+
+      {/* model and privacy: a row of their own, so nothing is cut off or pushed out of view */}
+      <div className="sunday-agent-toolbar">
         <select
           className="sunday-agent-model"
           value={model}
@@ -319,14 +334,6 @@ export function AgentPanel() {
           />
           Local-only
         </label>
-        <button
-          type="button"
-          className="sunday-agent-clear"
-          onClick={handleClear}
-          title="Clear chat history"
-        >
-          Clear
-        </button>
       </div>
 
       {/* mode pills */}
@@ -364,7 +371,7 @@ export function AgentPanel() {
       {ctxUsage && ctxUsage.limit > 0 && (
         <div className="sunday-agent-ctx" title={Object.entries(ctxUsage.breakdown).map(([k, v]) => `${k}: ${v}`).join(', ')}>
           <span className="sunday-agent-ctx-pill">
-            ctx {Math.round(ctxUsage.percent)}% · 📌 {ctxUsage.pinnedCount}
+            Context {Math.round(ctxUsage.percent)}% · {ctxUsage.pinnedCount} pinned
           </span>
           <div className="sunday-agent-burn-bar">
             <div

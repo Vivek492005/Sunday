@@ -30,7 +30,8 @@ Standalone Electron, React and Monaco editor with explorer, search, source contr
 - **Tests:** [agentBackend.test.ts](../packages/sunday-ide/electron/agentBackend.test.ts), [daemonClient.test.ts](../packages/sunday-ide/electron/daemonClient.test.ts), [missionService.test.ts](../packages/sunday-ide/electron/missionService.test.ts)
 - **IDE feature-check:** "app shell renders", "open folder shows the workspace tree", "clicking a file opens it in the editor", "typing marks the file unsaved", "Ctrl+S saves to disk", "search finds text across files", "command palette opens and closes", "no console errors or uncaught exceptions"
 - **Gaps:**
-  - The agent mode picker has no effect: realAgentSend drops the mode before chat/send.
+  - Sunday does not reopen the last folder when it starts again.
+  - The Extensions view installs extensions from Open VSX, but no extension host runs them yet.
 
 ### Built-in language servers (TypeScript, Python, HTML, CSS, JSON)
 
@@ -76,7 +77,7 @@ Seven built-in themes (Sunday Dark, Light, Midnight, Ocean, Forest, Dawn, High C
 
 - **Package:** `packages/sunday-ide`
 - **Tests:** [themes.test.ts](../packages/sunday-ide/src/theme/themes.test.ts)
-- **IDE feature-check:** "Ctrl+K Ctrl+T previews a theme on chrome, editor and terminal; Esc restores", "choosing a theme with Enter applies it everywhere and saves it"
+- **IDE feature-check:** "Ctrl+K Ctrl+T previews a theme on chrome, editor and terminal; Esc restores", "choosing a theme with Enter applies it everywhere and saves it", "the theme picker stays readable while a light theme is previewed"
 - **Gaps:**
   - No third-party or user-defined themes, and no import of VS Code theme files.
   - Some component CSS still has hard-coded colours that may look off in light themes (import, update and debug panels).
@@ -88,7 +89,7 @@ VS Code-style title bar menus (File, Edit, Selection, View, Go, Run, Terminal, H
 
 - **Package:** `packages/sunday-ide`
 - **Tests:** [keybindings.test.ts](../packages/sunday-ide/src/services/keybindings.test.ts), [quickOpen.test.ts](../packages/sunday-ide/src/services/quickOpen.test.ts), [unsaved.test.ts](../packages/sunday-ide/src/services/unsaved.test.ts)
-- **IDE feature-check:** "Ctrl+P goes to a file by part of its name", "Ctrl+W closes the editor tab and keeps the window", "Ctrl+R does not reload the IDE", "Ctrl+= zooms in one step and Ctrl+0 resets", "File > Open File… opens the chosen file", "the status bar changes the language mode", "File > Save As… writes a new file and leaves the original unchanged", "Help > Keyboard Shortcuts lists the shortcuts", "File > Auto Save saves after typing, and the menu shows it is on", "Ctrl+N starts a new file in the Explorer", "closing with unsaved changes asks; Cancel keeps the window and the edit", "closing with "Save" writes the unsaved file and then quits"
+- **IDE feature-check:** "Ctrl+P goes to a file by part of its name", "Ctrl+W closes the editor tab and keeps the window", "Ctrl+R does not reload the IDE", "Ctrl+= zooms in one step and Ctrl+0 resets", "File > Open File… opens the chosen file", "the status bar changes the language mode", "File > Save As… writes a new file and leaves the original unchanged", "Help > Keyboard Shortcuts lists the shortcuts", "File > Auto Save saves after typing, and the menu shows it is on", "Ctrl+N starts a new file in the Explorer", "closing with unsaved changes asks; Cancel keeps the window and the edit", "closing with "Save" writes the unsaved file and then quits", "Ctrl+, opens Settings and Esc closes it", "the status bar says each thing once, with the language display name", "the welcome screen offers each action once, with no encoding shown before a file is open", "the Ops palette command opens its own tab, and tab names carry no fake shortcuts"
 - **Gaps:**
   - Keyboard shortcuts cannot be changed by the user yet (no keybindings.json).
   - No multi-root workspaces, split editor groups or editor tab pinning.
@@ -112,7 +113,7 @@ Runs build tasks from .vscode/tasks.json (JSONC, platform overrides, variables) 
 
 - **Package:** `packages/sunday-ide`
 - **Tests:** [problemMatchers.test.ts](../packages/sunday-ide/src/services/problemMatchers.test.ts), [taskRunner.test.ts](../packages/sunday-ide/electron/taskRunner.test.ts), [taskRunner.live.test.ts](../packages/sunday-ide/electron/taskRunner.live.test.ts), [taskService.test.ts](../packages/sunday-ide/src/services/taskService.test.ts), [problemsMerge.test.ts](../packages/sunday-ide/src/components/Panel/problemsMerge.test.ts), [revealFocus.test.ts](../packages/sunday-ide/src/components/Editor/revealFocus.test.ts)
-- **IDE feature-check:** "Ctrl+Shift+B runs the default build task", "build errors from the task appear in Problems", "clicking a problem opens its file at the problem line", "a late reveal goes to its line without taking the keyboard from the agent box"
+- **IDE feature-check:** "Ctrl+Shift+B runs the default build task", "build errors from the task appear in Problems", "clicking a problem opens its file at the problem line", "a late reveal goes to its line without taking the keyboard from the agent box", "Problems shows a separate count next to each file name"
 - **Gaps:**
   - Not supported yet: dependsOn, background/watch tasks (isBackground), ${input:...} and ${file} variables, presentation options.
   - Task markers in the editor are covered by the Problems check only; no real-app check reads the squiggle itself.
@@ -138,7 +139,7 @@ The Sunday Agent panel sends each message to the local daemon (sundayd), which c
 
 - **Package:** `packages/sunday-ide`, `packages/sundayd`
 - **Tests:** [daemonClient.test.ts](../packages/sunday-ide/electron/daemonClient.test.ts), [agentBackend.session.test.ts](../packages/sunday-ide/electron/agentBackend.session.test.ts), [enterToSend.test.ts](../packages/sunday-ide/src/components/Agent/enterToSend.test.ts)
-- **IDE feature-check:** "an agent turn calls the model, runs write_file and shows the answer"
+- **IDE feature-check:** "an agent turn calls the model, runs write_file and shows the answer", "the agent panel lines up: modes on one row, meters aligned above the messages", "every agent control is fully visible: Clear, Local-only, the model name and each mode", "the Activity summary stays on one line, with the full numbers on hover"
 - **Gaps:**
   - The real-app check uses a local stand-in model gateway; a turn against the hosted gateway or a real provider was not run (it needs the user's sign-in or an API key).
   - Answer quality depends entirely on the model chosen; the check proves the wiring, not how good the answers are.
@@ -193,7 +194,7 @@ The main frontend: chat, manager, MCP, memory, rules, browser and home views, pl
 
 - **Package:** `packages/ext-agent`, `packages/ui-chat`, `packages/ui-manager`
 - **Setting:** `sunday.sidecar.autoStart` (default `true`)
-- **Tests:** [sidecar.test.ts](../packages/ext-agent/src/sidecar.test.ts), [hostBridge.test.ts](../packages/ext-agent/src/hostBridge.test.ts), [chatView.test.ts](../packages/ext-agent/src/chatView.test.ts)
+- **Tests:** [sidecar.test.ts](../packages/ext-agent/src/sidecar.test.ts), [hostBridge.test.ts](../packages/ext-agent/src/hostBridge.test.ts), [chatView.test.ts](../packages/ext-agent/src/chatView.test.ts), [manifest.test.ts](../packages/ext-agent/src/manifest.test.ts)
 
 ### CLI (sunday)
 

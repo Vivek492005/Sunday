@@ -40,18 +40,6 @@
   color: var(--sunday-accent);
 }
 
-.ops-tab-f {
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.6px;
-  font-family: var(--sunday-mono);
-  color: var(--sunday-fg-faint);
-}
-
-.ops-tab.active .ops-tab-f {
-  color: var(--sunday-accent);
-}
-
 .ops-body {
   flex: 1;
   overflow-y: auto;

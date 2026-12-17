@@ -29,6 +29,9 @@
 
 * { box-sizing: border-box; }
 
+/* Native checkboxes, radios and range inputs take the theme accent, not the OS blue. */
+:root { accent-color: var(--sunday-accent); }
+
 html, body, #root {
   margin: 0;
   padding: 0;
@@ -525,7 +528,19 @@ body {
 
 .sunday-statusbar .sb-item { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .sunday-statusbar .sb-right { margin-left: auto; display: flex; gap: 16px; }
-.sunday-statusbar .sb-sun { font-weight: 800; letter-spacing: 0.4px; }
+.sunday-statusbar .sb-btn {
+  height: 22px;
+  padding: 0 6px;
+  margin: 0 -6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sunday-statusbar .sb-btn:hover { background: rgba(0, 0, 0, 0.12); }
+.sunday-statusbar .sb-btn:focus-visible { outline: 1px solid currentColor; outline-offset: -1px; }
 
 /* ---------------- context menu ---------------- */
 

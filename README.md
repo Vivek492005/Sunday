@@ -94,7 +94,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 
 | Feature | Status | Test files | Known gaps |
 |---|---|---|---|
-| Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 1 |
+| Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 2 |
 | Built-in language servers (TypeScript, Python, HTML, CSS, JSON) | Beta | 6 | 5 |
 | Language servers found on PATH (Rust, Go, C/C++, Java and more) | Beta | 2 | 3 |
 | Run File (Ctrl+Alt+N) for ~22 languages | Beta | 2 | 3 |
@@ -103,7 +103,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | JavaScript debugging (js-debug) | Beta | 8 | 3 |
 | Tasks and the Problems panel | Beta | 6 | 4 |
 | ripgrep search and the file watcher | Beta | 5 | 4 |
-| VS Code extension | Tested | 3 | — |
+| VS Code extension | Tested | 4 | — |
 | CLI (sunday) | Tested | 2 | — |
 | JetBrains plugin | Partial | 2 | 1 |
 | Hosted gateway | Tested | 4 | 1 |

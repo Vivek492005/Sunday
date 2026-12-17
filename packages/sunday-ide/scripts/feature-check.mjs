@@ -22,7 +22,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -62,6 +62,20 @@ const record = (name, pass, detail = '') => {
   }
 };
 const shots = [];
+// SUNDAY_FC_UI_SHOTS=<folder>: named screenshots of the main screens, for a
+// by-eye review of the layout (overlaps, repeated or clashing text).
+// Awaited at each call, so a popup that the next key closes is still on screen.
+const snap = async (name) => {
+  if (!process.env.SUNDAY_FC_UI_SHOTS) return;
+  const file = join(process.env.SUNDAY_FC_UI_SHOTS, `${name}.png`);
+  await page
+    .send('Page.captureScreenshot', { format: 'png' })
+    .then((m) => {
+      const data = m?.result?.data;
+      if (data) writeFileSync(file, Buffer.from(data, 'base64'));
+    })
+    .catch(() => undefined);
+};
 
 // ---------------------------------------------------------------- fixtures
 const ws = mkdtempSync(join(tmpdir(), 'sunday-fc-ws-'));
@@ -420,6 +434,19 @@ try {
 
   // 1. App shell
   record('app shell renders', await waitFor(`!!document.querySelector('.sunday-app') && !!document.querySelector('.sunday-statusbar')`, 20000));
+  await sleep(1500);
+  await snap('01-welcome');
+  record(
+    'the welcome screen offers each action once, with no encoding shown before a file is open',
+    await waitFor(`(() => {
+      const shown = (e) => e.getBoundingClientRect().width > 0;
+      const open = [...document.querySelectorAll('button')].filter((b) => shown(b) && (b.textContent || '').trim() === 'Open Folder');
+      const sb = [...document.querySelectorAll('.sunday-statusbar .sb-item')].map((e) => (e.textContent || '').trim());
+      return open.length === 1 && !sb.includes('UTF-8') && !document.querySelector('.sunday-explorer-body .sunday-empty-state svg');
+    })()`),
+    await evaluate(`JSON.stringify({ open: [...document.querySelectorAll('button')].filter((b) => (b.textContent || '').trim() === 'Open Folder').length,
+      sb: [...document.querySelectorAll('.sunday-statusbar .sb-item')].map((e) => (e.textContent || '').trim()) })`),
+  );
 
   // 2. Open folder (Explorer)
   await clickText('button', 'Open Folder');
@@ -639,17 +666,25 @@ try {
     goHover.ok && goHover.last.includes('FAKE_LS_DIAG'),
     goHover.ok ? (goHover.last.includes('FAKE_LS_DIAG') ? '' : `hover without the server diagnostic: ${goHover.last.slice(0, 200)}`) : goHover.last,
   );
-  const lspItem = `(() => { const b = document.querySelector('.sb-lsp'); return b ? b.dataset.state + '|' + b.textContent : 'none'; })()`;
-  const goStatus = await waitFor(`(${lspItem}) === 'server|{ } gopls'`, 8000);
+  const lspItem = `(() => { const b = document.querySelector('.sb-lsp'); return b ? b.dataset.state + '|' + b.textContent + '|' + b.title : 'none'; })()`;
+  const goStatus = await waitFor(`(${lspItem}).startsWith('server|{ }|Language server: gopls')`, 8000);
   record('the status bar names the language server of the open file', goStatus, goStatus ? '' : String(await evaluate(lspItem)));
 
   // 5d. CSS: VS Code's CSS server, shipped with Sunday. One error, shown once (Monaco's own CSS check is off).
   await clickText('.sunday-tree-row', 'site.css');
   await waitFor(`(() => { const l = document.querySelector('.monaco-editor .view-lines'); return !!l && l.textContent.includes('.card'); })()`, 12000);
-  const cssStatus = await waitFor(`(${lspItem}) === 'server|{ } CSS server'`, 15000);
+  const cssStatus = await waitFor(`(${lspItem}).startsWith('server|{ }|Language server: CSS server')`, 15000);
   const cssHover = await hoverErrorUntil('colon expected', 30000);
   const cssOnce = cssHover.ok && cssHover.last.split('colon expected').length === 2;
+  await snap('02-editor-css-hover');
   record("CSS errors come from VS Code's CSS server, shown once", cssStatus && cssOnce, JSON.stringify({ status: await evaluate(lspItem), hover: cssHover.last.slice(0, 200) }));
+
+  // The status bar says each thing once: the language by its display name, the server as { }
+  // (named in its tooltip); the folder name stays in the title bar only.
+  const sb = await evaluate(`(() => ({ items: [...document.querySelectorAll('.sunday-statusbar .sb-item')].map((e) => (e.textContent || '').trim()).filter(Boolean),
+    lang: ((document.querySelector('.sb-lang') || {}).textContent || '').trim() }))()`);
+  const sbOnce = sb.lang === 'CSS' && new Set(sb.items).size === sb.items.length && !sb.items.includes(basename(ws)) && !sb.items.some((t) => /☀|\bcss\b/.test(t));
+  record('the status bar says each thing once, with the language display name', sbOnce, JSON.stringify(sb));
 
   // 6. Search across files
   await clickRail('Search');
@@ -755,6 +790,18 @@ try {
     await key('ArrowDown', 'ArrowDown', 40);
     await sleep(300);
     const preview = { theme: await evaluate('document.documentElement.dataset.theme'), editor: await evaluate(editorBg), term: await evaluate(termBg), chrome: await evaluate(chromeVar) };
+    // While a light theme is previewed, the other names in the list must stay readable.
+    const contrast = await evaluate(`(() => {
+      const rgb = (c) => (c.match(/[\\d.]+/g) || []).slice(0, 3).map(Number);
+      const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const box = document.querySelector('.sunday-theme-picker');
+      const item = document.querySelector('.sunday-theme-picker .sunday-palette-item:not(.active) .sunday-palette-title');
+      if (!box || !item) return 0;
+      const a = lum(rgb(getComputedStyle(item).color)), b = lum(rgb(getComputedStyle(box).backgroundColor));
+      return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 10) / 10; })()`);
+    await snap('03-theme-picker-light-preview');
+    record('the theme picker stays readable while a light theme is previewed', preview.theme === 'sunday-light' && contrast >= 4.5, `${preview.theme} contrast ${contrast}:1`);
     await key('Escape', 'Escape', 27);
     await waitFor(`!document.querySelector('[data-theme-option]')`, 3000);
     await sleep(200);
@@ -790,6 +837,17 @@ try {
       JSON.stringify({ kept, savedTheme, oceanEditor, oceanTerm }),
     );
     await key('`', 'Backquote', 192, CTRL);
+  }
+
+  // 9d. Settings: Ctrl+, opens the settings window, Esc closes it.
+  {
+    await key(',', 'Comma', 188, CTRL);
+    const open = await waitFor(`!!document.querySelector('[role="dialog"][aria-label="Sunday settings"] .sunday-settings-body')`, 5000);
+    await sleep(400);
+    await snap('07-settings');
+    await key('Escape', 'Escape', 27);
+    const closed = await waitFor(`!document.querySelector('[aria-label="Sunday settings"]')`, 5000);
+    record('Ctrl+, opens Settings and Esc closes it', open && closed, JSON.stringify({ open, closed }));
   }
 
   const ptyOut = await evaluate(`(async () => {
@@ -963,6 +1021,11 @@ try {
     listed,
     listed ? '' : String(await evaluate(`(document.querySelector('.sunday-problems, .sunday-problems-empty') || {}).textContent || ''`)).slice(0, 300),
   );
+  const probHead = await evaluate(`(() => { const h = document.querySelector('.sunday-problems-filename'); const c = h && h.querySelector('.count');
+    if (!h || !c || !h.firstChild) return null; const range = document.createRange(); range.selectNodeContents(h.firstChild);
+    const t = range.getBoundingClientRect(), b = c.getBoundingClientRect();
+    return { gap: Math.round(b.left - t.right), padLeft: Math.round(t.left - h.getBoundingClientRect().left) }; })()`);
+  record('Problems shows a separate count next to each file name', !!probHead && probHead.gap >= 4 && probHead.padLeft >= 8, JSON.stringify(probHead));
 
   await evaluate(`(() => { const b = ${taskProblem}; if (b) b.setAttribute('data-fc-target', '1'); })()`);
   await clickAt('[data-fc-target]');
@@ -1001,6 +1064,40 @@ try {
     const first = calls.find((c) => c.lastRole === 'user' && c.lastText.includes('FC_AGENT'));
     const toolTurn = calls.find((c) => c.lastRole === 'tool');
     const ok = !!done && made === 'made by the agent\n' && !!first && first.stream && first.auth === 'fc-local-test-token' && first.tools.includes('write_file') && !!toolTurn;
+    await snap('04-agent-after-turn');
+    // Layout of the panel after a turn: the meters line up with each other above the
+    // messages (nothing flush against the edge or the list), and the modes fit on one row.
+    await waitFor(`!!document.querySelector('.sunday-agent-usage-pill') && !!document.querySelector('.sunday-agent-ctx-pill')`, 5000);
+    const layout = await evaluate(`(() => {
+      const r = (s) => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; };
+      const ctxPill = r('.sunday-agent-ctx-pill'), usePill = r('.sunday-agent-usage-pill'), ctx = r('.sunday-agent-ctx'), list = r('.sunday-agent-messages');
+      const tops = [...document.querySelectorAll('.sunday-agent-mode')].map((b) => Math.round(b.getBoundingClientRect().top));
+      return { ctxLeft: ctxPill && Math.round(ctxPill.left), useLeft: usePill && Math.round(usePill.left), ctxBottom: ctx && Math.round(ctx.bottom),
+        listTop: list && Math.round(list.top), modes: tops.length, modeRows: new Set(tops).size }; })()`);
+    const tidy = layout.modes === 4 && layout.modeRows === 1 && layout.ctxLeft != null && layout.ctxLeft === layout.useLeft && layout.listTop >= layout.ctxBottom;
+    record('the agent panel lines up: modes on one row, meters aligned above the messages', tidy, JSON.stringify(layout));
+    const activity = await evaluate(`(() => {
+      const m = document.querySelector('.sunday-trace-meta'); if (!m) return null;
+      const fs = parseFloat(getComputedStyle(m).fontSize) || 12;
+      return { text: m.textContent, title: m.title, h: Math.round(m.getBoundingClientRect().height), max: Math.round(fs * 1.8) }; })()`);
+    record(
+      'the Activity summary stays on one line, with the full numbers on hover',
+      !!activity && activity.h <= activity.max && /tokens/.test(activity.text) && /input and \d+ output tokens/.test(activity.title),
+      JSON.stringify(activity),
+    );
+    const shown = await evaluate(`(() => {
+      const panel = document.querySelector('.sunday-agent-panel').getBoundingClientRect();
+      const inside = (sel) => { const e = document.querySelector(sel); if (!e) return false; const r = e.getBoundingClientRect();
+        return r.width > 0 && r.left >= panel.left && r.right <= panel.right + 0.5; };
+      const cut = [...document.querySelectorAll('.sunday-agent-mode')].filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent);
+      const sel = document.querySelector('.sunday-agent-model');
+      const c = document.createElement('canvas').getContext('2d'); const cs = getComputedStyle(sel);
+      c.font = cs.fontSize + ' ' + cs.fontFamily;
+      const need = Math.ceil(c.measureText(sel.selectedOptions[0].textContent).width) + 30; // + padding and arrow
+      return { clear: inside('.sunday-agent-clear'), localOnly: inside('.sunday-agent-localonly'), model: inside('.sunday-agent-model'),
+        modelFits: sel.getBoundingClientRect().width >= need, cutModes: cut }; })()`);
+    record('every agent control is fully visible: Clear, Local-only, the model name and each mode',
+      shown.clear && shown.localOnly && shown.model && shown.modelFits && shown.cutModes.length === 0, JSON.stringify(shown));
     record(
       'an agent turn calls the model, runs write_file and shows the answer',
       ok,
@@ -1108,7 +1205,7 @@ try {
     await page.send('Input.insertText', { text: 'markdown' });
     await waitFor(`!!document.querySelector('.sunday-quick-pick [data-pick-id="markdown"]')`, 5000);
     await key('Enter', 'Enter', 13, 0, '\r');
-    const lang = await waitFor(`(document.querySelector('[title="Change language mode"]') || {}).textContent === 'markdown'`, 5000);
+    const lang = await waitFor(`(document.querySelector('[title="Change language mode"]') || {}).textContent === 'Markdown'`, 5000); // display name, not the id
     record('the status bar changes the language mode', lang, String(await evaluate(`(document.querySelector('[title="Change language mode"]') || {}).textContent`)));
 
     // File > Save As…: new file gets the text; the original stays as it was on disk
@@ -1163,6 +1260,7 @@ try {
         await runFile('hello_run.c');
         const ranC = await waitFor(`(() => { const t = [...document.querySelectorAll('.sunday-panel-tab, [role="tab"]')].some((e) => (e.textContent || '').includes('Run: hello_run.c'));
           return t && (${termText}).includes('HELLO_FROM_C 7'); })()`, 60000);
+        await snap('05-terminal-run-c');
         record('Run File compiles and runs a C program in a new terminal', ranC, ranC ? '' : String(await evaluate(termText)).slice(-300));
       } else console.log('NOTE  Run File C check skipped: no gcc or clang on PATH');
       if (onPath('python') || onPath('python3') || onPath('py')) {
@@ -1185,11 +1283,11 @@ try {
       if (!onPath('clangd')) {
         await clickText('.sunday-tree-row', 'hello_run.c');
         await waitFor(`(${activeTab}).includes('hello_run.c')`, 8000);
-        const lspItem = `(() => { const b = document.querySelector('.sb-lsp'); return b ? b.dataset.state + '|' + b.textContent : 'none'; })()`;
-        const warned = await waitFor(`(${lspItem}) === 'missing|⚠ No clangd'`, 10000);
+        const lspItem = `(() => { const b = document.querySelector('.sb-lsp'); return b ? b.dataset.state + '|' + b.textContent + '|' + b.title : 'none'; })()`;
+        const warned = await waitFor(`(${lspItem}).startsWith('missing|⚠ No clangd|')`, 10000);
         if (warned) await clickAt('.sb-lsp');
         const want = process.platform === 'win32' ? 'winget install LLVM.LLVM' : process.platform === 'darwin' ? 'brew install llvm' : 'sudo apt install clangd';
-        const shown = warned && (await waitFor(`(() => { const t = [...document.querySelectorAll('.sunday-panel-tab, [role="tab"]')].some((e) => (e.textContent || '').includes('Install clangd')); return t && (${termText}).includes(${JSON.stringify(want)}); })()`, 10000));
+        const shown = warned && (await waitFor(`(() => { const t = [...document.querySelectorAll('.sunday-panel-tab, [role="tab"]')].some((e) => (e.textContent || '').includes('Install clangd')); return t && (${termText}).includes(${JSON.stringify(want)}) && (${termText}).includes('so C files only'); })()`, 10000));
         record('a C file with no clangd says so, and a click shows the install command', !!shown, shown ? '' : `${await evaluate(lspItem)} | ${String(await evaluate(termText)).slice(-200)}`);
       }
       // Back to the editor for the checks below.
@@ -1223,6 +1321,7 @@ try {
     await waitFor(`Number((document.querySelector('[data-streak-pill]') || { dataset: {} }).dataset.streakPill) >= 1`, 10000);
     await clickAt('[data-streak-pill]');
     const opened = await waitFor(`!!document.querySelector('.sunday-streak-panel [data-streak-current]') && document.querySelectorAll('.sunday-streak-heatmap .cell').length > 0`, 8000);
+    await snap('06-streak-panel');
     const readPanel = () => evaluate(`(() => { const p = document.querySelector('.sunday-streak-panel'); if (!p) return null;
       const today = p.querySelector('.sunday-streak-heatmap .cell.today');
       const n = (sel, key) => { const el = p.querySelector(sel); return el ? Number(el.dataset[key]) : null; };
@@ -1241,6 +1340,19 @@ try {
     await key('Escape', 'Escape', 27);
     const closed = await waitFor(`!document.querySelector('.sunday-streak-panel')`, 3000);
     record('Esc closes the streak panel', closed);
+  }
+
+  // Sunday Ops: tabs carry no fake shortcut labels, and the palette opens the named tab.
+  {
+    await key('P', 'KeyP', 80, CTRL | 8 /* Shift */);
+    await waitFor(`document.activeElement === document.querySelector('.sunday-palette input')`, 5000);
+    await page.send('Input.insertText', { text: 'Sunday Ops: Security' });
+    await sleep(200);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    const onSecurity = await waitFor(`(document.querySelector('.ops-tab.active')?.textContent || '').trim() === 'Security'`, 8000);
+    const labels = await evaluate(`[...document.querySelectorAll('.ops-tab')].map((t) => (t.textContent || '').trim())`);
+    const clean = Array.isArray(labels) && labels.length === 10 && new Set(labels).size === 10 && labels.every((l) => !/\bF\d+\b|Brain/.test(l));
+    record('the Ops palette command opens its own tab, and tab names carry no fake shortcuts', onSecurity && clean, JSON.stringify(labels));
   }
 
   // 11–12 need the app; the last check closes it: "Save" saves and quits.

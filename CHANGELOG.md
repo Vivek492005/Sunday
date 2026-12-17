@@ -10,6 +10,16 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ## Unreleased
 
+### Fixed
+- **Agent panel:** Clear and Local-only were pushed out of view at the default width, and long mode and model names were cut off. The header is now two rows; every control fits.
+- **Light themes:** the command palette and theme picker drew dark text on a dark box. Popups now use the theme's own surface colour (14.6:1 contrast in Sunday Light).
+- **Status bar:** each item appears once (the folder name and a second "Sunday" label are gone), language names read "TypeScript" rather than "typescript", items no longer draw boxes, and UTF-8 only shows when a file is open.
+- **Sunday Ops:** tabs showed shortcut labels (F6 twice, F10 to F12) that did nothing and clashed with the debugger and Go to Definition keys. They are removed, and the "Sunday Ops: …" commands now open their own tab (Replay and Memory added).
+- **Welcome screen:** Open Folder and the Sunday logo were repeated in the Explorer; the Explorer now offers Open Folder only when the welcome page is hidden.
+- **Problems panel:** each file name has a separate error count; the Activity summary stays on one line (full numbers on hover) and refreshes as soon as a turn ends.
+- **Settings icon** is a gear (it was the same sun drawing as the agent icon).
+- **VS Code extension:** nine commands read "Sunday: Sunday: …"; the admin-only "Set User Plan" command is hidden unless an admin key is set.
+
 ## 2.5.0 — 2026-12-16
 
 Every major language: Run File (Ctrl+Alt+N) for 22 languages, VS Code's

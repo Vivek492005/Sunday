@@ -144,9 +144,6 @@ export function Panel({ open, onClose, view = 'terminal', onView }: PanelProps) 
             </button>
           ))}
         </div>
-        <span className="sunday-panel-hint" title="Keyboard shortcut to toggle the panel">
-          <kbd>Ctrl</kbd>+<kbd>`</kbd>
-        </span>
         <div className="sunday-panel-actions">
           <button
             type="button"
@@ -161,7 +158,7 @@ export function Panel({ open, onClose, view = 'terminal', onView }: PanelProps) 
             type="button"
             className="sunday-icon-btn"
             onClick={onClose}
-            title="Close panel"
+            title="Close panel (Ctrl+`)"
             aria-label="Close panel"
           >
             <CloseIcon />

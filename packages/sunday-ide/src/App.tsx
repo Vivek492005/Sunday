@@ -21,6 +21,7 @@ import { ImportModal } from './components/Import/ImportModal';
 import { AgentPanel } from './components/Agent/AgentPanel';
 import { MissionControl } from './components/Missions/MissionControl';
 import { OpsView } from './components/Ops/OpsView';
+import { OPS_TABS, requestOpsTab } from './components/Ops/opsTabs';
 import { EditorArea } from './components/Editor/EditorArea';
 import { Panel, type PanelView } from './components/Panel/Panel';
 import { requestTerminal } from './components/Panel/terminalRequests';
@@ -172,46 +173,16 @@ function Shell() {
       title: 'View: Sunday Ops',
       run: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }),
     });
-    registerCommand({
-      id: 'sunday.opsRouting',
-      title: 'Sunday: Open Ops > Routing (F3)',
-      run: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }),
-    });
-    registerCommand({
-      id: 'sunday.opsSessions',
-      title: 'Sunday: Open Ops > Sessions (F6)',
-      run: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }),
-    });
-    registerCommand({
-      id: 'sunday.opsPermissions',
-      title: 'Sunday: Open Ops > Permissions (F7)',
-      run: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }),
-    });
-    registerCommand({
-      id: 'sunday.opsHooks',
-      title: 'Sunday: Open Ops > Hooks (F8)',
-      run: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }),
-    });
-    registerCommand({
-      id: 'sunday.opsEvidence',
-      title: 'Sunday: Open Ops > Evidence (F9)',
-      run: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }),
-    });
-    registerCommand({
-      id: 'sunday.opsSecurity',
-      title: 'Sunday: Open Ops > Security (F10)',
-      run: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }),
-    });
-    registerCommand({
-      id: 'sunday.opsBrowser',
-      title: 'Sunday: Open Ops > Browser (F11)',
-      run: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }),
-    });
-    registerCommand({
-      id: 'sunday.opsScoreboard',
-      title: 'Sunday: Open Ops > Scoreboard (F12)',
-      run: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }),
-    });
+    for (const t of OPS_TABS) {
+      registerCommand({
+        id: `sunday.ops${t.label}`,
+        title: `Sunday Ops: ${t.label}`,
+        run: () => {
+          dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' });
+          requestOpsTab(t.id);
+        },
+      });
+    }
     registerCommand({
       id: 'sunday.colorTheme',
       title: 'Preferences: Color Theme',

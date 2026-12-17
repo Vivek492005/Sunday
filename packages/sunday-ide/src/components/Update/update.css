@@ -144,10 +144,10 @@
 .sunday-update-secondary { background: transparent; color: inherit; }
 .sunday-update-secondary:hover { background: var(--sunday-hover, #2a2318); }
 
-/* Status-bar pill (sits on the yellow Sunday status bar, so it inverts). */
+/* Status-bar pill: the status bar colours, inverted, in every theme. */
 .sunday-update-pill {
-  background: #1a1611;
-  color: var(--sunday-accent, #f5b942);
+  background: var(--sunday-statusbar-fg, #1a1611);
+  color: var(--sunday-statusbar, #f5b942);
   border: none;
   border-radius: 999px;
   padding: 2px 12px;

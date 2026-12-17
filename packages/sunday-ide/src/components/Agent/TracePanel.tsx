@@ -38,9 +38,12 @@ export function TracePanel() {
     };
     void load();
     const id = window.setInterval(() => void load(), 2000);
+    const onTurnDone = () => void load();
+    window.addEventListener('sunday:agent-turn-done', onTurnDone);
     return () => {
       alive = false;
       window.clearInterval(id);
+      window.removeEventListener('sunday:agent-turn-done', onTurnDone);
     };
   }, []);
 
@@ -61,11 +64,18 @@ export function TracePanel() {
         </span>
         <span className="sunday-trace-title">Activity</span>
         {turn ? (
-          <span className="sunday-trace-meta">
-            last turn · {turn.status}
+          <span
+            className="sunday-trace-meta"
+            title={`Last turn: ${turn.status}${totalMs != null ? `, ${fmtDuration(totalMs)}` : ''}${
+              turn.usage?.inputTokens != null || turn.usage?.outputTokens != null
+                ? `, ${turn.usage?.inputTokens ?? '?'} input and ${turn.usage?.outputTokens ?? '?'} output tokens`
+                : ''
+            }`}
+          >
+            {turn.status}
             {totalMs != null ? ` · ${fmtDuration(totalMs)}` : ''}
             {turn.usage?.inputTokens != null || turn.usage?.outputTokens != null
-              ? ` · ${turn.usage?.inputTokens ?? '?'} in / ${turn.usage?.outputTokens ?? '?'} out tokens`
+              ? ` · ${(turn.usage?.inputTokens ?? 0) + (turn.usage?.outputTokens ?? 0)} tokens`
               : ''}
           </span>
         ) : (

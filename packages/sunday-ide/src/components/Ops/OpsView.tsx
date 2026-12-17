@@ -13,22 +13,9 @@ import { gitService } from '../../services/gitService';
 import { DesignModeSection } from './DesignMode';
 import { SessionReplay } from './SessionReplay';
 import { MemoryPanel } from './MemoryPanel';
+import { OPS_TABS, OPS_TAB_EVENT, takePendingOpsTab, type OpsTab } from './opsTabs';
 import './ops.css';
 
-type OpsTab = 'routing' | 'sessions' | 'replay' | 'memory' | 'permissions' | 'hooks' | 'evidence' | 'security' | 'browser' | 'scoreboard';
-
-const TABS: { id: OpsTab; label: string; f: string }[] = [
-  { id: 'routing', label: 'Routing', f: 'F3' },
-  { id: 'sessions', label: 'Sessions', f: 'F6' },
-  { id: 'replay', label: 'Replay', f: 'F6' },
-  { id: 'memory', label: 'Memory', f: 'Brain' },
-  { id: 'permissions', label: 'Permissions', f: 'F7' },
-  { id: 'hooks', label: 'Hooks', f: 'F8' },
-  { id: 'evidence', label: 'Evidence', f: 'F9' },
-  { id: 'security', label: 'Security', f: 'F10' },
-  { id: 'browser', label: 'Browser', f: 'F11' },
-  { id: 'scoreboard', label: 'Scoreboard', f: 'F12' },
-];
 
 function Err({ error }: { error: string | null }) {
   if (!error) return null;
@@ -960,7 +947,15 @@ function ScoreboardPanel() {
 /* ------------------------------------------------- shell */
 
 export function OpsView() {
-  const [tab, setTab] = useState<OpsTab>('routing');
+  const [tab, setTab] = useState<OpsTab>(() => takePendingOpsTab() ?? 'routing');
+  useEffect(() => {
+    const show = (e: Event) => {
+      setTab((e as CustomEvent<OpsTab>).detail);
+      takePendingOpsTab();
+    };
+    window.addEventListener(OPS_TAB_EVENT, show);
+    return () => window.removeEventListener(OPS_TAB_EVENT, show);
+  }, []);
 
   return (
     <div className="ops-root">
@@ -968,15 +963,14 @@ export function OpsView() {
         <span className="title">SUNDAY OPS</span>
       </div>
       <div className="ops-tabs">
-        {TABS.map((t) => (
+        {OPS_TABS.map((t) => (
           <button
             key={t.id}
             className={`ops-tab${tab === t.id ? ' active' : ''}`}
             onClick={() => setTab(t.id)}
-            title={`${t.label} (${t.f})`}
+            aria-pressed={tab === t.id}
           >
-            <span className="ops-tab-f">{t.f}</span>
-            <span>{t.label}</span>
+            {t.label}
           </button>
         ))}
       </div>

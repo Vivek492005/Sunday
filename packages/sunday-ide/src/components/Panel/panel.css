@@ -33,25 +33,6 @@
   color: var(--sunday-fg-dim);
 }
 
-.sunday-panel-hint {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--sunday-fg-faint);
-  font-size: 11px;
-}
-
-.sunday-panel-hint kbd {
-  font-family: var(--sunday-mono);
-  font-size: 10.5px;
-  background: var(--sunday-hover);
-  border: 1px solid var(--sunday-border-strong);
-  border-bottom-width: 2px;
-  border-radius: 5px;
-  padding: 1px 5px;
-  color: var(--sunday-fg-dim);
-}
-
 .sunday-panel-actions {
   margin-left: auto;
   display: flex;
@@ -292,8 +273,14 @@
   display: flex; align-items: center; gap: 8px; padding: 3px 12px; cursor: pointer; color: var(--sunday-fg);
 }
 .sunday-problems-file > summary:hover { background: var(--sunday-hover); }
-.sunday-problems-filename { font-weight: 600; }
-.sunday-problems-file .count { margin-left: auto; color: var(--sunday-fg-faint); font-size: 11px; }
+.sunday-problems-filename {
+  display: flex; align-items: center; gap: 8px; padding: 4px 12px 2px;
+  font-weight: 600; color: var(--sunday-fg);
+}
+.sunday-problems-file .count {
+  min-width: 18px; padding: 0 6px; border-radius: 999px; text-align: center;
+  background: var(--sunday-hover); color: var(--sunday-fg-dim); font-size: 11px; font-weight: 500;
+}
 .sunday-problem {
   display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; background: none; border: 0;
   padding: 2px 12px 2px 28px; color: var(--sunday-fg); font: inherit; cursor: pointer;

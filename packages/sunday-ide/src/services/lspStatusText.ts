@@ -14,7 +14,9 @@ export interface LspStatusView {
 
 export function lspStatusView(status: LspStatusLike): LspStatusView | null {
   if (status.state === 'server') {
-    return { label: `{ } ${status.name}`, title: `Language server: ${status.name} (errors, completion, go to definition)` };
+    // The language button beside this item already names the language, so a
+    // running server shows only the { } mark; the tooltip names the server.
+    return { label: '{ }', title: `Language server: ${status.name} (errors, completion, go to definition)` };
   }
   if (status.state === 'missing') {
     return {
@@ -23,6 +25,14 @@ export function lspStatusView(status: LspStatusLike): LspStatusView | null {
     };
   }
   return null;
+}
+
+/**
+ * A language id as people read it ("typescript" -> "TypeScript"), from the
+ * aliases Monaco registers; an unknown id is returned as it is.
+ */
+export function languageLabel(id: string, languages: { id: string; aliases?: string[] }[]): string {
+  return languages.find((l) => l.id === id)?.aliases?.[0] ?? id;
 }
 
 /** What the "how to install" terminal shows for a missing server. */

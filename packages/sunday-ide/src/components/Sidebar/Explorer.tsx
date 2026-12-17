@@ -8,7 +8,6 @@ import { useIde } from '../../state/ideStore';
 import { fileService, FsEntry } from '../../services/fileService';
 import { badgeForFile } from '../../services/languageMap';
 import {
-  SunLogo,
   ExplorerIcon,
   ChevronRight,
   ChevronDown,
@@ -212,11 +211,14 @@ export function Explorer() {
     return (
       <div className="sunday-explorer-body">
         <div className="sunday-empty-state">
-          <SunLogo size={44} />
           <div style={{ fontSize: 14, color: 'var(--sunday-fg-dim)' }}>No folder open</div>
-          <button className="sunday-btn" onClick={() => void openFolder()}>
-            Open Folder
-          </button>
+          {/* The welcome page already offers Open Folder; repeat it here only
+              when an editor tab hides that page. */}
+          {state.openFiles.length > 0 && (
+            <button className="sunday-btn" onClick={() => void openFolder()}>
+              Open Folder
+            </button>
+          )}
         </div>
       </div>
     );

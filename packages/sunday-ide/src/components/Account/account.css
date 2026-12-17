@@ -103,7 +103,7 @@
   top: 36px;
   right: 0;
   min-width: 240px;
-  background: #262016;
+  background: var(--sunday-tab-active); /* raised surface of the active theme */
   border: 1px solid var(--sunday-border-strong);
   border-radius: var(--sunday-radius);
   padding: 10px 12px;

@@ -27,7 +27,8 @@
         ]
       },
       "gaps": [
-        "The agent mode picker has no effect: realAgentSend drops the mode before chat/send."
+        "Sunday does not reopen the last folder when it starts again.",
+        "The Extensions view installs extensions from Open VSX, but no extension host runs them yet."
       ]
     },
     {
@@ -134,7 +135,8 @@
         ],
         "checks": [
           "Ctrl+K Ctrl+T previews a theme on chrome, editor and terminal; Esc restores",
-          "choosing a theme with Enter applies it everywhere and saves it"
+          "choosing a theme with Enter applies it everywhere and saves it",
+          "the theme picker stays readable while a light theme is previewed"
         ]
       },
       "gaps": [
@@ -169,7 +171,11 @@
           "File > Auto Save saves after typing, and the menu shows it is on",
           "Ctrl+N starts a new file in the Explorer",
           "closing with unsaved changes asks; Cancel keeps the window and the edit",
-          "closing with \"Save\" writes the unsaved file and then quits"
+          "closing with \"Save\" writes the unsaved file and then quits",
+          "Ctrl+, opens Settings and Esc closes it",
+          "the status bar says each thing once, with the language display name",
+          "the welcome screen offers each action once, with no encoding shown before a file is open",
+          "the Ops palette command opens its own tab, and tab names carry no fake shortcuts"
         ]
       },
       "gaps": [
@@ -237,7 +243,8 @@
           "Ctrl+Shift+B runs the default build task",
           "build errors from the task appear in Problems",
           "clicking a problem opens its file at the problem line",
-          "a late reveal goes to its line without taking the keyboard from the agent box"
+          "a late reveal goes to its line without taking the keyboard from the agent box",
+          "Problems shows a separate count next to each file name"
         ]
       },
       "gaps": [
@@ -291,7 +298,8 @@
         "tests": [
           "packages/ext-agent/src/sidecar.test.ts",
           "packages/ext-agent/src/hostBridge.test.ts",
-          "packages/ext-agent/src/chatView.test.ts"
+          "packages/ext-agent/src/chatView.test.ts",
+          "packages/ext-agent/src/manifest.test.ts"
         ]
       },
       "flag": {
@@ -451,7 +459,10 @@
           "packages/sunday-ide/src/components/Agent/enterToSend.test.ts"
         ],
         "checks": [
-          "an agent turn calls the model, runs write_file and shows the answer"
+          "an agent turn calls the model, runs write_file and shows the answer",
+          "the agent panel lines up: modes on one row, meters aligned above the messages",
+          "every agent control is fully visible: Clear, Local-only, the model name and each mode",
+          "the Activity summary stays on one line, with the full numbers on hover"
         ]
       },
       "gaps": [

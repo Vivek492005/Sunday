@@ -36,7 +36,7 @@
       {
         "category": "Sunday",
         "command": "sunday.manager.openWindow",
-        "title": "Sunday Manager: Open in New Window"
+        "title": "Open Agent Manager in New Window"
       },
       {
         "category": "Sunday",
@@ -196,7 +196,7 @@
       {
         "category": "Sunday",
         "command": "sunday.admin.setPlan",
-        "title": "Sunday Admin: Set User Plan…"
+        "title": "Admin: Set User Plan…"
       },
       {
         "category": "Sunday",
@@ -283,37 +283,37 @@
       },
       {
         "command": "sunday.budget.continue",
-        "title": "Sunday: Continue Budget (+N requests)",
+        "title": "Continue Budget (+N requests)",
         "category": "Sunday"
       },
       {
         "command": "sunday.budget.settings",
-        "title": "Sunday: Budget Settings",
+        "title": "Budget Settings",
         "category": "Sunday"
       },
       {
         "command": "sunday.usage.burnRefresh",
-        "title": "Sunday: Refresh Burn Meter",
+        "title": "Refresh Burn Meter",
         "category": "Sunday"
       },
       {
         "command": "sunday.context.meter",
-        "title": "Sunday: Show Context Meter",
+        "title": "Show Context Meter",
         "category": "Sunday"
       },
       {
         "command": "sunday.context.compact",
-        "title": "Sunday: Compact Context…",
+        "title": "Compact Context…",
         "category": "Sunday"
       },
       {
         "command": "sunday.context.pin",
-        "title": "Sunday: Pin a Fact…",
+        "title": "Pin a Fact…",
         "category": "Sunday"
       },
       {
         "command": "sunday.settings.restore",
-        "title": "Sunday: Restore Previous Settings",
+        "title": "Restore Previous Settings",
         "category": "Sunday"
       },
       {
@@ -800,7 +800,8 @@
         },
         {
           "command": "sunday.admin.setPlan",
-          "group": "sunday"
+          "group": "sunday",
+          "when": "config.sunday.admin.key"
         },
         {
           "command": "sunday.checkForUpdates",

@@ -23,7 +23,17 @@
   background: var(--sunday-rail);
 }
 
+/* Second row under the header: model picker (takes the free width) and Local-only. */
+.sunday-agent-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 0;
+}
+
 .sunday-agent-title {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -39,7 +49,8 @@
 }
 
 .sunday-agent-model {
-  margin-left: auto;
+  flex: 1 1 auto;
+  min-width: 0;
   background: var(--sunday-bg);
   color: var(--sunday-fg-dim);
   border: 1px solid var(--sunday-border);
@@ -47,7 +58,6 @@
   padding: 5px 8px;
   font-size: 12px;
   font-family: var(--sunday-font);
-  max-width: 150px;
   cursor: pointer;
 }
 
@@ -74,32 +84,40 @@
 
 /* ---------------- mode pills ---------------- */
 
+/* One segmented control on one line; each part as wide as its label needs. */
 .sunday-agent-modes {
   display: flex;
-  gap: 6px;
-  padding: 10px 12px 4px;
-  flex-wrap: wrap;
+  margin: 10px 12px 4px;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--sunday-border);
+  border-radius: 999px;
+  background: var(--sunday-bg);
 }
 
 .sunday-agent-mode {
-  border: 1px solid var(--sunday-border);
-  background: var(--sunday-bg);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 0;
+  background: transparent;
   color: var(--sunday-fg-dim);
   border-radius: 999px;
-  padding: 5px 13px;
+  padding: 4px 6px;
   font-size: 12px;
   cursor: pointer;
   font-family: var(--sunday-font);
 }
 
 .sunday-agent-mode:hover {
-  border-color: var(--sunday-border-strong);
   color: var(--sunday-fg);
+  background: var(--sunday-hover);
 }
 
 .sunday-agent-mode.active {
   background: var(--sunday-accent-soft);
-  border-color: var(--sunday-accent);
   color: var(--sunday-accent);
   font-weight: 600;
 }
@@ -141,6 +159,28 @@
 .sunday-agent-burn-fill.hot {
   background: var(--sunday-danger);
 }
+
+/* ---------------- context meter ---------------- */
+
+.sunday-agent-ctx {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 8px;
+  border-bottom: 1px solid var(--sunday-border);
+}
+
+.sunday-agent-ctx-pill {
+  font-size: 11px;
+  color: var(--sunday-fg-dim);
+  background: var(--sunday-bg);
+  border: 1px solid var(--sunday-border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+
+.sunday-agent-burn-fill.ctx { background: var(--sunday-fg-faint); }
 
 /* ---------------- messages ---------------- */
 
@@ -606,6 +646,10 @@
 .sunday-trace-meta {
   color: var(--sunday-fg-dim);
   font-weight: 400;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .sunday-trace-empty {
   padding: 4px 10px 8px 26px;
