@@ -12,6 +12,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
+  configureDaemonWithSession,
   getAccountStatus,
   getQuota,
   signOut,
@@ -281,6 +282,24 @@ describe('signOut', () => {
 });
 
 // -- machineId -----------------------------------------------------------------
+
+// Wiring gap i: sign-out sent no token field, so a running daemon kept the
+// old token. It now sends null, which the daemon treats as "remove".
+describe('configureDaemonWithSession', () => {
+  it('sends the token on sign-in and null on sign-out', async () => {
+    const calls: Array<[string, Record<string, unknown>]> = [];
+    const rpc = async (method: string, params: Record<string, unknown>) => {
+      calls.push([method, params]);
+      return { ok: true };
+    };
+    await configureDaemonWithSession('/ws', 'tok-1', rpc);
+    await configureDaemonWithSession('/ws', '', rpc);
+    expect(calls).toEqual([
+      ['daemon/configure', { workspaceRoot: '/ws', sundayApiToken: 'tok-1' }],
+      ['daemon/configure', { workspaceRoot: '/ws', sundayApiToken: null }],
+    ]);
+  });
+});
 
 describe('machineId', () => {
   it('is stable across calls and is a sha256 hex string', () => {

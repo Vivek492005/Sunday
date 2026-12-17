@@ -34,9 +34,9 @@ export const daemonConfigureParamsSchema = z.object({
   /**
    * Sunday hosted gateway token (GitHub OAuth token from the IDE sign-in).
    * Lets the daemon's gateway use the zero-config hosted provider without
-   * the user copying API keys. Never logged.
+   * the user copying API keys. Never logged. `null` removes it (sign-out).
    */
-  sundayApiToken: z.string().min(1).optional(),
+  sundayApiToken: z.string().min(1).nullable().optional(),
   /**
    * A1: the client's `sunday.cloudTasks.enabled` setting. Daemon-wide: the
    * last client to send it wins. Omitted = keep the current value.

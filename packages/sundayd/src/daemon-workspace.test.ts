@@ -56,6 +56,30 @@ describe('daemon/configure + daemon/set-workspace-trust + daemon/status', () => 
     expect(seen).toHaveLength(0);
   });
 
+  // Wiring gap i: sign-out could not remove the hosted token from a running
+  // daemon, which kept calling the hosted gateway with it.
+  it('daemon/configure sets the hosted token and removes it when sent null', async () => {
+    const before = process.env.SUNDAY_API_TOKEN;
+    try {
+      delete process.env.SUNDAY_API_TOKEN;
+      const daemon = makeDaemon();
+      const ws = mkdtempSync(join(tmpdir(), 'ws-d-'));
+      await daemon.handleRequest(createRequest('1', 'daemon/configure', { workspaceRoot: ws, sundayApiToken: 'tok-1' }));
+      expect(process.env.SUNDAY_API_TOKEN).toBe('tok-1');
+      // Omitted: unchanged.
+      await daemon.handleRequest(createRequest('2', 'daemon/configure', { workspaceRoot: ws }));
+      expect(process.env.SUNDAY_API_TOKEN).toBe('tok-1');
+      const res = await daemon.handleRequest(
+        createRequest('3', 'daemon/configure', { workspaceRoot: ws, sundayApiToken: null }),
+      );
+      expect(res).toMatchObject({ ok: true });
+      expect(process.env.SUNDAY_API_TOKEN).toBeUndefined();
+    } finally {
+      if (before === undefined) delete process.env.SUNDAY_API_TOKEN;
+      else process.env.SUNDAY_API_TOKEN = before;
+    }
+  });
+
   it('daemon/configure lowers trust without the token', async () => {
     const daemon = makeDaemon();
     const ws = mkdtempSync(join(tmpdir(), 'ws-d-'));

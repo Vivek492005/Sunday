@@ -719,8 +719,12 @@ export class SundayDaemon {
         }
         // Sunday hosted gateway token (GitHub OAuth from the IDE sign-in).
         // Set as env so @sunday/gateway's SundayHostedProvider picks it up.
-        // Never logged — treated like any other credential.
-        if (p.sundayApiToken) {
+        // Never logged — treated like any other credential. null = signed
+        // out: the token is read on every request, so removing it here stops
+        // hosted calls at once instead of after a daemon restart.
+        if (p.sundayApiToken === null) {
+          delete process.env.SUNDAY_API_TOKEN;
+        } else if (p.sundayApiToken) {
           process.env.SUNDAY_API_TOKEN = p.sundayApiToken;
         }
         // A1: the user's cloud-tasks setting. Before this the extension never

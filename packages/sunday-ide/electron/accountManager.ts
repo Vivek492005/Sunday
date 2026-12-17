@@ -259,23 +259,15 @@ async function tryDaemonConfigure(
  * Push the Sunday session token to the sundayd daemon via daemon/configure.
  * Exported for main.ts wiring (deps.daemonConfigure).
  *
- * CLEARING LIMITATION (honest): when `token` is empty this calls
- * daemon/configure WITHOUT `sundayApiToken` — the protocol schema requires
- * min(1) for that field, and packages/sundayd/src/daemon.ts only assigns
- * `process.env.SUNDAY_API_TOKEN` when the value is truthy. So an empty-token
- * configure does NOT unset the token inside an already-running daemon; the
- * daemon keeps the old in-memory token until it restarts. Local sign-out
- * (session file deletion + gateway logout + Google revoke) is unaffected.
+ * An empty `token` (sign-out) sends `sundayApiToken: null`, which removes
+ * the token from the running daemon at once.
  */
 export async function configureDaemonWithSession(
   workspaceRoot: string,
   token: string,
+  rpc: (method: string, params: Record<string, unknown>) => Promise<unknown> = daemonRpc,
 ): Promise<void> {
-  if (token) {
-    await daemonRpc('daemon/configure', { workspaceRoot, sundayApiToken: token });
-  } else {
-    await daemonRpc('daemon/configure', { workspaceRoot });
-  }
+  await rpc('daemon/configure', { workspaceRoot, sundayApiToken: token || null });
 }
 
 /** GET /me/entitlements → plan id (`basic`|`smart`|`pro`), best-effort. */
@@ -691,12 +683,8 @@ export async function getQuota(deps: AccountManagerDeps = {}): Promise<QuotaResu
  * Sign out: best-effort gateway logout, best-effort Google token revocation
  * (access AND refresh — revoking only the access token would leave the
  * long-lived refresh token valid), best-effort daemon clear, then the local
- * session file is always deleted. Never throws.
- *
- * Daemon-clear caveat: see configureDaemonWithSession — an already-running
- * daemon does not unset its in-memory SUNDAY_API_TOKEN on an empty-token
- * configure (daemon only assigns when truthy). The gateway session itself
- * IS revoked server-side above, so the daemon's stale copy is useless.
+ * session file is always deleted. Never throws. The daemon clear removes
+ * the token from the running daemon (configureDaemonWithSession sends null).
  */
 export async function signOut(deps: AccountManagerDeps = {}): Promise<void> {
   const stored = loadStoredSession(deps.homeDir);
