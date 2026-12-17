@@ -24,9 +24,33 @@ export interface ExecResult {
 
 export type ExecFn = (cmd: string, args: string[], cwd: string) => Promise<ExecResult>;
 
+/**
+ * git config that runs programs (fsmonitor, the ext:: protocol, a pager) is
+ * switched off, and git never waits for a prompt. The user's own hooks still
+ * run: this commit is one they approved, like one they make themselves, and
+ * nothing in Sunday can write `.git/` (the file tools refuse it and the
+ * sandbox mounts it read-only).
+ */
+const PR_GIT_ARGS: readonly string[] = [
+  '-c', 'core.fsmonitor=false',
+  '-c', 'protocol.ext.allow=never',
+  '-c', 'core.pager=cat',
+];
+
+/** argv and environment for one subprocess of the PR tool (git gets PR_GIT_ARGS). */
+export function prExecInvocation(
+  cmd: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = process.env,
+): { argv: string[]; env: NodeJS.ProcessEnv } {
+  if (cmd !== 'git') return { argv: args, env };
+  return { argv: [...PR_GIT_ARGS, ...args], env: { ...env, GIT_EDITOR: 'true', GIT_TERMINAL_PROMPT: '0' } };
+}
+
 const defaultExec: ExecFn = (cmd, args, cwd) =>
   new Promise((resolve) => {
-    execFile(cmd, args, { cwd, timeout: 120_000, maxBuffer: 8_000_000, windowsHide: true }, (e, stdout, stderr) => {
+    const { argv, env } = prExecInvocation(cmd, args);
+    execFile(cmd, argv, { cwd, env, timeout: 120_000, maxBuffer: 8_000_000, windowsHide: true }, (e, stdout, stderr) => {
       const errAny = e as (Error & { code?: number | string }) | null;
       resolve({
         stdout: stdout ?? '',

@@ -9,7 +9,8 @@
 // `killTree`) used by both the host and the sandboxed execution paths.
 
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { err, type ToolResult } from './types.js';
 
 /** Sandbox execution modes. 'off' = current behavior (host execution). */
@@ -67,6 +68,55 @@ export function killTree(child: ChildProcess): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Environment for agent-run commands
+// ---------------------------------------------------------------------------
+
+/** Name parts (split on _ - .) that mark an environment variable as a secret. */
+const SECRET_NAME_PARTS = new Set([
+  'KEY', 'KEYS', 'APIKEY', 'TOKEN', 'TOKENS', 'SECRET', 'SECRETS', 'PASSWORD', 'PASSWORDS',
+  'PASSWD', 'CREDENTIAL', 'CREDENTIALS', 'COOKIE', 'COOKIES', 'PAT',
+]);
+
+/** Sunday's own variables that are not secret and a command may still see. */
+const SUNDAY_ENV_KEEP = new Set(['SUNDAY_HOME']);
+
+/**
+ * Comma-separated names the user lets through anyway (for example
+ * `GH_TOKEN` for `gh`). Read from the daemon's own environment, which a
+ * repository cannot set. Sunday's own `SUNDAY_*` variables never pass.
+ */
+export const AGENT_ENV_PASSTHROUGH_ENV = 'SUNDAY_AGENT_ENV_PASSTHROUGH';
+
+/**
+ * True for a variable an agent-run command should not see: Sunday's own
+ * (`SUNDAY_*`: boot token, Sunday API token, MCP secrets) and any name with
+ * a secret-like part (`OPENAI_API_KEY`, `AWS_SECRET_ACCESS_KEY`, `NPM_TOKEN`).
+ * Matching whole parts keeps `SSH_AUTH_SOCK` (git over SSH) and `PATH`.
+ */
+export function isSecretEnvName(name: string): boolean {
+  const n = name.toUpperCase();
+  if (n.startsWith('SUNDAY_')) return !SUNDAY_ENV_KEEP.has(n);
+  return n.split(/[_.-]+/).some((part) => SECRET_NAME_PARTS.has(part));
+}
+
+/** The daemon's environment without secrets, for commands the agent runs. */
+export function agentCommandEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const pass = new Set(
+    (env[AGENT_ENV_PASSTHROUGH_ENV] ?? '')
+      .split(',')
+      .map((s) => s.trim().toUpperCase())
+      .filter((s) => s && !s.startsWith('SUNDAY_')),
+  );
+  const out: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(env)) {
+    if (v === undefined) continue;
+    if (isSecretEnvName(k) && !pass.has(k.toUpperCase())) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
 export function runCommand(
   cmd: string,
   argv: string[],
@@ -78,7 +128,14 @@ export function runCommand(
   return new Promise((resolve) => {
     // detached (POSIX): child becomes a process-group leader so killTree can
     // reap grandchildren (e.g. a dev server) along with the shell.
-    const child = spawn(cmd, argv, { cwd, windowsHide: true, detached: process.platform !== 'win32' });
+    // Agent commands (host, or the docker/bwrap launcher, which passes its
+    // environment on) never see the daemon's secrets.
+    const child = spawn(cmd, argv, {
+      cwd,
+      env: agentCommandEnv(),
+      windowsHide: true,
+      detached: process.platform !== 'win32',
+    });
     let out = Buffer.alloc(0);
     let truncated = false;
     let timedOut = false;
@@ -222,6 +279,7 @@ export function buildDockerCommand(
   workspace: string,
   image: string,
   containerName = `sunday-sandbox-${process.pid}-${++containerCounter}`,
+  hasGitDir = existsSync(join(workspace, '.git')),
 ): BuiltSandboxCommand {
   return {
     cmd: 'docker',
@@ -237,6 +295,10 @@ export function buildDockerCommand(
       'none',
       '-v',
       `${workspace}:${SANDBOX_WORKDIR}`,
+      // .git read-only: a sandboxed command must not plant hooks or config
+      // that run later on the host. (Docker would create a missing source,
+      // so only when it exists.)
+      ...(hasGitDir ? ['-v', `${join(workspace, '.git')}:${SANDBOX_WORKDIR}/.git:ro`] : []),
       '-w',
       SANDBOX_WORKDIR,
       image,
@@ -306,6 +368,10 @@ export function buildBwrapCommand(command: string, workspace: string): BuiltSand
       '--bind',
       workspace,
       SANDBOX_WORKDIR,
+      // .git read-only over the writable workspace (see buildDockerCommand).
+      '--ro-bind-try',
+      join(workspace, '.git'),
+      `${SANDBOX_WORKDIR}/.git`,
       // --tmpfs /tmp AFTER the --bind: workspaces often live under /tmp
       // (eval temp dirs), and over-mounting /tmp first would hide the
       // bind source. The /work bind survives — it is its own mountpoint.

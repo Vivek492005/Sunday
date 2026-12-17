@@ -27,6 +27,23 @@ staying dependency-free (we shell out to the `docker` / `bwrap` CLIs).
   security boundary against a motivated attacker.
 - **Processes**: bwrap gets `--die-with-parent`; docker containers are
   `--rm` and are best-effort `docker kill`-ed on timeout/abort.
+- **`.git` is read-only** in both modes (mounted over the writable
+  workspace), so a sandboxed command cannot plant hooks or config that
+  run later on the host. Git commands that write (`commit`, `checkout`)
+  fail inside the sandbox; Sunday's own git tools run on the host.
+
+### Secrets in every mode (`off` included)
+
+Commands the agent runs never inherit Sunday's own variables (`SUNDAY_*`:
+the daemon's boot token, the Sunday API token, MCP secrets) or any
+variable with a secret-like name part: `KEY`, `TOKEN`, `SECRET`,
+`PASSWORD`, `PASSWD`, `CREDENTIAL(S)`, `COOKIE`, `PAT` (so
+`OPENAI_API_KEY`, `AWS_SECRET_ACCESS_KEY` and `NPM_TOKEN` are removed,
+while `PATH`, `JAVA_HOME` and `SSH_AUTH_SOCK` stay). To let one through,
+for example `GH_TOKEN` for `gh`, list it in
+`SUNDAY_AGENT_ENV_PASSTHROUGH=GH_TOKEN,OTHER` in the environment Sunday is
+started from (a repository cannot set it). A secret under an ordinary
+name, such as a password inside `DATABASE_URL`, is not detected.
 
 ### What is NOT isolated in v1 (limitations)
 

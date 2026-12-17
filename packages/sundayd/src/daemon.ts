@@ -426,6 +426,8 @@ export class SundayDaemon {
     // S3: per-boot token. The spawning extension stamps SUNDAY_DAEMON_BOOT_TOKEN;
     // standalone/CLI boots get a fresh random token (fail-closed: unknown to callers).
     this.bootToken = opts.bootToken ?? process.env[DAEMON_BOOT_TOKEN_ENV] ?? randomUUID();
+    // Read once; nothing the daemon starts later (commands, servers) inherits it.
+    delete process.env[DAEMON_BOOT_TOKEN_ENV];
 
     // A1: cloud async tasks — background poll loop. Disabled by default
     // (`sunday.cloudTasks.enabled`); the poller is a pure no-op until then.

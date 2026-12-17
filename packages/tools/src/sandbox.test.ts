@@ -1,8 +1,13 @@
 // @sunday/tools — sandbox execution tests. No docker/bwrap required: flag
 // construction is pure, availability is probed through an injected fake, and
 // execution runs against a fake spawn runner.
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, afterEach } from 'vitest';
 import {
+  agentCommandEnv,
+  isSecretEnvName,
+  runCommand,
   buildBwrapCommand,
   buildDockerCommand,
   checkSandboxAvailable,
@@ -80,6 +85,8 @@ describe('buildBwrapCommand', () => {
     expect(a.indexOf('--dir')).toBeLessThan(a.indexOf('--bind'));
     const bindIdx = a.indexOf('--bind');
     expect(a.slice(bindIdx, bindIdx + 3)).toEqual(['--bind', '/home/u/proj', SANDBOX_WORKDIR]);
+    // .git read-only over the writable workspace, right after it.
+    expect(a.slice(bindIdx + 3, bindIdx + 6)).toEqual(['--ro-bind-try', join('/home/u/proj', '.git'), `${SANDBOX_WORKDIR}/.git`]);
     // --tmpfs /tmp must come AFTER the --bind: workspaces often live under
     // /tmp (eval temp dirs) and over-mounting it first would hide the source.
     expect(a.indexOf('--bind')).toBeLessThan(a.indexOf('--tmpfs'));
@@ -250,4 +257,59 @@ describe('run_terminal sandbox wiring', () => {
     expect(res.output).toMatch(/host-path-ok/);
     expect(res.metadata).not.toHaveProperty('sandbox');
   }, 30000); // Windows runners: terminal spawn can be slow
+});
+
+describe('docker: .git is read-only', () => {
+  it('mounts the workspace .git read-only right after the workspace', () => {
+    const a = buildDockerCommand('true', '/home/u/proj', 'img', 'n', true).argv;
+    const ws = a.indexOf(`/home/u/proj:${SANDBOX_WORKDIR}`);
+    expect(ws).toBeGreaterThan(0);
+    expect(a.slice(ws + 1, ws + 3)).toEqual(['-v', `${join('/home/u/proj', '.git')}:${SANDBOX_WORKDIR}/.git:ro`]);
+  });
+  it('adds no .git mount when there is none (docker would create the folder)', () => {
+    expect(buildDockerCommand('true', '/home/u/proj', 'img', 'n', false).argv.join(' ')).not.toContain('.git');
+  });
+});
+
+// Audit item 6: commands the agent runs must not inherit the daemon's
+// secrets (boot token, Sunday API token, provider keys).
+describe('environment for agent-run commands', () => {
+  it('treats secret-like names and Sunday\'s own as secret, not look-alikes', () => {
+    for (const n of [
+      'OPENAI_API_KEY', 'openai_api_key', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'NPM_TOKEN', 'GITHUB_PAT',
+      'DB_PASSWORD', 'GOOGLE_APPLICATION_CREDENTIALS', 'SUNDAY_DAEMON_BOOT_TOKEN', 'SUNDAY_API_TOKEN', 'SUNDAY_MCP_SECRET_X',
+    ]) expect(isSecretEnvName(n), n).toBe(true);
+    for (const n of [
+      'PATH', 'Path', 'PATHEXT', 'HOME', 'SSH_AUTH_SOCK', 'JAVA_HOME', 'GOPATH', 'KEYBOARD_LAYOUT', 'SUNDAY_HOME',
+      'DBUS_SESSION_BUS_ADDRESS', 'NODE_OPTIONS', 'HTTPS_PROXY',
+    ]) expect(isSecretEnvName(n), n).toBe(false);
+  });
+
+  it('drops secrets, keeps the rest, and lets through only what the user lists', () => {
+    const env = agentCommandEnv({
+      PATH: '/bin', OPENAI_API_KEY: 'sk', GH_TOKEN: 'gh', NPM_TOKEN: 'npm', SUNDAY_API_TOKEN: 'st',
+      SUNDAY_AGENT_ENV_PASSTHROUGH: 'gh_token, SUNDAY_API_TOKEN',
+    });
+    expect(env).toEqual({ PATH: '/bin', GH_TOKEN: 'gh' });
+  });
+
+  it('a real command started for the agent does not see them', async () => {
+    const keys = ['OPENAI_API_KEY', 'SUNDAY_DAEMON_BOOT_TOKEN', 'GH_TOKEN', 'SUNDAY_AGENT_ENV_PASSTHROUGH', 'SUNDAY_HOME'] as const;
+    const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    Object.assign(process.env, {
+      OPENAI_API_KEY: 'sk-test', SUNDAY_DAEMON_BOOT_TOKEN: 'boot', GH_TOKEN: 'gh-x',
+      SUNDAY_AGENT_ENV_PASSTHROUGH: 'GH_TOKEN', SUNDAY_HOME: '/h',
+    });
+    try {
+      const script = 'const e=process.env;console.log(JSON.stringify({k:e.OPENAI_API_KEY??null,b:e.SUNDAY_DAEMON_BOOT_TOKEN??null,g:e.GH_TOKEN??null,h:e.SUNDAY_HOME??null,p:!!e.PATH}))';
+      const r = await runCommand(process.execPath, ['-e', script], tmpdir(), 15_000, 100_000);
+      expect(r.isError).toBe(false);
+      expect(JSON.parse(r.output)).toEqual({ k: null, b: null, g: 'gh-x', h: '/h', p: true });
+    } finally {
+      for (const k of keys) {
+        if (saved[k] === undefined) delete process.env[k];
+        else process.env[k] = saved[k];
+      }
+    }
+  });
 });

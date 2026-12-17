@@ -59,6 +59,21 @@ describe('S3: per-boot token for sensitive RPCs', () => {
     expect(() => d.requireBootToken({ bootToken: 'secret-token' })).not.toThrow();
   });
 
+  // Audit item 6: the token stamped by the spawning client is read once and
+  // removed, so no command or server the daemon starts later inherits it.
+  it('reads the token from the environment once and removes it', () => {
+    const saved = process.env.SUNDAY_DAEMON_BOOT_TOKEN;
+    process.env.SUNDAY_DAEMON_BOOT_TOKEN = 'env-boot-token';
+    try {
+      const d = new SundayDaemon({});
+      expect(process.env.SUNDAY_DAEMON_BOOT_TOKEN).toBeUndefined();
+      expect(() => d.requireBootToken({ bootToken: 'env-boot-token' })).not.toThrow();
+    } finally {
+      if (saved === undefined) delete process.env.SUNDAY_DAEMON_BOOT_TOKEN;
+      else process.env.SUNDAY_DAEMON_BOOT_TOKEN = saved;
+    }
+  });
+
   it('policy/approve without token is rejected via dispatch', async () => {
     const d = new SundayDaemon({ bootToken: 'secret-token' });
     // registerMcpMethods is wired by cli.ts; here we test the gate directly

@@ -7,6 +7,7 @@ import {
   ghPrReviewTool,
   isValidPrRef,
   parseGitHubRemote,
+  prExecInvocation,
   slugifyBranchName,
   type ExecFn,
   type ExecResult,
@@ -239,5 +240,22 @@ describe('gh_pr_review', () => {
     const res = await createGhPrReviewTool({ exec }).execute({ pr: '42' }, ctx);
     expect(res.isError).toBe(true);
     expect(res.output).toMatch(/gh.*not found/);
+  });
+});
+
+// Audit item 6: git config that runs programs is switched off for the PR
+// tool's git calls, and git never waits for a prompt. The user's own hooks
+// still run (no core.hooksPath override): the commit is one they approved.
+describe('prExecInvocation', () => {
+  it('git gets the safety config and no prompts; the user\'s hooks still run', () => {
+    const { argv, env } = prExecInvocation('git', ['commit', '-m', 'x'], { PATH: '/bin' });
+    expect(argv).toEqual([
+      '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', '-c', 'core.pager=cat', 'commit', '-m', 'x',
+    ]);
+    expect(argv.join(' ')).not.toContain('hooksPath');
+    expect(env).toEqual({ PATH: '/bin', GIT_EDITOR: 'true', GIT_TERMINAL_PROMPT: '0' });
+  });
+  it('other programs (gh) are run as given', () => {
+    expect(prExecInvocation('gh', ['pr', 'create'], { PATH: '/bin' })).toEqual({ argv: ['pr', 'create'], env: { PATH: '/bin' } });
   });
 });
