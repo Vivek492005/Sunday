@@ -100,7 +100,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Run File (Ctrl+Alt+N) for ~22 languages | Beta | 2 | 3 |
 | Colour themes and theme picker | Beta | 1 | 3 |
 | Menus, shortcuts and file commands | Beta | 3 | 3 |
-| JavaScript debugging (js-debug) | Beta | 8 | 3 |
+| Debugging: JavaScript (js-debug) and Python (debugpy) | Beta | 10 | 4 |
 | Tasks and the Problems panel | Beta | 6 | 4 |
 | Search, Replace and the file watcher | Beta | 8 | 5 |
 | VS Code extension | Tested | 8 | 2 |
@@ -144,7 +144,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Agent browser | Experimental | 5 | 3 |
 | Session sync | Experimental | 2 | — |
 | Usage dashboard | Tested | 3 | — |
-| Request budgets | Tested | 3 | 3 |
+| Request budgets | Tested | 4 | 3 |
 | Auto-update | Tested | 2 | 1 |
 | Policy gate | Beta | 4 | — |
 | Prompt-injection firewall | Tested | 4 | — |

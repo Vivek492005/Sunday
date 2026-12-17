@@ -187,9 +187,9 @@
     },
     {
       "id": "debugging",
-      "name": "JavaScript debugging (js-debug)",
+      "name": "Debugging: JavaScript (js-debug) and Python (debugpy)",
       "status": "beta",
-      "summary": "Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Debug Adapter Protocol: gutter breakpoints, continue, pause, step over/into/out (F5, F10, F11, Shift+F11, Shift+F5), call stack, variables from every local scope, WATCH expressions, a Debug Console that evaluates in the paused frame, conditional breakpoints and logpoints (edited in the BREAKPOINTS list, with their own gutter glyphs), and the paused line in the editor, for Node.js programs. Run starts a program without stopping at breakpoints. With the Program box empty it uses .vscode/launch.json (JSONC, ${workspaceFolder}/${file} variables, config picker), else the open .js file.",
+      "summary": "Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Debug Adapter Protocol: gutter breakpoints, continue, pause, step over/into/out (F5, F10, F11, Shift+F11, Shift+F5), call stack, variables from every local scope, WATCH expressions, a Debug Console that evaluates in the paused frame, conditional breakpoints and logpoints (edited in the BREAKPOINTS list, with their own gutter glyphs), and the paused line in the editor, for Node.js programs. Python programs (.py) are debugged through debugpy from the Python on PATH (nothing is downloaded): gutter breakpoints, step over/into/out, Locals, WATCH, the Debug Console, logpoints and conditional breakpoints work the same way. Run starts a program without stopping at breakpoints. With the Program box empty it uses .vscode/launch.json (JSONC, ${workspaceFolder}/${file} variables, config picker), else the open .js or .py file.",
       "packages": [
         "packages/sunday-ide"
       ],
@@ -202,7 +202,9 @@
           "packages/sunday-ide/scripts/fetch-js-debug.test.ts",
           "packages/sunday-ide/src/services/launchConfig.test.ts",
           "packages/sunday-ide/electron/debugManager.phase6.live.test.ts",
-          "packages/sunday-ide/src/services/watchList.test.ts"
+          "packages/sunday-ide/src/services/watchList.test.ts",
+          "packages/sunday-ide/electron/pythonDebug.test.ts",
+          "packages/sunday-ide/electron/debugManager.python.live.test.ts"
         ],
         "checks": [
           "debugger stops at a gutter breakpoint and shows variables",
@@ -214,12 +216,15 @@
           "a WATCH expression is evaluated in the paused frame",
           "the Debug Console evaluates an expression in the paused frame",
           "a logpoint prints its message and does not pause",
-          "a conditional breakpoint pauses only when its condition is true"
+          "a conditional breakpoint pauses only when its condition is true",
+          "Python: debugger stops at a gutter breakpoint and shows the arguments",
+          "Python: Continue runs the program to the end"
         ]
       },
       "gaps": [
-        "Debugging needs Node.js on PATH: js-debug clears ELECTRON_RUN_AS_NODE for the program it starts, so Sunday's own Node can only be used for Run, not Debug.",
-        "Node.js programs only; no Python or browser debugging, no hit-count breakpoints, exception breakpoints or data breakpoints. launch.json supports node launch configurations only (no attach, preLaunchTask or env).",
+        "JavaScript debugging needs Node.js on PATH: js-debug clears ELECTRON_RUN_AS_NODE for the program it starts, so Sunday's own Node can only be used for Run, not Debug.",
+        "Python debugging needs a Python on PATH with debugpy installed (\"python -m pip install debugpy\"); Sunday says so when it is missing. CI machines have no debugpy, so its live test and real-app check run only where debugpy is installed.",
+        "No browser, Go, C/C++, Rust or Java debugging, no hit-count, exception or data breakpoints. launch.json supports node and python launch configurations only (no attach, preLaunchTask or env).",
         "js-debug 1.151.0 is downloaded at build time (pinned, SHA-256 checked, 2.7 MB), so building needs network access to github.com."
       ]
     },
@@ -1159,13 +1164,14 @@
         "tests": [
           "packages/ext-agent/src/budgets/budgetStore.test.ts",
           "packages/ext-agent/src/budgets/turnSpend.test.ts",
-          "packages/ext-agent/src/chatView.test.ts#refuses to send while a budget is paused, and sends again once it is continued"
+          "packages/ext-agent/src/chatView.test.ts#refuses to send while a budget is paused, and sends again once it is continued",
+          "packages/sunday-ide/electron/agentBackend.budget.test.ts"
         ]
       },
       "gaps": [
-        "VS Code extension: requests are counted from the agent's chat events; a request that fails before producing any output is not counted.",
-        "Desktop IDE: each finished turn is charged an estimate made before the turn, not the number of requests it really made, and failed turns are not charged.",
-        "No real-app check: covered by unit tests with a mocked vscode API."
+        "Requests are counted from the agent's chat events, in VS Code and in the IDE; a request that fails before producing any output is not counted.",
+        "Desktop IDE: limits are read from budgets.json in the IDE's settings folder (no settings screen), and the session and day counts are kept in memory, so they start again when the IDE restarts rather than at midnight.",
+        "No real-app check of the counts: VS Code is covered by unit tests with a mocked vscode API; the IDE's real-app agent check runs a turn through this code but does not assert the budget."
       ]
     },
     {

@@ -149,6 +149,12 @@
       "percent": 100,
       "status": "done",
       "detail": "Background tasks + dependsOn, search Match Case/Whole Word/Regex, Replace in files, save-over-newer-file prompt. Audit High items 3, 4, 5, 6, 8 fixed (d0ec1154, e26eb78c, f99c344b, 354b8759). Packaged-app smoke gate launches every installer in CI and sends an agent message before release (f95e3a18). Notes: docs/releases/2.6.0.md."
+    },
+    {
+      "name": "Sunday IDE 2.7.0 — Python debugging, audit items 2 and 7, wiring gaps, real budgets",
+      "percent": 90,
+      "status": "in-progress",
+      "detail": "Python debugging through the user's own debugpy (live tests 4/4, real-app checks 2). Audit High items 2 (IDE window: sandbox, navigation lock, sender check; ca9988ea) and 7 (agent browser checks every request; 7cce0ad5). Wiring gaps a-g and i fixed (7d466816, c48336b8, 7b65e74f, f6dac6b2), h deferred. IDE budgets charge real requests; stop() no longer kills a daemon that accepted shutdown, nor waits 2 s after a kill. Release pending."
     }
   ],
   "project": "Sunday IDE",
@@ -221,13 +227,18 @@
     },
     {
       "id": "ide-budget-estimate",
-      "status": "open",
-      "detail": "Found 2026-12-17. The desktop IDE charges each finished turn an estimate made before the turn (agentBackend.ts recordTurn with estimate.min/max), not the requests it really made, and failed turns are not charged. The VS Code extension now counts real requests from chat events (TurnSpendFeed); the IDE should use the same counting."
+      "status": "done",
+      "detail": "DONE 2026-12-17: the IDE counts real model requests with the shared TurnSpendFeed (ext-agent/src/budgets/turnSpend.ts), charges failed turns, cancels a turn at a hard limit and resets the task scope per turn; a timed-out turn is cancelled in the daemon. Tests: sunday-ide/electron/agentBackend.budget.test.ts (4), 4 mutations caught. Left: limits come only from budgets.json, and session/day counts reset on IDE restart, not at midnight."
     },
     {
       "id": "debug-live-noDebug-load-timeout",
       "status": "note",
       "detail": "2026-12-17: in one full-suite run, debugManager.live.test.ts \"noDebug keeps the last line of output, run after run\" timed out with no debugger events in 20 s while 61 vitest workers ran. Not reproduced in 3 isolated runs (7/7) and 2 full IDE-package runs (672/672). The 20 s timer also covers js-debug and Node start-up; watch for it in CI."
+    },
+    {
+      "id": "process-exit-signal",
+      "status": "done",
+      "detail": "DONE 2026-12-17: found from a sidecar restart test that timed out locally. A killed child keeps exitCode null (Node sets signalCode), so SidecarManager.stop(), DaemonConnector.dispose() and BrowserdManager.stop() always waited 2 s after a kill; the extension also killed the daemon right after it accepted sunday/shutdown, which could cut its last session save. Now: wait on the exit event (ext-agent/src/processExit.ts), and give an accepting daemon time to exit by itself. Tests: processExit.test.ts (3), 2 sidecar tests, browser-manager stop timing; 4 mutations caught. DaemonConnector tests are skipped on Windows (run in CI on Linux/macOS)."
     }
   ]
 }
