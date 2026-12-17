@@ -81,4 +81,5 @@ to start. Every check here is meant to stop that from happening again.
 - Statuses in `docs/features.json` move only with evidence. Nothing is
   "Stable" until live-model eval runs are published.
 - Anything the release could not verify (macOS or Linux by hand, a real
-  model, code signing) stays listed in the release notes.
+  model, code signing) stays listed in the release notes. Signing options
+  and their costs: [CODE_SIGNING_OPTIONS.md](CODE_SIGNING_OPTIONS.md).

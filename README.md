@@ -115,15 +115,15 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Agent modes | Tested | 4 | 2 |
 | Coding streaks | Beta | 4 | 3 |
 | Best-of-N attempts | Tested | 3 | — |
-| One-prompt swarm | Tested | 2 | — |
+| One-prompt swarm | Tested | 2 | 2 |
 | Scheduled tasks | Tested | 2 | — |
 | Cloud async tasks | Tested | 4 | — |
 | Mission Control | Tested | 2 | 2 |
-| Proactive mode | Tested | 3 | — |
+| Proactive mode | Tested | 3 | 1 |
 | AGENTS.md support | Tested | 4 | — |
 | Style inference | Tested | 2 | 1 |
-| Second Brain memory | Tested | 4 | — |
-| Self-improving agent (learned rules) | Tested | 3 | — |
+| Second Brain memory | Tested | 4 | 3 |
+| Self-improving agent (learned rules) | Tested | 3 | 2 |
 | Ghost-text autocomplete | Tested | 4 | — |
 | Inline edit (Ctrl+I) | Tested | 1 | — |
 | Code actions | Tested | 1 | — |
@@ -137,7 +137,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Repo onboarding wizard | Tested | 2 | — |
 | PR automation | Tested | 1 | — |
 | Terminal integration | Beta | 3 | 1 |
-| Terminal command generation | Tested | 2 | — |
+| Terminal command generation | Tested | 2 | 1 |
 | Git integration | Beta | 3 | — |
 | MCP support | Tested | 6 | 1 |
 | Skills | Tested | 3 | — |

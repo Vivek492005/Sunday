@@ -113,6 +113,42 @@
    "percent": 100,
    "status": "done",
    "detail": "Dec 12 audit (docs/internal/AUDIT_2026-12.md): 2 Critical + High security fixes (agent .git/config code-exec, MS nOAuth admin takeover, Google token substitution, dangling-symlink escape, quota/paid-model bypass, vulnerable deps); Sunday Auto live free-first model catalog + auto-route; React 19, Electron 45, Monaco 0.58, zod 4, vite 8; landing redesign live; read-then-edit fixed; E2E feature check. Release pending."
+  },
+  {
+   "name": "Sunday IDE 2.2.0 — macOS + Linux installers, agent depth (tag v2.2.0)",
+   "percent": 100,
+   "status": "done",
+   "detail": "First Windows/macOS/Linux release of the Electron IDE from one CI commit. Automatic checkpoints, Second Brain memory, learned rules, swarm board, proactive mode (opt-in), terminal command generation fix. Honest eval tasks (E1), reproducible publish + held-out tasks (E8), feature inventory (docs/features.json) enforced in CI. Notes: docs/releases/2.2.0.md. Later found: the Windows agent panel answered \"daemon exited\" (fixed in 2.4.0)."
+  },
+  {
+   "name": "Sunday IDE 2.3.0 — VS Code backend, fork removed (tag v2.3.0)",
+   "percent": 100,
+   "status": "done",
+   "detail": "Phases 1–4: built-in TypeScript and Python language servers, js-debug debugger, tasks.json + problem matchers, bundled ripgrep and @parcel/watcher. vscode/ fork removed (ADR-007, commit b73a77af). Notes: docs/releases/2.3.0.md. Windows agent still dead in this release (see 2.4.0)."
+  },
+  {
+   "name": "Sunday IDE 2.4.0 — Windows agent fixed, Phase 5–6 (tag v2.4.0)",
+   "percent": 100,
+   "status": "done",
+   "detail": "Daemon runs as plain Node (ELECTRON_RUN_AS_NODE), so the Windows agent panel works again; agent works in the open folder. Rename, references, quick fixes, signature help, formatting, debugger extras, VS Code-style menus, seven themes, streak panel. Notes: docs/releases/2.4.0.md."
+  },
+  {
+   "name": "Sunday IDE 2.5.0 — languages (tag v2.5.0)",
+   "percent": 100,
+   "status": "done",
+   "detail": "Run File (Ctrl+Alt+N) for about 20 languages; HTML/CSS/SCSS/JSON servers bundled (vscode-langservers-extracted 4.10.0); language servers on PATH detected for C/C++, Java, Go, Rust and others. Notes: docs/releases/2.5.0.md."
+  },
+  {
+   "name": "Sunday IDE 2.5.1 — UI cleanup (tag v2.5.1)",
+   "percent": 100,
+   "status": "done",
+   "detail": "Ops tab labels, welcome repeats, status bar items; Run Without Debugging lost the last output of short programs on macOS (race fixed). Notes: docs/releases/2.5.1.md."
+  },
+  {
+   "name": "Sunday IDE 2.6.0 — tasks, search, audit fixes, smoke gate (tag v2.6.0)",
+   "percent": 100,
+   "status": "done",
+   "detail": "Background tasks + dependsOn, search Match Case/Whole Word/Regex, Replace in files, save-over-newer-file prompt. Audit High items 3, 4, 5, 6, 8 fixed (d0ec1154, e26eb78c, f99c344b, 354b8759). Packaged-app smoke gate launches every installer in CI and sends an agent message before release (f95e3a18). Notes: docs/releases/2.6.0.md."
   }
  ],
  "project": "Sunday IDE",
@@ -121,7 +157,7 @@
   "green": 1,
   "total": 11
  },
- "updated": "2026-11-25T14:06:00+00:00",
+ "updated": "2026-12-17T09:12:33+00:00",
  "open_items": [
   {
    "id": "M8-recording",
@@ -155,8 +191,8 @@
   },
   {
    "id": "eval-quota-fairness-flake",
-   "status": "note",
-   "detail": "NOTE from the 2026-11-25 LONG HARD TEST: eval task parallel-quota-fairness (30ms-window contention vs the real gateway MultiAgentScheduler) failed once as 30/31 under full-suite CPU load (unit-b starved) and passed 9/9 in isolation immediately after (eval suite 52/52). Timing-sensitive, not related to the M8/F12 changes (no shell commands involved). Re-run in isolation if it ever goes red in CI."
+   "status": "done",
+   "detail": "DONE 2026-12-17: root cause found. The task recorded grant order in .then callbacks; when wall-clock time moved during the enqueue loop (CPU load, GC), one acquire() could grant its own request and later waiters in a single pump, and its .then ran after theirs, so the recorded order differed from the real grant order (\"unit-b starved\" with a correct scheduler). A 20,000-run fuzz of the real MultiAgentScheduler with grants recorded at the moment they happen never broke round-robin. Fix: the task drives the scheduler with a virtual clock (time stands still while the 12 requests queue, then moves one 30 ms window per step), so the order is the same every run (80/80 idle and under full CPU load). Mutation: removing round-robin from the built scheduler fails the task 5/5. Not reproduced: the original flake did not recur on this machine with the old task (60/60 under load)."
   },
   {
    "id": "openrouter-free-models",

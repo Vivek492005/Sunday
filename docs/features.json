@@ -574,7 +574,11 @@
           "packages/ext-agent/src/swarmWebview.test.ts",
           "packages/ext-agent/src/swarmFeed.test.ts"
         ]
-      }
+      },
+      "gaps": [
+        "Only in the VS Code extension; the desktop IDE shows the same runs in Mission Control instead.",
+        "Not run end to end with a live model (no API key on the test machine); each side is tested with a stubbed model."
+      ]
     },
     {
       "id": "scheduled-tasks",
@@ -651,7 +655,10 @@
           "packages/sundayd/src/proactive.test.ts",
           "packages/sundayd/src/proactive-methods.test.ts"
         ]
-      }
+      },
+      "gaps": [
+        "Only in the VS Code extension; the desktop IDE does not run it."
+      ]
     },
     {
       "id": "agents-md",
@@ -713,7 +720,12 @@
           "packages/sunday-ide/electron/memoryService.test.ts",
           "packages/sundayd/src/auto-memory.test.ts"
         ]
-      }
+      },
+      "gaps": [
+        "Search is keyword overlap, not semantic: there are no embeddings, so a note phrased differently from the question is not found.",
+        "Saving uses wording patterns over your own messages, so a decision phrased in an unusual way is not saved.",
+        "Not run end to end with a live model (no API key on the test machine); each side is tested with a stubbed model."
+      ]
     },
     {
       "id": "self-improving-rules",
@@ -730,7 +742,11 @@
           "packages/ext-agent/src/rulesView.test.ts",
           "packages/sundayd/src/learned-rules.test.ts"
         ]
-      }
+      },
+      "gaps": [
+        "Corrections are recognised by wording patterns, not by a model, so a correction phrased in an unusual way is not learned.",
+        "Not run end to end with a live model (no API key on the test machine); each side is tested with a stubbed model."
+      ]
     },
     {
       "id": "ghost-text-autocomplete",
@@ -977,7 +993,10 @@
           "packages/tools/src/gen-command.test.ts",
           "packages/sundayd/src/loop-gen-command.test.ts"
         ]
-      }
+      },
+      "gaps": [
+        "Not run end to end with a live model (no API key on the test machine); each side is tested with a stubbed model."
+      ]
     },
     {
       "id": "git-integration",

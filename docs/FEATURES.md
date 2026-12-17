@@ -269,6 +269,9 @@ A Kanban board (Queued, Running, Review, Merged, Failed) that follows real orche
 
 - **Package:** `packages/ext-agent`, `packages/orchestrator`
 - **Tests:** [swarmWebview.test.ts](../packages/ext-agent/src/swarmWebview.test.ts), [swarmFeed.test.ts](../packages/ext-agent/src/swarmFeed.test.ts)
+- **Gaps:**
+  - Only in the VS Code extension; the desktop IDE shows the same runs in Mission Control instead.
+  - Not run end to end with a live model (no API key on the test machine); each side is tested with a stubbed model.
 
 ### Scheduled tasks
 
@@ -301,6 +304,8 @@ Opt-in (sunday.proactive.enabled). Checks .ts/.js files on save and shows the pr
 
 - **Package:** `packages/ext-agent`, `packages/sundayd`
 - **Tests:** [proactiveMode.test.ts](../packages/ext-agent/src/proactiveMode.test.ts), [proactive.test.ts](../packages/sundayd/src/proactive.test.ts), [proactive-methods.test.ts](../packages/sundayd/src/proactive-methods.test.ts)
+- **Gaps:**
+  - Only in the VS Code extension; the desktop IDE does not run it.
 
 ### AGENTS.md support
 
@@ -325,6 +330,10 @@ Decisions, preferences and bug-fix notes in your own chat messages are saved to 
 
 - **Package:** `packages/skills`, `packages/ext-agent`, `packages/sunday-ide`, `packages/sundayd`
 - **Tests:** [second-brain.test.ts](../packages/skills/src/second-brain.test.ts), [memoryPanel.test.ts](../packages/ext-agent/src/memoryPanel.test.ts), [memoryService.test.ts](../packages/sunday-ide/electron/memoryService.test.ts), [auto-memory.test.ts](../packages/sundayd/src/auto-memory.test.ts)
+- **Gaps:**
+  - Search is keyword overlap, not semantic: there are no embeddings, so a note phrased differently from the question is not found.
+  - Saving uses wording patterns over your own messages, so a decision phrased in an unusual way is not saved.
+  - Not run end to end with a live model (no API key on the test machine); each side is tested with a stubbed model.
 
 ### Self-improving agent (learned rules)
 
@@ -332,6 +341,9 @@ When you correct the agent ("no, use pnpm instead"), the rule is saved to ~/.sun
 
 - **Package:** `packages/sundayd`, `packages/ext-agent`
 - **Tests:** [rule-extractor.test.ts](../packages/sundayd/src/rule-extractor.test.ts), [rulesView.test.ts](../packages/ext-agent/src/rulesView.test.ts), [learned-rules.test.ts](../packages/sundayd/src/learned-rules.test.ts)
+- **Gaps:**
+  - Corrections are recognised by wording patterns, not by a model, so a correction phrased in an unusual way is not learned.
+  - Not run end to end with a live model (no API key on the test machine); each side is tested with a stubbed model.
 
 ### Ghost-text autocomplete
 
@@ -418,6 +430,8 @@ The agent turns a plain-language request into one shell command, using the curre
 
 - **Package:** `packages/tools`, `packages/sundayd`
 - **Tests:** [gen-command.test.ts](../packages/tools/src/gen-command.test.ts), [loop-gen-command.test.ts](../packages/sundayd/src/loop-gen-command.test.ts)
+- **Gaps:**
+  - Not run end to end with a live model (no API key on the test machine); each side is tested with a stubbed model.
 
 ### MCP support
 
