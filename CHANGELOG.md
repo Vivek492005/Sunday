@@ -11,6 +11,7 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 ## Unreleased
 
 ### Added
+- **Release gate:** before any installer reaches a release, CI now starts it on Windows, macOS and Linux, opens a folder, checks it stays one window, and has the agent answer a message through the real daemon. v2.2.0 and v2.3.0 shipped with the Windows agent unable to start because only the installer file was checked. A version check also fails the build when the release notes, changelog or website name a different version ([docs/maintainers/RELEASING.md](docs/maintainers/RELEASING.md)).
 - **Background tasks:** a task with `"isBackground": true` (a watcher or dev server) keeps running. With a background problem matcher, such as the new built-in `$tsc-watch`, each round of work replaces the last round's problems, and the Tasks panel shows **Watching** between rounds.
 - **dependsOn:** a task can run other tasks first, all at once (the default) or one after another (`"dependsOrder": "sequence"`). A task with only `dependsOn` and no command is allowed. A failing dependency stops the tasks that need it; a missing label or a loop is reported instead of running anything. A watcher counts as ready after its first round, keeps running afterwards, and is reused the next time.
 - Task output no longer shows colour or screen-clearing codes (`tsc --watch` printed them).

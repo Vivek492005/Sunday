@@ -3,6 +3,9 @@
 # Builds packages/sunday-ide with electron-builder on Windows, macOS and Linux.
 #
 #   workflow_dispatch  -> build all three, upload as workflow artifacts only
+#
+# Every build launches its packaged app and runs one agent turn before its
+# installer is uploaded (the smoke step). A failure there stops the release.
 #   push tag v*        -> also create a DRAFT GitHub release with every installer
 #
 # The release stays a draft until a maintainer checks the assets and publishes
@@ -37,6 +40,9 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME does not match packages/sunday-ide version $app"
             exit 1
           fi
+      - name: Check every page names this version
+        # Release notes, CHANGELOG, and the website's source and built pages.
+        run: node scripts/check-release.mjs
       - name: Create draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -62,14 +68,17 @@ jobs:
           - os: windows-latest
             target: --win
             files: dist-installer/Sunday-Setup.exe
+            app: dist-installer/win-unpacked/Sunday.exe
           - os: macos-latest
             target: --mac
             files: dist-installer/Sunday-mac.dmg
+            app: dist-installer/mac-arm64/Sunday.app/Contents/MacOS/Sunday
           - os: ubuntu-latest
             target: --linux
             files: |
               dist-installer/Sunday-linux.tar.gz
               dist-installer/Sunday-linux.AppImage
+            app: dist-installer/linux-unpacked/sunday
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -121,6 +130,35 @@ jobs:
             [ -s "$f" ] || { echo "::error::$f missing or empty"; exit 1; }
             echo "ok $f ($(( $(wc -c < "$f") / 1048576 )) MB)"
           done
+
+      - name: Smoke-test the packaged app (release gate)
+        # Starts the packaged app the way a user would, opens a folder, checks
+        # it stays one window, and sends the agent a message through the real
+        # daemon to a scripted local model gateway (no keys; nothing leaves the
+        # runner). The agent must call the model, run write_file and answer.
+        # v2.2.0 and v2.3.0 shipped with the Windows agent dead because this
+        # job only checked that the installer file existed.
+        timeout-minutes: 10
+        env:
+          SUNDAY_FC_SHOTS: ${{ runner.temp }}/smoke-shots
+          SUNDAY_FC_UI_SHOTS: ${{ runner.temp }}/smoke-shots
+        run: |
+          mkdir -p "$SUNDAY_FC_SHOTS"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            # Ubuntu 24.04 blocks the user namespaces Chromium's sandbox uses.
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            xvfb-run -a node scripts/feature-check.mjs --smoke --packaged "${{ matrix.app }}"
+          else
+            node scripts/feature-check.mjs --smoke --packaged "${{ matrix.app }}"
+          fi
+
+      - name: Upload smoke-test screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-shots-${{ runner.os }}
+          path: ${{ runner.temp }}/smoke-shots
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:

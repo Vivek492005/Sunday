@@ -4,6 +4,8 @@
 > were measured on the VS Code fork, which was removed from `main` in December
 > 2026. Gate 11 no longer applies: the IDE now bundles VS Code components as
 > pinned dependencies instead of carrying a fork.
+>
+> For current desktop releases, follow [RELEASING.md](RELEASING.md).
 
 Brutally honest mapping. **Green means verified with evidence in this
 repo; anything else says exactly what's missing and what flips it.**

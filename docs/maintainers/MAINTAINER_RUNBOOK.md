@@ -16,15 +16,8 @@ maintainer disappears.
 
 ## Cutting a release
 
-1. Ensure `main` is green on all 3 CI platforms.
-2. Bump versions: `packages/*/package.json` + root.
-3. Update `CHANGELOG.md` with the release section.
-4. Commit: `chore: release vX.Y.Z`.
-5. Tag: `git tag vX.Y.Z` (must equal `packages/sunday-ide/package.json` version).
-6. Push the tag — `sunday-ide-release.yml` builds Windows/macOS/Linux installers into a **draft** release, and `windows-package.yml` adds the agent VSIX.
-7. Check every file in the draft (sizes, `SHA256SUMS-desktop.txt`), then publish it.
-8. Confirm the website and README download links (`/releases/latest/download/...`) resolve.
-9. Update `docs/maintainers/RELEASE_GATES.md` evidence.
+Follow [RELEASING.md](RELEASING.md): the checklist from "CI green" to "live",
+including the packaged-app smoke gate and `node scripts/check-release.mjs`.
 
 ## CI configuration
 
