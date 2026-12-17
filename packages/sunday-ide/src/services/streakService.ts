@@ -8,6 +8,10 @@
  * exact shape into electron/preload.ts as the bridge's return type.
  */
 
+import type { ProgressOut } from '../../electron/preload';
+
+export type { ProgressOut };
+
 export interface StreakInfoOut {
   current: number;
   longest: number;
@@ -47,6 +51,7 @@ interface StreakBridge {
   activity(days: number): Promise<ActivityDayOut[]>;
   startVacation(days: number): Promise<{ until: string | null; error?: string }>;
   markRiskShown(): Promise<void>;
+  progress(): Promise<ProgressOut>;
 }
 
 function streakBridge(): StreakBridge {
@@ -71,6 +76,9 @@ export const streakService = {
 
   /** Record that today's at-risk reminder was shown. */
   markRiskShown: (): Promise<void> => streakBridge().markRiskShown(),
+
+  /** Today's quests, XP and badges, from the same activity as the streak. */
+  progress: (): Promise<ProgressOut> => streakBridge().progress(),
 
   /**
    * Report an editor edit so the main-process EditActivityTracker can accrue

@@ -1,20 +1,49 @@
 /**
  * StreakPanel — opened from the 🔥 status-bar pill (or the command palette).
  *
- * Shows the real streak state from the main process (ext-agent engine):
- * current and longest streak, freezes, the next request-bonus milestone, a
- * 12-week activity heatmap, and vacation mode (14 days a year). Nothing here
- * is invented: every number comes from ~/.sunday/engagement.
+ * Three tabs over the real engagement state from the main process
+ * (ext-agent engine): Streak (current and longest streak, freezes, the next
+ * request-bonus milestone, a 12-week heatmap, vacation mode), Quests (the
+ * day's three quests and XP) and Badges. Nothing here is invented: every
+ * number comes from ~/.sunday/engagement.
  *
  * Design rule from the engagement plan: reward shipped work, not app opens.
  * The heatmap weighs commits, merged PRs and agent tasks over editing time,
  * and test runs light a cell without counting as a streak day.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { streakService, type ActivityDayOut, type StreakInfoOut } from '../../services/streakService';
+import { streakService, type ActivityDayOut, type ProgressOut, type StreakInfoOut } from '../../services/streakService';
 import './streak.css';
 
+/** Open the panel; `detail.tab` may pick 'quests' or 'badges'. */
 export const SHOW_STREAK_PANEL_EVENT = 'sunday:show-streak-panel';
+
+type Tab = 'streak' | 'quests' | 'badges';
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: 'streak', label: 'Streak' },
+  { id: 'quests', label: 'Quests' },
+  { id: 'badges', label: 'Badges' },
+];
+
+const METRIC_LABEL: Record<string, [string, string]> = {
+  commits: ['commit', 'commits'],
+  aiTasks: ['agent task', 'agent tasks'],
+  testsRun: ['passing test run', 'passing test runs'],
+};
+
+function questProgressText(q: ProgressOut['quests'][number]): string {
+  return q.progress
+    .map((p) => {
+      const [one, many] = METRIC_LABEL[p.metric] ?? [p.metric, p.metric];
+      return `${p.have}/${p.need} ${p.need === 1 ? one : many}`;
+    })
+    .join(' · ');
+}
+
+function questFraction(q: ProgressOut['quests'][number]): number {
+  const total = q.progress.reduce((n, p) => n + p.need, 0);
+  return total ? q.progress.reduce((n, p) => n + Math.min(p.have, p.need), 0) / total : 0;
+}
 
 const WEEKS = 12;
 const VACATION_CHOICES = [1, 3, 7];
@@ -41,6 +70,8 @@ function describeDay(a: ActivityDayOut): string {
 
 export function StreakPanel() {
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>('streak');
+  const [progress, setProgress] = useState<ProgressOut | null>(null);
   const [info, setInfo] = useState<StreakInfoOut | null>(null);
   const [days, setDays] = useState<ActivityDayOut[]>([]);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -54,10 +85,17 @@ export function StreakPanel() {
     } catch {
       setInfo(null);
     }
+    try {
+      setProgress(await streakService.progress());
+    } catch {
+      setProgress(null);
+    }
   }, []);
 
   useEffect(() => {
-    const onShow = () => {
+    const onShow = (e: Event) => {
+      const want = (e as CustomEvent<{ tab?: Tab } | undefined>).detail?.tab;
+      setTab(want && TABS.some((t) => t.id === want) ? want : 'streak');
       setMessage(null);
       setOpen(true);
       void load();
@@ -117,16 +155,34 @@ export function StreakPanel() {
       <div
         className="sunday-modal sunday-streak-panel"
         role="dialog"
-        aria-label="Coding streak"
+        aria-label="Progress"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sunday-modal-header">
-          <div className="title">CODING STREAK</div>
+          <div className="title">PROGRESS</div>
           <button className="sunday-icon-btn" aria-label="Close" onClick={() => setOpen(false)}>
             ✕
           </button>
         </div>
-        {!info ? (
+        <div className="sunday-progress-tabs" role="tablist">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              className={`sunday-progress-tab${tab === t.id ? ' active' : ''}`}
+              data-progress-tab={t.id}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {tab === 'quests' ? (
+          <QuestsView progress={progress} />
+        ) : tab === 'badges' ? (
+          <BadgesView progress={progress} />
+        ) : !info ? (
           <div className="sunday-streak-body">Streak data is not available.</div>
         ) : (
           <div className="sunday-streak-body">
@@ -213,6 +269,88 @@ export function StreakPanel() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const LEVEL_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
+
+function QuestsView({ progress }: { progress: ProgressOut | null }) {
+  if (!progress) return <div className="sunday-streak-body">Quests are not available.</div>;
+  return (
+    <div className="sunday-streak-body">
+      <div className="sunday-streak-stats two">
+        <div className="stat">
+          <div className="label">XP today</div>
+          <div className="value" data-xp-today={progress.xpToday}>{progress.xpToday}</div>
+        </div>
+        <div className="stat">
+          <div className="label">Total XP</div>
+          <div className="value" data-xp-total={progress.xpTotal}>{progress.xpTotal}</div>
+        </div>
+      </div>
+      <div className="sunday-quests" aria-label="Today's quests">
+        {progress.quests.map((q) => (
+          <div key={q.id} className={`sunday-quest${q.done ? ' done' : ''}`} data-quest={q.id} data-done={q.done}>
+            <span className="mark" aria-hidden="true">{q.done ? '✓' : ''}</span>
+            <div className="main">
+              <div className="title">
+                {q.title} <span className="level">{LEVEL_LABEL[q.level]}</span>
+              </div>
+              <div className="bar" aria-hidden="true">
+                <span style={{ width: `${Math.round(questFraction(q) * 100)}%` }} />
+              </div>
+              <div className="sub">{q.done ? 'Done' : questProgressText(q)}</div>
+            </div>
+            <span className="xp">+{q.xp} XP</span>
+          </div>
+        ))}
+      </div>
+      <div className="sunday-progress-note">
+        New quests each day. XP comes from shipped work: commits, finished agent tasks and passing test tasks
+        (each up to a daily limit), plus 25 for a streak day. Opening Sunday earns nothing.
+      </div>
+    </div>
+  );
+}
+
+function BadgesView({ progress }: { progress: ProgressOut | null }) {
+  if (!progress) return <div className="sunday-streak-body">Badges are not available.</div>;
+  const earned = progress.achievements.filter((a) => a.earnedOn).length;
+  const groups: Array<{ tier: 'starter' | 'rare'; label: string }> = [
+    { tier: 'starter', label: 'Starter' },
+    { tier: 'rare', label: 'Rare' },
+  ];
+  return (
+    <div className="sunday-streak-body">
+      <div className="sunday-streak-sub" data-badges-earned={earned}>
+        {earned} of {progress.achievements.length} earned
+      </div>
+      {groups.map((g) => (
+        <div key={g.tier} className="sunday-badge-group">
+          <div className="label">{g.label}</div>
+          <div className="sunday-badges">
+            {progress.achievements
+              .filter((a) => a.tier === g.tier)
+              .map((a) => (
+                <div
+                  key={a.id}
+                  className={`sunday-badge${a.earnedOn ? ' earned' : ''}`}
+                  data-badge={a.id}
+                  data-earned={!!a.earnedOn}
+                >
+                  <span className="mark" aria-hidden="true">{a.earnedOn ? '★' : '☆'}</span>
+                  <div className="main">
+                    <div className="title">{a.title}</div>
+                    <div className="sub">
+                      {a.description} · {a.earnedOn ? `earned ${prettyDay(a.earnedOn)}` : `${a.have}/${a.need}`}
+                    </div>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

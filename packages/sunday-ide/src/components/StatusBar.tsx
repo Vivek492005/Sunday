@@ -11,6 +11,7 @@ import { runAction } from '../services/workbench';
 import { UpdatePill } from './Update/UpdateDialog';
 import { StreakPill, useStreakInfo } from './Streak/StreakPill';
 import { StreakReminder } from './Streak/StreakReminder';
+import { ProgressNotice } from './Streak/ProgressNotice';
 import { useSetting } from '../services/useSetting';
 import { LSP_STATUS_EVENT, lspStatusFor } from '../services/lspService';
 import { languageLabel, lspStatusView, missingServerNotice } from '../services/lspStatusText';
@@ -52,7 +53,10 @@ export function StatusBar() {
       )}
       <div className="sb-right">
         {showStreak !== false && <StreakPill info={streakInfo} />}
-        <StreakReminder info={streakInfo} />
+        <div className="sunday-toast-stack">
+          <ProgressNotice />
+          <StreakReminder info={streakInfo} />
+        </div>
         <UpdatePill />
         {activeFile && (
           <button

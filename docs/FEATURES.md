@@ -149,15 +149,17 @@ The Sunday Agent panel sends each message to the local daemon (sundayd), which c
 
 ### Coding streaks
 
-A day counts when you commit, finish an agent task or edit for 30+ minutes (opening the app does not). The status-bar flame opens a panel with the streak, freezes (one per 7 days, up to 3), the next bonus, a 12-week activity heatmap and 1/3/7-day vacations (14 days a year). One quiet reminder in the evening when today would break the streak; both the flame and the reminder can be turned off in Settings > Personal. Signed-in quota requests send the streak length for the 7/14/30-day bonus.
+A day counts when you commit, finish an agent task or edit for 30+ minutes (opening the app does not). The status-bar flame opens a Progress panel. Streak tab: the streak, freezes (one per 7 days, up to 3), the next bonus, a 12-week activity heatmap and 1/3/7-day vacations (14 days a year). Quests tab: three daily quests (easy, medium, hard) for commits, agent tasks and passing test tasks, and XP from the same work with a daily limit per kind. Badges tab: four starter and six rare badges. A notice for a finished quest or a new badge shows only after the agent was used that session, and can be turned off. One quiet reminder in the evening when today would break the streak; the flame, the reminder and the notices can each be turned off in Settings > Personal. Signed-in quota requests send the streak length for the 7/14/30-day bonus.
 
 - **Package:** `packages/ext-agent`, `packages/sunday-ide`, `packages/hosted-gateway`
-- **Tests:** [streak.test.ts](../packages/ext-agent/src/engagement/streak.test.ts), [streakService.test.ts](../packages/sunday-ide/electron/streakService.test.ts), [reminderRules.test.ts](../packages/sunday-ide/src/components/Streak/reminderRules.test.ts), [accountManager.test.ts](../packages/sunday-ide/electron/accountManager.test.ts)
+- **Tests:** [streak.test.ts](../packages/ext-agent/src/engagement/streak.test.ts), [streakService.test.ts](../packages/sunday-ide/electron/streakService.test.ts), [reminderRules.test.ts](../packages/sunday-ide/src/components/Streak/reminderRules.test.ts), [accountManager.test.ts](../packages/sunday-ide/electron/accountManager.test.ts), [progress.test.ts](../packages/ext-agent/src/engagement/progress.test.ts), [progressRules.test.ts](../packages/sunday-ide/src/components/Streak/progressRules.test.ts)
 - **IDE feature-check:** "the streak flame opens the streak panel and the heatmap shows the commit made today", "a 1-day vacation is saved and uses one vacation day", "Esc closes the streak panel"
 - **Gaps:**
   - The gateway trusts the streak length the client reports (v1); the bonus is capped at +500 requests a day.
   - The evening reminder is unit-tested; it was not seen in a real-app run (it needs an evening and a streak of several days).
-  - Ranks, quests, achievements, leagues and XP from the engagement plan are not built.
+  - XP counts activity, not quality: an agent task is any finished agent turn, and a test run is any passing test task. Proficiency ranks need quality signals (tests passing first try, agent changes kept) that Sunday does not record yet, so ranks are not built.
+  - Weekly leagues and squad goals need a server shared between users and are not built.
+  - Quests and badges are in the desktop IDE only; the VS Code extension shows the streak.
 
 ### Terminal integration
 

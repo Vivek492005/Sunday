@@ -366,6 +366,7 @@ import {
   startStreakVacation,
   markStreakRiskShown,
   currentStreakDays,
+  streakProgress,
 } from './streakService.js';
 import {
   listMemories,
@@ -388,6 +389,7 @@ ipc.handle('sunday:streak:vacation', async (_e, days: unknown) => startStreakVac
 ipc.handle('sunday:streak:risk-shown', async () => {
   markStreakRiskShown();
 });
+ipc.handle('sunday:streak:progress', async () => streakProgress());
 
 // ---------------------------------------------------------------- mission control
 // Kanban over the daemon's REAL orchestrate/* RPCs (electron/missionService.ts).
@@ -1265,6 +1267,8 @@ export interface SundaySettings {
   showStreak?: boolean;
   /** One "streak at risk" reminder a day. */
   streakReminders?: boolean;
+  /** A notice when a daily quest is done or a badge is earned (after agent use). */
+  progressNotices?: boolean;
 }
 
 export const DEFAULT_SETTINGS: SundaySettings = {

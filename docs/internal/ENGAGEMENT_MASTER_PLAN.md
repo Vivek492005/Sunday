@@ -1,6 +1,6 @@
 # 🎮 Sunday Engagement Master Plan
 
-**Version:** 3.0 | **Date:** 2026-10-08 | **Status:** Streaks implementing
+**Version:** 3.0 | **Date:** 2026-10-08 | **Status:** E.1 and E.2 built; E.3 rare badges built, ranks waiting on quality signals (2026-12-17)
 **Research:** Duolingo, LeetCode, GitHub, Codewars, Habitica
 
 ---
@@ -44,7 +44,7 @@ Engagement **kabhi** normal VS Code workflow me interfere nahi karega.
 
 ## Mechanic 1: 🔥 Coding Streaks [+ Bonus Rate Limits]
 
-**Status:** 🟡 Implementing (worker active)
+**Status:** ✅ Built (IDE: streak panel, freezes, vacations, evening reminder, gateway bonus)
 
 ### Streak Day kaise milega?
 | Action | Minimum |
@@ -87,7 +87,7 @@ Engagement **kabhi** normal VS Code workflow me interfere nahi karega.
 
 ## Mechanic 2: 📊 Activity Heatmap
 
-**Status:** ⬜ Planned (streaks ke baad)
+**Status:** ✅ Built (12-week heatmap in the streak panel)
 
 GitHub ke green squares jaisa, IDE ke andar:
 - Daily intensity: commits (3x) + lines changed (1x) + tests (2x) + AI tasks (2x)
@@ -100,7 +100,7 @@ GitHub ke green squares jaisa, IDE ke andar:
 
 ## Mechanic 3: 🏅 Proficiency Ranks
 
-**Status:** ⬜ Planned
+**Status:** ⏸ Waiting: needs quality signals Sunday does not record yet (tests passing first try, agent changes kept)
 
 Codewars style (8 kyu → 8 dan), hamare ranks:
 ```
@@ -118,7 +118,7 @@ Novice → Apprentice → Coder → Developer → Craftsman → Expert → Maste
 
 ## Mechanic 4: ⚔️ Daily Quests
 
-**Status:** ⬜ Planned
+**Status:** ✅ Built (fixed pools of measurable quests; codebase-specific quests not yet)
 
 LeetCode daily challenge jaisa — roz 3 naye quests:
 - Easy: "5 AI suggestions accept karo" (20 XP)
@@ -147,7 +147,7 @@ LeetCode daily challenge jaisa — roz 3 naye quests:
 
 ## Mechanic 6: 🏆 Tiered Achievements
 
-**Status:** ⬜ Planned
+**Status:** ✅ Built (4 starter, 6 rare; recognition only, no feature unlocks, since every feature is already free)
 
 ### Tier A — Day-1 Wins (turant dopamine!)
 - "First Commit" — Sunday se pehla commit
@@ -199,9 +199,9 @@ XP → streak display, league ranking, achievement progress, rank advancement.
 
 | Phase | Mechanics | Status |
 |---|---|---|
-| **E.1** | 🔥 Streaks + Bonus Limits | 🟡 Implementing |
-| **E.2** | 📊 Heatmap + ⚔️ Quests + 🏆 Day-1 Achievements | ⬜ Next |
-| **E.3** | 🏅 Ranks + 🏆 Rare Badges | ⬜ Planned |
+| **E.1** | 🔥 Streaks + Bonus Limits | ✅ Built |
+| **E.2** | 📊 Heatmap + ⚔️ Quests + 🏆 Day-1 Achievements | ✅ Built |
+| **E.3** | 🏅 Ranks + 🏆 Rare Badges | 🟡 Rare badges built; ranks waiting on quality signals |
 | **E.4** | 👥 Squads + 🏁 Leagues (backend) | ⬜ Planned |
 
 **Har phase:** implement → test → commit → push → CI green → next phase.

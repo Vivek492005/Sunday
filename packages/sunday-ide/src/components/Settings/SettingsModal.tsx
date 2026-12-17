@@ -74,6 +74,11 @@ const SETTINGS_DEFS: SettingDef[] = [
     section: 'Personal', control: 'toggle',
   },
   {
+    key: 'progressNotices', label: 'Quest and badge notices',
+    hint: 'A short notice when you finish a daily quest or earn a badge. Only after you have used the agent this session, so plain editing is never interrupted.',
+    section: 'Personal', control: 'toggle',
+  },
+  {
     key: 'checkForUpdatesOnStartup', label: 'Check for updates on startup',
     hint: 'Once, 30 seconds after launch. Sends only your platform and version. Off means no automatic network request.',
     section: 'Privacy', control: 'toggle',

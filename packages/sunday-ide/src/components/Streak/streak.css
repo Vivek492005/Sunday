@@ -1,6 +1,9 @@
 /* Streak panel: colours come from the active theme's variables. */
 
-.sunday-streak-panel { width: 560px; max-width: 92vw; max-height: 88vh; }
+/* One fixed size for every tab, so switching Streak / Quests / Badges never
+   moves the tab bar; a longer tab scrolls inside the body instead. */
+.sunday-streak-panel { width: 560px; max-width: 92vw; height: min(660px, 88vh); }
+.sunday-streak-panel .sunday-streak-body { flex: 1; min-height: 0; }
 
 .sunday-streak-body {
   padding: 18px;
@@ -112,3 +115,100 @@ button.sb-item.sunday-streak-pill:hover { background: rgba(255, 255, 255, 0.08);
   font-size: 12.5px;
 }
 .sunday-streak-toast .text { flex: 1; line-height: 1.4; }
+
+/* Progress panel tabs. */
+.sunday-progress-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--sunday-border);
+}
+.sunday-progress-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--sunday-fg-dim);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 8px 10px;
+  cursor: pointer;
+  margin-bottom: -1px;
+}
+.sunday-progress-tab:hover { color: var(--sunday-fg); }
+.sunday-progress-tab.active { color: var(--sunday-fg); border-bottom-color: var(--sunday-accent); font-weight: 600; }
+
+.sunday-streak-stats.two { grid-template-columns: repeat(2, 1fr); }
+
+/* Quests and badges share one row layout. */
+.sunday-quests,
+.sunday-badges { display: flex; flex-direction: column; gap: 8px; }
+.sunday-quest,
+.sunday-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--sunday-border);
+  background: var(--sunday-bg);
+}
+.sunday-quest .mark,
+.sunday-badge .mark {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1.5px solid var(--sunday-fg-faint);
+  font-size: 12px;
+  color: var(--sunday-fg-faint);
+}
+.sunday-badge .mark { border: none; font-size: 16px; }
+.sunday-quest.done .mark { border-color: var(--sunday-ok); background: var(--sunday-ok); color: var(--sunday-bg); font-weight: 700; }
+.sunday-badge.earned .mark { color: var(--sunday-accent); }
+.sunday-badge:not(.earned) .title { color: var(--sunday-fg-dim); }
+.sunday-quest .main,
+.sunday-badge .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sunday-quest .title,
+.sunday-badge .title { font-size: 13px; font-weight: 600; }
+.sunday-quest .level {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--sunday-fg-faint);
+  margin-left: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.sunday-quest .sub,
+.sunday-badge .sub { font-size: 11.5px; color: var(--sunday-fg-dim); }
+.sunday-quest .bar { height: 4px; border-radius: 2px; background: var(--sunday-hover); overflow: hidden; }
+.sunday-quest .bar span { display: block; height: 100%; background: var(--sunday-accent); }
+.sunday-quest.done .bar span { background: var(--sunday-ok); }
+.sunday-quest .xp { font-size: 12px; font-weight: 600; color: var(--sunday-fg-dim); white-space: nowrap; }
+.sunday-quest.done .xp { color: var(--sunday-ok); }
+.sunday-progress-note { font-size: 11.5px; color: var(--sunday-fg-faint); line-height: 1.5; }
+.sunday-badge-group .label {
+  font-size: 11px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--sunday-fg-faint);
+  margin-bottom: 6px;
+}
+
+/* Toasts stack bottom-right, above the status bar, so a reminder and a notice never overlap. */
+.sunday-toast-stack {
+  position: fixed;
+  right: 14px;
+  bottom: 34px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.sunday-toast-stack > * { pointer-events: auto; }
+.sunday-toast-stack .sunday-streak-toast { position: static; }
+.sunday-streak-toast.progress { border-color: color-mix(in srgb, var(--sunday-accent) 55%, transparent); }

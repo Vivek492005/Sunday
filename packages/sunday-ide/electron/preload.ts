@@ -247,6 +247,8 @@ export interface SundayAPI {
     activity(days: number): Promise<ActivityDayOut[]>;
     startVacation(days: number): Promise<{ until: string | null; error?: string }>;
     markRiskShown(): Promise<void>;
+    /** Today's quests, XP and badges. */
+    progress(): Promise<ProgressOut>;
     /** Fires when a commit, agent task or test run changed the streak. */
     onChanged(cb: () => void): () => void;
   };
@@ -325,6 +327,8 @@ export interface SundaySettings {
   showStreak: boolean;
   /** One "streak at risk" reminder a day. */
   streakReminders: boolean;
+  /** A notice when a daily quest is done or a badge is earned (after agent use). */
+  progressNotices: boolean;
 }
 
 export interface GitFileChange {
@@ -471,6 +475,31 @@ export interface StreakInfoOut {
   onVacation: boolean;
   atRisk: boolean;
   nextMilestone: { daysAway: number; bonus: number; atDays: number } | null;
+}
+
+/** Quests, XP and badges (mirrors electron/streakService.ts ProgressInfo). */
+export interface ProgressOut {
+  today: string;
+  quests: Array<{
+    id: string;
+    level: 'easy' | 'medium' | 'hard';
+    title: string;
+    xp: number;
+    done: boolean;
+    progress: Array<{ metric: 'commits' | 'aiTasks' | 'testsRun'; have: number; need: number }>;
+  }>;
+  xpToday: number;
+  xpTotal: number;
+  achievements: Array<{
+    id: string;
+    tier: 'starter' | 'rare';
+    title: string;
+    description: string;
+    earnedOn: string | null;
+    have: number;
+    need: number;
+  }>;
+  agentUsedThisSession: boolean;
 }
 
 /** One Second Brain memory record (mirrors @sunday/skills LongTermMemory). */
@@ -1047,6 +1076,7 @@ const api: SundayAPI = {
     activity: (days: number) => ipcRenderer.invoke('sunday:streak:activity', days),
     startVacation: (days: number) => ipcRenderer.invoke('sunday:streak:vacation', days),
     markRiskShown: () => ipcRenderer.invoke('sunday:streak:risk-shown'),
+    progress: () => ipcRenderer.invoke('sunday:streak:progress'),
     onChanged: (cb: () => void) => {
       const listener = (): void => cb();
       ipcRenderer.on('sunday:streak-changed', listener);

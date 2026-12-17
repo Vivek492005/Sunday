@@ -12,6 +12,7 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ### Added
 - **The agent can search its memory, and search finds more.** The agent's prompt carries only the newest 8 Second Brain notes, cut to 60 characters. A new read-only `recall_memory` tool lets it search every saved note for this project and global ones, and read each in full. Search now matches other forms of a word ("caching" finds "cache"), counts a rare word for more than a common one and a match in a short note for more than one in a long note (BM25), and keeps words in scripts such as Devanagari whole. Matching is still by words, not meaning.
+- **Daily quests, XP and badges.** The flame's panel (now "Progress") has Quests and Badges tabs next to Streak. Three quests a day (easy, medium, hard) ask for shipped work: commits, finished agent tasks, test tasks that pass. XP comes from the same work, each kind up to a daily limit, plus 25 for a streak day; opening Sunday earns nothing. Ten badges: four starter, six rare (7- and 30-day streaks, 100 commits, 50 agent tasks, 100 passing test runs, all three quests on 7 days). Badges unlock nothing; every feature stays available to everyone. A short notice says when a quest is done or a badge is earned, only after you have used the agent in that session, so plain editing is never interrupted; Settings > Personal > Quest and badge notices turns it off. Totals are kept in `~/.sunday/engagement/progress.json`, on your machine only.
 
 ## 2.7.1 — 2026-12-17
 

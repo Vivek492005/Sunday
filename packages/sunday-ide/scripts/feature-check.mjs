@@ -165,6 +165,13 @@ writeFileSync(
       "command": ${JSON.stringify(`"${process.execPath}" -e "console.log('FC_SERVE_RAN')"`)},
       "dependsOn": ["Watch"],
     },
+    {
+      // A passing test task: earns the Test pilot badge.
+      "label": "Unit tests",
+      "type": "shell",
+      "command": ${JSON.stringify(`"${process.execPath}" -e "console.log('FC_TESTS_PASS')"`)},
+      "group": "test",
+    },
   ],
 }
 `,
@@ -1022,6 +1029,12 @@ try {
     return { stage: a.ok, commit: c.ok, error: a.error || c.error || '' }; })()`);
   const log = git('log', '--oneline', '-1');
   record('git stage and commit', commit?.stage && commit?.commit && log.includes('feature-check commit'), commit?.error ?? '');
+  // The commit earns the First commit badge, but the agent has not been used
+  // yet: plain editing and committing must never raise a notice.
+  if (!SMOKE) {
+    const noisy = await waitFor(`!!document.querySelector('[data-progress-notice]')`, 3000);
+    record('before the agent is used, a commit earns a badge without any notice', !noisy);
+  }
 
   // 9. Command palette opens, lists commands, closes
   await key('P', 'KeyP', 80, CTRL | 8);
@@ -1493,6 +1506,24 @@ try {
   rest: {
   if (SMOKE) break rest;
 
+  // Quest and badge notices: after the agent turn, a passing test task earns
+  // Test pilot and says so. Earlier notices are dismissed the way a user would.
+  {
+    const unit = await evaluate(`(async () => { const l = await window.sunday.tasks.list(${JSON.stringify(ws)});
+      const t = (l.tasks || []).find((x) => x.label === 'Unit tests'); if (!t) return { ok: false, error: 'no Unit tests task' };
+      return window.sunday.tasks.run(${JSON.stringify(ws)}, t.id); })()`);
+    let seen = '';
+    const until = Date.now() + 40000;
+    while (Date.now() < until) {
+      const text = await evaluate(`(document.querySelector('[data-progress-notice]') || {}).textContent || ''`);
+      if (text.includes('Test pilot')) { seen = text; break; }
+      if (text) await clickAt('[data-progress-notice] [aria-label="Dismiss"]');
+      await sleep(300);
+    }
+    record('after the agent is used, a passing test task shows a "Test pilot" badge notice', !!seen, seen || JSON.stringify(unit));
+    if (seen) await clickAt('[data-progress-notice] [aria-label="Dismiss"]');
+  }
+
   // 12. Safety policy: destructive command denied, harmless one not denied
   const pol = await evaluate(`(async () => { const p = window.sunday.policy;
     const bad = await p.evaluate('rm -rf /', ${JSON.stringify(ws)}); const ok = await p.evaluate('git status', ${JSON.stringify(ws)});
@@ -1706,6 +1737,9 @@ try {
     await clickAt('[data-streak-pill]');
     const opened = await waitFor(`!!document.querySelector('.sunday-streak-panel [data-streak-current]') && document.querySelectorAll('.sunday-streak-heatmap .cell').length > 0`, 8000);
     await snap('06-streak-panel');
+    // Where the tab bar sits: switching tabs must not move it (one panel size for every tab).
+    const tabBarTop = () => evaluate(`Math.round((document.querySelector('.sunday-streak-panel .sunday-progress-tabs') || { getBoundingClientRect: () => ({ top: -1 }) }).getBoundingClientRect().top)`);
+    const tabTops = [await tabBarTop()];
     const readPanel = () => evaluate(`(() => { const p = document.querySelector('.sunday-streak-panel'); if (!p) return null;
       const today = p.querySelector('.sunday-streak-heatmap .cell.today');
       const n = (sel, key) => { const el = p.querySelector(sel); return el ? Number(el.dataset[key]) : null; };
@@ -1721,6 +1755,24 @@ try {
     const vac = await waitFor(`Number((document.querySelector('.sunday-streak-panel [data-streak-vacation-left]') || { dataset: {} }).dataset.streakVacationLeft) === ${(before?.vacationLeft ?? 14) - 1}`, 8000);
     const after = await readPanel();
     record('a 1-day vacation is saved and uses one vacation day', vac, JSON.stringify({ before, after }));
+    // Quests and Badges tabs read the same activity: today's commit, agent task and test run.
+    await clickAt('[data-progress-tab="quests"]');
+    const questsShown = await waitFor(`document.querySelectorAll('.sunday-streak-panel [data-quest]').length === 3`, 5000);
+    const quests = await evaluate(`(() => { const p = document.querySelector('.sunday-streak-panel');
+      const n = (sel, key) => { const el = p.querySelector(sel); return el ? Number(el.dataset[key]) : -1; };
+      return { today: n('[data-xp-today]', 'xpToday'), total: n('[data-xp-total]', 'xpTotal'),
+        quests: [...p.querySelectorAll('[data-quest]')].map((q) => q.dataset.quest + ':' + q.dataset.done) }; })()`);
+    tabTops.push(await tabBarTop());
+    await snap('06b-quests');
+    record('the Quests tab lists three quests and the XP earned today', questsShown && quests.today > 0 && quests.total >= quests.today, JSON.stringify(quests));
+    await clickAt('[data-progress-tab="badges"]');
+    await waitFor(`!!document.querySelector('.sunday-streak-panel [data-badge]')`, 5000);
+    const badges = await evaluate(`[...document.querySelectorAll('.sunday-streak-panel [data-badge][data-earned="true"]')].map((b) => b.dataset.badge)`);
+    tabTops.push(await tabBarTop());
+    await snap('06c-badges');
+    record('the Badges tab shows First commit, Hello agent and Test pilot as earned',
+      ['first-commit', 'hello-agent', 'test-pilot'].every((id) => badges.includes(id)), JSON.stringify(badges));
+    record('switching Streak, Quests and Badges keeps the tab bar in place', tabTops.length === 3 && tabTops[0] > 0 && tabTops.every((t) => t === tabTops[0]), JSON.stringify(tabTops));
     await key('Escape', 'Escape', 27);
     const closed = await waitFor(`!document.querySelector('.sunday-streak-panel')`, 3000);
     record('Esc closes the streak panel', closed);

@@ -34,8 +34,19 @@ import {
   type DayActivity,
 } from '../../ext-agent/src/engagement/activity.js';
 import { getStreakBonus } from '../../ext-agent/src/engagement/streakBonusTiers.js';
+import { ProgressStore, zeroSnapshot, type ProgressSnapshot } from '../../ext-agent/src/engagement/progress.js';
 
 export type { StreakInfo };
+
+/** Quests, XP and badges, plus whether the agent was used this session. */
+export interface ProgressInfo extends ProgressSnapshot {
+  /**
+   * The engagement plan's two modes: quest and badge notices show only
+   * after the agent has been used in this session, so plain editing is
+   * never interrupted. The panel shows everything either way.
+   */
+  agentUsedThisSession: boolean;
+}
 
 /** One day of the activity heatmap (oldest first). */
 export interface ActivityDay extends DayActivity {
@@ -77,6 +88,8 @@ export interface StreakService {
   markRiskShown(): void;
   /** Bonus managed requests/day the current streak earns (gateway tiers). */
   currentBonus(): number;
+  /** Today's quests, XP and badges (~/.sunday/engagement/progress.json). */
+  progress(): ProgressInfo;
 }
 
 /**
@@ -106,6 +119,8 @@ export function createStreakService(baseDir?: string, now: () => Date = () => ne
   const streakStore = new StreakStore(baseDir, now);
   const activityStore = new ActivityStore(baseDir, now);
   const editTracker = new EditActivityTracker(activityStore);
+  const progressStore = new ProgressStore(baseDir, now);
+  let agentUsed = false;
   // The engine credits a day only when refreshStreak runs on that day after
   // the activity. Refresh right after recording, so a commit at 23:59 just
   // before closing Sunday still counts.
@@ -128,6 +143,7 @@ export function createStreakService(baseDir?: string, now: () => Date = () => ne
       }
     },
     recordAgentTaskCompleted(): void {
+      agentUsed = true;
       try {
         activityStore.recordAITaskCompleted();
         refreshNow();
@@ -215,6 +231,14 @@ export function createStreakService(baseDir?: string, now: () => Date = () => ne
         return 0;
       }
     },
+    progress(): ProgressInfo {
+      try {
+        const longest = refreshStreak(streakStore, activityStore, now()).longest;
+        return { ...progressStore.snapshot(activityStore.load(), longest), agentUsedThisSession: agentUsed };
+      } catch {
+        return { ...zeroSnapshot(localDayKey(now())), agentUsedThisSession: agentUsed };
+      }
+    },
   };
 }
 
@@ -232,6 +256,7 @@ export const streakActivity: StreakService['activity'] = singleton.activity;
 export const startStreakVacation: StreakService['startVacation'] = singleton.startVacation;
 export const markStreakRiskShown: StreakService['markRiskShown'] = singleton.markRiskShown;
 export const currentStreakBonus: StreakService['currentBonus'] = singleton.currentBonus;
+export const streakProgress: StreakService['progress'] = singleton.progress;
 /** Current streak length in days (0 on any error). */
 export function currentStreakDays(): number {
   return singleton.getStreakInfo().current;

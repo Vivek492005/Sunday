@@ -185,3 +185,36 @@ describe('streak days are credited when the activity happens', () => {
     expect(next.getStreakInfo().current).toBe(2);
   });
 });
+
+describe('progress(): quests, XP and badges from the same activity', () => {
+  it('starts empty and quiet: no XP, no badges, agent not used', () => {
+    const p = svc.progress();
+    expect(p.quests).toHaveLength(3);
+    expect(p.xpToday).toBe(0);
+    expect(p.xpTotal).toBe(0);
+    expect(p.achievements.every((a) => a.earnedOn === null)).toBe(true);
+    expect(p.agentUsedThisSession).toBe(false);
+  });
+
+  it('a commit earns XP and the first-commit badge, but does not count as agent use', () => {
+    svc.recordCommitMade();
+    const p = svc.progress();
+    expect(p.xpToday).toBeGreaterThan(0);
+    expect(p.xpTotal).toBe(p.xpToday);
+    expect(p.achievements.find((a) => a.id === 'first-commit')?.earnedOn).toBe(p.today);
+    expect(p.agentUsedThisSession).toBe(false);
+  });
+
+  it('a finished agent task marks the session as using the agent', () => {
+    svc.recordAgentTaskCompleted();
+    const p = svc.progress();
+    expect(p.agentUsedThisSession).toBe(true);
+    expect(p.achievements.find((a) => a.id === 'hello-agent')?.earnedOn).toBe(p.today);
+  });
+
+  it('keeps the ledger next to the streak files', () => {
+    svc.recordCommitMade();
+    svc.progress();
+    expect(fs.existsSync(path.join(dir, 'progress.json'))).toBe(true);
+  });
+});

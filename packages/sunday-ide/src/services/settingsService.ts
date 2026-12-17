@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   detectLanguageServers: true,
   showStreak: true,
   streakReminders: true,
+  progressNotices: true,
 };
 
 /** Merge a partial settings object over the defaults (pure, tested). */
