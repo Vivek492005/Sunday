@@ -21,7 +21,6 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 
 // --- F1: real estimator, ledger, budgets (pure modules, no vscode) ---
 import {
@@ -34,6 +33,8 @@ import {
   type TaskRecord,
 } from '../../ext-agent/src/budgets/ledger.js';
 import { BudgetTracker, type BudgetScope } from '../../ext-agent/src/budgets/budgetStore.js';
+import { TurnSpendFeed } from '../../ext-agent/src/budgets/turnSpend.js';
+import type { ChatEventNotification } from '@sunday/protocol';
 // Re-exported for electron/main.ts (F13 note: sibling WIP dropped this export; restored).
 export type { BudgetScope };
 
@@ -193,19 +194,29 @@ export function getRealUsage(): RealUsage {
   };
 }
 
-/** F1: record a completed turn in the ledger (real data for future estimates). */
-export function recordTurn(requestsUsed: number, success: boolean, model?: string): void {
-  const rec: TaskRecord = {
-    id: randomUUID(),
-    model: model ?? 'auto',
-    requests: Math.max(0, Math.round(requestsUsed)),
-    success,
-    at: Date.now(),
-  };
-  ledger.record(rec);
-  budgetTracker.recordSpend(requestsUsed);
-  persistLedger();
-}
+/** Model of the turn in progress, for the ledger (the daemon's events do not carry it). */
+let turnModel = 'auto';
+
+/**
+ * F1: charge real model requests as they happen, the same way the VS Code
+ * extension does: recordSpend(1) per request, each turn its own task, a
+ * turn that crosses a hard limit is cancelled, and every finished or failed
+ * turn goes in the ledger with the requests it really made.
+ */
+const spendFeed = new TurnSpendFeed({
+  recordSpend: (n) => budgetTracker.recordSpend(n),
+  resetTask: () => budgetTracker.reset('task'),
+  recordTask: (r: TaskRecord) => {
+    ledger.record(r);
+    persistLedger();
+  },
+  // The reply's budgetPaused flag and the usage view show the result.
+  onBudgetEvents: () => undefined,
+  cancelTurn: (turnId) => {
+    void daemonRpc('chat/cancel', { turnId }, 10000).catch(() => undefined);
+  },
+  getModel: () => turnModel,
+});
 
 /** F1: check hard-budget gate before sending. Throws when paused. */
 export function checkBudgetGate(): void {
@@ -525,9 +536,6 @@ export async function realAgentSend(req: {
   // F1: hard-budget gate (real)
   checkBudgetGate();
 
-  // F1: real pre-run estimate (logged; the UI already showed it via estimate IPC)
-  const estimate = getRealEstimate(req.message, req.model);
-
   // Audit M7: ideSessionId is cached for the life of the IDE, but the
   // daemon can be respawned underneath us (crash → circuit-breaker
   // recovery). The cached id then belongs to a dead daemon instance and
@@ -575,6 +583,13 @@ export async function realAgentSend(req: {
     turnTraces.splice(0, turnTraces.length - MAX_TRACE_TURNS);
   }
   const pendingCalls = new Map<string, AgentTraceEntry>();
+  turnModel = req.model;
+  // Requests the turn really made (counted by spendFeed from its events).
+  let requestsUsed = 0;
+  const feed = (ev: { type: string; [k: string]: unknown }): void => {
+    if (ev.type === 'turn-end' || ev.type === 'turn-error') requestsUsed = spendFeed.requestsFor(turnId) ?? 0;
+    spendFeed.handle({ sessionId, turnId, event: ev } as unknown as ChatEventNotification);
+  };
 
   const content = await new Promise<string>((resolve, reject) => {
     let text = '';
@@ -585,10 +600,14 @@ export async function realAgentSend(req: {
     const timeout = setTimeout(() => {
       removeChatEventHandler(handler);
       finishTrace('error');
+      // Stop the turn in the daemon too, and charge what it used so far.
+      void daemonRpc('chat/cancel', { turnId }, 10000).catch(() => undefined);
+      feed({ type: 'turn-error', message: 'timed out' });
       reject(new Error('turn timed out after 5 minutes'));
     }, 300000);
     const handler: ChatEventHandler = (ev) => {
       if ((ev.turnId ?? ev.turn_id) !== turnId) return;
+      feed(ev);
       if (ev.type === 'text-delta' && typeof ev.delta === 'string') text += ev.delta;
       else if (ev.type === 'tool-call') {
         const call = ev.call as
@@ -650,10 +669,6 @@ export async function realAgentSend(req: {
 
   // F4: track the turn in the context meter (real accounting)
   trackTurn(req.message, content);
-
-  // F1: record the turn in the ledger (real data)
-  const requestsUsed = Math.max(1, Math.round(estimate.min * 0.6 + estimate.max * 0.4 / 2));
-  recordTurn(requestsUsed, true, req.model);
 
   return {
     content,

@@ -10,7 +10,6 @@ import { describe, it, expect } from 'vitest';
 import {
   getRealEstimate,
   getRealUsage,
-  recordTurn,
   checkBudgetGate,
   continueBudget,
   getLoopGuardStatus,
@@ -41,14 +40,11 @@ describe('F1: real estimator (no mock)', () => {
     expect(e.max).toBeGreaterThan(small.max);
   });
 
-  it('records turns in the real ledger and usage reflects them', () => {
-    const before = getRealUsage();
-    recordTurn(7, true, 'auto');
-    const after = getRealUsage();
-    expect(after.used).toBeGreaterThanOrEqual(before.used);
-    expect(after.taskSpend).toBe(7);
-    // costPerSuccessfulTask is the real F1 metric (undefined only when no successes)
-    expect(after.costPerSuccessfulTask === undefined || after.costPerSuccessfulTask > 0).toBe(true);
+  // Charging real turns to the ledger and budgets: agentBackend.budget.test.ts.
+  it('usage reads the real ledger and budget tracker', () => {
+    const u = getRealUsage();
+    expect(u.used).toBeGreaterThanOrEqual(0);
+    expect(Array.isArray(u.pausedScopes)).toBe(true);
   });
 
   it('budget gate passes when nothing paused; continueBudget is real', () => {
