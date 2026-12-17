@@ -17,7 +17,9 @@ vi.mock('vscode', () => ({
   },
   window: {
     showInformationMessage: vi.fn(),
+    showWarningMessage: vi.fn(async () => undefined),
   },
+  commands: { executeCommand: vi.fn() },
 }));
 
 import { ChatViewProvider, resolveChatDistDir } from './chatView.js';
@@ -83,7 +85,11 @@ function makeExtLayout() {
   return { root, extensionPath };
 }
 
-function makeProvider(bridge: ReturnType<typeof makeBridge>, extensionPath: string) {
+function makeProvider(
+  bridge: ReturnType<typeof makeBridge>,
+  extensionPath: string,
+  getPausedScopes?: () => Array<'task' | 'session' | 'day'>,
+) {
   const logs: string[] = [];
   const store = new Map<string, unknown>();
   const provider = new ChatViewProvider({
@@ -98,6 +104,7 @@ function makeProvider(bridge: ReturnType<typeof makeBridge>, extensionPath: stri
         else store.set(key, value);
       },
     },
+    ...(getPausedScopes ? { getPausedScopes } : {}),
     log: (m) => logs.push(m),
   });
   return { provider, logs, store };
@@ -198,6 +205,28 @@ describe('ChatViewProvider', () => {
     await flush();
     expect(bridge.sessionCreate).toHaveBeenCalledTimes(1);
     expect(bridge.chatSend).toHaveBeenCalledTimes(2);
+    provider.dispose();
+  });
+
+  it('refuses to send while a budget is paused, and sends again once it is continued', async () => {
+    const vscode = await import('vscode');
+    let paused: Array<'task' | 'session' | 'day'> = ['session'];
+    const { provider } = makeProvider(bridge, extensionPath, () => paused);
+    const { view, handlers: h2 } = makeWebview();
+    provider.resolveWebviewView(view as any);
+    await h2[0]({ type: 'sunday/chat/send', text: 'hello' });
+    await flush();
+    expect(bridge.chatSend).not.toHaveBeenCalled();
+    expect(bridge.sessionCreate).not.toHaveBeenCalled();
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+      expect.stringMatching(/budget paused \(session\)/),
+      'Continue Budget',
+      'Budget Settings',
+    );
+    paused = [];
+    await h2[0]({ type: 'sunday/chat/send', text: 'hello' });
+    await flush();
+    expect(bridge.chatSend).toHaveBeenCalledTimes(1);
     provider.dispose();
   });
 

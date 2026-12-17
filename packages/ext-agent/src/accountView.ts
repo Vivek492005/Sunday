@@ -17,7 +17,7 @@
 // data lives in the pure functions below (unit-tested in accountView.test.ts).
 // Only `registerAccountStatusBar` touches the real `vscode` API.
 import * as vscode from 'vscode';
-import { showLoginModal } from './loginModal.js';
+import { registerLoginModal, showLoginModal } from './loginModal.js';
 
 /** Authentication provider id registered by the sunday-google-auth extension. */
 export const GOOGLE_PROVIDER_ID = 'google';
@@ -335,6 +335,9 @@ export function registerAccountStatusBar(
   const menuSub = vscode.commands.registerCommand(ACCOUNT_MENU_COMMAND, () => {
     void showMenu();
   });
+  // "Sunday: Show Sign-In" is declared in package.json; before, nothing
+  // registered it, so running it from the Command Palette failed.
+  const modalSub = registerLoginModal(context, signIn);
   const sessionSub = vscode.authentication.onDidChangeSessions((e) => {
     if (e.provider.id === GOOGLE_PROVIDER_ID || e.provider.id === GITHUB_PROVIDER_ID) {
       void refresh();
@@ -347,6 +350,7 @@ export function registerAccountStatusBar(
   return {
     dispose: () => {
       menuSub.dispose();
+      modalSub.dispose();
       sessionSub.dispose();
       item.dispose();
     },

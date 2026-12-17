@@ -33,6 +33,12 @@ import {
   ContextCockpit,
   parseSlashCommand,
 } from './context/index.js';
+import {
+  BUDGET_CONTINUE_COMMAND,
+  BUDGET_SETTINGS_COMMAND,
+  budgetPausedMessage,
+  type BudgetScope,
+} from './budgets/index.js';
 
 export const CHAT_VIEW_TYPE = 'sunday.chatView';
 
@@ -47,6 +53,8 @@ export interface ChatViewDeps {
   getCwd: () => string | undefined;
   /** Extension global state (local daily managed-model usage counter). */
   globalState: MementoLike;
+  /** F1: budget scopes that are hard-paused; a send is refused while any is. */
+  getPausedScopes?: () => BudgetScope[];
   log: (msg: string) => void;
 }
 
@@ -270,6 +278,18 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     if (block) {
       vscode.window.showInformationMessage(`Sunday: ${block}`);
       this.deps.log(`chat view: blocked send with gated model "${model}"`);
+      return;
+    }
+    // F1: a hard budget pause stops every send path, this one included.
+    const paused = this.deps.getPausedScopes?.() ?? [];
+    if (paused.length > 0) {
+      this.deps.log(`chat view: send refused, budget paused (${paused.join(', ')})`);
+      void vscode.window
+        .showWarningMessage(budgetPausedMessage(paused), 'Continue Budget', 'Budget Settings')
+        .then((picked) => {
+          if (picked === 'Continue Budget') void vscode.commands.executeCommand(BUDGET_CONTINUE_COMMAND);
+          else if (picked === 'Budget Settings') void vscode.commands.executeCommand(BUDGET_SETTINGS_COMMAND);
+        });
       return;
     }
     // Phase 3: never fail silently. If the bridge/sidecar is unreachable,

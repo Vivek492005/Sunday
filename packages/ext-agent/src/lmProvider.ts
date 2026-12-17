@@ -10,6 +10,7 @@
 
 import * as vscode from 'vscode';
 import { SUNDAY_MODELS, findSundayModel } from './sundayModels.js';
+import { streamBridgeChat, type ChatBridge, type ChatTurnMessage } from './bridgeChat.js';
 
 export const SUNDAY_PARTICIPANT_ID = 'sunday.agent';
 
@@ -25,8 +26,10 @@ export const SUNDAY_PARTICIPANT_MODELS = SUNDAY_MODELS.map((m) => ({
 }));
 
 export interface ChatParticipantDeps {
-  /** Returns the HostBridge for sending chat requests (may be undefined if sidecar not ready). */
-  getBridge: () => { chatStream?: (req: unknown) => AsyncIterable<{ delta?: string; text?: string }> } | undefined;
+  /** Starts the sidecar if needed and returns the bridge. */
+  ensureBridge: () => Promise<ChatBridge>;
+  /** Folder the agent reads from (an empty one when no workspace is open). */
+  getCwd: () => string;
   /** Currently selected model id (from workspace state). */
   getSelectedModel: () => string;
   log: (msg: string) => void;
@@ -46,19 +49,10 @@ export function registerSundayChatParticipant(
     stream: vscode.ChatResponseStream,
     token: vscode.CancellationToken,
   ) => {
-    const bridge = deps.getBridge() as unknown as {
-      chat?: (req: unknown) => AsyncIterable<{ delta?: string; text?: string }>;
-    } | undefined;
-
     // Handle /model command to list/switch models
     if (request.command === 'model') {
       const models = SUNDAY_PARTICIPANT_MODELS.map((m) => `- **${m.label}**`).join('\n');
       stream.markdown(`### ☀️ Sunday Models\n\n${models}\n\nModel selection UI coming soon — currently using Auto.`);
-      return;
-    }
-
-    if (!bridge?.chat) {
-      stream.markdown('⚠️ Sunday agent is starting up. Please wait a moment and try again.');
       return;
     }
 
@@ -67,7 +61,7 @@ export function registerSundayChatParticipant(
     const modelRef = modelEntry.ref;
 
     // Build message history from the request + context
-    const messages: Array<{ role: string; content: string }> = [];
+    const messages: ChatTurnMessage[] = [];
     for (const h of chatContext.history) {
       if (h instanceof vscode.ChatRequestTurn) {
         messages.push({ role: 'user', content: h.prompt });
@@ -81,16 +75,15 @@ export function registerSundayChatParticipant(
     stream.progress(`☀️ Sunday (${modelEntry.label}) thinking…`);
 
     try {
-      const chatStream = bridge.chat({
-        model: modelRef,
+      const bridge = await deps.ensureBridge();
+      // Read-only (architect mode): @sunday answers questions; edits happen in the Sunday panel.
+      for await (const text of streamBridgeChat(bridge, {
+        cwd: deps.getCwd(),
+        model: modelEntry.id === 'auto' ? undefined : modelRef,
         messages,
-        stream: true,
-      }) as AsyncIterable<{ delta?: string; text?: string }>;
-
-      for await (const chunk of chatStream) {
-        if (token.isCancellationRequested) break;
-        const text = chunk.delta ?? chunk.text ?? '';
-        if (text) stream.markdown(text);
+        isCancelled: () => token.isCancellationRequested,
+      })) {
+        stream.markdown(text);
       }
     } catch (err) {
       deps.log(`chat participant failed: ${(err as Error).message}`);

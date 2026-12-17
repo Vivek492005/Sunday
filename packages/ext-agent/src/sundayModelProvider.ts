@@ -13,6 +13,7 @@
 
 import * as vscode from 'vscode';
 import { SUNDAY_MODELS, findSundayModel, type SundayModel } from './sundayModels.js';
+import { streamBridgeChat, type ChatBridge, type ChatTurnMessage } from './bridgeChat.js';
 
 /**
  * The 4 Sunday models — canonical list lives in sundayModels.ts.
@@ -21,8 +22,10 @@ import { SUNDAY_MODELS, findSundayModel, type SundayModel } from './sundayModels
 export const SUNDAY_LM_MODELS: ReadonlyArray<SundayModel> = SUNDAY_MODELS;
 
 export interface ModelProviderDeps {
-  /** Returns the HostBridge for sending chat requests (may be undefined if sidecar not ready). */
-  getBridge: () => { chat?: (req: unknown) => AsyncIterable<{ delta?: string; text?: string }> } | undefined;
+  /** Starts the sidecar if needed and returns the bridge. */
+  ensureBridge: () => Promise<ChatBridge>;
+  /** Folder the agent reads from (an empty one when no workspace is open). */
+  getCwd: () => string;
   log: (msg: string) => void;
 }
 
@@ -66,17 +69,9 @@ export function registerSundayModelProvider(
       ct: vscode.CancellationToken,
     ): Promise<void> {
       const entry = findSundayModel(model.id);
-      const bridge = deps.getBridge();
-
-      if (!bridge?.chat) {
-        progress.report(new vscode.LanguageModelTextPart(
-          '⚠️ Sunday agent abhi start ho raha hai. Ek pal ruko aur phir se try karo.',
-        ));
-        return;
-      }
 
       // Convert VS Code chat messages to the bridge's message format.
-      const history: Array<{ role: string; content: string }> = messages.map((msg) => {
+      const history: ChatTurnMessage[] = messages.map((msg) => {
         const text = msg.content
           .map((part) => {
             if (part instanceof vscode.LanguageModelTextPart) return part.value;
@@ -87,11 +82,16 @@ export function registerSundayModelProvider(
       });
 
       try {
-        const stream = bridge.chat({ model: entry.ref, messages: history });
-        for await (const chunk of stream) {
-          if (ct.isCancellationRequested) break;
-          const delta = chunk.delta ?? chunk.text ?? '';
-          if (delta) progress.report(new vscode.LanguageModelTextPart(delta));
+        const bridge = await deps.ensureBridge();
+        // Read-only (architect mode): a caller of this model can never make
+        // Sunday write files or run commands.
+        for await (const delta of streamBridgeChat(bridge, {
+          cwd: deps.getCwd(),
+          model: entry.id === 'auto' ? undefined : entry.ref,
+          messages: history,
+          isCancelled: () => ct.isCancellationRequested,
+        })) {
+          progress.report(new vscode.LanguageModelTextPart(delta));
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);

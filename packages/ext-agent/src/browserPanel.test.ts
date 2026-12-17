@@ -9,6 +9,7 @@ vi.mock('vscode', () => ({}));
 
 import { BROWSER_FRAME_POLL_MS, BrowserViewProvider } from './browserPanel.js';
 import { BROWSER_PLAN_MESSAGE } from './entitlements/browserGating.js';
+import { makeBrowserSource } from './mission-control/sources.js';
 import {
   resetEntitlementsProviderForTests,
   setEntitlementsProvider,
@@ -222,6 +223,48 @@ describe('BrowserViewProvider', () => {
     expect(lastMessageOfType(webview, 'sunday/browser/closed')).toEqual({
       type: 'sunday/browser/closed',
     });
+    provider.dispose();
+  });
+
+  it('lists the open page for Mission Control, and Stop there closes it', async () => {
+    vi.setSystemTime(new Date('2026-12-17T10:00:00Z'));
+    const bridge = makeBridge();
+    const { provider } = makeProvider(bridge);
+    const { sendToProvider, view, webview } = makeWebviewView();
+    provider.resolveWebviewView(view as any);
+    await flush();
+    expect(provider.sessions()).toEqual([]);
+
+    sendToProvider({ type: 'sunday/browser/open', url: 'https://example.com' });
+    await flush();
+    const [first] = provider.sessions();
+    expect(first).toMatchObject({ id: 'agent-browser', url: 'https://example.com', hasControl: false });
+    const opened = first!.startedAt;
+    expect(opened - Date.parse('2026-12-17T10:00:00Z')).toBeGreaterThanOrEqual(0);
+    expect(opened - Date.parse('2026-12-17T10:00:00Z')).toBeLessThan(60_000);
+
+    // Navigating keeps the start time; taking over shows as user control.
+    vi.setSystemTime(new Date('2026-12-17T10:05:00Z'));
+    sendToProvider({ type: 'sunday/browser/open', url: 'https://example.org' });
+    await flush();
+    bridge.browserPanelControl.mockResolvedValue({ control: 'user' });
+    sendToProvider({ type: 'sunday/browser/takeover' });
+    await flush();
+    expect(provider.sessions()).toEqual([
+      { id: 'agent-browser', url: 'https://example.org', startedAt: opened, hasControl: true },
+    ]);
+
+    const source = makeBrowserSource({
+      getSessions: () => provider.sessions(),
+      closeSession: () => provider.closeSession(),
+      log: () => undefined,
+    } as any);
+    const [item] = await source.list();
+    expect(item).toMatchObject({ name: 'https://example.org', status: 'user-control', stoppable: true });
+    await source.stop(item!);
+    expect(bridge.browserPanelClose).toHaveBeenCalledTimes(1);
+    expect(provider.sessions()).toEqual([]);
+    expect(lastMessageOfType(webview, 'sunday/browser/closed')).toEqual({ type: 'sunday/browser/closed' });
     provider.dispose();
   });
 

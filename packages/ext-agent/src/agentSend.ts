@@ -20,6 +20,7 @@ import type { ChatEventNotification, ContentPart } from '@sunday/protocol';
 import {
   estimateTask,
   formatEstimate,
+  budgetPausedMessage,
   type TaskEstimate,
   type BudgetScope,
 } from './budgets/index.js';
@@ -85,10 +86,7 @@ export class AgentSender {
     }
     const paused = this.deps.getPausedScopes?.() ?? [];
     if (paused.length > 0) {
-      throw new Error(
-        `Sunday budget paused (${paused.join(', ')}). ` +
-          `Run "Sunday: Continue Budget" to add more requests, or raise the limit in "Sunday: Budget Settings".`,
-      );
+      throw new Error(budgetPausedMessage(paused));
     }
     return estimate;
   }

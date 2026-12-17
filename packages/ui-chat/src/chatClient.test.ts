@@ -22,6 +22,36 @@ function notif(over: Partial<ChatEventNotificationWire> = {}): ChatEventNotifica
 }
 
 describe('chatClient reducer', () => {
+  // Wiring gap d: the daemon sends loop-guard-paused when it stops a
+  // repeating agent; the reducer returned undefined for it.
+  it('shows why the loop guard stopped the turn', () => {
+    let s = createInitialState();
+    s = applyEvent(s, notif({ event: { type: 'text-delta', delta: 'Reading the file.' } }));
+    s = applyEvent(
+      s,
+      notif({
+        event: {
+          type: 'loop-guard-paused',
+          kind: 'repeated-tool-args',
+          count: 3,
+          message: 'read_file was called 3 times with the same arguments',
+          action: 'pause',
+          suggestedActions: [],
+        },
+      }),
+    );
+    expect(s).toBeDefined();
+    expect(s.messages[0].text).toBe(
+      'Reading the file.\n\n**Sunday stopped this turn:** read_file was called 3 times with the same arguments',
+    );
+  });
+
+  it('keeps the state for an event it does not know', () => {
+    const s = createInitialState();
+    const next = applyEvent(s, notif({ event: { type: 'from-a-newer-daemon' } as never }));
+    expect(next).toBe(s);
+  });
+
   it('appends text deltas to a streaming assistant message', () => {
     let s = createInitialState();
     s = applyEvent(s, notif({ event: { type: 'text-delta', delta: 'Hello' } }));

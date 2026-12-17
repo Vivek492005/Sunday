@@ -8,6 +8,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import type { RpcClient } from './rpc.js';
 import { SidecarManager, BROWSER_ENABLED_ENV, LOCAL_MODEL_ENABLED_ENV, SANDBOX_MODE_ENV, SANDBOX_DOCKER_IMAGE_ENV, type SidecarStatus } from './sidecar.js';
 import { HostBridge } from './hostBridge.js';
 import { ChatViewProvider } from './chatView.js';
@@ -47,9 +48,12 @@ import { registerBurnMeter } from './usage/burnMeter.js';
 import {
   BudgetTracker,
   TaskLedger,
+  TurnSpendFeed,
+  BUDGET_CONTINUE_COMMAND,
+  BUDGET_SETTINGS_COMMAND,
   readBudgetConfig,
   registerBudgetCommands,
-  type BudgetScope,
+  type BudgetEvent,
 } from './budgets/index.js';
 import { readUsedToday } from './entitlements/usage.js';
 import { dailyRequestLimit } from './entitlements/types.js';
@@ -73,7 +77,8 @@ import {
   GOOGLE_AUTH_EXTENSION_ID,
   GOOGLE_SIGN_OUT_COMMAND,
 } from './accountView.js';
-import { registerLoginModal } from './loginModal.js';
+import { createHostedTokenSync } from './hostedToken.js';
+import { loopGuardEnv } from './loopGuardEnv.js';
 import { registerUserGuide, showUserGuide } from './userGuide.js';
 import { registerSundayChatParticipant } from './lmProvider.js';
 import { registerSundayModelProvider } from './sundayModelProvider.js';
@@ -229,12 +234,53 @@ export async function activate(
       // per workspace in workspaceState. The daemon enforces it in the agent
       // loop's tool-dispatch path. Applies on the next sidecar (re)start.
       [AGENT_MODE_ENV]: getAgentMode(context.workspaceState),
+      // F2 Loop Breaker settings (wiring gap d: declared, never passed on).
+      // Applies on the next sidecar (re)start.
+      ...loopGuardEnv(vscode.workspace.getConfiguration('sunday.loopGuard')),
       ...mcpSecretEnv,
     }),
   });
 
   let bridge: HostBridge | undefined;
   let chatProvider: ChatViewProvider | undefined;
+  // F1 Cost & Quota Cockpit singletons, created before any bridge or view so
+  // every send path and the spend feed share them. Pure logic: ./budgets.
+  const budgetTracker = new BudgetTracker(readBudgetConfig(context.globalState));
+  const taskLedger = new TaskLedger();
+  const showBudgetEvents = (events: BudgetEvent[]): void => {
+    for (const e of events) {
+      log(`budget: ${e.type} ${e.scope} ${e.spent}/${e.limit}`);
+      const budget = e.scope === 'day' ? 'daily' : e.scope;
+      let text: string;
+      let actions: string[];
+      if (e.type === 'soft-warning') {
+        text = `Sunday has used ${e.spent} of ${e.limit} requests in its ${budget} budget.`;
+        actions = ['Budget Settings'];
+      } else if (e.scope === 'task') {
+        text = `Sunday stopped this turn: it reached the limit of ${e.limit} requests for one task.`;
+        actions = ['Budget Settings'];
+      } else {
+        text = `Sunday stopped: the ${budget} budget of ${e.limit} requests is used up.`;
+        actions = ['Continue Budget', 'Budget Settings'];
+      }
+      void vscode.window.showWarningMessage(text, ...actions).then((picked) => {
+        if (picked === 'Continue Budget') void vscode.commands.executeCommand(BUDGET_CONTINUE_COMMAND);
+        else if (picked === 'Budget Settings') void vscode.commands.executeCommand(BUDGET_SETTINGS_COMMAND);
+      });
+    }
+  };
+  // Charges every model request of every chat turn to the budget, and stops
+  // a turn that reaches a hard limit.
+  const spendFeed = new TurnSpendFeed({
+    recordSpend: (k) => budgetTracker.recordSpend(k),
+    resetTask: () => budgetTracker.reset('task'),
+    recordTask: (r) => taskLedger.record(r),
+    onBudgetEvents: (events) => showBudgetEvents(events),
+    cancelTurn: (turnId) => {
+      bridge?.chatCancel(turnId).catch((err: Error) => log(`budget: stopping turn ${turnId} failed: ${err.message}`));
+    },
+  });
+  context.subscriptions.push({ dispose: () => spendFeed.attach(undefined) });
   // Swarm board: fed from orchestrator events once a bridge exists.
   const swarmFeed = new SwarmFeed((evt) => swarmProvider?.pushSwarmEvent(evt));
   let swarmProvider: ReturnType<typeof registerSwarmWebview> | undefined;
@@ -249,50 +295,47 @@ export async function activate(
   // pass their OAuth token to sundayd so the `sunday` (hosted) provider works
   // without API keys. Silent: never prompts — if there's no session, BYOK
   // providers remain.
-  const configureSundayHosted = async (): Promise<void> => {
-    try {
-      // Provider id → scopes. VS Code bundles github + microsoft auth;
-      // google has no bundled provider and resolves to undefined gracefully.
-      const candidates: Array<{ provider: string; scopes: string[] }> = [
-        { provider: 'github', scopes: ['read:user'] },
-        { provider: 'microsoft', scopes: ['User.Read'] },
-        { provider: 'google', scopes: ['openid', 'email', 'profile'] },
-      ];
-      let token: string | undefined;
-      let usedProvider: string | undefined;
-      for (const c of candidates) {
+  // Kept in step by createHostedTokenSync: at activation, when a sign-in
+  // provider's sessions change, when the daemon (re)connects, and on Sunday
+  // sign-out (wiring gap i: before, only activation sent it, and sign-out
+  // never removed it from the daemon).
+  const hostedCandidates: Array<{ provider: string; scopes: string[] }> = [
+    { provider: 'github', scopes: ['read:user'] },
+    { provider: 'microsoft', scopes: ['User.Read'] },
+    { provider: 'google', scopes: ['openid', 'email', 'profile'] },
+  ];
+  const hostedToken = createHostedTokenSync({
+    getToken: async () => {
+      for (const c of hostedCandidates) {
         try {
           const session = await vscode.authentication.getSession(c.provider, c.scopes, {
             createIfNone: false,
             silent: true,
           });
-          if (session?.accessToken) {
-            token = session.accessToken;
-            usedProvider = c.provider;
-            break;
-          }
+          if (session?.accessToken) return { token: session.accessToken, provider: c.provider };
         } catch {
           // Provider not available (e.g. no Google auth extension) — try next.
         }
       }
-      if (!token) return;
+      return undefined;
+    },
+    configure: async (token) => {
       const rpc = await manager.ensureReady();
       await rpc.request(
         'daemon/configure',
-        {
-          workspaceRoot: wsRoot ?? process.cwd(),
-          sundayApiToken: token,
-        },
+        { workspaceRoot: wsRoot ?? process.cwd(), sundayApiToken: token },
         { timeoutMs: 15000 },
       );
-      log(`Sunday hosted gateway configured (${usedProvider} sign-in)`);
-    } catch (e) {
-      // Non-fatal: hosted provider stays unconfigured, BYOK still works.
-      log(`Sunday hosted gateway not configured: ${(e as Error).message}`);
-    }
-  };
+    },
+    log,
+  });
+  context.subscriptions.push(
+    vscode.authentication.onDidChangeSessions((e) => {
+      if (hostedCandidates.some((c) => c.provider === e.provider.id)) void hostedToken.sync();
+    }),
+  );
   // Fire-and-forget: must not block activation.
-  void configureSundayHosted();
+  void hostedToken.sync();
 
   // A1: the daemon runs queued cloud tasks only when the user turns on
   // sunday.cloudTasks.enabled. Send it on start and whenever it changes.
@@ -317,22 +360,39 @@ export async function activate(
     }),
   );
 
-  const refreshBridge = () => {
-    const rpc = manager.getRpc();
-    if (rpc && !bridge) {
-      bridge = new HostBridge(rpc, 30000, { bootToken: daemonBootToken });
-      log('HostBridge attached to sundayd');
-    } else if (!rpc && bridge) {
-      bridge.dispose();
-      bridge = undefined;
-      log('HostBridge detached');
-    }
+  const notifyBridgeChanged = () => {
     chatProvider?.notifyBridgeChanged();
     managerProvider?.notifyBridgeChanged();
     managerPanel?.notifyBridgeChanged();
     mcpProvider?.notifyBridgeChanged();
     browserProvider?.notifyBridgeChanged();
     swarmFeed.attach(bridge);
+    spendFeed.attach(bridge);
+  };
+  // The one place a bridge is created, so every daemon start gets the same
+  // setup (hosted token, feeds, views) whichever path reaches it first.
+  const attachBridge = (rpc: RpcClient): HostBridge => {
+    const b = new HostBridge(rpc, 30000, { bootToken: daemonBootToken });
+    bridge = b;
+    log('HostBridge attached to sundayd');
+    // A (re)started daemon holds no hosted token: send it again.
+    hostedToken.daemonRestarted();
+    void hostedToken.sync();
+    notifyBridgeChanged();
+    return b;
+  };
+  const refreshBridge = () => {
+    const rpc = manager.getRpc();
+    if (rpc && !bridge) {
+      attachBridge(rpc);
+      return;
+    }
+    if (!rpc && bridge) {
+      bridge.dispose();
+      bridge = undefined;
+      log('HostBridge detached');
+    }
+    notifyBridgeChanged();
   };
 
   // -- status bar: sidecar health ------------------------------------------------
@@ -398,16 +458,17 @@ export async function activate(
   // -- shared bridge helper ----------------------------------------------------------
   const ensureBridge = async (): Promise<HostBridge> => {
     const rpc = await manager.ensureReady();
-    if (!bridge) {
-      bridge = new HostBridge(rpc, 30000, { bootToken: daemonBootToken });
-      log('HostBridge attached to sundayd');
-      chatProvider?.notifyBridgeChanged();
-      managerProvider?.notifyBridgeChanged();
-      managerPanel?.notifyBridgeChanged();
-      mcpProvider?.notifyBridgeChanged();
-      swarmFeed.attach(bridge);
-    }
-    return bridge;
+    return bridge ?? attachBridge(rpc);
+  };
+
+  // Native chat (@sunday) and the vscode.lm provider read from the open
+  // folder; with none open they get an empty folder, never the home directory.
+  const nativeChatCwd = (): string => {
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (folder) return folder;
+    const empty = path.join(context.globalStorageUri.fsPath, 'empty-workspace');
+    fs.mkdirSync(empty, { recursive: true });
+    return empty;
   };
 
   // -- chat webview ---------------------------------------------------------------
@@ -418,6 +479,7 @@ export async function activate(
     getCwd: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
     // Task 7: local daily counter for the managed-model picker gate.
     globalState: context.globalState,
+    getPausedScopes: () => budgetTracker.pausedScopes(),
     log,
   });
 
@@ -746,12 +808,6 @@ export async function activate(
 
   log(`sunday-agent v${version} activated`);
 
-  // F1 Cost & Quota Cockpit singletons — function scope so both the senders
-  // (inside the try below) and the registrations (further down) close over
-  // them. Pure logic lives in ./budgets (unit-tested).
-  const budgetTracker = new BudgetTracker(readBudgetConfig(context.globalState));
-  const taskLedger = new TaskLedger();
-
   // -- new feature views (F1-F4) -------------------------------------------------
   // Inline adapters read the same files the daemon-side stores use
   // (~/.sunday/memory/memories.jsonl, ~/.sunday/rules.md) without pulling
@@ -972,8 +1028,14 @@ export async function activate(
   context.subscriptions.push(
     registerAccountStatusBar(context, {
       log,
-      onSignedIn: () => entitlements.notifySignedIn(),
-      onSignedOut: () => entitlements.notifySignedOut(),
+      onSignedIn: () => {
+        entitlements.notifySignedIn();
+        void hostedToken.sync();
+      },
+      onSignedOut: () => {
+        entitlements.notifySignedOut();
+        void hostedToken.sync();
+      },
     }),
   );
 
@@ -984,7 +1046,8 @@ export async function activate(
   try {
     context.subscriptions.push(
       registerSundayChatParticipant(context, {
-        getBridge: () => bridge as unknown as { chatStream?: (req: unknown) => AsyncIterable<{ delta?: string; text?: string }> } | undefined,
+        ensureBridge,
+        getCwd: nativeChatCwd,
         getSelectedModel: () => context.workspaceState.get<string>('sunday.selectedModel', 'auto'),
         log,
       }),
@@ -1001,7 +1064,8 @@ export async function activate(
   // User report 2026-10-11 (Beta.3 screenshot).
   try {
     registerSundayModelProvider(context, {
-      getBridge: () => bridge as unknown as { chat?: (req: unknown) => AsyncIterable<{ delta?: string; text?: string }> } | undefined,
+      ensureBridge,
+      getCwd: nativeChatCwd,
       log,
     });
   } catch (err) {
@@ -1104,9 +1168,9 @@ export async function activate(
 
   // -- A4: mission control -------------------------------------------------------
   // Aggregates orchestrator runs, browser sessions, cloud tasks (A1) and
-  // scheduled tasks (A5). Browser sessions are owned by the browser panel
-  // webview (no session-list RPC exists), so that section starts empty
-  // until a host-queryable session API lands.
+  // scheduled tasks (A5). Browser sessions come from the browser panel: the
+  // page it has open. Pages the agent opens through its own tools are not
+  // listed, because the daemon has no call that reports them.
   registerMissionControl(context, {
     getBridge: getBridgeForCommands,
     makeCloudTaskClient: defaultCloudTaskDeps(log).makeClient,
@@ -1115,10 +1179,9 @@ export async function activate(
       const rid = managerPanel?.getActiveRunId() ?? managerProvider?.getActiveRunId();
       return rid ? [rid] : [];
     },
-    getBrowserSessions: () => [],
+    getBrowserSessions: () => browserProvider?.sessions() ?? [],
     closeBrowserSession: async () => {
-      await vscode.commands.executeCommand('sunday.browserView.focus');
-      vscode.window.showInformationMessage('Close the browser session from the Agent Browser panel.');
+      await browserProvider?.closeSession();
     },
     log,
   });

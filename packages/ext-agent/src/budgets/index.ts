@@ -22,4 +22,9 @@ export {
   taskSuccessRate,
   type TaskRecord,
 } from './ledger.js';
-export { registerBudgetCommands, BUDGET_CONTINUE_COMMAND } from './commands.js';
+export {
+  registerBudgetCommands,
+  BUDGET_CONTINUE_COMMAND,
+  BUDGET_SETTINGS_COMMAND,
+} from './commands.js';
+export { TurnSpendFeed, budgetPausedMessage, type TurnSpendDeps } from './turnSpend.js';

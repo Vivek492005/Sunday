@@ -33,7 +33,15 @@ export type ChatEventWire =
   | { type: 'tool-result'; result: ToolResultWire }
   | { type: 'usage'; usage: { inputTokens: number; outputTokens: number; costUsd?: number } }
   | { type: 'turn-end'; finishReason: 'stop' | 'cancelled' | 'error' | 'max-steps' }
-  | { type: 'turn-error'; code: number; message: string };
+  | { type: 'turn-error'; code: number; message: string }
+  | {
+      type: 'loop-guard-paused';
+      kind: string;
+      count: number;
+      message: string;
+      action: 'pause' | 'escalate' | 'abort';
+      suggestedActions: string[];
+    };
 
 export interface ChatEventNotificationWire {
   turnId: string;
@@ -250,6 +258,22 @@ export function applyEvent(state: ChatState, notif: ChatEventNotificationWire): 
         messages: replaceMessage(messages, msg.id, next),
       };
     }
+    case 'loop-guard-paused': {
+      // The loop guard stopped a repeating agent. Before, this event fell
+      // through the switch and the reducer returned undefined, which broke
+      // the chat view. Show why the turn stopped.
+      const { messages, msg } = ensureAssistantMessage(state, notif);
+      const note = `**Sunday stopped this turn:** ${ev.message}`;
+      const next: ChatMessageView = {
+        ...msg,
+        text: msg.text ? `${msg.text}\n\n${note}` : note,
+        ...relayPatch(msg, notif),
+      };
+      return { ...state, activeTurnId: notif.turnId, messages: replaceMessage(messages, msg.id, next) };
+    }
+    default:
+      // An event this build does not know: keep the state as it is.
+      return state;
   }
 }
 

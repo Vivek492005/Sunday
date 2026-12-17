@@ -547,13 +547,13 @@
         "sunday.loopGuard.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "F2 Loop Breaker: detect runaway agent loops (repeated tool calls, repeated failures, apply/revert ping-pong, spend-without-progress) and trip the circuit breaker."
+          "description": "F2 Loop Breaker: detect runaway agent loops (repeated tool calls, repeated failures, apply/revert ping-pong, spend-without-progress) and trip the circuit breaker. Applies when the agent restarts."
         },
         "sunday.loopGuard.threshold": {
           "type": "number",
           "default": 3,
           "minimum": 2,
-          "description": "F2 Loop Breaker: repeats needed to trip the breaker."
+          "description": "F2 Loop Breaker: repeats needed to trip the breaker. Applies when the agent restarts."
         },
         "sunday.loopGuard.action": {
           "type": "string",
@@ -563,13 +563,13 @@
             "abort"
           ],
           "default": "pause",
-          "description": "F2 Loop Breaker: pause (offer change-strategy / stronger-model / ask-user), escalate (F3: single stronger-model retry), or abort the turn."
+          "description": "F2 Loop Breaker: pause (offer change-strategy / stronger-model / ask-user), escalate (F3: single stronger-model retry), or abort the turn. Applies when the agent restarts."
         },
         "sunday.loopGuard.windowSize": {
           "type": "number",
           "default": 12,
           "minimum": 4,
-          "description": "F2 Loop Breaker: sliding-window size (tool-call records kept)."
+          "description": "F2 Loop Breaker: sliding-window size (tool-call records kept). Applies when the agent restarts."
         }
       },
       "title": "Sunday"

@@ -38,6 +38,8 @@ export class BrowserViewProvider implements vscode.WebviewViewProvider {
   private pollTimer: ReturnType<typeof setInterval> | undefined;
   private control: ControlState = 'unknown';
   private currentUrl = '';
+  /** When the open page was first opened (cleared on close), for Mission Control. */
+  private openedAt: number | undefined;
   /** Last surfaced frame-poll error — reported once, not every 500ms. */
   private lastFrameError: string | undefined;
 
@@ -159,6 +161,30 @@ export class BrowserViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
+  // -- Mission Control ----------------------------------------------------------
+
+  /**
+   * The page this panel has open, for Mission Control. Pages the agent opens
+   * through its own tools are not listed: the daemon has no call that reports them.
+   */
+  sessions(): Array<{ id: string; url: string; startedAt: number; hasControl: boolean }> {
+    if (!this.currentUrl || this.openedAt === undefined) return [];
+    return [
+      { id: 'agent-browser', url: this.currentUrl, startedAt: this.openedAt, hasControl: this.control === 'user' },
+    ];
+  }
+
+  /** Close the open page (Mission Control's Stop, or the panel's own Close). */
+  async closeSession(): Promise<void> {
+    const bridge = await this.deps.ensureBridge();
+    await bridge.browserPanelClose();
+    this.currentUrl = '';
+    this.openedAt = undefined;
+    this.deps.log('browser view: session closed');
+    this.post({ type: 'sunday/browser/closed' });
+    await this.refreshState();
+  }
+
   // -- state -------------------------------------------------------------------
 
   private async refreshState(): Promise<void> {
@@ -225,6 +251,7 @@ export class BrowserViewProvider implements vscode.WebviewViewProvider {
           }
           const bridge = await this.deps.ensureBridge();
           const res = await bridge.browserPanelOpen(url);
+          if (!this.currentUrl) this.openedAt = Date.now();
           this.currentUrl = res.url ?? url;
           this.deps.log(`browser view: opened ${this.currentUrl}`);
           this.post({ type: 'sunday/browser/opened', url: this.currentUrl, title: res.title });
@@ -242,15 +269,9 @@ export class BrowserViewProvider implements vscode.WebviewViewProvider {
           this.post({ type: 'sunday/browser/opened', url: this.currentUrl, title: res.title });
           break;
         }
-        case 'sunday/browser/close': {
-          const bridge = await this.deps.ensureBridge();
-          await bridge.browserPanelClose();
-          this.currentUrl = '';
-          this.deps.log('browser view: session closed');
-          this.post({ type: 'sunday/browser/closed' });
-          await this.refreshState();
+        case 'sunday/browser/close':
+          await this.closeSession();
           break;
-        }
         case 'sunday/browser/takeover':
           await this.takeOver();
           break;
