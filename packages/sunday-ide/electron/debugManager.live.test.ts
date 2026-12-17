@@ -3,11 +3,13 @@
  * a whole session: breakpoint, variables, step, live breakpoint change,
  * continue, program output and the end of the run.
  */
-import { mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { ensureNodeShim } from './builtinNodeShim.js';
 import { DebugSession, normalizeDebugPath, type DebugEvent } from './debugManager.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -169,6 +171,58 @@ describe('js-debug session (live)', () => {
     }
     expect(missing).toEqual([]);
   }, 180_000);
+
+  // Sunday's own runtime (Electron) stands in for Node.js when none is installed.
+  const electronExe = (() => {
+    try {
+      return createRequire(import.meta.url)('electron') as string;
+    } catch {
+      return '';
+    }
+  })();
+  it.skipIf(!electronExe || !existsSync(electronExe))(
+    "debugs on Sunday's own runtime through the wrapper, with no Node.js",
+    async () => {
+      const runtimeProgram = path.join(dir, 'runtime.js');
+      writeFileSync(
+        runtimeProgram,
+        [
+          "const where = process.versions.electron ? 'electron' : 'node';", // 1
+          'const n = 21;', // 2
+          "console.log('runtime', where, process.argv.slice(2).join('+'), n * 2);", // 3
+          '',
+        ].join('\n'),
+      );
+      // A folder with a space, as under "Program Files" or a user name.
+      const shim = ensureNodeShim(path.join(dir, 'runtime dir'), electronExe);
+      const session = new DebugSession({
+        serverEntry,
+        serverRuntime: process.execPath,
+        program: runtimeProgram,
+        cwd: dir,
+        args: ['x y', 'z'],
+        runtimeExecutable: shim,
+        runtimeEnv: { ELECTRON_RUN_AS_NODE: null },
+        breakpoints: [{ path: runtimeProgram, lines: [3] }],
+      });
+      const rec = recorder(session);
+      try {
+        const stoppedP = rec.next('stopped', 40_000);
+        await session.start();
+        const stopped = await stoppedP;
+        expect(stopped.frames[0].line).toBe(3);
+        expect(stopped.variables.find((v) => v.name === 'where')?.value).toBe("'electron'");
+        expect(stopped.variables.find((v) => v.name === 'n')?.value).toBe('21');
+        const ended = rec.next('terminated');
+        await session.control('continue');
+        await ended;
+        expect(rec.output()).toContain('runtime electron x y+z 42');
+      } finally {
+        await session.stop();
+      }
+    },
+    90_000,
+  );
 
   it('ends with js-debug\'s own error when the runtime cannot be found', async () => {
     const session = new DebugSession({

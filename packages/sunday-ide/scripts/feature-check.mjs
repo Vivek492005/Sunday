@@ -1159,10 +1159,20 @@ try {
   await clickAt('.sunday-debug-input');
   await page.send('Input.insertText', { text: 'calc.js' });
   if (NO_NODE) {
-    // Without Node.js: Debug explains what is missing; Run still works.
+    // Without Node.js: Debug runs on Sunday's own runtime through the wrapper,
+    // stops at the breakpoint and runs to the end; Run still works too.
     await clickAt('.sunday-debug-run');
-    const explained = await waitFor(`((document.querySelector('.sunday-debug-error') || {}).textContent || '').includes('Debugging needs Node.js')`, 10000);
-    record('without Node.js, Debug says Node.js is needed', explained, explained ? '' : (await evaluate(`(document.querySelector('.sunday-debug-root') || {}).textContent || ''`)).slice(0, 300));
+    const nnVar = `(() => { const r = document.querySelector('.sunday-debug-var[data-name="n"] .var-value'); return r ? r.textContent : null; })()`;
+    const nnPaused = await waitFor(`!!document.querySelector('.monaco-editor .sunday-paused-line') && ${nnVar} === '21' && ((document.querySelector('.sunday-debug-console') || {}).textContent || '').includes("Sunday's built-in Node.js")`, 40000);
+    record(
+      "without Node.js, Debug stops at a breakpoint on Sunday's own runtime",
+      bpShown && nnPaused,
+      bpShown ? (nnPaused ? '' : (await evaluate(`(document.querySelector('.sunday-debug-root') || {}).textContent || ''`)).slice(0, 300)) : 'no breakpoint glyph after the gutter click',
+    );
+    await clickAt('.sunday-debug-toolbar .dbg-tool[aria-label="Continue"]');
+    const nnEnded = await waitFor(`(() => { const c = document.querySelector('.sunday-debug-console'); const s = document.querySelector('.sunday-debug-status');
+      return !!c && c.textContent.includes('FC_DEBUG_42') && !!s && s.textContent === 'Idle'; })()`, 20000);
+    record("without Node.js, the debugged program runs to the end", nnEnded, nnEnded ? '' : await evaluate(`(document.querySelector('.sunday-debug-console') || {}).textContent || ''`));
     await clickAt('.sunday-debug-run-nodebug');
     const ran = await waitFor(`(() => { const c = document.querySelector('.sunday-debug-console'); const st = document.querySelector('.sunday-debug-status');
       return !!c && c.textContent.includes('FC_DEBUG_42') && c.textContent.includes("Sunday's built-in Node.js") && !!st && st.textContent === 'Idle'; })()`, 20000);

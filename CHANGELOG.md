@@ -8,6 +8,11 @@ Full release notes: [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
+## Unreleased
+
+### Added
+- **Debug JavaScript with no Node.js installed.** Debug used to stop with "Debugging needs Node.js" unless Node.js was on PATH. It now runs the program on Sunday's own runtime (Node.js 24, built into the app) with breakpoints, stepping, variables, WATCH and the Debug Console, the same as with Node.js. An installed Node.js is still used first. On Windows a program whose path or arguments contain `"` or `%` (or `& | < > ^` with no space) still needs Node.js, and Sunday says so.
+
 ## 2.7.0 — 2026-12-17
 
 Python debugging with the debugpy you already have, the IDE window and the agent browser locked down (two more audit fixes), request budgets that count real use, and fixes for the VS Code chat, Loop Guard, sign-in and sign-out. [Release notes](docs/releases/2.7.0.md).

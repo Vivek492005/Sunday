@@ -189,7 +189,7 @@
       "id": "debugging",
       "name": "Debugging: JavaScript (js-debug) and Python (debugpy)",
       "status": "beta",
-      "summary": "Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Debug Adapter Protocol: gutter breakpoints, continue, pause, step over/into/out (F5, F10, F11, Shift+F11, Shift+F5), call stack, variables from every local scope, WATCH expressions, a Debug Console that evaluates in the paused frame, conditional breakpoints and logpoints (edited in the BREAKPOINTS list, with their own gutter glyphs), and the paused line in the editor, for Node.js programs. Python programs (.py) are debugged through debugpy from the Python on PATH (nothing is downloaded): gutter breakpoints, step over/into/out, Locals, WATCH, the Debug Console, logpoints and conditional breakpoints work the same way. Run starts a program without stopping at breakpoints. With the Program box empty it uses .vscode/launch.json (JSONC, ${workspaceFolder}/${file} variables, config picker), else the open .js or .py file.",
+      "summary": "Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Debug Adapter Protocol: gutter breakpoints, continue, pause, step over/into/out (F5, F10, F11, Shift+F11, Shift+F5), call stack, variables from every local scope, WATCH expressions, a Debug Console that evaluates in the paused frame, conditional breakpoints and logpoints (edited in the BREAKPOINTS list, with their own gutter glyphs), and the paused line in the editor, for JavaScript programs: on the Node.js found on PATH, or on Sunday's own runtime (Node.js 24) when none is installed. Python programs (.py) are debugged through debugpy from the Python on PATH (nothing is downloaded): gutter breakpoints, step over/into/out, Locals, WATCH, the Debug Console, logpoints and conditional breakpoints work the same way. Run starts a program without stopping at breakpoints. With the Program box empty it uses .vscode/launch.json (JSONC, ${workspaceFolder}/${file} variables, config picker), else the open .js or .py file.",
       "packages": [
         "packages/sunday-ide"
       ],
@@ -204,13 +204,15 @@
           "packages/sunday-ide/electron/debugManager.phase6.live.test.ts",
           "packages/sunday-ide/src/services/watchList.test.ts",
           "packages/sunday-ide/electron/pythonDebug.test.ts",
-          "packages/sunday-ide/electron/debugManager.python.live.test.ts"
+          "packages/sunday-ide/electron/debugManager.python.live.test.ts",
+          "packages/sunday-ide/electron/builtinNodeShim.test.ts"
         ],
         "checks": [
           "debugger stops at a gutter breakpoint and shows variables",
           "F10 steps over and the variables update",
           "continue runs to the end and the output appears",
-          "without Node.js, Debug says Node.js is needed",
+          "without Node.js, Debug stops at a breakpoint on Sunday's own runtime",
+          "without Node.js, the debugged program runs to the end",
           "without Node.js, Run uses the built-in Node",
           "Debug uses .vscode/launch.json when no program is typed",
           "a WATCH expression is evaluated in the paused frame",
@@ -222,7 +224,7 @@
         ]
       },
       "gaps": [
-        "JavaScript debugging needs Node.js on PATH: js-debug clears ELECTRON_RUN_AS_NODE for the program it starts, so Sunday's own Node can only be used for Run, not Debug.",
+        "Without Node.js, JavaScript runs on Sunday's own runtime (Electron's Node.js 24): there is no npm or npx for the program, and native addons built for a regular Node.js may not load. On Windows the runtime is started through a .cmd wrapper, so a program path or argument with \" or %, or with & | < > ^ and no space, still needs Node.js (Sunday says so instead of starting it).",
         "Python debugging needs a Python on PATH with debugpy installed (\"python -m pip install debugpy\"); Sunday says so when it is missing. CI machines have no debugpy, so its live test and real-app check run only where debugpy is installed.",
         "No browser, Go, C/C++, Rust or Java debugging, no hit-count, exception or data breakpoints. launch.json supports node and python launch configurations only (no attach, preLaunchTask or env).",
         "js-debug 1.151.0 is downloaded at build time (pinned, SHA-256 checked, 2.7 MB), so building needs network access to github.com."

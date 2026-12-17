@@ -1734,9 +1734,10 @@ function runWithoutNode(cwd: string, program: string, args: string[]): void {
   });
 }
 
-/** Shown when Debug is pressed on a machine without Node.js. */
-const NEEDS_NODE_MESSAGE =
-  'Debugging needs Node.js, and none was found on PATH. Install it from https://nodejs.org and restart Sunday. "Run" works without it.';
+/** Shown when Debug cannot use Sunday's own runtime for a program, so Node.js is needed. */
+function needsNodeMessage(reason: string): string {
+  return `${reason} Install Node.js from https://nodejs.org and restart Sunday to debug it. "Run" works without it.`;
+}
 
 ipc.handle(
   'sunday:debug:launch',
@@ -1769,16 +1770,33 @@ ipc.handle(
         'python',
       );
     }
-    // js-debug clears ELECTRON_RUN_AS_NODE for the program it starts, so it
-    // cannot use Electron as the Node runtime: it needs a real node.
     const node = findOnPath('node');
-    if (!node) {
-      if (!opts?.noDebug) return { ok: false, error: NEEDS_NODE_MESSAGE };
+    if (!node && opts?.noDebug) {
       try {
         runWithoutNode(cwd, program, args ?? []);
         return { ok: true, runtime: 'electron' };
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    // Without Node.js, debug on Sunday's own runtime through a small wrapper:
+    // js-debug clears ELECTRON_RUN_AS_NODE for the program, the wrapper sets it.
+    let runtimeExecutable = node;
+    if (!runtimeExecutable) {
+      const argv = [path.resolve(cwd || '.', program), ...(args ?? [])];
+      const unsafe = process.platform === 'win32' ? cmdUnsafeArg(argv) : null;
+      if (unsafe !== null) {
+        return {
+          ok: false,
+          error: needsNodeMessage(
+            `No Node.js was found on PATH, and Sunday's own runtime cannot be given ${unsafe ? `"${unsafe}"` : 'an empty argument'} on Windows.`,
+          ),
+        };
+      }
+      try {
+        runtimeExecutable = ensureNodeShim(path.join(app.getPath('userData'), 'runtime'));
+      } catch (err) {
+        return { ok: false, error: needsNodeMessage(`No Node.js was found on PATH (${err instanceof Error ? err.message : String(err)}).`) };
       }
     }
     return startDebugSession(
@@ -1790,18 +1808,19 @@ ipc.handle(
         args: args ?? [],
         breakpoints: opts?.breakpoints ?? [],
         noDebug: !!opts?.noDebug,
-        runtimeExecutable: node,
-        // The IDE runs with it set for its child processes; the program must not.
+        runtimeExecutable,
+        // The IDE runs with it set for its child processes; the program must not
+        // (the wrapper sets it again for Sunday's own runtime).
         runtimeEnv: { ELECTRON_RUN_AS_NODE: null },
       }),
-      'node',
+      node ? 'node' : 'electron',
     );
   },
 );
 
 async function startDebugSession(
   session: DebugSession,
-  runtime: 'node' | 'python',
+  runtime: 'node' | 'electron' | 'python',
 ): Promise<{ ok: boolean; error?: string; runtime?: string }> {
   debugSession = session;
   session.on('event', (ev: DebugEvent) => {
@@ -2225,6 +2244,7 @@ import {
   type EvaluateResult,
 } from './debugManager.js';
 import { findPythonForDebug } from './pythonDebug.js';
+import { cmdUnsafeArg, ensureNodeShim } from './builtinNodeShim.js';
 import { themeById } from '../src/theme/themes.js';
 
 setLspMessageListener((language, payload) => {
