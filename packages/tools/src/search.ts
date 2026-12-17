@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isCredentialFile } from '@sunday/context';
 import { resolveWithinRoot } from './paths.js';
 import { err, type Tool } from './types.js';
 
@@ -31,7 +32,7 @@ export const searchTool: Tool = {
   definition: {
     name: 'search',
     description:
-      'Search file contents in the workspace with a regular expression. Skips .git, node_modules and dist. Returns file:line matches.',
+      'Search file contents in the workspace with a regular expression. Skips .git, node_modules, dist and credential files (.env, private keys, .npmrc ...). Returns file:line matches.',
     parameters: {
       type: 'object',
       required: ['pattern'],
@@ -64,14 +65,25 @@ export const searchTool: Tool = {
     const st = await fs.stat(start).catch(() => null);
     if (!st) return err(`not found: ${args.path ?? '.'}`);
 
+    const rel = (f: string) => path.relative(ctx.cwd, f) || path.basename(f);
+    // Credential files are never read here: a matching line would print the
+    // secret (audit item 8; read_file asks the user instead).
+    if (st.isFile() && isCredentialFile(rel(start))) {
+      return err(`${args.path} looks like a credential file; search does not read those`);
+    }
     const files: string[] = [];
     if (st.isFile()) files.push(start);
     else for await (const f of walk(start)) files.push(f);
+    let skippedSecrets = 0;
 
     const matches: string[] = [];
     let truncated = false;
     for (const f of files) {
       if (includeRe && !includeRe.test(path.basename(f))) continue;
+      if (isCredentialFile(rel(f))) {
+        skippedSecrets++;
+        continue;
+      }
       const fst = await fs.stat(f).catch(() => null);
       if (!fst || fst.size > MAX_FILE_BYTES) continue;
       const buf = await fs.readFile(f).catch(() => null);
@@ -88,10 +100,11 @@ export const searchTool: Tool = {
       }
       if (truncated) break;
     }
-    if (!matches.length) return { output: '(no matches)' };
+    const secretNote = skippedSecrets ? `\n(${skippedSecrets} credential file${skippedSecrets === 1 ? '' : 's'} not searched)` : '';
+    if (!matches.length) return { output: `(no matches)${secretNote}`, metadata: { matchCount: 0, truncated: false, skippedSecrets } };
     return {
-      output: matches.join('\n') + (truncated ? `\n…[truncated to ${maxResults} matches]` : ''),
-      metadata: { matchCount: matches.length, truncated },
+      output: matches.join('\n') + (truncated ? `\n…[truncated to ${maxResults} matches]` : '') + secretNote,
+      metadata: { matchCount: matches.length, truncated, skippedSecrets },
     };
   },
 };

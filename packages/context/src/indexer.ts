@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { buildRepoMap } from './repoMap.js';
+import { isCredentialFile } from './credentials.js';
 
 /** Lines per chunk; consecutive chunks overlap by CHUNK_OVERLAP lines. */
 export const CHUNK_LINES = 120;
@@ -149,23 +150,8 @@ function saveIndex(index: WorkspaceIndex): void {
   fs.renameSync(tmp, dest);
 }
 
-/** Filenames that must never be indexed: credential files whose contents
- *  would land verbatim in the on-disk index (Privacy H6). */
-const CREDENTIAL_FILENAME_PATTERNS: RegExp[] = [
-  /^\.env(\.|$)/i,
-  /\.pem$/i,
-  /^(id_rsa|id_dsa|id_ecdsa|id_ed25519)(\.|$)/,
-  /\.key$/i,
-  /^\.npmrc$/,
-  /credentials/i,
-  /secrets?\.ya?ml$/i,
-];
-
-/** True if this repo-relative path looks like a credential file. */
-export function isCredentialFile(relPath: string): boolean {
-  const base = path.basename(relPath);
-  return CREDENTIAL_FILENAME_PATTERNS.some((re) => re.test(base));
-}
+// Credential files are never indexed: their contents would land verbatim in
+// the on-disk index (Privacy H6). The list is shared: see credentials.ts.
 
 /**
  * Build (or incrementally refresh) the workspace index. Files whose

@@ -8,27 +8,10 @@
  * unless the user explicitly allows it.
  */
 
-/** Filename patterns that likely contain credentials. */
-const CREDENTIAL_PATTERNS: RegExp[] = [
-  /(^|\/)\.env(\.|$)/i,
-  /\.pem$/i,
-  /\.key$/i,
-  /(^|\/)credentials?\.(json|ya?ml|toml)$/i,
-  /(^|\/)secrets?\.(json|ya?ml|toml)$/i,
-  /\.p12$/i,
-  /\.pfx$/i,
-  /(^|\/)id_rsa$/i,
-  /(^|\/)id_ed25519$/i,
-];
+import { isCredentialFile } from '@sunday/context';
 
-/**
- * Returns true if the given file path looks like it contains credentials
- * and should be ask-gated before reading.
- */
-export function isCredentialFile(filePath: string): boolean {
-  const normalized = filePath.replace(/\\/g, '/');
-  return CREDENTIAL_PATTERNS.some((re) => re.test(normalized));
-}
+// The list is shared with the index, search and git_diff (context/credentials.ts).
+export { isCredentialFile };
 
 /**
  * Decide whether reading this file needs manual approval (SEC-10).

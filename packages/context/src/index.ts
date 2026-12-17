@@ -7,6 +7,7 @@
 // injection (DaemonOptions.contextHandlers).
 export * from './repoMap.js';
 export * from './indexer.js';
+export * from './credentials.js';
 export * from './search.js';
 export * from './handlers.js';
 export * from './agents-md.js';

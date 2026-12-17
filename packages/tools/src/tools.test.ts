@@ -149,6 +149,24 @@ describe('search', () => {
     const r = createDefaultRegistry();
     expect((await r.call('search', { pattern: '([' }, ctx)).isError).toBe(true);
   });
+  // Audit item 8: a matching line from a credential file would print the secret.
+  it('never reads credential files, and says how many it skipped', async () => {
+    const r = createDefaultRegistry();
+    await fs.writeFile(path.join(tmp, '.env'), 'API_KEY=sk-live-123\n');
+    await fs.mkdir(path.join(tmp, 'cfg'));
+    await fs.writeFile(path.join(tmp, 'cfg', '.npmrc'), '//r/:_authToken=API_KEY-npm\n');
+    await fs.writeFile(path.join(tmp, '.env.example'), 'API_KEY=\n');
+    await fs.writeFile(path.join(tmp, 'app.ts'), 'const k = process.env.API_KEY;\n');
+    const res = await r.call('search', { pattern: 'API_KEY' }, ctx);
+    expect(res.output).toMatch(/app\.ts:1:/);
+    expect(res.output).toMatch(/\.env\.example:1:/);
+    expect(res.output).not.toContain('sk-live-123');
+    expect(res.output).not.toContain('npm');
+    expect(res.output).toContain('(2 credential files not searched)');
+    const direct = await r.call('search', { pattern: 'API', path: '.env' }, ctx);
+    expect(direct.isError).toBe(true);
+    expect(direct.output).not.toContain('sk-live-123');
+  });
 });
 
 describe('run_terminal', () => {
@@ -196,6 +214,41 @@ describe('git tools', () => {
     expect((await r.call('git_status', {}, c)).output).toMatch(/ M f\.txt/);
     const diff = await r.call('git_diff', {}, c);
     expect(diff.output).toMatch(/v2/);
+  });
+  it('git_diff limited to one file shows only that file', async () => {
+    const dir = await initRepo();
+    await fs.mkdir(path.join(dir, 'src'));
+    await fs.writeFile(path.join(dir, 'src', 'a.ts'), 'a1\n');
+    await git(dir, ['add', '.']);
+    await git(dir, ['commit', '-qm', 'a']);
+    await fs.writeFile(path.join(dir, 'src', 'a.ts'), 'a2\n');
+    await fs.writeFile(path.join(dir, 'f.txt'), 'v2\n');
+    const r = createDefaultRegistry();
+    const one = await r.call('git_diff', { path: 'src/a.ts' }, { cwd: dir });
+    expect(one.isError).toBeFalsy();
+    expect(one.output).toMatch(/\+a2/);
+    expect(one.output).not.toMatch(/v2/);
+    const folder = await r.call('git_diff', { path: 'src' }, { cwd: dir });
+    expect(folder.output).toMatch(/\+a2/);
+    expect(folder.output).not.toMatch(/v2/);
+  });
+  // Audit item 8: a tracked .env change would print the secret.
+  it('git_diff leaves out credential files, but says they changed', async () => {
+    const dir = await initRepo();
+    await fs.writeFile(path.join(dir, '.env'), 'TOKEN=old\n');
+    await git(dir, ['add', '.']);
+    await git(dir, ['commit', '-qm', 'env']);
+    await fs.writeFile(path.join(dir, '.env'), 'TOKEN=new-secret\n');
+    await fs.writeFile(path.join(dir, 'f.txt'), 'v2\n');
+    const r = createDefaultRegistry();
+    const c = { cwd: dir };
+    const diff = await r.call('git_diff', {}, c);
+    expect(diff.output).toMatch(/\+v2/);
+    expect(diff.output).toContain('[diff omitted: .env looks like a credential file]');
+    expect(diff.output).not.toContain('new-secret');
+    const direct = await r.call('git_diff', { path: '.env' }, c);
+    expect(direct.isError).toBe(true);
+    expect(direct.output).not.toContain('new-secret');
   });
   it('errors outside a repo', async () => {
     const r = createDefaultRegistry();

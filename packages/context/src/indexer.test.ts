@@ -75,6 +75,20 @@ describe('buildIndex', () => {
     expect(loaded?.files.map((f) => f.path).sort()).toEqual(['a.ts', 'b.py']);
   });
 
+  // Audit item 8: credential files never reach the on-disk index, but code
+  // whose name merely contains "credentials" is indexed (the old rule
+  // matched any such name and left it out).
+  it('keeps credential files out of the index, not code named after them', () => {
+    write('.env.local', 'TOKEN=sk-1\n');
+    write('cfg/.npmrc', '//r/:_authToken=x\n');
+    write('certs/server.pem', '-----BEGIN-----\n');
+    write('src/useCredentials.ts', 'export const x = 1;\n');
+    buildIndex(root);
+    const paths = loadIndex(root)?.files.map((f) => f.path.replace(/\\/g, '/')) ?? [];
+    expect(paths).toContain('src/useCredentials.ts');
+    for (const p of ['.env.local', 'cfg/.npmrc', 'certs/server.pem']) expect(paths).not.toContain(p);
+  });
+
   it('is deterministic across runs and reuses unchanged files', () => {
     buildIndex(root);
     const before = JSON.stringify(loadIndex(root));
