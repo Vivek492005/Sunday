@@ -14,7 +14,8 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 A cleaner, easier-to-read IDE: every agent control fits, popups are
 readable in the light themes, and no label repeats itself or names a
-shortcut that does nothing. Release notes:
+shortcut that does nothing. Run Without Debugging no longer loses a
+short program's output. Release notes:
 [docs/releases/2.5.1.md](docs/releases/2.5.1.md).
 
 ### Fixed
@@ -25,6 +26,7 @@ shortcut that does nothing. Release notes:
 - **Welcome screen:** Open Folder and the Sunday logo were repeated in the Explorer; the Explorer now offers Open Folder only when the welcome page is hidden.
 - **Problems panel:** each file name has a separate error count; the Activity summary stays on one line (full numbers on hover) and refreshes as soon as a turn ends.
 - **Settings icon** is a gear (it was the same sun drawing as the agent icon).
+- **Run Without Debugging (Ctrl+F5):** a short program's output could be lost, because the session closed as soon as the program ended, before its last lines arrived (seen on macOS). The session now waits for the output to finish.
 - **VS Code extension:** nine commands read "Sunday: Sunday: …"; the admin-only "Set User Plan" command is hidden unless an admin key is set.
 
 ## 2.5.0 — 2026-12-16

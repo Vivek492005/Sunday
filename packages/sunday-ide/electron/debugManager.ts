@@ -61,6 +61,12 @@ export interface BreakpointSpec {
 }
 
 const MAX_BP_TEXT = 1000;
+/**
+ * How long to keep the parent connection open after the child reports
+ * 'terminated'. The program's stdout travels on the parent connection, so
+ * its last lines can still be in flight when the child says it is done.
+ */
+const OUTPUT_DRAIN_MS = 1000;
 
 /**
  * Breakpoints from the renderer (untrusted IPC input) as clean specs:
@@ -261,6 +267,7 @@ export class DebugSession extends EventEmitter {
   private stoppedFrame: number | null = null;
   private finished = false;
   private stopping = false;
+  private draining: ReturnType<typeof setTimeout> | null = null;
   private serverStderr = '';
   private readonly openedRoot: string;
   private readonly realRoot: string;
@@ -299,10 +306,11 @@ export class DebugSession extends EventEmitter {
       // (js-debug owns the process); console API output on the child.
       if (e.event === 'output') this.onOutput(e);
       if (e.event === 'initialized') void parent.request('configurationDone').catch(() => undefined);
-      if (e.event === 'terminated' && !this.child) this.finish();
+      if (e.event === 'terminated' && (!this.child || this.draining)) this.finish();
     });
     parent.on('close', () => {
       if (!this.child) this.finishUnexpected();
+      else if (this.draining) this.finish();
     });
     parent.onReverseRequest('startDebugging', async (args) => {
       await this.openChild(port, (args.configuration ?? {}) as Record<string, unknown>);
@@ -366,7 +374,7 @@ export class DebugSession extends EventEmitter {
         this.emitEvent({ type: 'exited', exitCode: Number(body.exitCode ?? 0) });
         return;
       case 'terminated':
-        this.finish();
+        this.drainThenFinish();
         return;
       default:
     }
@@ -504,7 +512,24 @@ export class DebugSession extends EventEmitter {
    * A connection or the server went away without a terminated event. Give
    * the server a moment to print why, then end with that as the error.
    */
+  /**
+   * The child is done, but output it caused may still be on its way over the
+   * parent connection. Closing the parent now would drop it (seen on macOS CI
+   * as a Run Without Debugging that printed nothing), so wait for the parent
+   * to end by itself, or for a short grace period.
+   */
+  private drainThenFinish(): void {
+    if (this.finished || this.draining) return;
+    if (this.stopping || !this.parent) {
+      this.finish();
+      return;
+    }
+    this.draining = setTimeout(() => this.finish(), OUTPUT_DRAIN_MS);
+    this.draining.unref?.();
+  }
+
   private finishUnexpected(fallback?: string): void {
+    if (this.draining) return; // the drain timer ends the session
     if (this.finished || this.stopping) {
       this.finish();
       return;
@@ -514,6 +539,8 @@ export class DebugSession extends EventEmitter {
 
   private finish(error?: string): void {
     if (this.finished) return;
+    if (this.draining) clearTimeout(this.draining);
+    this.draining = null;
     this.emit('event', error ? { type: 'terminated', error } : { type: 'terminated' });
     this.finished = true;
     this.child?.close();

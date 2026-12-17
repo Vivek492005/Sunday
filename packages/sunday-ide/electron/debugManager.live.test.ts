@@ -146,6 +146,30 @@ describe('js-debug session (live)', () => {
     expect(rec.output()).toContain('answer 42');
   }, 60_000);
 
+  // The program's output and the end of the run come on two connections, so
+  // the end can arrive first. A fast program run after run must still show
+  // its last line (console.error('done') is printed last).
+  it('noDebug keeps the last line of output, run after run', async () => {
+    const missing: number[] = [];
+    for (let run = 0; run < 8; run++) {
+      const session = new DebugSession({
+        serverEntry,
+        serverRuntime: process.execPath,
+        program,
+        cwd: dir,
+        runtimeExecutable: process.execPath,
+        breakpoints: [],
+        noDebug: true,
+      });
+      const rec = recorder(session);
+      const ended = rec.next('terminated');
+      await session.start();
+      await ended;
+      if (!rec.output().includes('answer 42') || !rec.output().includes('done')) missing.push(run);
+    }
+    expect(missing).toEqual([]);
+  }, 180_000);
+
   it('ends with js-debug\'s own error when the runtime cannot be found', async () => {
     const session = new DebugSession({
       serverEntry,
