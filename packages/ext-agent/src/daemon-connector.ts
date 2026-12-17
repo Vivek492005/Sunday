@@ -230,6 +230,10 @@ export class DaemonConnector {
     }
     const params: Record<string, unknown> = { workspaceRoot: opts.workspaceRoot };
     if (opts.trusted !== undefined) params.trusted = opts.trusted;
+    // The daemon applies a trust claim only with the per-boot token (a client
+    // without it cannot switch off the untrusted-folder limits). Lowering
+    // trust needs no token, so the token travels only with `trusted: true`.
+    if (opts.trusted === true && this.opts.bootToken) params.bootToken = this.opts.bootToken;
     if (opts.browserEnabled !== undefined) params.browserEnabled = opts.browserEnabled;
     if (opts.sandboxMode !== undefined) params.sandboxMode = opts.sandboxMode;
     if (opts.sundayApiToken) params.sundayApiToken = opts.sundayApiToken;

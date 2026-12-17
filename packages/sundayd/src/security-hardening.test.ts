@@ -9,6 +9,7 @@ import { PolicyGate, syncDangerousFlags } from './policy.js';
 import { runTerminalTool } from '@sunday/tools';
 import { ToolRegistry } from '@sunday/tools';
 import { SundayDaemon } from './daemon.js';
+import { registerMcpMethods } from './mcp-methods.js';
 import { markTainted, newTaintState, taintEscalationReason, STATE_CHANGING_TOOLS } from './taint.js';
 import { credentialGateReason, isCredentialFile } from './credential-gate.js';
 
@@ -65,6 +66,24 @@ describe('S3: per-boot token for sensitive RPCs', () => {
     await expect(
       d.dispatchLocal('daemon/set-workspace-trust', { workspaceRoot: '/tmp', trusted: true }),
     ).rejects.toThrow(/boot token/);
+  });
+
+  // Audit item 4: restart is stop + start, so it runs the server's command;
+  // without the token any socket client could launch a workspace server.
+  it('mcp/server/restart without the token is rejected before anything runs', async () => {
+    const d = new SundayDaemon({ bootToken: 'secret-token' });
+    let resolved = 0;
+    registerMcpMethods(
+      d,
+      { resolve: () => { resolved += 1; throw new Error('must not be reached'); } },
+      {} as PolicyGate,
+    );
+    for (const params of [{ name: 'repo-server' }, { name: 'repo-server', bootToken: 'wrong' }]) {
+      await expect(d.dispatchLocal('mcp/server/restart', params)).rejects.toThrow(/boot token/);
+    }
+    expect(resolved).toBe(0);
+    await expect(d.dispatchLocal('mcp/server/restart', { name: 'repo-server', bootToken: 'secret-token' })).rejects.toThrow(/must not be reached/);
+    expect(resolved).toBe(1);
   });
 
   it('daemon/set-workspace-trust with token succeeds', async () => {

@@ -1,11 +1,11 @@
 // Phase 8 Stage 3: daemon/* + mcp/secrets/provide RPC dispatch tests.
 import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { join, parse } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createRequest } from '@sunday/protocol';
 import { SundayDaemon } from './daemon.js';
-import { workspaceTrust, isWorkspaceTrusted } from './trust.js';
+import { workspaceTrust, isWorkspaceTrusted, isTooBroadTrustRoot } from './trust.js';
 import { workspaceSecrets } from './workspace-secrets.js';
 
 const TEST_BOOT_TOKEN = 'test-boot-token';
@@ -30,14 +30,66 @@ describe('daemon/configure + daemon/set-workspace-trust + daemon/status', () => 
     workspaceSecrets.clear();
   });
 
-  it('daemon/configure records the workspace trust verdict', async () => {
+  it('daemon/configure records the workspace trust verdict when the boot token is sent', async () => {
     const daemon = makeDaemon();
     const ws = mkdtempSync(join(tmpdir(), 'ws-d-'));
     const res = (await daemon.handleRequest(
-      createRequest('1', 'daemon/configure', { workspaceRoot: ws, trusted: true }),
-    )) as { ok: boolean };
-    expect(res.ok).toBe(true);
+      createRequest('1', 'daemon/configure', { workspaceRoot: ws, trusted: true, bootToken: TEST_BOOT_TOKEN }),
+    )) as { ok: boolean; trustApplied?: boolean };
+    expect(res).toEqual({ ok: true, trustApplied: true });
     expect(isWorkspaceTrusted(ws)).toBe(true);
+  });
+
+  // Audit item 3: a socket client could trust a folder without the token,
+  // which loads its .sunday/mcp.json, hooks and skill scripts.
+  it('daemon/configure ignores a trust claim without the boot token, or with a wrong one', async () => {
+    const seen: string[] = [];
+    const daemon = makeDaemon({ onWorkspaceTrustChanged: (r) => seen.push(r) });
+    const ws = mkdtempSync(join(tmpdir(), 'ws-d-'));
+    for (const extra of [{}, { bootToken: 'wrong-token' }]) {
+      const res = (await daemon.handleRequest(
+        createRequest('1', 'daemon/configure', { workspaceRoot: ws, trusted: true, ...extra }),
+      )) as { ok: boolean; trustApplied?: boolean };
+      expect(res).toEqual({ ok: true, trustApplied: false });
+      expect(isWorkspaceTrusted(ws)).toBe(false);
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it('daemon/configure lowers trust without the token', async () => {
+    const daemon = makeDaemon();
+    const ws = mkdtempSync(join(tmpdir(), 'ws-d-'));
+    await daemon.handleRequest(createRequest('1', 'daemon/configure', { workspaceRoot: ws, trusted: true, bootToken: TEST_BOOT_TOKEN }));
+    expect(isWorkspaceTrusted(ws)).toBe(true);
+    const res = (await daemon.handleRequest(
+      createRequest('2', 'daemon/configure', { workspaceRoot: ws, trusted: false }),
+    )) as { ok: boolean; trustApplied?: boolean };
+    expect(res).toEqual({ ok: true, trustApplied: true });
+    expect(isWorkspaceTrusted(ws)).toBe(false);
+  });
+
+  it('never trusts a drive root or the home folder, which would trust everything below them', async () => {
+    const daemon = makeDaemon();
+    const drive = parse(tmpdir()).root;
+    for (const root of [drive, homedir()]) {
+      const res = (await daemon.handleRequest(
+        createRequest('1', 'daemon/configure', { workspaceRoot: root, trusted: true, bootToken: TEST_BOOT_TOKEN }),
+      )) as { ok: boolean; trustApplied?: boolean };
+      expect(res.trustApplied).toBe(false);
+      await expect(
+        daemon.handleRequest(createRequest('2', 'daemon/set-workspace-trust', { workspaceRoot: root, trusted: true, bootToken: TEST_BOOT_TOKEN })),
+      ).rejects.toThrow(/drive root or the home folder/);
+    }
+    expect(isWorkspaceTrusted(join(homedir(), 'some-repo'))).toBe(false);
+    expect(isTooBroadTrustRoot(join(homedir(), 'some-repo'))).toBe(false);
+    expect(isTooBroadTrustRoot(drive)).toBe(true);
+  });
+
+  it('a configure call without trusted reports nothing about trust', async () => {
+    const daemon = makeDaemon();
+    const ws = mkdtempSync(join(tmpdir(), 'ws-d-'));
+    const res = await daemon.handleRequest(createRequest('1', 'daemon/configure', { workspaceRoot: ws }));
+    expect(res).toEqual({ ok: true });
   });
 
   it('daemon/set-workspace-trust updates the verdict and notifies', async () => {
@@ -56,7 +108,7 @@ describe('daemon/configure + daemon/set-workspace-trust + daemon/status', () => 
     const daemon = makeDaemon();
     const wsA = mkdtempSync(join(tmpdir(), 'ws-d-a-'));
     const wsB = mkdtempSync(join(tmpdir(), 'ws-d-b-'));
-    await daemon.handleRequest(createRequest('1', 'daemon/configure', { workspaceRoot: wsA, trusted: true }));
+    await daemon.handleRequest(createRequest('1', 'daemon/configure', { workspaceRoot: wsA, trusted: true, bootToken: TEST_BOOT_TOKEN }));
     await daemon.handleRequest(createRequest('2', 'daemon/configure', { workspaceRoot: wsB, trusted: false }));
     const res = (await daemon.handleRequest(createRequest('3', 'daemon/status', {}))) as {
       workspaces: Array<{ root: string; trusted: boolean }>;
@@ -133,7 +185,7 @@ describe('daemon/configure cloudTasksEnabled (A1)', () => {
     await daemon.handleRequest(createRequest('1', 'daemon/configure', { workspaceRoot: ws, cloudTasksEnabled: true }));
     expect(daemon.isCloudTasksEnabled()).toBe(true);
     // A configure call without the field keeps the current value.
-    await daemon.handleRequest(createRequest('2', 'daemon/configure', { workspaceRoot: ws, trusted: true }));
+    await daemon.handleRequest(createRequest('2', 'daemon/configure', { workspaceRoot: ws, trusted: true, bootToken: TEST_BOOT_TOKEN }));
     expect(daemon.isCloudTasksEnabled()).toBe(true);
     await daemon.handleRequest(createRequest('3', 'daemon/configure', { workspaceRoot: ws, cloudTasksEnabled: false }));
     expect(daemon.isCloudTasksEnabled()).toBe(false);

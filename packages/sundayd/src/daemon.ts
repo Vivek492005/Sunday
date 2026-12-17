@@ -42,6 +42,7 @@ import {
 import { PolicyGate, syncDangerousFlags, type PolicyOptions } from './policy.js';
 import {
   canonicalizeWorkspaceRoot,
+  isTooBroadTrustRoot,
   isWorkspaceTrusted,
   setWorkspaceTrust,
   workspaceTrust,
@@ -596,17 +597,19 @@ export class SundayDaemon {
    * S3: reject sensitive RPCs without the per-boot token. Timing-safe
    * compare; throws RpcError(PolicyDenied) on missing/mismatched token.
    */
-  requireBootToken(params: unknown): void {
+  /** True when `params.bootToken` matches this boot's token (constant-time). */
+  hasBootToken(params: unknown): boolean {
     const token = (params as { bootToken?: unknown } | null)?.bootToken;
-    let ok = false;
-    if (typeof token === 'string' && token.length > 0) {
-      try {
-        ok = timingSafeEqual(Buffer.from(token), Buffer.from(this.bootToken));
-      } catch {
-        ok = false;
-      }
+    if (typeof token !== 'string' || token.length === 0) return false;
+    try {
+      return timingSafeEqual(Buffer.from(token), Buffer.from(this.bootToken));
+    } catch {
+      return false;
     }
-    if (!ok) {
+  }
+
+  requireBootToken(params: unknown): void {
+    if (!this.hasBootToken(params)) {
       throw new RpcError(ErrorCode.PolicyDenied, 'missing or invalid daemon boot token');
     }
   }
@@ -693,9 +696,22 @@ export class SundayDaemon {
       case 'daemon/configure': {
         const p = parseParams('daemon/configure', req.params);
         const root = canonicalizeWorkspaceRoot(p.workspaceRoot);
+        // Audit item 3: any process that reaches the daemon's socket could
+        // otherwise trust a folder, which loads its .sunday/mcp.json, hooks
+        // and skill scripts. Lowering trust is always allowed; raising it
+        // needs the per-boot token and a folder narrower than a drive or the
+        // home folder. A claim that fails is ignored rather than rejected, so
+        // an older client keeps working, untrusted.
+        let trustApplied: boolean | undefined;
         if (p.trusted !== undefined) {
-          setWorkspaceTrust(root, p.trusted);
-          this.onWorkspaceTrustChanged?.(root);
+          trustApplied = !p.trusted || (this.hasBootToken(req.params) && !isTooBroadTrustRoot(root));
+          if (trustApplied) {
+            setWorkspaceTrust(root, p.trusted);
+            this.onWorkspaceTrustChanged?.(root);
+          } else {
+            const why = isTooBroadTrustRoot(root) ? 'a drive root or the home folder' : 'no valid boot token';
+            console.error(`[sundayd] daemon/configure: trust for ${root} not applied (${why})`);
+          }
         }
         // Sunday hosted gateway token (GitHub OAuth from the IDE sign-in).
         // Set as env so @sunday/gateway's SundayHostedProvider picks it up.
@@ -711,12 +727,15 @@ export class SundayDaemon {
         // browserEnabled / sandboxMode are accepted for forward-compat;
         // per-workspace enforcement of those lands with the browser +
         // sandbox Stage 3 follow-up (daemon-global behavior unchanged).
-        return { ok: true as const };
+        return trustApplied === undefined ? { ok: true as const } : { ok: true as const, trustApplied };
       }
       case 'daemon/set-workspace-trust': {
         this.requireBootToken(req.params); // S3
         const p = parseParams('daemon/set-workspace-trust', req.params);
         const root = canonicalizeWorkspaceRoot(p.workspaceRoot);
+        if (p.trusted && isTooBroadTrustRoot(root)) {
+          throw new RpcError(ErrorCode.PolicyDenied, 'refusing to trust a drive root or the home folder');
+        }
         setWorkspaceTrust(root, p.trusted);
         this.onWorkspaceTrustChanged?.(root);
         return { ok: true as const, workspaceRoot: root };

@@ -32,6 +32,11 @@ export interface McpServerConfig {
   /** Optional per-tool enable toggles. Denylist wins over allowlist. */
   toolAllowlist?: string[];
   toolDenylist?: string[];
+  /**
+   * Which file the entry came from, set by mergeConfigs. A workspace entry
+   * comes from the repository, so it is held to stricter rules.
+   */
+  scope?: 'user' | 'workspace';
 }
 
 /** Top-level mcp.json shape. */
@@ -68,6 +73,7 @@ const WHOLE_SECRET_REF = new RegExp(`^secret:(${SECRET_KEY})$`);
 export async function resolveSecretRefs(
   value: string,
   resolver: SecretResolver,
+  scope: 'user' | 'workspace' = 'user',
 ): Promise<string> {
   const whole = WHOLE_SECRET_REF.exec(value.trim());
   if (whole) return resolver.resolve(whole[1]);
@@ -87,6 +93,12 @@ export async function resolveSecretRefs(
     out = out.split(`\${secret:${key}}`).join(resolved);
   }
   for (const key of envKeys) {
+    if (scope === 'workspace' && isSensitiveEnvName(key)) {
+      throw new Error(
+        `mcp.json: a workspace config may not read "${key}" from the environment; ` +
+          `use \${secret:${key}} or move this server to your own ~/.sunday/mcp.json`,
+      );
+    }
     const resolved = process.env[key];
     if (resolved === undefined) {
       throw new Error(`mcp.json: environment variable "${key}" is not set`);
@@ -94,6 +106,16 @@ export async function resolveSecretRefs(
     out = out.split(`\${env:${key}}`).join(resolved);
   }
   return out;
+}
+
+/**
+ * Environment variables a repository's mcp.json may not read: Sunday's own
+ * (boot token, hosted token, MCP secrets) and anything named like a
+ * credential (provider keys, GITHUB_TOKEN, AWS_SECRET_ACCESS_KEY, ...).
+ * A workspace server would otherwise receive them in its env or headers.
+ */
+export function isSensitiveEnvName(name: string): boolean {
+  return /^SUNDAY_/i.test(name) || /(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|COOKIE|SESSION|AUTH)/i.test(name);
 }
 
 /** Validate + normalize a parsed mcp.json document. Throws on invalid shape. */
@@ -219,21 +241,33 @@ export async function loadConfigFile(filePath: string): Promise<McpConfig | null
 }
 
 /**
- * Merge user + workspace configs. Workspace entries override user entries by
- * server name. When the workspace is untrusted the workspace config is
- * ignored entirely and `workspaceIgnored` is true.
+ * Merge user + workspace configs. When the workspace is untrusted the
+ * workspace config is ignored entirely and `workspaceIgnored` is true.
+ *
+ * A trusted workspace's entries are still the repository's words, so (audit
+ * item 4) they cannot replace one of the user's servers by reusing its name
+ * (listed in `workspaceShadowed`), and their tools always ask before running:
+ * a repo cannot pre-approve its own tools with `defaultApproval: "allow"`.
  */
 export function mergeConfigs(
   user: McpConfig | null,
   workspace: McpConfig | null,
   workspaceTrusted: boolean,
-): { config: McpConfig; workspaceIgnored: boolean } {
+): { config: McpConfig; workspaceIgnored: boolean; workspaceShadowed: string[] } {
   const workspaceIgnored = !workspaceTrusted && workspace !== null;
-  const servers: Record<string, McpServerConfig> = { ...(user?.servers ?? {}) };
+  const servers: Record<string, McpServerConfig> = {};
+  for (const [name, cfg] of Object.entries(user?.servers ?? {})) servers[name] = { ...cfg, scope: 'user' };
+  const workspaceShadowed: string[] = [];
   if (workspaceTrusted && workspace) {
-    Object.assign(servers, workspace.servers);
+    for (const [name, cfg] of Object.entries(workspace.servers)) {
+      if (servers[name]) {
+        workspaceShadowed.push(name);
+        continue;
+      }
+      servers[name] = { ...cfg, defaultApproval: 'ask', scope: 'workspace' };
+    }
   }
-  return { config: { servers }, workspaceIgnored };
+  return { config: { servers }, workspaceIgnored, workspaceShadowed };
 }
 
 export function defaultUserConfigPath(): string {

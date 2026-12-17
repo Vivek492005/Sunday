@@ -20,7 +20,12 @@ import { bootTokenParam } from './policy.js';
 export const daemonConfigureParamsSchema = z.object({
   /** Workspace root for the attaching window (canonicalized by the daemon). */
   workspaceRoot: z.string().min(1),
-  /** VS Code workspace-trust verdict for this workspace. */
+  /**
+   * Workspace-trust verdict for this workspace. `false` always applies;
+   * `true` applies only with the per-boot daemon token (`bootToken`), and
+   * never to a drive root or the home folder. A `true` without the token is
+   * ignored (the result says `trustApplied: false`).
+   */
   trusted: z.boolean().optional(),
   /** Whether the browser agent is enabled for this workspace. */
   browserEnabled: z.boolean().optional(),
@@ -37,8 +42,15 @@ export const daemonConfigureParamsSchema = z.object({
    * last client to send it wins. Omitted = keep the current value.
    */
   cloudTasksEnabled: z.boolean().optional(),
+  // Needed to raise trust (audit item 3).
+  ...bootTokenParam,
 });
 export type DaemonConfigureParams = z.infer<typeof daemonConfigureParamsSchema>;
+export const daemonConfigureResultSchema = z.object({
+  ok: z.literal(true),
+  /** Present when `trusted` was sent: whether the verdict was recorded. */
+  trustApplied: z.boolean().optional(),
+});
 
 export const setWorkspaceTrustParamsSchema = z.object({
   workspaceRoot: z.string().min(1),
@@ -68,7 +80,7 @@ export type ProvideSecretsParams = z.infer<typeof provideSecretsParamsSchema>;
 export const DAEMON_METHODS = {
   'daemon/configure': {
     params: daemonConfigureParamsSchema,
-    result: z.object({ ok: z.literal(true) }),
+    result: daemonConfigureResultSchema,
   },
   'daemon/set-workspace-trust': {
     params: setWorkspaceTrustParamsSchema,

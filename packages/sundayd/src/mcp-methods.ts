@@ -41,6 +41,10 @@ export function registerMcpMethods(
     hub: { hub: McpHub; workspaceConfigPath: string },
     name: string,
   ): Promise<'user' | 'workspace'> => {
+    // The merged config knows: a workspace entry with a user server's name is
+    // ignored, so that server is the user's even though the workspace names it.
+    const loaded = hub.hub.serverScope?.(name);
+    if (loaded) return loaded;
     try {
       const cfg = await loadConfigFile(hub.workspaceConfigPath);
       if (cfg && Object.prototype.hasOwnProperty.call(cfg.servers, name)) return 'workspace';
@@ -101,6 +105,7 @@ export function registerMcpMethods(
       return { status: await toStatus(resolved, name) };
     },
     'mcp/server/restart': async (params) => {
+      daemon.requireBootToken(params); // restart = stop + start: runs the command
       const { name, workspaceRoot } = parseParams('mcp/server/restart', params);
       const resolved = hubs.resolve(workspaceRoot);
       try {

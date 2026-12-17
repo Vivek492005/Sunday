@@ -42,7 +42,9 @@ Protocol flow (same as the CLI, `packages/sunday-cli/src/client.ts`):
 1. `connect()` — attach to the live daemon socket, or win the lockfile
    mutex (`~/.sunday/sundayd.lock`) and spawn `sundayd --socket`.
 2. `sunday/hello` — `{protocolVersion: 1, client: {name, version, os}}`.
-3. `daemon/configure` — `{workspaceRoot, trusted}` for the open project.
+3. `daemon/configure` — `{workspaceRoot}` for the open project. The plugin
+   claims no trust: raising trust needs the daemon's boot token, which only
+   the client that started the daemon holds.
 4. `session/create` → `chat/send` — streams back as `chat/event`
    notifications (`text-delta`, `tool-call`, `turn-end`, …).
 

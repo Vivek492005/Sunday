@@ -273,7 +273,11 @@ One `sundayd` per OS user instead of one per VS Code window.
   inherit their workspace's verdict via ancestor-walk. Once any workspace is
   configured, unconfigured paths are untrusted and resolve zero secrets —
   fail-closed. With nothing configured, legacy env-var behavior applies
-  (single-workspace mode).
+  (single-workspace mode). Raising trust needs the per-boot daemon token
+  (`bootToken`), which only the client that started the daemon holds; a
+  `trusted: true` without it is ignored (`trustApplied: false`), and a drive
+  root or the home folder is never trusted. Lowering trust needs no token.
+  The CLI and the JetBrains plugin send no trust claim.
 - **Lifecycle.** Dispose detaches only; a client never kills a daemon it
   didn't spawn. Daemon restart reconciles in-flight background/orchestration
   runs to a terminal state.

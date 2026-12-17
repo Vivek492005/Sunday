@@ -16,6 +16,7 @@
 // `daemon/configure` / `daemon/set-workspace-trust` after the hello handshake.
 
 import { realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, resolve, sep } from 'node:path';
 
 /** Env var carrying the VS Code workspace-trust verdict ('1' = trusted). */
@@ -125,6 +126,19 @@ export function isWorkspaceTrusted(root?: string): boolean {
 }
 
 /** Record a workspace trust verdict (called by the `daemon/*` RPC handlers). */
+/**
+ * True for a drive or filesystem root and for the user's home folder. Trust
+ * applies to every folder below a root (lookup walks up), so trusting one of
+ * these would trust every repository the user ever opens.
+ */
+export function isTooBroadTrustRoot(workspaceRoot: string, home: string = homedir()): boolean {
+  const root = canonicalizeWorkspaceRoot(workspaceRoot);
+  if (dirname(root) === root) return true;
+  const caseInsensitive = process.platform === 'win32' || process.platform === 'darwin';
+  const norm = (p: string) => (caseInsensitive ? p.toLowerCase() : p);
+  return norm(root) === norm(canonicalizeWorkspaceRoot(home));
+}
+
 export function setWorkspaceTrust(workspaceRoot: string, trusted: boolean): void {
   workspaceTrust.set(workspaceRoot, trusted);
 }

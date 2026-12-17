@@ -202,7 +202,8 @@ export class HostBridge {
   }
 
   mcpServerRestart(name: string): Promise<MethodResult<'mcp/server/restart'>> {
-    return this.call('mcp/server/restart', { name }, 60000);
+    // Restart starts the server again, so it needs the boot token like start.
+    return this.call('mcp/server/restart', { name, bootToken: this.opts.bootToken }, 60000);
   }
 
   mcpToolsList(server?: string): Promise<MethodResult<'mcp/tools/list'>> {

@@ -228,6 +228,7 @@ describeWin('DaemonConnector', () => {
         socketPath: sock,
         spawnDaemon: () => spawnFixture(sock),
         clientVersion: '1.2.3-test',
+        bootToken: 'boot-abc',
       }),
     );
     await c.connect();
@@ -244,7 +245,8 @@ describeWin('DaemonConnector', () => {
       .map((l) => JSON.parse(l) as { method: string; params: Record<string, unknown> });
     expect(lines).toHaveLength(2);
     expect(lines[0]?.method).toBe('daemon/configure');
-    expect(lines[0]?.params).toMatchObject({ workspaceRoot: '/tmp/ws-a', trusted: true });
+    // The trust claim carries the boot token, or the daemon ignores it.
+    expect(lines[0]?.params).toMatchObject({ workspaceRoot: '/tmp/ws-a', trusted: true, bootToken: 'boot-abc' });
     expect(lines[1]?.method).toBe('mcp/secrets/provide');
     expect(lines[1]?.params).toMatchObject({
       workspaceRoot: '/tmp/ws-a',
@@ -263,6 +265,7 @@ describeWin('DaemonConnector', () => {
         socketPath: sock,
         spawnDaemon: () => spawnFixture(sock),
         clientVersion: '1.2.3-test',
+        bootToken: 'boot-abc',
       }),
     );
     await c.connect();
@@ -276,6 +279,8 @@ describeWin('DaemonConnector', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]?.method).toBe('daemon/configure');
     expect(lines[0]?.params).toMatchObject({ workspaceRoot: '/tmp/ws-a', trusted: false });
+    // Lowering trust needs no token, so it is not sent.
+    expect(lines[0]?.params).not.toHaveProperty('bootToken');
   });
 
   it('configureWorkspace() throws before connect()', async () => {

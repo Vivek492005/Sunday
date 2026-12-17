@@ -254,6 +254,11 @@ export class McpHub {
     }
   }
 
+  /** Which config file a loaded server came from (see mergeConfigs). */
+  serverScope(name: string): 'user' | 'workspace' | undefined {
+    return this.config.servers[name]?.scope;
+  }
+
   serverStatus(name: string): McpServerStatus {
     const m = this.managed(name);
     const status: McpServerStatus = {
@@ -411,7 +416,7 @@ export class McpHub {
       const command = cfg.command!;
       const resolvedEnv: Record<string, string> = {};
       for (const [k, v] of Object.entries(cfg.env ?? {})) {
-        resolvedEnv[k] = await resolveSecretRefs(v, this.secretResolver);
+        resolvedEnv[k] = await resolveSecretRefs(v, this.secretResolver, cfg.scope);
       }
       return new StdioClientTransport({
         command: command[0],
@@ -425,7 +430,7 @@ export class McpHub {
     }
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries(cfg.headers ?? {})) {
-      headers[k] = await resolveSecretRefs(v, this.secretResolver);
+      headers[k] = await resolveSecretRefs(v, this.secretResolver, cfg.scope);
     }
     return new StreamableHTTPClientTransport(new URL(cfg.url!), {
       requestInit: { headers },

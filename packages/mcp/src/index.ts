@@ -14,6 +14,7 @@ export {
   loadConfigFile,
   mergeConfigs,
   resolveSecretRefs,
+  isSensitiveEnvName,
   defaultUserConfigPath,
   defaultWorkspaceConfigPath,
   NoSecretResolver,

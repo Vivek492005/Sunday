@@ -23,6 +23,10 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 - **Search:** clicking a result now goes to the line and selects the match (it only opened the file). Files to include / exclude with a folder in them (`src/**`) now apply: ripgrep runs inside the folder, as in VS Code. Result lines keep their text as found, so a match far into a long line is shown.
 - **Rename (F2):** when the window was busy, the rename box sometimes appeared without the keyboard, so the new name was typed into the code. The box now takes the keyboard as soon as it is on screen.
 
+### Security
+- **Trusting a folder needs the daemon's boot token.** `daemon/configure` accepted `trusted: true` from any client that could reach the daemon, which switched off the limits on an untrusted folder. The claim now counts only with the per-boot token; without it the folder stays untrusted and the daemon logs why. A drive root or the home folder is never trusted, even with the token. The CLI and the JetBrains plugin no longer send a trust claim.
+- **Workspace MCP servers (`.sunday/mcp.json` in a repository):** they can no longer replace a server of the same name from your own `~/.sunday/mcp.json`, can no longer pre-approve their tools (each tool call asks first), and can no longer read secret-like environment variables through `${env:...}` (names starting with `SUNDAY_` or containing KEY, TOKEN, SECRET, PASSWORD, CREDENTIAL, COOKIE, SESSION or AUTH); use `${secret:...}` or move the server to your own file. Restarting an MCP server now needs the boot token, as starting one already did.
+
 ## 2.5.1 — 2026-12-17
 
 A cleaner, easier-to-read IDE: every agent control fits, popups are

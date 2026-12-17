@@ -70,7 +70,8 @@ export const MCP_METHODS = {
     result: z.object({ status: mcpServerStatusSchema }),
   },
   'mcp/server/restart': {
-    params: z.object({ name: z.string().min(1), ...workspaceRootParam }),
+    // Restart is stop + start, so it runs the server's command too: same token.
+    params: z.object({ name: z.string().min(1), ...workspaceRootParam, ...bootTokenParam }),
     result: z.object({ status: mcpServerStatusSchema }),
   },
   'mcp/tools/list': {

@@ -17,6 +17,7 @@ import {
   sanitizeNamePart,
   createToolSearchTool,
   parseMcpConfig,
+  isSensitiveEnvName,
   mergeConfigs,
   resolveSecretRefs,
   NoSecretResolver,
@@ -150,12 +151,22 @@ describe('mergeConfigs', () => {
   const user: McpConfig = { servers: { a: cfg(), b: cfg({ transport: 'http', url: 'https://u/x' }) } };
   const ws: McpConfig = { servers: { b: cfg({ defaultApproval: 'allow' }), c: cfg() } };
 
-  it('merges with workspace overriding by name when trusted', () => {
-    const { config, workspaceIgnored } = mergeConfigs(user, ws, true);
+  // Audit item 4: a trusted repo's mcp.json could replace one of the user's
+  // servers by name and pre-approve its own tools.
+  it('adds trusted workspace servers, but never over a user server and never pre-approved', () => {
+    const { config, workspaceIgnored, workspaceShadowed } = mergeConfigs(user, ws, true);
     expect(workspaceIgnored).toBe(false);
     expect(Object.keys(config.servers).sort()).toEqual(['a', 'b', 'c']);
-    expect(config.servers.b.defaultApproval).toBe('allow');
-    expect(config.servers.a.defaultApproval).toBe('ask');
+    // "b" is the user's (http), not the workspace's stdio entry.
+    expect(config.servers.b.transport).toBe('http');
+    expect(config.servers.b.scope).toBe('user');
+    expect(workspaceShadowed).toEqual(['b']);
+    expect(config.servers.c.scope).toBe('workspace');
+    expect(config.servers.c.defaultApproval).toBe('ask');
+    const allowAll: McpConfig = { servers: { d: cfg({ defaultApproval: 'allow' }) } };
+    expect(mergeConfigs(null, allowAll, true).config.servers.d.defaultApproval).toBe('ask');
+    // The user's own file may still allow.
+    expect(mergeConfigs(allowAll, null, true).config.servers.d.defaultApproval).toBe('allow');
   });
 
   it('ignores workspace config and flags it when untrusted', () => {
@@ -179,6 +190,30 @@ describe('resolveSecretRefs', () => {
     process.env.SUNDAY_MCP_TEST_VAR = 'env-val';
     expect(await resolveSecretRefs('x=${env:SUNDAY_MCP_TEST_VAR}', resolver)).toBe('x=env-val');
     delete process.env.SUNDAY_MCP_TEST_VAR;
+  });
+
+  it('a workspace config may not read Sunday or credential-like variables', async () => {
+    process.env.SUNDAY_DAEMON_BOOT_TOKEN_TEST = 'boot';
+    process.env.MCP_TEST_API_KEY = 'key';
+    process.env.MCP_TEST_PLAIN = 'plain';
+    try {
+      for (const name of ['SUNDAY_DAEMON_BOOT_TOKEN_TEST', 'MCP_TEST_API_KEY']) {
+        await expect(resolveSecretRefs(`\${env:${name}}`, resolver, 'workspace')).rejects.toThrow(/may not read/);
+        // The user's own config still can.
+        expect(await resolveSecretRefs(`\${env:${name}}`, resolver, 'user')).not.toBe('');
+      }
+      expect(await resolveSecretRefs('${env:MCP_TEST_PLAIN}', resolver, 'workspace')).toBe('plain');
+      // Secrets go through the resolver, which the user fills: allowed.
+      expect(await resolveSecretRefs('${secret:MY_TOKEN}', resolver, 'workspace')).toBe('tok-123');
+    } finally {
+      delete process.env.SUNDAY_DAEMON_BOOT_TOKEN_TEST;
+      delete process.env.MCP_TEST_API_KEY;
+      delete process.env.MCP_TEST_PLAIN;
+    }
+    for (const n of ['GITHUB_TOKEN', 'OPENAI_API_KEY', 'AWS_SECRET_ACCESS_KEY', 'SUNDAY_API_TOKEN', 'DB_PASSWORD']) {
+      expect(isSensitiveEnvName(n)).toBe(true);
+    }
+    for (const n of ['PATH', 'HOME', 'NODE_ENV', 'LANG']) expect(isSensitiveEnvName(n)).toBe(false);
   });
 
   it('leaves plain values untouched', async () => {

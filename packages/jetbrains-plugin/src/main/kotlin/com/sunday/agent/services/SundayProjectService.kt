@@ -49,7 +49,9 @@ class SundayProjectService(private val project: Project) : Disposable {
         c.connect()
         val root = project.basePath ?: System.getProperty("user.home")
         if (root != configuredRoot) {
-            c.request("daemon/configure", mapOf("workspaceRoot" to root, "trusted" to true))
+            // No trust claim: raising trust needs the daemon's boot token, which
+            // only the client that started the daemon holds.
+            c.request("daemon/configure", mapOf("workspaceRoot" to root))
             configuredRoot = root
         }
         // Subscribe once per client for chat events.

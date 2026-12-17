@@ -136,9 +136,11 @@ async function cmdChat(
 ): Promise<void> {
   await withClient(async (c) => {
     const cwd = opts.cwd ?? process.cwd();
-    // Register this workspace with the daemon (trusted: the user explicitly
-    // invoked the CLI here).
-    await c.request('daemon/configure', { workspaceRoot: cwd, trusted: true });
+    // Register this workspace with the daemon. The CLI does not claim trust:
+    // only the client holding the daemon's boot token (the editor that
+    // started it) can trust a folder, so workspace MCP servers, hooks and
+    // skill scripts run only where an editor has trusted the folder.
+    await c.request('daemon/configure', { workspaceRoot: cwd });
 
     let sessionId = opts.session;
     if (!sessionId) {
