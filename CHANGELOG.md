@@ -13,6 +13,9 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 ### Added
 - **Debug JavaScript with no Node.js installed.** Debug used to stop with "Debugging needs Node.js" unless Node.js was on PATH. It now runs the program on Sunday's own runtime (Node.js 24, built into the app) with breakpoints, stepping, variables, WATCH and the Debug Console, the same as with Node.js. An installed Node.js is still used first. On Windows a program whose path or arguments contain `"` or `%` (or `& | < > ^` with no space) still needs Node.js, and Sunday says so.
 
+### Security
+- **Agent browser: redirects can no longer reach your network in two steps.** The 2.7.0 check looked at the first redirect only. Chrome follows any further redirect without asking the guard, so a chain (public page, then another public page, then a router admin page or the cloud metadata service) got through, and a page whose check failed loaded with no check at all; a site could make that check fail on purpose. Now every redirect becomes a new request that the guard checks like the first, and a page that cannot be checked is refused. Found by a new live test in real Chrome ([request-guard.live.test.ts](packages/browserd/src/request-guard.live.test.ts)), which runs when Playwright is installed.
+
 ## 2.7.0 — 2026-12-17
 
 Python debugging with the debugpy you already have, the IDE window and the agent browser locked down (two more audit fixes), request budgets that count real use, and fixes for the VS Code chat, Loop Guard, sign-in and sign-out. [Release notes](docs/releases/2.7.0.md).

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { BrowserPolicy } from './policy.js';
-import { createRequestGuard, pageLoadBlockReason, type GuardResponse, type GuardRoute, type LookupFn } from './request-guard.js';
+import {
+  MAX_REDIRECTS,
+  createRequestGuard,
+  pageLoadBlockReason,
+  redirectPage,
+  type GuardResponse,
+  type GuardRoute,
+  type LookupFn,
+} from './request-guard.js';
 
 /** A Playwright-shaped route that records what the guard did with it. */
 function fakeRoute(
@@ -10,6 +18,7 @@ function fakeRoute(
 ) {
   const calls: string[] = [];
   let fulfilled: GuardResponse | undefined;
+  let served: { status: number; contentType: string; body: string } | undefined;
   const route: GuardRoute = {
     request: () => ({ url: () => url, resourceType: () => resourceType }),
     abort: async (code) => {
@@ -25,10 +34,11 @@ function fakeRoute(
     },
     fulfill: async (opts) => {
       calls.push('fulfill');
-      fulfilled = opts.response;
+      if ('response' in opts) fulfilled = opts.response;
+      else served = opts;
     },
   };
-  return { route, calls, fulfilled: () => fulfilled };
+  return { route, calls, fulfilled: () => fulfilled, served: () => served };
 }
 
 /** DNS stub: names map to fixed answers; anything else fails to resolve. */
@@ -92,16 +102,41 @@ describe('request guard: redirects', () => {
     expect(blocked[0].reason).toMatch(/resolves to a private network address \(10\.0\.0\.7\)/);
   });
 
-  it('hands a redirect to a public site back to the browser to follow', async () => {
+  it('serves an allowed redirect as a page that navigates on, so the next hop is checked too', async () => {
+    // Chrome follows an HTTP redirect without asking the guard again, so
+    // handing it the 302 would let a second hop reach a private address.
     const { guard, blocked } = guardWith();
     const r = fakeRoute('https://example.com/a', 'document', {
       status: 302,
-      headers: { location: 'https://cdn.example.net/next' },
+      headers: { location: 'https://cdn.example.net/next?a=1&b="2"' },
     });
     await guard(r.route);
     expect(r.calls).toEqual(['fetch:maxRedirects=0', 'fulfill']);
-    expect(r.fulfilled()?.status()).toBe(302);
+    expect(r.fulfilled()).toBeUndefined();
+    expect(r.served()).toMatchObject({ status: 200, contentType: 'text/html; charset=utf-8' });
+    expect(r.served()?.body).toContain('<meta http-equiv="refresh" content="0;url=https://cdn.example.net/next?a=1&amp;b=%222%22">');
     expect(blocked).toEqual([]);
+  });
+
+  it('refuses a redirect to an address that is not a web page', async () => {
+    const { guard, blocked } = guardWith();
+    const r = fakeRoute('https://example.com/a', 'document', { status: 302, headers: { location: 'javascript:alert(1)' } });
+    await guard(r.route);
+    expect(r.calls.at(-1)).toBe('abort:blockedbyclient');
+    expect(blocked[0].reason).toMatch(/not a web address/);
+  });
+
+  it('stops a redirect loop after MAX_REDIRECTS hops from one address', async () => {
+    const { guard, blocked } = guardWith();
+    for (let i = 0; i < MAX_REDIRECTS; i++) {
+      const r = fakeRoute('https://example.com/loop', 'document', { status: 302, headers: { location: '/loop' } });
+      await guard(r.route);
+      expect(r.calls.at(-1), `hop ${i + 1}`).toBe('fulfill');
+    }
+    const last = fakeRoute('https://example.com/loop', 'document', { status: 302, headers: { location: '/loop' } });
+    await guard(last.route);
+    expect(last.calls.at(-1)).toBe('abort:blockedbyclient');
+    expect(blocked.at(-1)?.reason).toBe('too many redirects');
   });
 
   it('serves an ordinary public page from the checked fetch', async () => {
@@ -111,11 +146,15 @@ describe('request guard: redirects', () => {
     expect(r.calls).toEqual(['fetch:maxRedirects=0', 'fulfill']);
   });
 
-  it('lets the browser retry when the checked fetch fails, so it shows its own error', async () => {
-    const { guard } = guardWith();
+  it('refuses a page it could not fetch to check, instead of loading it unchecked', async () => {
+    // Loading it with continue() would let Chrome follow its redirects
+    // without the guard: a site could fail the guard's fetch on purpose.
+    const { guard, blocked } = guardWith();
     const r = fakeRoute('https://example.com/', 'document', 'network-error');
     await guard(r.route);
-    expect(r.calls).toEqual(['fetch:maxRedirects=0', 'continue']);
+    expect(r.calls).toEqual(['fetch:maxRedirects=0', 'abort:blockedbyclient']);
+    expect(blocked[0]).toMatchObject({ url: 'https://example.com/', kind: 'page' });
+    expect(blocked[0].reason).toMatch(/could not be checked before loading \(net::ERR_CONNECTION_REFUSED\)/);
   });
 });
 
@@ -170,6 +209,14 @@ describe('request guard: pages, frames and subresources', () => {
     const r = fakeRoute('http://lvh.me:3000/', 'document', { status: 200 });
     await guard(r.route);
     expect(r.calls).toEqual(['fetch:maxRedirects=0', 'fulfill']);
+  });
+});
+
+describe('redirectPage', () => {
+  it('escapes the address so it cannot end the attribute', () => {
+    const html = redirectPage('https://a.example/x?q=<script>&r="1"');
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('content="0;url=https://a.example/x?q=&lt;script&gt;&amp;r=&quot;1&quot;"');
   });
 });
 

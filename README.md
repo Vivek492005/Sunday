@@ -141,7 +141,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Git integration | Beta | 3 | — |
 | MCP support | Tested | 7 | 1 |
 | Skills | Tested | 3 | — |
-| Agent browser | Experimental | 5 | 3 |
+| Agent browser | Experimental | 7 | 5 |
 | Session sync | Experimental | 2 | — |
 | Usage dashboard | Tested | 3 | — |
 | Request budgets | Tested | 4 | 3 |

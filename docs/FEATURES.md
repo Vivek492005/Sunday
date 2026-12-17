@@ -523,12 +523,14 @@ A managed Playwright browser with browser_* tools, a live view, takeover mode an
 
 - **Package:** `packages/browserd`, `packages/sundayd`, `packages/ext-agent`
 - **Setting:** `sunday.browser.enabled` (default `false`)
-- **Tests:** [server.test.ts](../packages/browserd/src/server.test.ts), [policy.test.ts](../packages/browserd/src/policy.test.ts), [browser-tools.test.ts](../packages/sundayd/src/browser-tools.test.ts), [browserPanel.test.ts](../packages/ext-agent/src/browserPanel.test.ts), [eval.test.ts](../packages/eval/src/eval.test.ts) (eval task: browser-policy (real policy module))
+- **Tests:** [server.test.ts](../packages/browserd/src/server.test.ts), [policy.test.ts](../packages/browserd/src/policy.test.ts), [browser-tools.test.ts](../packages/sundayd/src/browser-tools.test.ts), [browserPanel.test.ts](../packages/ext-agent/src/browserPanel.test.ts), [eval.test.ts](../packages/eval/src/eval.test.ts) (eval task: browser-policy (real policy module)), [request-guard.test.ts](../packages/browserd/src/request-guard.test.ts), [request-guard.live.test.ts](../packages/browserd/src/request-guard.live.test.ts)
 - **Eval tasks:** `browser-seeded-ui-bug`
 - **Gaps:**
   - There are 17 browser_* tools, not 13 as the README says.
   - The 2 fps screencast rate is not verified.
   - The browser eval task uses deterministic stubs, not a real browser.
+  - The live test of the request guard in real Chrome (redirect chains, frames, images, fetch() to private addresses) needs Playwright and Chrome, so it runs only where SUNDAY_PLAYWRIGHT_CORE is set, not in CI.
+  - A page the guard cannot fetch first (for example behind a proxy the browser uses but Node.js does not) is refused rather than loaded unchecked. Loopback addresses stay reachable from any page, so local dev servers work.
 
 ### Session sync
 
