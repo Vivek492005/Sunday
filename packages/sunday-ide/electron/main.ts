@@ -8,8 +8,18 @@
  * daemonClient.ts spawns the daemon this way in the packaged app, where
  * process.execPath is the Electron binary (not Node.js).
  */
-import { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  appPageMatcher,
+  guardIpc,
+  hardenWebview,
+  isTrustedIpcSender,
+  isWebLink,
+  userLanguageServer,
+  withoutProgramSettings,
+} from './windowSecurity.js';
 import fs from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
@@ -106,6 +116,38 @@ if (!HEADLESS_MODE) {
 const isDev = process.env.SUNDAY_DEV === '1';
 
 let mainWindow: BrowserWindow | null = null;
+
+// Audit item 2: only the IDE window's own page may use the bridge. Every IPC
+// handler below is registered through `ipc`, which checks the sender first
+// (electron/windowSecurity.ts; a test keeps raw ipcMain registrations out).
+const DEV_ORIGIN = 'http://localhost:5173';
+const APP_INDEX_FILE = path.join(__dirname, '../dist/index.html');
+const isAppPage = appPageMatcher({ isDev, devOrigin: DEV_ORIGIN, indexFileUrl: pathToFileURL(APP_INDEX_FILE).href });
+const windowContents = () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null);
+const ipc = guardIpc<IpcMainInvokeEvent, IpcMainEvent>(
+  ipcMain,
+  (event) => isTrustedIpcSender(event, windowContents(), isAppPage),
+  (channel, event) => logMainProcessError('ipc-refused', `${channel} from ${event.senderFrame?.url ?? 'a closed frame'}`),
+);
+
+/** Open a web link in the system browser; anything else is ignored. */
+function openWebLink(url: string): void {
+  if (isWebLink(url)) void shell.openExternal(url);
+}
+
+// <webview> guests (Design Mode preview) and any other web contents: no
+// preload, no Node, sandboxed, http(s) only; their links and popups go to
+// the system browser instead of new Electron windows.
+app.on('web-contents-created', (_e, contents) => {
+  contents.on('will-attach-webview', (event, webPreferences, params) => {
+    if (!hardenWebview(webPreferences as unknown as Record<string, unknown>, params)) event.preventDefault();
+  });
+  contents.setWindowOpenHandler(({ url }) => {
+    openWebLink(url);
+    return { action: 'deny' };
+  });
+});
+
 let folderWatcher: FolderWatcher | null = null;
 let watcherToken = 0;
 
@@ -190,10 +232,11 @@ function createWindow(): void {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      // The preload only uses electron's contextBridge/ipcRenderer/webFrame
+      // and process.argv, which a sandboxed preload has.
+      sandbox: true,
       // Design Mode (Ops → Browser) embeds a page preview in a <webview>.
-      // Guest pages get NO preload and NO node access (see DesignMode.tsx
-      // webpreferences attribute), so the guest is fully sandboxed.
+      // will-attach-webview (above) strips any preload and forces a sandbox.
       webviewTag: true,
       // Read by preload once; Monaco needs it before its TypeScript mode starts.
       additionalArguments: [`${LSP_OWNS_ARG}${lspOwnedLanguagesAtStartup().join(',')}`],
@@ -206,6 +249,17 @@ function createWindow(): void {
   } else {
     void mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
+
+  // The window never leaves the app's page: a web link opens in the system
+  // browser, anything else is refused.
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (isAppPage(url)) return;
+    event.preventDefault();
+    openWebLink(url);
+  });
+  mainWindow.webContents.on('will-redirect', (details) => {
+    if (details.isMainFrame && !isAppPage(details.url)) details.preventDefault();
+  });
 
   mainWindow.once('ready-to-show', () => {
     const win = mainWindow;
@@ -240,7 +294,7 @@ function createWindow(): void {
 async function loadDevWithRetry(win: BrowserWindow, attempts: number): Promise<void> {
   for (let i = 0; i < attempts; i++) {
     try {
-      await win.loadURL('http://localhost:5173');
+      await win.loadURL(DEV_ORIGIN);
       return;
     } catch {
       await new Promise((r) => setTimeout(r, 500));
@@ -281,9 +335,9 @@ const checkAndRemember = async (): Promise<UpdateCheckResult> => {
   return result;
 };
 
-ipcMain.handle('sunday:update:check', async () => checkAndRemember());
+ipc.handle('sunday:update:check', async () => checkAndRemember());
 
-ipcMain.handle('sunday:update:download', async (_e, url: string) => {
+ipc.handle('sunday:update:download', async (_e, url: string) => {
   const found = lastUpdateCheck;
   if (!found?.available || !found.downloadUrl || url !== found.downloadUrl) {
     throw new Error('refusing to download: this is not the update Sunday found — check for updates again');
@@ -293,7 +347,7 @@ ipcMain.handle('sunday:update:download', async (_e, url: string) => {
   return { path: filePath, sizeBytes: stat.size };
 });
 
-ipcMain.handle('sunday:update:install', async (_e, filePath: string) => {
+ipc.handle('sunday:update:install', async (_e, filePath: string) => {
   await installUpdate({}, filePath);
 });
 
@@ -321,17 +375,17 @@ import {
   type SaveMemoryInput,
 } from './memoryService.js';
 
-ipcMain.handle('sunday:streak:get', async () => getStreakInfo());
+ipc.handle('sunday:streak:get', async () => getStreakInfo());
 /** Tell the window the streak changed, so the flame updates at once (not on its 60 s poll). */
 function notifyStreakChanged(): void {
   mainWindow?.webContents.send('sunday:streak-changed');
 }
-ipcMain.handle('sunday:streak:note-edit', async () => {
+ipc.handle('sunday:streak:note-edit', async () => {
   noteEditActivity();
 });
-ipcMain.handle('sunday:streak:activity', async (_e, days: unknown) => streakActivity(Number(days) || 84));
-ipcMain.handle('sunday:streak:vacation', async (_e, days: unknown) => startStreakVacation(Number(days)));
-ipcMain.handle('sunday:streak:risk-shown', async () => {
+ipc.handle('sunday:streak:activity', async (_e, days: unknown) => streakActivity(Number(days) || 84));
+ipc.handle('sunday:streak:vacation', async (_e, days: unknown) => startStreakVacation(Number(days)));
+ipc.handle('sunday:streak:risk-shown', async () => {
   markStreakRiskShown();
 });
 
@@ -380,12 +434,12 @@ const accountDeps: AccountManagerDeps = {
   },
 };
 
-ipcMain.handle('sunday:account:status', async () => getAccountStatus(accountDeps));
-ipcMain.handle('sunday:account:sign-in', async () => accountSignIn(accountDeps));
-ipcMain.handle('sunday:account:sign-out', async () => {
+ipc.handle('sunday:account:status', async () => getAccountStatus(accountDeps));
+ipc.handle('sunday:account:sign-in', async () => accountSignIn(accountDeps));
+ipc.handle('sunday:account:sign-out', async () => {
   await accountSignOut(accountDeps);
 });
-ipcMain.handle('sunday:account:quota', async () => getAccountQuota(accountDeps));
+ipc.handle('sunday:account:quota', async () => getAccountQuota(accountDeps));
 
 /** Notify the renderer that mission state changed (preload relays this
  *  to the 'sunday:missions:changed' DOM event MissionControl listens to;
@@ -394,45 +448,45 @@ function broadcastMissionsChanged(): void {
   mainWindow?.webContents.send('sunday:missions:changed');
 }
 
-ipcMain.handle('sunday:missions:list', async () => listMissions());
-ipcMain.handle('sunday:missions:create', async (_e, input: CreateMissionInput) => {
+ipc.handle('sunday:missions:list', async () => listMissions());
+ipc.handle('sunday:missions:create', async (_e, input: CreateMissionInput) => {
   const m = await createMission(input);
   broadcastMissionsChanged();
   return m;
 });
-ipcMain.handle('sunday:missions:start', async (_e, id: string) => {
+ipc.handle('sunday:missions:start', async (_e, id: string) => {
   const m = await startMission(id);
   broadcastMissionsChanged();
   return m;
 });
-ipcMain.handle('sunday:missions:refresh', async (_e, id: string) => {
+ipc.handle('sunday:missions:refresh', async (_e, id: string) => {
   const m = await refreshMission(id);
   broadcastMissionsChanged();
   return m;
 });
-ipcMain.handle('sunday:missions:stop', async (_e, id: string) => {
+ipc.handle('sunday:missions:stop', async (_e, id: string) => {
   const m = await stopMission(id);
   broadcastMissionsChanged();
   return m;
 });
 
-ipcMain.handle('sunday:memory:list', async (_e, limit?: number) => listMemories(limit));
-ipcMain.handle('sunday:memory:search', async (_e, query: string, limit?: number) =>
+ipc.handle('sunday:memory:list', async (_e, limit?: number) => listMemories(limit));
+ipc.handle('sunday:memory:search', async (_e, query: string, limit?: number) =>
   searchMemories(query ?? '', limit),
 );
-ipcMain.handle('sunday:memory:save', async (_e, input: SaveMemoryInput) => saveMemory(input));
-ipcMain.handle('sunday:memory:remove', async (_e, id: string) => deleteMemory(id));
+ipc.handle('sunday:memory:save', async (_e, input: SaveMemoryInput) => saveMemory(input));
+ipc.handle('sunday:memory:remove', async (_e, id: string) => deleteMemory(id));
 
 // ---------------------------------------------------------------- window IPC
 
-ipcMain.handle('sunday:window:minimize', () => mainWindow?.minimize());
-ipcMain.handle('sunday:window:maximize', () => {
+ipc.handle('sunday:window:minimize', () => mainWindow?.minimize());
+ipc.handle('sunday:window:maximize', () => {
   if (!mainWindow) return;
   if (mainWindow.isMaximized()) mainWindow.unmaximize();
   else mainWindow.maximize();
 });
-ipcMain.handle('sunday:window:close', () => mainWindow?.close());
-ipcMain.handle('sunday:window:isMaximized', () => mainWindow?.isMaximized() ?? false);
+ipc.handle('sunday:window:close', () => mainWindow?.close());
+ipc.handle('sunday:window:isMaximized', () => mainWindow?.isMaximized() ?? false);
 
 // ---------------------------------------------------------------- dialog IPC
 
@@ -453,7 +507,7 @@ const testDialogs: { openFiles?: string[][]; saveFile?: string[]; unsaved?: stri
 
 // A question with a few answers (Replace All, a save that would overwrite
 // newer text on disk). Resolves the index of the button chosen.
-ipcMain.handle(
+ipc.handle(
   'sunday:dialog:ask',
   async (_e, raw: { message?: unknown; detail?: unknown; buttons?: unknown; cancelId?: unknown }): Promise<number> => {
     const buttons = Array.isArray(raw?.buttons) ? raw.buttons.map(String).slice(0, 4) : ['OK', 'Cancel'];
@@ -480,7 +534,7 @@ ipcMain.handle(
 );
 
 // File > Open File… : one or more files, opened as tabs.
-ipcMain.handle('sunday:dialog:openFiles', async (): Promise<string[]> => {
+ipc.handle('sunday:dialog:openFiles', async (): Promise<string[]> => {
   if (testDialogs?.openFiles) return testDialogs.openFiles.shift() ?? [];
   if (!mainWindow) return [];
   const res = await dialog.showOpenDialog(mainWindow, { properties: ['openFile', 'multiSelections'], title: 'Open File' });
@@ -488,7 +542,7 @@ ipcMain.handle('sunday:dialog:openFiles', async (): Promise<string[]> => {
 });
 
 // File > Save As… and New File without a folder: pick where to write.
-ipcMain.handle('sunday:dialog:saveFile', async (_e, defaultPath?: string): Promise<string | null> => {
+ipc.handle('sunday:dialog:saveFile', async (_e, defaultPath?: string): Promise<string | null> => {
   if (testDialogs?.saveFile) return testDialogs.saveFile.shift() ?? null;
   if (!mainWindow) return null;
   const res = await dialog.showSaveDialog(mainWindow, { title: 'Save As', defaultPath: defaultPath || undefined });
@@ -505,8 +559,8 @@ function appInfo() {
     platform: `${process.platform} ${process.arch}`,
   };
 }
-ipcMain.handle('sunday:app:info', () => appInfo());
-ipcMain.handle('sunday:app:about', async () => {
+ipc.handle('sunday:app:info', () => appInfo());
+ipc.handle('sunday:app:about', async () => {
   if (!mainWindow) return;
   const i = appInfo();
   const detail = `Version: ${i.version}\nElectron: ${i.electron}\nChromium: ${i.chrome}\nNode.js: ${i.node}\nOS: ${i.platform}`;
@@ -522,9 +576,9 @@ ipcMain.handle('sunday:app:about', async () => {
   });
   if (res.response === 0) clipboard.writeText(detail);
 });
-ipcMain.handle('sunday:window:toggleDevTools', () => mainWindow?.webContents.toggleDevTools());
+ipc.handle('sunday:window:toggleDevTools', () => mainWindow?.webContents.toggleDevTools());
 
-ipcMain.handle('sunday:dialog:openFolder', async () => {
+ipc.handle('sunday:dialog:openFolder', async () => {
   if (!mainWindow) return null;
   const res = await dialog.showOpenDialog(mainWindow, {
     properties: ['openDirectory', 'createDirectory'],
@@ -551,7 +605,7 @@ async function pathExists(p: string): Promise<boolean> {
   }
 }
 
-ipcMain.handle('sunday:fs:readDir', async (_e, dirPath: string): Promise<FsEntry[]> => {
+ipc.handle('sunday:fs:readDir', async (_e, dirPath: string): Promise<FsEntry[]> => {
   const names = await fs.readdir(dirPath);
   const entries: FsEntry[] = [];
   for (const name of names) {
@@ -573,7 +627,7 @@ ipcMain.handle('sunday:fs:readDir', async (_e, dirPath: string): Promise<FsEntry
   return entries;
 });
 
-ipcMain.handle(
+ipc.handle(
   'sunday:fs:readFile',
   async (_e, filePath: string): Promise<{ content: string; isBinary: boolean; truncated?: boolean }> => {
     // SAFETY: never load a giant file fully into memory — 10MB cap,
@@ -605,33 +659,33 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle('sunday:fs:writeFile', async (_e, filePath: string, content: string) => {
+ipc.handle('sunday:fs:writeFile', async (_e, filePath: string, content: string) => {
   await fs.writeFile(filePath, content, 'utf-8');
 });
 
-ipcMain.handle('sunday:fs:createFile', async (_e, filePath: string) => {
+ipc.handle('sunday:fs:createFile', async (_e, filePath: string) => {
   if (await pathExists(filePath)) throw new Error('File already exists');
   await fs.writeFile(filePath, '', 'utf-8');
 });
 
-ipcMain.handle('sunday:fs:createDir', async (_e, dirPath: string) => {
+ipc.handle('sunday:fs:createDir', async (_e, dirPath: string) => {
   await fs.mkdir(dirPath, { recursive: true });
 });
 
-ipcMain.handle('sunday:fs:deletePath', async (_e, targetPath: string) => {
+ipc.handle('sunday:fs:deletePath', async (_e, targetPath: string) => {
   const st = await fs.stat(targetPath);
   if (st.isDirectory()) await fs.rm(targetPath, { recursive: true, force: true });
   else await fs.unlink(targetPath);
 });
 
-ipcMain.handle('sunday:fs:renamePath', async (_e, oldPath: string, newPath: string) => {
+ipc.handle('sunday:fs:renamePath', async (_e, oldPath: string, newPath: string) => {
   if (await pathExists(newPath)) throw new Error('A file with that name already exists');
   await fs.rename(oldPath, newPath);
 });
 
 // ---------------------------------------------------------------- watch IPC
 
-ipcMain.handle('sunday:watch:start', async (_e, dirPath: string) => {
+ipc.handle('sunday:watch:start', async (_e, dirPath: string) => {
   await stopWatcher();
   const token = ++watcherToken;
   const w = await watchFolder(
@@ -655,7 +709,7 @@ ipcMain.handle('sunday:watch:start', async (_e, dirPath: string) => {
   return { backend: w.backend };
 });
 
-ipcMain.handle('sunday:watch:stop', () => stopWatcher());
+ipc.handle('sunday:watch:stop', () => stopWatcher());
 
 async function stopWatcher(): Promise<void> {
   watcherToken++;
@@ -666,7 +720,7 @@ async function stopWatcher(): Promise<void> {
 
 // ---------------------------------------------------------------- git IPC
 
-ipcMain.handle('sunday:git:branch', async (_e, dirPath: string): Promise<string | null> => {
+ipc.handle('sunday:git:branch', async (_e, dirPath: string): Promise<string | null> => {
   return new Promise((resolve) => {
     execFile(
       'git',
@@ -695,7 +749,7 @@ function defaultShell(): string {
   return process.env.SHELL ?? '/bin/bash';
 }
 
-ipcMain.handle(
+ipc.handle(
   'sunday:pty:spawn',
   async (_e, id: string, cwd: string, cols: number, rows: number): Promise<{ ok: boolean; error?: string }> => {
     try {
@@ -738,11 +792,11 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle('sunday:pty:write', async (_e, id: string, data: string) => {
+ipc.handle('sunday:pty:write', async (_e, id: string, data: string) => {
   ptySessions.get(id)?.proc.write(data);
 });
 
-ipcMain.handle('sunday:pty:resize', async (_e, id: string, cols: number, rows: number) => {
+ipc.handle('sunday:pty:resize', async (_e, id: string, cols: number, rows: number) => {
   try {
     ptySessions.get(id)?.proc.resize(Math.max(20, cols), Math.max(10, rows));
   } catch {
@@ -750,7 +804,7 @@ ipcMain.handle('sunday:pty:resize', async (_e, id: string, cols: number, rows: n
   }
 });
 
-ipcMain.handle('sunday:pty:kill', async (_e, id: string) => {
+ipc.handle('sunday:pty:kill', async (_e, id: string) => {
   try {
     ptySessions.get(id)?.proc.kill();
   } catch {
@@ -844,7 +898,7 @@ function searchOptions(raw: unknown): SearchOptions {
   };
 }
 
-ipcMain.handle(
+ipc.handle(
   'sunday:search:text',
   async (_e, query: string, dirPath: string, rawOptions?: unknown): Promise<SearchResult[]> => {
     const q = String(query ?? '');
@@ -868,7 +922,7 @@ ipcMain.handle(
 
 // Replace in the folder's files on disk. The renderer changes open files in
 // their editors and passes them in skip; the query is checked again here.
-ipcMain.handle(
+ipc.handle(
   'sunday:search:replace',
   async (_e, dirPath: string, query: string, rawOptions: unknown, replacement: string, rawScope?: unknown): Promise<ReplaceResult> => {
     const q = String(query ?? '');
@@ -886,7 +940,7 @@ ipcMain.handle(
 
 /** Every file under the workspace, for Go to File (Ctrl+P). Capped. */
 const LIST_FILES_MAX = 20000;
-ipcMain.handle('sunday:fs:listFiles', async (_e, dirPath: string): Promise<string[]> => {
+ipc.handle('sunday:fs:listFiles', async (_e, dirPath: string): Promise<string[]> => {
   if (!dirPath) return [];
   const fromRg = await listFiles(dirPath, LIST_FILES_MAX, bundledRgPath());
   if (fromRg) return fromRg;
@@ -913,7 +967,7 @@ ipcMain.handle('sunday:fs:listFiles', async (_e, dirPath: string): Promise<strin
 });
 
 /** Which engine the last search used, for the Search view's footer. */
-ipcMain.handle('sunday:search:engine', () => ({ last: lastSearchEngine, bundled: bundledRgPath() !== null }));
+ipc.handle('sunday:search:engine', () => ({ last: lastSearchEngine, bundled: bundledRgPath() !== null }));
 
 // ---------------------------------------------------------------- agent IPC
 //
@@ -949,13 +1003,13 @@ import {
 const AGENT_MODELS = ['auto', 'llama-3.3-70b', 'qwen-2.5-coder-32b', 'llama-3.1-8b'];
 
 // F1: real pre-run estimate via ext-agent's estimator.
-ipcMain.handle('sunday:agent:estimate', async (_e, message: string, model?: string) => {
+ipc.handle('sunday:agent:estimate', async (_e, message: string, model?: string) => {
   const e = getRealEstimate(message ?? '', model);
   return { min: e.min, max: e.max, confidence: e.confidence, rationale: e.rationale };
 });
 
 // F1: real usage from the ledger + budget tracker.
-ipcMain.handle('sunday:agent:usage', async () => {
+ipc.handle('sunday:agent:usage', async () => {
   const u = getRealUsage();
   return {
     used: u.used,
@@ -969,11 +1023,11 @@ ipcMain.handle('sunday:agent:usage', async () => {
 
 // Activity trace: real per-tool-call timings collected by realAgentSend
 // from the daemon's chat/event stream (see agentBackend.ts).
-ipcMain.handle('sunday:agent:trace', async () => getAgentTrace());
+ipc.handle('sunday:agent:trace', async () => getAgentTrace());
 
 // REAL agent send: F1 budget gate → sundayd daemon (AgentLoop with
 // F2/F7/F8 inside) → collect turn. Throws real errors when unavailable.
-ipcMain.handle(
+ipc.handle(
   'sunday:agent:send',
   async (
     _e,
@@ -1017,7 +1071,7 @@ ipcMain.handle(
 );
 
 // F1: one-click "continue +N" budget resume (real).
-ipcMain.handle(
+ipc.handle(
   'sunday:budget:continue',
   async (_e, scope: string, n: number) => {
     continueBudget(scope as BudgetScope, n);
@@ -1026,19 +1080,19 @@ ipcMain.handle(
 );
 
 // F2: real loop-guard status.
-ipcMain.handle('sunday:loopguard:status', async () => getLoopGuardStatus());
+ipc.handle('sunday:loopguard:status', async () => getLoopGuardStatus());
 
 // F4: real context cockpit.
-ipcMain.handle('sunday:context:meter', async () => getContextUsage());
-ipcMain.handle('sunday:context:pin', async (_e, text: string) => pinFact(text));
-ipcMain.handle('sunday:context:unpin', async (_e, id: string) => unpinFact(id));
-ipcMain.handle('sunday:context:pins', async () => listPins());
-ipcMain.handle(
+ipc.handle('sunday:context:meter', async () => getContextUsage());
+ipc.handle('sunday:context:pin', async (_e, text: string) => pinFact(text));
+ipc.handle('sunday:context:unpin', async (_e, id: string) => unpinFact(id));
+ipc.handle('sunday:context:pins', async () => listPins());
+ipc.handle(
   'sunday:context:compact-preview',
   async (_e, messages: { role: string; content: string }[]) =>
     previewCompactionOut(messages ?? []),
 );
-ipcMain.handle(
+ipc.handle(
   'sunday:context:track',
   async (_e, userText: string, assistantText: string) => {
     trackTurn(userText ?? '', assistantText ?? '');
@@ -1047,37 +1101,37 @@ ipcMain.handle(
 );
 
 // F5: real hybrid search (falls back to ripgrep when no index — caller handles).
-ipcMain.handle('sunday:search:hybrid', async (_e, query: string, dirPath: string) =>
+ipc.handle('sunday:search:hybrid', async (_e, query: string, dirPath: string) =>
   hybridSearchOut(dirPath, query),
 );
 
 // F6: real daemon session ops.
-ipcMain.handle('sunday:session:rewind', async (_e, sessionId: string, entryId: string) =>
+ipc.handle('sunday:session:rewind', async (_e, sessionId: string, entryId: string) =>
   sessionRewind(sessionId, entryId),
 );
-ipcMain.handle(
+ipc.handle(
   'sunday:session:branch',
   async (_e, sessionId: string, entryId?: string, title?: string) =>
     sessionBranch(sessionId, entryId, title),
 );
-ipcMain.handle(
+ipc.handle(
   'sunday:session:export',
   async (_e, sessionId: string, format: 'jsonl' | 'markdown') =>
     sessionExport(sessionId, format),
 );
 
 // F7: real policy evaluation.
-ipcMain.handle('sunday:policy:evaluate', async (_e, command: string, cwd: string) =>
+ipc.handle('sunday:policy:evaluate', async (_e, command: string, cwd: string) =>
   evaluatePolicy(command ?? '', cwd ?? process.cwd()),
 );
 
 // F8: real hooks list.
-ipcMain.handle('sunday:hooks:list', async (_e, workspaceDir?: string) =>
+ipc.handle('sunday:hooks:list', async (_e, workspaceDir?: string) =>
   listHooksOut(workspaceDir),
 );
 
 // F9: real evidence summary for a diff.
-ipcMain.handle('sunday:evidence:get', async (_e, diffText: string, goal: string) =>
+ipc.handle('sunday:evidence:get', async (_e, diffText: string, goal: string) =>
   evidenceForDiff(diffText ?? '', goal ?? ''),
 );
 
@@ -1098,30 +1152,30 @@ import {
 } from './localOrgBackend.js';
 
 // F14: real Ollama status (live /api/tags health check).
-ipcMain.handle('sunday:local:status', async () => getLocalChatStatus());
+ipc.handle('sunday:local:status', async () => getLocalChatStatus());
 
 // F14: real model discovery (live when Ollama is up, static fallback when down).
-ipcMain.handle('sunday:local:models', async () => listLocalModels());
+ipc.handle('sunday:local:models', async () => listLocalModels());
 
 // F14: real capability probe (3 model calls; can take ~30-90s — UI shows progress).
-ipcMain.handle('sunday:local:probe', async () => probeLocalChat());
+ipc.handle('sunday:local:probe', async () => probeLocalChat());
 
 // F14: local-only privacy toggle (IDE-persisted; UI offers only local models when on).
-ipcMain.handle('sunday:local:privacy', async () => getLocalOnlyMode());
-ipcMain.handle('sunday:local:set-privacy', async (_e, on: boolean) => setLocalOnlyMode(!!on));
+ipc.handle('sunday:local:privacy', async () => getLocalOnlyMode());
+ipc.handle('sunday:local:set-privacy', async (_e, on: boolean) => setLocalOnlyMode(!!on));
 
 // F15: load + signature-verify the active org bundle; honest error reporting.
-ipcMain.handle('sunday:org:load', async (_e, workspaceDir?: string) =>
+ipc.handle('sunday:org:load', async (_e, workspaceDir?: string) =>
   loadOrgPolicySummary(workspaceDir),
 );
 
 // F15: is this setting key org-locked? Real pattern matching.
-ipcMain.handle('sunday:org:locked', async (_e, key: string, workspaceDir?: string) =>
+ipc.handle('sunday:org:locked', async (_e, key: string, workspaceDir?: string) =>
   isOrgSettingLocked(key, workspaceDir),
 );
 
 // F15: recent audit events, newest first. Real JSONL audit trail.
-ipcMain.handle('sunday:org:audit', async (_e, limit?: number) =>
+ipc.handle('sunday:org:audit', async (_e, limit?: number) =>
   getOrgAuditEvents(typeof limit === 'number' ? limit : 20),
 );
 
@@ -1147,41 +1201,41 @@ import {
 } from './opsBackend.js';
 
 // F3: real route policy table.
-ipcMain.handle('sunday:routing:policies', async () => getRoutePolicies());
+ipc.handle('sunday:routing:policies', async () => getRoutePolicies());
 
 // F3: recent routing decisions (honest "unavailable" when the daemon lacks the RPC).
-ipcMain.handle('sunday:routing:recent', async () => getRoutingRecent());
+ipc.handle('sunday:routing:recent', async () => getRoutingRecent());
 
 // F6: real daemon session list + event log.
-ipcMain.handle('sunday:session:list', async () => listSessions());
-ipcMain.handle('sunday:session:log', async (_e, sessionId: string) =>
+ipc.handle('sunday:session:list', async () => listSessions());
+ipc.handle('sunday:session:log', async (_e, sessionId: string) =>
   sessionLogEntries(sessionId),
 );
 
 // F7: real tier table + profile matrix + current profile.
-ipcMain.handle('sunday:policy:info', async () => getPolicyInfo());
+ipc.handle('sunday:policy:info', async () => getPolicyInfo());
 
 // F8: real hash-pinned hook consents.
-ipcMain.handle('sunday:hooks:consent', async () => getHooksConsent());
+ipc.handle('sunday:hooks:consent', async () => getHooksConsent());
 
 // F10: real firewall config.
-ipcMain.handle('sunday:security:status', async () => getSecurityStatus());
+ipc.handle('sunday:security:status', async () => getSecurityStatus());
 
 // F11: real browser-verified UI loop.
-ipcMain.handle('sunday:browser:open', async (_e, url: string) => browserOpen(url));
-ipcMain.handle('sunday:browser:screenshot', async () => browserScreenshot());
-ipcMain.handle(
+ipc.handle('sunday:browser:open', async (_e, url: string) => browserOpen(url));
+ipc.handle('sunday:browser:screenshot', async () => browserScreenshot());
+ipc.handle(
   'sunday:browser:visual-diff',
   async (_e, beforePng: string, afterPng: string, threshold?: number) =>
     browserVisualDiff(beforePng, afterPng, threshold),
 );
-ipcMain.handle('sunday:browser:a11y-scan', async () => browserA11yScan());
-ipcMain.handle('sunday:browser:viewport-matrix', async (_e, url: string) =>
+ipc.handle('sunday:browser:a11y-scan', async () => browserA11yScan());
+ipc.handle('sunday:browser:viewport-matrix', async (_e, url: string) =>
   browserViewportMatrix(url),
 );
 
 // F12: real eval scoreboard (parsed docs/SCOREBOARD.md).
-ipcMain.handle('sunday:eval:scoreboard', async () => getScoreboard());
+ipc.handle('sunday:eval:scoreboard', async () => getScoreboard());
 
 // ---------------------------------------------------------------- settings IPC
 //
@@ -1238,15 +1292,18 @@ async function readSettings(): Promise<SundaySettings> {
   }
 }
 
-ipcMain.handle('sunday:settings:get', async (): Promise<SundaySettings> => {
+ipc.handle('sunday:settings:get', async (): Promise<SundaySettings> => {
   return readSettings();
 });
 
-ipcMain.handle(
+ipc.handle(
   'sunday:settings:set',
   async (_e, patch: Partial<SundaySettings>): Promise<SundaySettings> => {
     const current = await readSettings();
-    const next: SundaySettings = { ...current, ...patch };
+    // Which programs Sunday starts is set in settings.json by hand, never by
+    // the window (audit item 2): a page that got hold of the bridge could
+    // otherwise save a command and then start it.
+    const next: SundaySettings = { ...current, ...withoutProgramSettings(patch) };
     await fs.mkdir(SUNDAY_HOME, { recursive: true });
     await fs.writeFile(SETTINGS_FILE, JSON.stringify(next, null, 2), 'utf-8');
     return next;
@@ -1280,7 +1337,7 @@ export interface GitStatusResult {
   error?: string;
 }
 
-ipcMain.handle('sunday:git:status', async (_e, dirPath: string): Promise<GitStatusResult> => {
+ipc.handle('sunday:git:status', async (_e, dirPath: string): Promise<GitStatusResult> => {
   if (!dirPath) return { isRepo: false, branch: null, staged: [], unstaged: [] };
   const inside = await gitRun(dirPath, ['rev-parse', '--is-inside-work-tree'], 5000);
   if (!inside.ok || inside.stdout.trim() !== 'true') {
@@ -1300,7 +1357,7 @@ ipcMain.handle('sunday:git:status', async (_e, dirPath: string): Promise<GitStat
   };
 });
 
-ipcMain.handle(
+ipc.handle(
   'sunday:git:stage',
   async (_e, dirPath: string, paths: string[]): Promise<{ ok: boolean; error?: string }> => {
     if (!dirPath || paths.length === 0) return { ok: true };
@@ -1309,7 +1366,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(
+ipc.handle(
   'sunday:git:unstage',
   async (_e, dirPath: string, paths: string[]): Promise<{ ok: boolean; error?: string }> => {
     if (!dirPath || paths.length === 0) return { ok: true };
@@ -1318,7 +1375,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(
+ipc.handle(
   'sunday:git:commit',
   async (_e, dirPath: string, message: string): Promise<{ ok: boolean; error?: string }> => {
     const msg = (message ?? '').trim();
@@ -1332,7 +1389,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(
+ipc.handle(
   'sunday:git:diff',
   async (_e, dirPath: string, filePath: string, staged: boolean): Promise<string> => {
     if (!dirPath || !filePath) return '';
@@ -1408,7 +1465,7 @@ export function parseOpenVsxSearch(json: unknown): OpenVsxExtension[] {
     });
 }
 
-ipcMain.handle('sunday:extensions:search', async (_e, query: string): Promise<OpenVsxExtension[]> => {
+ipc.handle('sunday:extensions:search', async (_e, query: string): Promise<OpenVsxExtension[]> => {
   const q = (query ?? '').trim() || '*';
   const url = `https://open-vsx.org/api/-/search?query=${encodeURIComponent(q)}&size=24&includeAllVersions=false`;
   // Audit M4: the fetch had no timeout — a stalled registry could hang
@@ -1427,7 +1484,7 @@ ipcMain.handle('sunday:extensions:search', async (_e, query: string): Promise<Op
   }
 });
 
-ipcMain.handle('sunday:extensions:list', async (): Promise<InstalledExtension[]> => {
+ipc.handle('sunday:extensions:list', async (): Promise<InstalledExtension[]> => {
   try {
     const names = await fs.readdir(EXTENSIONS_DIR);
     const out: InstalledExtension[] = [];
@@ -1446,7 +1503,7 @@ ipcMain.handle('sunday:extensions:list', async (): Promise<InstalledExtension[]>
   }
 });
 
-ipcMain.handle(
+ipc.handle(
   'sunday:extensions:install',
   async (_e, ext: OpenVsxExtension): Promise<{ ok: boolean; error?: string }> => {
     if (!ext || !ext.id || !ext.downloadUrl) return { ok: false, error: 'Invalid extension' };
@@ -1536,7 +1593,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(
+ipc.handle(
   'sunday:extensions:uninstall',
   async (_e, id: string): Promise<{ ok: boolean; error?: string }> => {
     if (!id) return { ok: false, error: 'Invalid extension id' };
@@ -1549,7 +1606,7 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle('sunday:extensions:setEnabled', async (_e, id: string, enabled: boolean) => {
+ipc.handle('sunday:extensions:setEnabled', async (_e, id: string, enabled: boolean) => {
   if (!id) return;
   const manifestPath = path.join(EXTENSIONS_DIR, id, EXT_MANIFEST);
   try {
@@ -1591,7 +1648,7 @@ setExtensionHostNotifier(async (method, params) => {
   return null;
 });
 
-ipcMain.handle('sunday:extensions:hostScan', async () => {
+ipc.handle('sunday:extensions:hostScan', async () => {
   try {
     return await extHostRpc('extHost/scan', {});
   } catch (e) {
@@ -1599,7 +1656,7 @@ ipcMain.handle('sunday:extensions:hostScan', async () => {
   }
 });
 
-ipcMain.handle('sunday:extensions:hostActivate', async (_e, rootPath: string | null) => {
+ipc.handle('sunday:extensions:hostActivate', async (_e, rootPath: string | null) => {
   try {
     return await extHostRpc('extHost/activateAll', {
       roots: rootPath ? [rootPath] : [],
@@ -1610,7 +1667,7 @@ ipcMain.handle('sunday:extensions:hostActivate', async (_e, rootPath: string | n
   }
 });
 
-ipcMain.handle('sunday:extensions:executeCommand', async (_e, id: string, args: unknown[]) => {
+ipc.handle('sunday:extensions:executeCommand', async (_e, id: string, args: unknown[]) => {
   return extHostRpc('extHost/executeCommand', { id, args: args ?? [] });
 });
 
@@ -1681,7 +1738,7 @@ function runWithoutNode(cwd: string, program: string, args: string[]): void {
 const NEEDS_NODE_MESSAGE =
   'Debugging needs Node.js, and none was found on PATH. Install it from https://nodejs.org and restart Sunday. "Run" works without it.';
 
-ipcMain.handle(
+ipc.handle(
   'sunday:debug:launch',
   async (
     _e,
@@ -1731,25 +1788,25 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle('sunday:debug:control', async (_e, cmd: DebugControl) => {
+ipc.handle('sunday:debug:control', async (_e, cmd: DebugControl) => {
   if (!['continue', 'next', 'stepIn', 'stepOut', 'pause'].includes(cmd)) return;
   await debugSession?.control(cmd).catch(() => undefined);
 });
 
-ipcMain.handle('sunday:debug:variables', async (_e, ref: number): Promise<DebugVariable[]> => {
+ipc.handle('sunday:debug:variables', async (_e, ref: number): Promise<DebugVariable[]> => {
   return (await debugSession?.variables(Number(ref)).catch(() => [])) ?? [];
 });
 
-ipcMain.handle('sunday:debug:frameVariables', async (_e, frameId: number) => {
+ipc.handle('sunday:debug:frameVariables', async (_e, frameId: number) => {
   return (await debugSession?.frameVariables(Number(frameId)).catch(() => null)) ?? { scope: '', variables: [] };
 });
 
-ipcMain.handle('sunday:debug:setBreakpoints', async (_e, file: string, breakpoints: unknown) => {
+ipc.handle('sunday:debug:setBreakpoints', async (_e, file: string, breakpoints: unknown) => {
   await debugSession?.setBreakpoints(String(file), normalizeBreakpoints(breakpoints)).catch(() => undefined);
 });
 
 // Run File: plan the compile-and-run command for the open file (PATH only, no downloads).
-ipcMain.handle('sunday:run:plan', async (_e, filePath: unknown, language: unknown): Promise<RunPlan> => {
+ipc.handle('sunday:run:plan', async (_e, filePath: unknown, language: unknown): Promise<RunPlan> => {
   if (typeof filePath !== 'string' || typeof language !== 'string' || !path.isAbsolute(filePath)) {
     return { ok: false, language: String(language), reason: 'unsupported', message: 'Open a saved file to run it.' };
   }
@@ -1764,14 +1821,14 @@ ipcMain.handle('sunday:run:plan', async (_e, filePath: unknown, language: unknow
   });
 });
 
-ipcMain.handle('sunday:debug:evaluate', async (_e, expression: unknown, context: unknown, frameId: unknown): Promise<EvaluateResult> => {
+ipc.handle('sunday:debug:evaluate', async (_e, expression: unknown, context: unknown, frameId: unknown): Promise<EvaluateResult> => {
   if (!debugSession) return { ok: false, error: 'No debug session is running' };
   const ctx = context === 'watch' ? 'watch' : 'repl';
   const frame = Number.isInteger(frameId) ? Number(frameId) : undefined;
   return debugSession.evaluate(String(expression ?? '').slice(0, 10_000), ctx, frame);
 });
 
-ipcMain.handle('sunday:debug:stop', async () => {
+ipc.handle('sunday:debug:stop', async () => {
   stopDebugSession();
 });
 
@@ -1785,12 +1842,12 @@ app.on('before-quit', () => stopDebugSession());
 
 const taskRuns = new Map<number, TaskRun>();
 
-ipcMain.handle('sunday:tasks:list', async (_e, root: string): Promise<TaskList> => {
+ipc.handle('sunday:tasks:list', async (_e, root: string): Promise<TaskList> => {
   if (!root) return { tasks: [], errors: [] };
   return discoverTasks(root);
 });
 
-ipcMain.handle('sunday:tasks:run', async (_e, root: string, id: string): Promise<{ ok: boolean; runId?: number; label?: string; error?: string }> => {
+ipc.handle('sunday:tasks:run', async (_e, root: string, id: string): Promise<{ ok: boolean; runId?: number; label?: string; error?: string }> => {
   if (!root) return { ok: false, error: 'Open a folder first' };
   const { tasks } = discoverTasks(root);
   const task = tasks.find((t) => t.id === id);
@@ -1817,7 +1874,7 @@ ipcMain.handle('sunday:tasks:run', async (_e, root: string, id: string): Promise
   return { ok: true, runId: top.runId, label: task.label };
 });
 
-ipcMain.handle('sunday:tasks:stop', async (_e, runId: number) => {
+ipc.handle('sunday:tasks:stop', async (_e, runId: number) => {
   taskRuns.get(Number(runId))?.stop();
 });
 
@@ -2067,15 +2124,15 @@ async function runSmokeCheck(win: BrowserWindow): Promise<void> {
 import { applyImport, detectImports, nodeFsLike, planImport } from '@sunday/skills';
 import type { ImportPlan } from '@sunday/skills';
 
-ipcMain.handle('sunday:import:detect', async (_e, workspaceDir: string) => {
+ipc.handle('sunday:import:detect', async (_e, workspaceDir: string) => {
   return detectImports({ workspaceDir, fs: nodeFsLike });
 });
 
-ipcMain.handle('sunday:import:plan', async (_e, workspaceDir: string) => {
+ipc.handle('sunday:import:plan', async (_e, workspaceDir: string) => {
   return planImport({ workspaceDir, fs: nodeFsLike });
 });
 
-ipcMain.handle('sunday:import:apply', async (_e, plan: ImportPlan) => {
+ipc.handle('sunday:import:apply', async (_e, plan: ImportPlan) => {
   return applyImport(plan, async (p, content) => {
     await fs.mkdir(path.dirname(p), { recursive: true });
     await fs.writeFile(p, content, 'utf-8');
@@ -2144,12 +2201,16 @@ setLspMessageListener((language, payload) => {
   mainWindow?.webContents.send('sunday:lsp:message', { language, payload });
 });
 
-ipcMain.handle('sunday:lsp:start', (_e, language: string, command: string, args: string[], cwd: string) =>
-  startLspServer(language, command, args, cwd),
-);
+// Servers from settings.json `lspServers`: the renderer names only the
+// language; the command is read here, from the user's own settings file.
+ipc.handle('sunday:lsp:startUser', async (_e, languageId: string, cwd: string) => {
+  const entry = userLanguageServer((await readSettings()).lspServers, String(languageId));
+  if (!entry) return { ok: false, error: `no language server for ${String(languageId)} in settings.json` };
+  return startLspServer(String(languageId), entry.command, entry.args, cwd);
+});
 // Built-in servers: the renderer names only a key; the command and script
 // come from builtinLanguageServers.ts, never from the renderer.
-ipcMain.handle('sunday:lsp:startBuiltin', (_e, key: string, cwd: string) => {
+ipc.handle('sunday:lsp:startBuiltin', (_e, key: string, cwd: string) => {
   const res = resolveBuiltin(key);
   if (!res.ok) return res;
   const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, cwd, res.launch.env);
@@ -2157,7 +2218,7 @@ ipcMain.handle('sunday:lsp:startBuiltin', (_e, key: string, cwd: string) => {
 });
 // Servers on PATH: the renderer names a language or key; the program is
 // looked up here, on absolute PATH entries only (detectedLanguageServers.ts).
-ipcMain.handle('sunday:lsp:detect', (_e, languageId: string) => {
+ipc.handle('sunday:lsp:detect', (_e, languageId: string) => {
   const spec = detectableServerForLanguage(String(languageId));
   if (!spec) return { found: false };
   const r = detectByKey(spec.key);
@@ -2165,15 +2226,15 @@ ipcMain.handle('sunday:lsp:detect', (_e, languageId: string) => {
   // A known server exists for this language but is not installed: say how to get it.
   return { found: false, name: spec.name, install: installHintFor(spec, process.platform) };
 });
-ipcMain.handle('sunday:lsp:startDetected', (_e, key: string, cwd: string) => {
+ipc.handle('sunday:lsp:startDetected', (_e, key: string, cwd: string) => {
   const r = detectByKey(String(key));
   if (!r.found) return { ok: false, error: `no ${String(key)} language server on PATH` };
   return startLspServer(`detected:${r.key}`, r.launch.command, r.launch.args, cwd, {}, {
     windowsVerbatimArguments: r.launch.windowsVerbatimArguments,
   });
 });
-ipcMain.handle('sunday:lsp:send', (_e, language: string, json: string) => sendLspMessage(language, json));
-ipcMain.handle('sunday:lsp:stop', (_e, language: string) => {
+ipc.handle('sunday:lsp:send', (_e, language: string, json: string) => sendLspMessage(language, json));
+ipc.handle('sunday:lsp:stop', (_e, language: string) => {
   stopLspServer(language);
 });
 app.on('before-quit', () => stopAllLspServers());

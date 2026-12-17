@@ -98,7 +98,8 @@ export interface SundayAPI {
     onChanged(cb: (info: { dirPath: string; filename: string; paths?: string[] }) => void): () => void;
   };
   lsp: {
-    start(language: string, command: string, args: string[], cwd: string): Promise<{ ok: boolean; error?: string }>;
+    /** Start the server settings.json `lspServers` names for a language. */
+    startUser(languageId: string, cwd: string): Promise<{ ok: boolean; error?: string }>;
     /** Start a server that ships with Sunday (key: 'typescript' | 'python' | 'html' | 'css' | 'json'). */
     startBuiltin(
       key: string,
@@ -865,7 +866,7 @@ const api: SundayAPI = {
     },
   },
   lsp: {
-    start: (language, command, args, cwd) => ipcRenderer.invoke('sunday:lsp:start', language, command, args, cwd),
+    startUser: (languageId, cwd) => ipcRenderer.invoke('sunday:lsp:startUser', languageId, cwd),
     startBuiltin: (key, cwd) => ipcRenderer.invoke('sunday:lsp:startBuiltin', key, cwd),
     detect: (languageId) => ipcRenderer.invoke('sunday:lsp:detect', languageId),
     startDetected: (key, cwd) => ipcRenderer.invoke('sunday:lsp:startDetected', key, cwd),

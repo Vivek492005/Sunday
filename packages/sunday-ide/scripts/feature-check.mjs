@@ -522,6 +522,47 @@ try {
   full: {
   if (SMOKE) break full;
 
+  // 2c. Window hardening (audit item 2). The system browser is stubbed in the
+  // main process, so nothing opens on the machine running the check.
+  const mainEval = async (expression) => (await main.send('Runtime.evaluate', {
+    expression, awaitPromise: true, returnByValue: true,
+  })).result?.result?.value;
+  record(
+    'the IDE window runs sandboxed',
+    await mainEval(`process.mainModule.require('electron').BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences().sandbox === true`),
+  );
+  await mainEval(`(() => { const { shell } = process.mainModule.require('electron');
+    globalThis.__fcOpened = []; globalThis.__fcOpenExternal = shell.openExternal;
+    shell.openExternal = async (u) => { globalThis.__fcOpened.push(u); }; return true; })()`);
+  const popup = await evaluate(`window.open('https://example.com/fc-window-open', '_blank') === null`);
+  await sleep(800);
+  const openedAfterPopup = (await mainEval('globalThis.__fcOpened')) ?? [];
+  record(
+    'a web link from window.open goes to the system browser, not a new Sunday window',
+    popup === true && (await windowCount()) === 1 && openedAfterPopup.includes('https://example.com/fc-window-open'),
+    `window.open returned null: ${popup}, windows: ${await windowCount()}, opened: ${JSON.stringify(openedAfterPopup)}`,
+  );
+  await evaluate(`(() => { setTimeout(() => { location.href = 'https://example.com/fc-navigate'; }, 0); return true; })()`);
+  await sleep(1200);
+  const openedAfterNav = (await mainEval('globalThis.__fcOpened')) ?? [];
+  const stillApp = await evaluate(`!!document.querySelector('.sunday-tree-row') && !location.href.startsWith('https://example.com')`).catch(() => false);
+  record(
+    'the window cannot be navigated away from Sunday; the link opens in the system browser',
+    stillApp === true && openedAfterNav.includes('https://example.com/fc-navigate'),
+    `still on Sunday: ${stillApp}, opened: ${JSON.stringify(openedAfterNav)}`,
+  );
+  await mainEval(`(() => { process.mainModule.require('electron').shell.openExternal = globalThis.__fcOpenExternal; return true; })()`);
+  const lspGuard = await evaluate(`(async () => {
+    const s = await window.sunday.settings.set({ lspServers: { fcfake: ['calc.exe'] } });
+    const r = await window.sunday.lsp.startUser('fcfake', ${JSON.stringify(ws)});
+    return { oldStart: typeof window.sunday.lsp.start, saved: !!(s.lspServers && s.lspServers.fcfake), ok: r.ok, error: r.error };
+  })()`);
+  record(
+    'the window cannot save or start a language-server command of its own',
+    lspGuard?.oldStart === 'undefined' && lspGuard.saved === false && lspGuard.ok === false && /settings\.json/.test(lspGuard.error ?? ''),
+    JSON.stringify(lspGuard),
+  );
+
   // 3. Open a file in the editor
   await clickText('.sunday-tree-row', 'src');
   await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').includes('app.ts'))`);

@@ -113,7 +113,8 @@ function registerCodeActionCommand(): void {
 }
 
 interface LspBridge {
-  start(language: string, command: string, args: string[], cwd: string): Promise<{ ok: boolean; error?: string }>;
+  /** The server settings.json `lspServers` names for this language; main reads the command. */
+  startUser(languageId: string, cwd: string): Promise<{ ok: boolean; error?: string }>;
   startBuiltin?(
     key: string,
     cwd: string,
@@ -295,7 +296,7 @@ class LspClient {
         return this.resolveReady();
       }
     } else {
-      const res = await b.start(this.key, this.choice.command, this.choice.args, rootPath);
+      const res = await b.startUser(this.key, rootPath);
       if (!res.ok) {
         console.warn(`[lsp] ${this.key} server failed to start: ${res.error ?? 'unknown'}`);
         return this.resolveReady();

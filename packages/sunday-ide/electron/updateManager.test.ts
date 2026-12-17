@@ -22,6 +22,7 @@ import {
   __resetUpdateStateForTests,
   MIN_INSTALLER_BYTES,
   RELEASE_DOWNLOAD_PREFIX,
+  isReleaseDownloadUrl,
   parseSha256Sums,
 } from './updateManager.js';
 
@@ -227,7 +228,7 @@ describe('checkForUpdates', () => {
       if (url.includes('api.github.com')) {
         return {
           tag_name: 'v2.0.1',
-          assets: [{ name: 'Sunday-Setup.exe', browser_download_url: 'https://example.com/dl/Sunday-Setup.exe', digest: 'sha256:' + 'ab'.repeat(32) }],
+          assets: [{ name: 'Sunday-Setup.exe', browser_download_url: RELEASE_DOWNLOAD_PREFIX + 'v2.0.1/Sunday-Setup.exe', digest: 'sha256:' + 'ab'.repeat(32) }],
         };
       }
       expect(url).toContain('/updates/check?');
@@ -238,7 +239,7 @@ describe('checkForUpdates', () => {
         updateAvailable: true,
         current: '2.0.0',
         latest: '2.0.1',
-        downloadUrl: 'https://example.com/dl/Sunday-Setup.exe',
+        downloadUrl: RELEASE_DOWNLOAD_PREFIX + 'v2.0.1/Sunday-Setup.exe',
         releaseNotes: 'Bug fixes',
         publishedAt: '2026-10-20T00:00:00Z',
       };
@@ -252,7 +253,7 @@ describe('checkForUpdates', () => {
     expect(res.available).toBe(true);
     expect(res.source).toBe('gateway');
     expect(res.latest).toBe('2.0.1');
-    expect(res.downloadUrl).toBe('https://example.com/dl/Sunday-Setup.exe');
+    expect(res.downloadUrl).toBe(RELEASE_DOWNLOAD_PREFIX + 'v2.0.1/Sunday-Setup.exe');
     expect(res.assetName).toBe('Sunday-Setup.exe');
     expect(res.releaseNotes).toBe('Bug fixes');
     expect(res.sha256).toBe('ab'.repeat(32));
@@ -263,11 +264,30 @@ describe('checkForUpdates', () => {
     const fetchImpl = jsonFetchStub((url) =>
       url.includes('api.github.com')
         ? { tag_name: 'v2.0.0', assets: [{ name: 'Sunday-Setup.exe', browser_download_url: 'x', digest: 'sha256:' + 'cd'.repeat(32) }] }
-        : { updateAvailable: true, latest: '2.0.1', downloadUrl: 'https://example.com/dl/Sunday-Setup.exe' },
+        : { updateAvailable: true, latest: '2.0.1', downloadUrl: RELEASE_DOWNLOAD_PREFIX + 'v2.0.1/Sunday-Setup.exe' },
     );
     const res = await checkForUpdates({ gatewayUrl: 'https://g.example.com', currentVersion: '2.0.0', platform: 'win32', fetchImpl: fetchImpl as unknown as typeof fetch });
     expect(res.available).toBe(true);
     expect(res.sha256).toBeUndefined();
+  });
+
+  it('gateway path: a download URL outside Sunday\'s releases is ignored and GitHub is asked instead', async () => {
+    for (const downloadUrl of [
+      'https://evil.example.com/Sunday-Setup.exe',
+      RELEASE_DOWNLOAD_PREFIX + '../../../../evil/repo/releases/download/v2.0.1/Sunday-Setup.exe',
+    ]) {
+      const fetchImpl = jsonFetchStub((url) =>
+        url.includes('/updates/check')
+          ? { updateAvailable: true, latest: '2.0.1', downloadUrl }
+          : {
+              tag_name: 'v2.0.1',
+              assets: [{ name: 'Sunday-Setup.exe', browser_download_url: RELEASE_DOWNLOAD_PREFIX + 'v2.0.1/Sunday-Setup.exe', digest: 'sha256:' + 'ab'.repeat(32) }],
+            },
+      );
+      const res = await checkForUpdates({ gatewayUrl: 'https://g.example.com', currentVersion: '2.0.0', platform: 'win32', fetchImpl: fetchImpl as unknown as typeof fetch });
+      expect(res.source, downloadUrl).toBe('github');
+      expect(res.downloadUrl, downloadUrl).toBe(RELEASE_DOWNLOAD_PREFIX + 'v2.0.1/Sunday-Setup.exe');
+    }
   });
 
   it('gateway up-to-date: available=false from the gateway, no GitHub call', async () => {
@@ -512,6 +532,17 @@ describe('downloadUpdate / installUpdate', () => {
     await expect(
       downloadUpdate({ fetchImpl, tmpDir, expectedSha256: ZEROS_52_SHA }, 'https://evil.example.net/Sunday-Setup.exe'),
     ).rejects.toThrow("only come from Sunday's GitHub releases");
+    // Dot segments and encoded slashes that leave the releases folder once
+    // parsed are refused, though the text starts with the prefix.
+    for (const tricky of [
+      RELEASE_DOWNLOAD_PREFIX + '../../../../someone/Sunday/releases/download/v9/Sunday-Setup.exe',
+      RELEASE_DOWNLOAD_PREFIX + '%2e%2e/%2e%2e/%2e%2e/%2e%2e/someone/x/Sunday-Setup.exe',
+      RELEASE_DOWNLOAD_PREFIX + 'v9%2f..%2f..%2fSunday-Setup.exe',
+      RELEASE_DOWNLOAD_PREFIX,
+    ]) {
+      await expect(downloadUpdate({ fetchImpl, tmpDir, expectedSha256: ZEROS_52_SHA }, tricky), tricky).rejects.toThrow('GitHub releases');
+    }
+    expect(isReleaseDownloadUrl(RELEASE_DOWNLOAD_PREFIX + 'v2.6.0/Sunday-Setup.exe')).toBe(true);
     // A look-alike path on another repository is refused too.
     await expect(
       downloadUpdate({ fetchImpl, tmpDir, expectedSha256: ZEROS_52_SHA }, 'https://github.com/someone/Sunday/releases/download/v9/Sunday-Setup.exe'),

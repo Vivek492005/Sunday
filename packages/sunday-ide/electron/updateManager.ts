@@ -303,6 +303,28 @@ interface GitHubReleaseResponse {
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
+/**
+ * True when `raw` is a file under `prefix` (Sunday's GitHub release
+ * downloads) once parsed. A plain `startsWith` on the string is not enough:
+ * `…/releases/download/../../../other/repo/…` starts with the prefix, but
+ * fetch resolves the dot segments and goes to another repository.
+ */
+export function isReleaseDownloadUrl(raw: string, prefix: string = RELEASE_DOWNLOAD_PREFIX): boolean {
+  if (typeof raw !== 'string' || !raw.startsWith(prefix)) return false;
+  // Encoded dots, slashes and backslashes can also move the path once parsed.
+  if (/%2e|%2f|%5c|\\/i.test(raw.slice(prefix.length))) return false;
+  let url: URL;
+  let base: URL;
+  try {
+    url = new URL(raw);
+    base = new URL(prefix);
+  } catch {
+    return false;
+  }
+  if (url.origin !== base.origin || url.username || url.password) return false;
+  return url.pathname.startsWith(base.pathname) && url.pathname.length > base.pathname.length;
+}
+
 /** The hash for `assetName` in a `sha256sum` listing ("<hex>  <name>"), or undefined. */
 export function parseSha256Sums(text: string, assetName: string): string | undefined {
   for (const line of text.split(/\r?\n/)) {
@@ -327,7 +349,7 @@ export async function publishedSha256(
   const digest = typeof asset?.digest === 'string' ? asset.digest.toLowerCase() : '';
   if (digest.startsWith('sha256:') && SHA256_HEX.test(digest.slice(7))) return digest.slice(7);
   for (const sums of assets.filter((a) => /^SHA256SUMS.*\.txt$/i.test(a.name))) {
-    if (!sums.browser_download_url.startsWith(RELEASE_DOWNLOAD_PREFIX)) continue;
+    if (!isReleaseDownloadUrl(sums.browser_download_url)) continue;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -396,7 +418,9 @@ export async function checkForUpdates(deps: UpdateCheckDeps): Promise<UpdateChec
     const raw = await fetchJson(fetchImpl, url, { Accept: 'application/json' }, timeoutMs);
     const gw = (raw ?? {}) as GatewayCheckResponse;
     if (typeof gw === 'object') {
-      if (gw.updateAvailable && gw.downloadUrl) {
+      // A download URL outside Sunday's GitHub releases is ignored: the
+      // GitHub fallback below finds the real installer instead.
+      if (gw.updateAvailable && gw.downloadUrl && isReleaseDownloadUrl(gw.downloadUrl)) {
         const assetName = fileNameFromUrl(gw.downloadUrl);
         const latest = gw.latest ? normalizeTag(gw.latest) : undefined;
         // The gateway carries no checksum: read it from the same GitHub
@@ -524,7 +548,7 @@ async function deleteFileQuietly(filePath: string): Promise<void> {
  */
 export async function downloadUpdate(deps: UpdateDownloadDeps, url: string): Promise<string> {
   const prefix = deps.allowedUrlPrefix ?? RELEASE_DOWNLOAD_PREFIX;
-  if (typeof url !== 'string' || !url.startsWith(prefix)) {
+  if (!isReleaseDownloadUrl(url, prefix)) {
     throw new Error('refusing to download: updates only come from Sunday\'s GitHub releases');
   }
   const expected = (deps.expectedSha256 ?? '').toLowerCase();
