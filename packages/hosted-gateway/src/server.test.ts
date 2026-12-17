@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,7 @@ import {
   type ChatChunk,
 } from '@sunday/gateway';
 import type { HostedGatewayConfig } from './config.js';
-import { HostedGatewayServer } from './server.js';
+import { HostedGatewayServer, buildInfo } from './server.js';
 
 const KEY = 'test-secret-1';
 
@@ -117,6 +117,17 @@ describe('HostedGatewayServer', () => {
     const r = await req(started.base, '/health');
     expect(r.status).toBe(200);
     expect((r.json as { ok: boolean }).ok).toBe(true);
+    // The real package version, not a constant that never changes.
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+    expect((r.json as { version: string }).version).toBe(pkg.version);
+  });
+
+  it('names the deployed commit when the host provides it', () => {
+    expect(buildInfo({ RENDER_GIT_COMMIT: 'B73A77AFDEADBEEF0123456789abcdef01234567' }).commit).toBe('b73a77afdead');
+    expect(buildInfo({ RAILWAY_GIT_COMMIT_SHA: 'abc1234' }).commit).toBe('abc1234');
+    expect(buildInfo({}).commit).toBeNull();
+    // Anything that is not a commit hash is not echoed back.
+    expect(buildInfo({ SUNDAY_GIT_COMMIT: '<script>' }).commit).toBeNull();
   });
 
   it('returns 401 without a key and 401 with a wrong key', async () => {

@@ -19,6 +19,7 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import {
   createDefaultRegistry,
   Router,
@@ -55,7 +56,23 @@ import {
   sseChunkObject,
 } from './openai-api.js';
 
-const VERSION = '0.1.0';
+/**
+ * What /health reports, so a deploy can be checked from outside: the
+ * package's version, and the commit the host built (Render and Railway set
+ * these variables for Git-backed services; null when run elsewhere).
+ */
+export function buildInfo(env: NodeJS.ProcessEnv = process.env): { version: string; commit: string | null } {
+  let version = 'unknown';
+  try {
+    version = String(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version ?? 'unknown');
+  } catch {
+    // keep 'unknown'
+  }
+  const commit = (env.RENDER_GIT_COMMIT || env.RAILWAY_GIT_COMMIT_SHA || env.SUNDAY_GIT_COMMIT || '').trim();
+  return { version, commit: /^[0-9a-f]{7,40}$/i.test(commit) ? commit.slice(0, 12).toLowerCase() : null };
+}
+
+const BUILD = buildInfo();
 
 /** POST /admin/users/:id/plan — Phase 9.b admin plan toggle (testing only). */
 const ADMIN_PLAN_ROUTE_RE = /^\/admin\/users\/([A-Za-z0-9_-]{1,64})\/plan$/;
@@ -440,7 +457,7 @@ export class HostedGatewayServer {
 
       if (method === 'GET' && path === '/health') {
         status = 200;
-        this.sendJson(res, 200, { ok: true, version: VERSION });
+        this.sendJson(res, 200, { ok: true, ...BUILD });
         return;
       }
 
