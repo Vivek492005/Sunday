@@ -8,6 +8,11 @@ Full release notes: [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
+## Unreleased
+
+### Added
+- **The agent can search its memory, and search finds more.** The agent's prompt carries only the newest 8 Second Brain notes, cut to 60 characters. A new read-only `recall_memory` tool lets it search every saved note for this project and global ones, and read each in full. Search now matches other forms of a word ("caching" finds "cache"), counts a rare word for more than a common one and a match in a short note for more than one in a long note (BM25), and keeps words in scripts such as Devanagari whole. Matching is still by words, not meaning.
+
 ## 2.7.1 — 2026-12-17
 
 A security fix for the agent browser (a chain of redirects could still reach a private address) and JavaScript debugging with no Node.js installed. [Release notes](docs/releases/2.7.1.md).

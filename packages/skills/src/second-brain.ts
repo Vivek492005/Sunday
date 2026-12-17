@@ -42,6 +42,8 @@ export interface MemorySearchOptions {
   limit?: number;
   /** Only return memories for this project. */
   project?: string;
+  /** Only return memories from these projects (e.g. this project plus 'global'). */
+  projects?: string[];
   /** Boost records carrying any of these tags. */
   tags?: string[];
 }
@@ -67,19 +69,59 @@ export function projectId(workspaceRoot: string): string {
 /** Project tag for memories not tied to any workspace. */
 export const GLOBAL_PROJECT = 'global';
 
-/** Tokenise for keyword matching: lowercase alphanumerics, drop stop words. */
+/** Words too common to say anything about which note is meant. */
 const STOP_WORDS = new Set([
   'the', 'a', 'an', 'and', 'or', 'to', 'of', 'in', 'on', 'for', 'with', 'by',
   'is', 'are', 'was', 'were', 'be', 'it', 'this', 'that', 'we', 'i', 'you',
   'at', 'as', 'from', 'will', 'should', 'can', 'has', 'have', 'had', 'do',
 ]);
 
-function tokens(text: string): string[] {
+/**
+ * Fold common English inflections so "caching", "cached", "caches" and
+ * "cache" meet on one form ("cach"). Deliberately small: plurals, -ing, -ed
+ * and a trailing e. Words with digits or non-Latin letters are left as they
+ * are. Irregular forms ("built", "used") are not folded.
+ */
+export function stem(word: string): string {
+  let w = word;
+  if (w.length <= 3 || !/^[a-z]+$/.test(w)) return w;
+  if (w.endsWith('sses')) w = w.slice(0, -2);
+  else if (w.endsWith('ies') && w.length > 4) w = `${w.slice(0, -3)}y`;
+  else if (/(x|z|ch|sh)es$/.test(w)) w = w.slice(0, -2);
+  else if (w.endsWith('s') && !/(ss|us|is)$/.test(w)) w = w.slice(0, -1);
+  for (const suffix of ['ing', 'ed']) {
+    if (w.endsWith(suffix) && !w.endsWith('eed') && w.length - suffix.length >= 3) {
+      w = w.slice(0, -suffix.length);
+      // running -> runn -> run, preferred -> preferr -> prefer; keep install, pass, buzz.
+      if (/([b-df-hj-km-np-rtv-y])\1$/.test(w)) w = w.slice(0, -1);
+      break;
+    }
+  }
+  if (w.length > 3 && w.endsWith('e') && !w.endsWith('ee')) w = w.slice(0, -1);
+  return w;
+}
+
+/**
+ * Search terms of a text: lowercase words in any script (letters, their
+ * combining marks, digits), stop words dropped, each word stemmed. Marks
+ * are kept inside words so Devanagari and similar scripts are not split
+ * at every vowel sign.
+ */
+export function memoryTerms(text: string): string[] {
   return text
     .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((t) => t.length > 1 && !STOP_WORDS.has(t));
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
+    .filter((t) => t.length > 1 && !STOP_WORDS.has(t))
+    .map(stem);
 }
+
+/** BM25 term-frequency saturation and length normalisation (the usual defaults). */
+const BM25_K1 = 1.2;
+const BM25_B = 0.75;
+/** A query word that names one of the note's tags. */
+const QUERY_TAG_BOOST = 1.5;
+/** A tag the caller asked for. */
+const WANTED_TAG_BOOST = 2.5;
 
 /**
  * JSONL-backed store of structured long-term memories.
@@ -171,31 +213,49 @@ export class MemoryStore {
   }
 
   /**
-   * Search by relevance: each query token matching a token in `text` scores
-   * +2, each requested tag present on the record scores +5, each query token
-   * matching a tag scores +3. Records with a zero score are dropped; ties
-   * break newest-first. An empty query returns the newest records.
+   * Search by relevance. Words are compared after stemming, and each query
+   * word scores by BM25: a word few notes contain counts for more than one
+   * most notes contain, and a match in a short note counts for more than
+   * the same match in a long one. A query word naming one of the note's
+   * tags, and each requested tag the note carries, add a fixed boost.
+   * Records with a zero score are dropped; ties break newest-first. A
+   * query with no searchable words returns the newest records.
    */
   async search(query: string, opts: MemorySearchOptions = {}): Promise<LongTermMemory[]> {
     await this.ensureMigrated();
     const limit = opts.limit ?? 10;
-    const queryTokens = tokens(query);
+    const queryTerms = [...new Set(memoryTerms(query))];
     const wantedTags = (opts.tags ?? []).map((t) => t.toLowerCase());
-    const scored: Array<{ mem: LongTermMemory; score: number }> = [];
+    const inScope = (await this.readAll()).filter(
+      (mem) =>
+        (opts.project === undefined || mem.project === opts.project) &&
+        (opts.projects === undefined || opts.projects.includes(mem.project)),
+    );
 
-    for (const mem of await this.readAll()) {
-      if (opts.project !== undefined && mem.project !== opts.project) continue;
-      const memTokens = new Set(tokens(mem.text));
-      const memTags = mem.tags.map((t) => t.toLowerCase());
+    const docs = inScope.map((mem) => ({ mem, terms: memoryTerms(mem.text) }));
+    const avgLength = docs.reduce((n, d) => n + d.terms.length, 0) / Math.max(docs.length, 1) || 1;
+    const docFreq = new Map<string, number>();
+    for (const t of queryTerms) docFreq.set(t, docs.filter((d) => d.terms.includes(t)).length);
+
+    const scored: Array<{ mem: LongTermMemory; score: number }> = [];
+    for (const { mem, terms } of docs) {
+      const tags = mem.tags.map((t) => t.toLowerCase());
+      const tagTerms = tags.map(stem);
       let score = 0;
-      for (const t of queryTokens) {
-        if (memTokens.has(t)) score += 2;
-        if (memTags.includes(t)) score += 3;
+      for (const t of queryTerms) {
+        const tf = terms.filter((x) => x === t).length;
+        if (tf > 0) {
+          const df = docFreq.get(t) ?? 0;
+          const idf = Math.log(1 + (docs.length - df + 0.5) / (df + 0.5));
+          const norm = BM25_K1 * (1 - BM25_B + (BM25_B * terms.length) / avgLength);
+          score += (idf * tf * (BM25_K1 + 1)) / (tf + norm);
+        }
+        if (tagTerms.includes(t)) score += QUERY_TAG_BOOST;
       }
       for (const t of wantedTags) {
-        if (memTags.includes(t)) score += 5;
+        if (tags.includes(t)) score += WANTED_TAG_BOOST;
       }
-      if (score > 0 || queryTokens.length === 0) scored.push({ mem, score });
+      if (score > 0 || queryTerms.length === 0) scored.push({ mem, score });
     }
 
     scored.sort(

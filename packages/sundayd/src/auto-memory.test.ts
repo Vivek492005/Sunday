@@ -73,6 +73,8 @@ describe('Second Brain in the system prompt', () => {
     expect(prompt).toContain('Postgres for the job queue');
     expect(prompt).toContain('tabs for indentation');
     expect(prompt).not.toContain('Redis');
+    // The block points the agent at the tool that reaches older notes.
+    expect(prompt).toContain('Call recall_memory to search every saved note');
   });
 
   it('caps how many memories a session carries', async () => {

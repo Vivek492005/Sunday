@@ -332,12 +332,12 @@ Infers indentation, quotes and naming once per project and adds them to the prom
 
 ### Second Brain memory
 
-Decisions, preferences and bug-fix notes in your own chat messages are saved to ~/.sunday/memory/ (secrets refused) and the newest 8 for the project, plus global ones, are added to later sessions' prompts. Panels list, search, save and remove entries. Search is keyword overlap, not semantic. SUNDAY_AUTO_MEMORY=0 turns auto-saving off.
+Decisions, preferences and bug-fix notes in your own chat messages are saved to ~/.sunday/memory/ (secrets refused) and the newest 8 for the project, plus global ones, are added to later sessions' prompts. The agent's read-only recall_memory tool searches every saved note for the project and global ones and returns them in full. Search ranks stemmed words by BM25 (rare words and short notes count for more). Panels list, search, save and remove entries. SUNDAY_AUTO_MEMORY=0 turns auto-saving off.
 
 - **Package:** `packages/skills`, `packages/ext-agent`, `packages/sunday-ide`, `packages/sundayd`
-- **Tests:** [second-brain.test.ts](../packages/skills/src/second-brain.test.ts), [memoryPanel.test.ts](../packages/ext-agent/src/memoryPanel.test.ts), [memoryService.test.ts](../packages/sunday-ide/electron/memoryService.test.ts), [auto-memory.test.ts](../packages/sundayd/src/auto-memory.test.ts)
+- **Tests:** [second-brain.test.ts](../packages/skills/src/second-brain.test.ts), [memoryPanel.test.ts](../packages/ext-agent/src/memoryPanel.test.ts), [memoryService.test.ts](../packages/sunday-ide/electron/memoryService.test.ts), [auto-memory.test.ts](../packages/sundayd/src/auto-memory.test.ts), [agent-tools.test.ts](../packages/sundayd/src/agent-tools.test.ts), [memory-recall.test.ts](../packages/sundayd/src/memory-recall.test.ts)
 - **Gaps:**
-  - Search is keyword overlap, not semantic: there are no embeddings, so a note phrased differently from the question is not found.
+  - Matching is by words, not meaning: there are no embeddings, so a note that uses different words ("database" for "Postgres") is not found.
   - Saving uses wording patterns over your own messages, so a decision phrased in an unusual way is not saved.
   - Not run end to end with a live model (no API key on the test machine); each side is tested with a stubbed model.
 

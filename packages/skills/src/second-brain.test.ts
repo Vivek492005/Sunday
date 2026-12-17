@@ -8,9 +8,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { SecretRefusedError } from './memory.js';
 import {
+  GLOBAL_PROJECT,
   MemoryStore,
   extractMemories,
   formatMemoriesForPrompt,
+  memoryTerms,
+  stem,
 } from './second-brain.js';
 
 let homeDir: string;
@@ -119,6 +122,67 @@ describe('MemoryStore.search', () => {
     await store.save({ text: 'alpha one note', project: 'p', tags: [], source: 'manual' });
     await store.save({ text: 'alpha two note', project: 'p', tags: [], source: 'manual' });
     expect(await store.search('alpha', { limit: 1 })).toHaveLength(1);
+  });
+});
+
+describe('search ranking: stems, rare words, other scripts', () => {
+  it('folds common inflections onto one form', () => {
+    const cache = stem('cache');
+    expect(['caching', 'cached', 'caches'].map(stem)).toEqual([cache, cache, cache]);
+    expect(['tests', 'tested', 'testing'].map(stem)).toEqual(['test', 'test', 'test']);
+    expect(stem('running')).toBe('run');
+    expect(stem('preferred')).toBe('prefer');
+    expect(stem('installed')).toBe('install');
+    expect(stem('dependencies')).toBe('dependency');
+    // Left alone: short words, -us/-is/-ss endings, words with digits.
+    expect(['pnpm', 'status', 'analysis', 'class', 'es2022'].map(stem)).toEqual([
+      'pnpm', 'status', 'analysis', 'class', 'es2022',
+    ]);
+  });
+
+  it('finds a note through another form of the word', async () => {
+    await store.save({ text: 'We cache the build output in .turbo', project: 'p', tags: [], source: 'auto' });
+    await store.save({ text: 'Lint runs before every commit', project: 'p', tags: [], source: 'auto' });
+    const found = await store.search('caching');
+    expect(found.map((m) => m.text)).toEqual(['We cache the build output in .turbo']);
+  });
+
+  it('ranks a note with a rare query word above notes with only a common one', async () => {
+    // Saved first, so a plain word-count tie would put it last (newest first).
+    await store.save({ text: 'Use postgres here.', project: 'p', tags: [], source: 'manual' });
+    await store.save({ text: 'The project uses tabs.', project: 'p', tags: [], source: 'manual' });
+    await store.save({ text: 'The project ships weekly.', project: 'p', tags: [], source: 'manual' });
+    await store.save({ text: 'The project lint is strict.', project: 'p', tags: [], source: 'manual' });
+    const found = await store.search('project postgres');
+    expect(found).toHaveLength(4);
+    expect(found[0]?.text).toBe('Use postgres here.');
+  });
+
+  it('ranks a short note above a long one with the same single match', async () => {
+    await store.save({ text: 'Docker images are rebuilt nightly.', project: 'p', tags: [], source: 'manual' });
+    await store.save({
+      text: 'Long note: the staging server, the queue workers, the cron jobs, the log shipper, ' +
+        'the metrics agent and the backup script all run in docker on one shared host.',
+      project: 'p', tags: [], source: 'manual',
+    });
+    const found = await store.search('docker');
+    expect(found[0]?.text).toBe('Docker images are rebuilt nightly.');
+  });
+
+  it('keeps words in other scripts whole and searchable', async () => {
+    expect(memoryTerms('हमेशा pnpm इस्तेमाल करो')).toEqual(['हमेशा', 'pnpm', 'इस्तेमाल', 'करो']);
+    await store.save({ text: 'हमेशा pnpm इस्तेमाल करो', project: 'p', tags: [], source: 'manual' });
+    await store.save({ text: 'unrelated english note', project: 'p', tags: [], source: 'manual' });
+    const found = await store.search('इस्तेमाल');
+    expect(found.map((m) => m.text)).toEqual(['हमेशा pnpm इस्तेमाल करो']);
+  });
+
+  it('limits results to the given projects', async () => {
+    await store.save({ text: 'deploy with fly', project: 'mine', tags: [], source: 'manual' });
+    await store.save({ text: 'deploy checklist', project: GLOBAL_PROJECT, tags: [], source: 'manual' });
+    await store.save({ text: 'deploy with render', project: 'other', tags: [], source: 'manual' });
+    const found = await store.search('deploy', { projects: ['mine', GLOBAL_PROJECT] });
+    expect(found.map((m) => m.project).sort()).toEqual([GLOBAL_PROJECT, 'mine']);
   });
 });
 

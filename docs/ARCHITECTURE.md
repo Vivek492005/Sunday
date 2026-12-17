@@ -119,6 +119,11 @@ depend only on `@sunday/protocol`).
   in an untrusted workspace (daemon-side, no user in the loop); the extension
   prompts Allow/Deny for them up front. The `remember` agent tool appends to
   memory files and is dangerous-flagged; secret-looking text is refused.
+- **recall_memory.** Read-only search over the Second Brain
+  (`~/.sunday/memory/memories.jsonl`), scoped to the session's project plus
+  global notes. The prompt's `### Second Brain` block lists only the newest
+  few, shortened, and points to this tool. Ranking is BM25 over stemmed words
+  plus tag boosts (`MemoryStore.search` in `@sunday/skills`).
 
 ## Editor intelligence (Part B)
 

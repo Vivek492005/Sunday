@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { adaptMcpTool, createSundaydTools, EnvSecretResolver } from './agent-tools.js';
 import { mcpSecretEnvName } from './trust.js';
 import { createToolSearchTool, McpHub } from '@sunday/mcp';
+import { projectIdFor } from '@sunday/context';
+import { MemoryStore } from '@sunday/skills';
 
 const TRUST_ENV = 'SUNDAY_WORKSPACE_TRUSTED';
 let savedTrust: string | undefined;
@@ -162,6 +164,77 @@ describe('remember', () => {
     const secret = await registry.call('remember', { text: 'my api_key=sk-abcdef123456' }, { cwd: ws });
     expect(secret.isError).toBe(true);
     expect(secret.output).toMatch(/refus/i);
+  });
+});
+
+describe('recall_memory', () => {
+  async function seed(ws: string, home: string) {
+    const store = new MemoryStore({ homeDir: home });
+    await store.save({
+      text: 'We decided to keep the job queue on Postgres because Redis was one more service to run.',
+      project: projectIdFor(ws), tags: ['decision'], source: 'auto',
+    });
+    await store.save({ text: 'I prefer tabs over spaces.', project: 'global', tags: ['preference'], source: 'manual' });
+    await store.save({
+      text: 'We decided the queue uses SQS in the other repo.',
+      project: projectIdFor(join(ws, '..', 'other')), tags: ['decision'], source: 'auto',
+    });
+  }
+
+  it('is registered as read-only, so it needs no approval', async () => {
+    const { ws, home } = await makeDirs();
+    const { registry, policy, ready } = makeTools(ws, home);
+    await ready;
+    const def = registry.definitions().find((d) => d.name === 'recall_memory');
+    expect(def).toBeDefined();
+    expect(def!.dangerous).toBeFalsy();
+    expect(policy.evaluate('recall_memory')).toEqual({ allow: true });
+  });
+
+  it("returns this project's and global notes in full, never another project's", async () => {
+    const { ws, home } = await makeDirs();
+    await seed(ws, home);
+    const { registry, ready } = makeTools(ws, home);
+    await ready;
+    const r = await registry.call('recall_memory', { query: 'queue decided' }, { cwd: ws });
+    expect(r.isError).toBeFalsy();
+    // Full text, past the 60-character prompt label.
+    expect(r.output).toContain('because Redis was one more service to run.');
+    expect(r.output).toContain('[this project] [decision]');
+    expect(r.output).not.toContain('SQS');
+
+    const global = await registry.call('recall_memory', { query: 'tabs' }, { cwd: ws });
+    expect(global.output).toContain('[global] [preference] I prefer tabs over spaces.');
+  });
+
+  it('says so when nothing matches, and refuses a query with no searchable words', async () => {
+    const { ws, home } = await makeDirs();
+    await seed(ws, home);
+    const { registry, ready } = makeTools(ws, home);
+    await ready;
+    const none = await registry.call('recall_memory', { query: 'kubernetes' }, { cwd: ws });
+    expect(none.isError).toBeFalsy();
+    expect(none.output).toBe('No saved notes match "kubernetes".');
+    const empty = await registry.call('recall_memory', { query: 'the and of' }, { cwd: ws });
+    expect(empty.isError).toBe(true);
+  });
+
+  it('returns 5 notes by default, honours a smaller limit and rejects one past the maximum', async () => {
+    const { ws, home } = await makeDirs();
+    const store = new MemoryStore({ homeDir: home });
+    for (let i = 0; i < 25; i++) {
+      await store.save({ text: `deploy note number ${i}`, project: projectIdFor(ws), tags: [], source: 'manual' });
+    }
+    const { registry, ready } = makeTools(ws, home);
+    await ready;
+    const count = (out: string) => out.split('\n').filter((l) => l.startsWith('- ')).length;
+    expect(count((await registry.call('recall_memory', { query: 'deploy' }, { cwd: ws })).output)).toBe(5);
+    expect(count((await registry.call('recall_memory', { query: 'deploy', limit: 2 }, { cwd: ws })).output)).toBe(2);
+    expect(count((await registry.call('recall_memory', { query: 'deploy', limit: 20 }, { cwd: ws })).output)).toBe(20);
+    // The registry checks arguments against the schema before the tool runs.
+    const tooMany = await registry.call('recall_memory', { query: 'deploy', limit: 500 }, { cwd: ws });
+    expect(tooMany.isError).toBe(true);
+    expect(tooMany.output).toMatch(/limit/);
   });
 });
 

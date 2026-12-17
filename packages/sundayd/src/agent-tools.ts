@@ -20,7 +20,11 @@ import {
   type Tool as McpTool,
   type ToolContext as McpToolContext,
 } from '@sunday/mcp';
+import { projectIdFor } from '@sunday/context';
 import {
+  GLOBAL_PROJECT,
+  MemoryStore,
+  memoryTerms,
   remember as rememberEntry,
   SecretRefusedError,
   SkillLoader,
@@ -222,6 +226,68 @@ function createRememberTool(userDir: string): Tool {
   };
 }
 
+/** Most notes one recall_memory call returns. */
+export const RECALL_MAX = 20;
+const RECALL_DEFAULT = 5;
+
+/**
+ * Read-only search over the Second Brain. The system prompt carries only the
+ * newest few notes, shortened; this lets the agent look up older ones in
+ * full. Scope is the session's project plus global notes, never another
+ * project's.
+ */
+function createRecallTool(userDir: string): Tool {
+  const definition = toolDefinitionSchema.parse({
+    name: 'recall_memory',
+    description:
+      'Search notes saved from earlier sessions (decisions, preferences, bug fixes) for this ' +
+      'project and global ones, best match first, in full. The system prompt lists only the ' +
+      'newest few, shortened: use this before redoing a decision or when the user refers to ' +
+      'something agreed earlier. Read-only.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'What to look for, in a few words.' },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: RECALL_MAX,
+          description: `Most notes to return. Default ${RECALL_DEFAULT}.`,
+        },
+      },
+      required: ['query'],
+      additionalProperties: false,
+    },
+  });
+  return {
+    definition,
+    execute: async (args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> => {
+      const query = String(args.query ?? '').trim();
+      if (memoryTerms(query).length === 0) {
+        return err('recall_memory: give a few words to search for.');
+      }
+      const asked = Math.trunc(Number(args.limit));
+      const limit = Number.isFinite(asked) && asked >= 1 ? Math.min(asked, RECALL_MAX) : RECALL_DEFAULT;
+      const project = projectIdFor(ctx.cwd);
+      let found;
+      try {
+        found = await new MemoryStore({ homeDir: userDir }).search(query, {
+          projects: [project, GLOBAL_PROJECT],
+          limit,
+        });
+      } catch (e) {
+        return err(`recall_memory failed: ${(e as Error).message}`);
+      }
+      if (found.length === 0) return { output: `No saved notes match "${query}".` };
+      const lines = found.map((m) => {
+        const where = m.project === GLOBAL_PROJECT ? 'global' : 'this project';
+        return `- ${m.timestamp.slice(0, 10)} [${where}] [${m.tags.join(', ') || 'note'}] ${m.text}`;
+      });
+      return { output: `${found.length} saved note(s) match "${query}", best first:\n${lines.join('\n')}` };
+    },
+  };
+}
+
 /** Build the full sundayd tool surface (default tools + Part A). */
 export function createSundaydTools(opts: SundaydToolsOptions = {}): SundaydTools {
   const workspaceDir = resolve(opts.workspaceDir ?? process.cwd());
@@ -250,12 +316,14 @@ export function createSundaydTools(opts: SundaydToolsOptions = {}): SundaydTools
   // Part A tools.
   const loadSkill = createLoadSkillTool(userDir);
   const remember = createRememberTool(userDir);
+  const recall = createRecallTool(userDir);
   const toolSearch = adaptMcpTool(createToolSearchTool(hub));
   registry.register(loadSkill);
   registry.register(remember);
+  registry.register(recall);
   registry.register(toolSearch);
   policy.markDangerous(remember.definition.name);
-  // load_skill + tool_search are read-only (not dangerous).
+  // load_skill, recall_memory and tool_search are read-only (not dangerous).
   for (const def of registry.definitions()) {
     if (def.dangerous === true) policy.markDangerous(def.name);
   }

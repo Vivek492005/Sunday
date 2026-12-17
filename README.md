@@ -122,7 +122,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Proactive mode | Tested | 3 | 1 |
 | AGENTS.md support | Tested | 4 | — |
 | Style inference | Tested | 2 | 1 |
-| Second Brain memory | Tested | 4 | 3 |
+| Second Brain memory | Tested | 6 | 3 |
 | Self-improving agent (learned rules) | Tested | 3 | 2 |
 | Ghost-text autocomplete | Tested | 4 | — |
 | Inline edit (Ctrl+I) | Tested | 1 | — |
@@ -160,7 +160,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 
 ### 🧠 Second Brain Memory
 - **Automatic memory extraction** — decisions and preferences you state in chat are saved and given to later sessions (only from your own messages, never from files or tool output)
-- **Keyword search** — find saved memories by the words they contain
+- **Ranked search** — the agent can search every saved note (`recall_memory`); other forms of a word match, and rarer words count for more. Matching is by words, not meaning
 - **Cross-project learning** — apply learnings from one project to another
 - **Privacy-first** — stored locally in `~/.sunday/memory/`, secrets never memorized
 

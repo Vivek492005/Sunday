@@ -233,7 +233,10 @@ export function buildSystemPrompt(data: SystemPromptData): string {
     memBlocks.push(`### User memory (\`~/.sunday/memory.md\`)\n${truncate(data.memory.user)}`);
   }
   if (data.secondBrain && data.secondBrain.length > 0) {
-    memBlocks.push(`### Second Brain\n${truncate(formatMemoriesForPrompt(data.secondBrain))}`);
+    memBlocks.push(
+      `### Second Brain\n${truncate(formatMemoriesForPrompt(data.secondBrain))}\n\n` +
+        'Only the newest notes are listed, shortened. Call recall_memory to search every saved note and read it in full.',
+    );
   }
   if (memBlocks.length > 0) {
     sections.push(
