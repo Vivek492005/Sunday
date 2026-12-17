@@ -27,7 +27,7 @@ import { registerProactiveMethods } from './proactive.js';
 import { registerBrowserWalkthroughTools } from './browser-walkthrough.js';
 import { EnvSecretResolver, createSundaydTools } from './agent-tools.js';
 import { registerMcpMethods, type McpHubResolver } from './mcp-methods.js';
-import { WorkspaceMcpManager, adaptMcpToolForWorkspace } from './workspace-mcp.js';
+import { WorkspaceMcpManager, WorkspaceMcpToolSync } from './workspace-mcp.js';
 import { adaptMcpTool } from './agent-tools.js';
 import { isWorkspaceTrusted } from './trust.js';
 
@@ -104,33 +104,11 @@ async function buildDaemon(extra: { transport?: ServerTransport; onShutdown?: ()
   // additional workspaces get lazily-created hubs with their own trust
   // verdict, mcp.json, and secret namespace.
   const mcpManager = new WorkspaceMcpManager();
-  const syncedWorkspaceRoots = new Set<string>();
-
-  /** Sync one workspace hub's tools into the registry, execution-gated to that workspace. */
-  const syncWorkspaceHubTools = (entry: { root: string; hub: import('@sunday/mcp').McpHub }): void => {
-    for (const t of entry.hub.toTools()) {
-      const name = t.definition.name;
-      if (agentTools.registry.names().includes(name)) continue;
-      agentTools.registry.register(adaptMcpToolForWorkspace(t, adaptMcpTool, entry.root));
-      agentTools.policy.markDangerous(name);
-    }
-    // Re-sync when servers start later (attach once per workspace).
-    if (!syncedWorkspaceRoots.has(entry.root)) {
-      syncedWorkspaceRoots.add(entry.root);
-      entry.hub.events.on('tools-changed', () => {
-        try {
-          for (const t of entry.hub.toTools()) {
-            const name = t.definition.name;
-            if (agentTools.registry.names().includes(name)) continue;
-            agentTools.registry.register(adaptMcpToolForWorkspace(t, adaptMcpTool, entry.root));
-            agentTools.policy.markDangerous(name);
-          }
-        } catch (e) {
-          console.error(`[sundayd] MCP tool sync failed for ${entry.root}: ${(e as Error).message}`);
-        }
-      });
-    }
-  };
+  const toolSync = new WorkspaceMcpToolSync({
+    registry: agentTools.registry,
+    adapt: adaptMcpTool,
+    markDangerous: (name) => agentTools.policy.markDangerous(name),
+  });
 
   /** Route `mcp/*` RPCs to the default hub or a workspace hub. */
   const mcpResolver: McpHubResolver = {
@@ -145,7 +123,7 @@ async function buildDaemon(extra: { transport?: ServerTransport; onShutdown?: ()
       const entry = mcpManager.get(workspaceRoot);
       // Lazy tool sync on first routing to this workspace.
       entry.ready.then(
-        () => syncWorkspaceHubTools(entry),
+        () => toolSync.sync(entry),
         () => undefined,
       );
       return {
@@ -169,9 +147,15 @@ async function buildDaemon(extra: { transport?: ServerTransport; onShutdown?: ()
     // Phase 8 Stage 3: a trust-verdict change rebuilds that workspace's MCP
     // hub (the hub captures its workspace's verdict at construction) and
     // re-syncs its tools into the registry with workspace execution gating.
+    // The old hub's tools are removed first, so a revoked trust verdict
+    // cannot leave them callable.
     onWorkspaceTrustChanged: (root) => {
+      toolSync.drop(root);
       const entry = mcpManager.rebuild(root);
-      syncWorkspaceHubTools(entry);
+      entry.ready.then(
+        () => toolSync.sync(entry),
+        () => undefined,
+      );
     },
     // Phase 8 Stage 1: socket mode injects a fan-out transport; onShutdown
     // is overridden so the socket file is cleaned up on graceful shutdown.

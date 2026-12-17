@@ -96,11 +96,21 @@ export class WorkspaceMcpManager {
 
   /**
    * Rebuild the hub for a workspace (e.g. after a trust-verdict change).
-   * The old hub is left for GC; callers re-sync tools afterwards.
+   * The old hub's servers are stopped once its config has loaded (before,
+   * they kept running after the trust change). Callers drop the old hub's
+   * tools and re-sync (WorkspaceMcpToolSync).
    */
   rebuild(root: string): WorkspaceHub {
     const canonical = canonicalizeWorkspaceRoot(root);
+    const old = this.hubs.get(canonical);
     this.hubs.delete(canonical);
+    if (old) {
+      void old.ready
+        .then(() => old.hub.stopAll())
+        .catch((e: Error) => {
+          console.error(`[sundayd] stopping the old MCP servers for ${canonical} failed: ${e.message}`);
+        });
+    }
     return this.get(root);
   }
 
@@ -155,4 +165,85 @@ export function adaptMcpToolForWorkspace(
     return adapted.execute(args, ctx);
   };
   return { definition: adapted.definition, execute: gatedExecute };
+}
+
+/** The parts of the daemon's ToolRegistry the sync needs. */
+export interface McpToolRegistry {
+  names(): string[];
+  register(t: Tool): void;
+  unregister(name: string): boolean;
+}
+
+/**
+ * Registers each workspace hub's MCP tools in the daemon's global registry
+ * (execution-gated to that workspace) and keeps track of which names came
+ * from which workspace, so a trust change can take them back.
+ *
+ * Wiring gap f: before, a trust change built a new hub but the registry
+ * kept the old hub's tools (names already present were skipped) and the
+ * tools-changed listener stayed on the old hub. Revoking trust therefore
+ * left the workspace's MCP tools callable, with their servers running.
+ */
+export class WorkspaceMcpToolSync {
+  private readonly owned = new Map<string, Set<string>>();
+  private readonly listeners = new Map<string, { hub: McpHub; onChange: () => void }>();
+
+  constructor(
+    private readonly deps: {
+      registry: McpToolRegistry;
+      adapt: (t: McpTool) => Tool;
+      markDangerous: (name: string) => void;
+    },
+  ) {}
+
+  /** Register the hub's tools now and whenever its servers change. */
+  sync(entry: Pick<WorkspaceHub, 'root' | 'hub'>): void {
+    this.registerFrom(entry);
+    const current = this.listeners.get(entry.root);
+    if (current?.hub === entry.hub) return;
+    if (current) current.hub.events.off('tools-changed', current.onChange);
+    const onChange = (): void => {
+      try {
+        this.registerFrom(entry);
+      } catch (e) {
+        console.error(`[sundayd] MCP tool sync failed for ${entry.root}: ${(e as Error).message}`);
+      }
+    };
+    entry.hub.events.on('tools-changed', onChange);
+    this.listeners.set(entry.root, { hub: entry.hub, onChange });
+  }
+
+  /** Stop listening to the workspace's hub and remove the tools it added. */
+  drop(root: string): void {
+    const canonical = canonicalizeWorkspaceRoot(root);
+    const listener = this.listeners.get(canonical);
+    if (listener) {
+      listener.hub.events.off('tools-changed', listener.onChange);
+      this.listeners.delete(canonical);
+    }
+    for (const name of this.owned.get(canonical) ?? []) this.deps.registry.unregister(name);
+    this.owned.delete(canonical);
+  }
+
+  /** Tool names currently registered from a workspace. */
+  toolsOf(root: string): string[] {
+    return [...(this.owned.get(canonicalizeWorkspaceRoot(root)) ?? [])];
+  }
+
+  private registerFrom(entry: Pick<WorkspaceHub, 'root' | 'hub'>): void {
+    const present = new Set(this.deps.registry.names());
+    let mine = this.owned.get(entry.root);
+    if (!mine) {
+      mine = new Set();
+      this.owned.set(entry.root, mine);
+    }
+    for (const t of entry.hub.toTools()) {
+      const name = t.definition.name;
+      if (present.has(name)) continue;
+      this.deps.registry.register(adaptMcpToolForWorkspace(t, this.deps.adapt, entry.root));
+      this.deps.markDangerous(name);
+      mine.add(name);
+      present.add(name);
+    }
+  }
 }

@@ -2,11 +2,14 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { EventEmitter } from 'node:events';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   WorkspaceMcpManager,
+  WorkspaceMcpToolSync,
   adaptMcpToolForWorkspace,
 } from './workspace-mcp.js';
+import { ToolRegistry } from '@sunday/tools';
 import { setWorkspaceTrust, workspaceTrust } from './trust.js';
 import { workspaceSecrets } from './workspace-secrets.js';
 import type { Tool as McpTool } from '@sunday/mcp';
@@ -79,6 +82,18 @@ describe('WorkspaceMcpManager', () => {
     await after.ready;
     expect(after.workspaceTrusted).toBe(true);
     expect(after.hub).not.toBe(before.hub);
+  });
+
+  // Wiring gap f: the old hub's servers kept running after a rebuild.
+  it('rebuild() stops the old hub\'s servers', async () => {
+    const mgr = new WorkspaceMcpManager();
+    const ws = mkdtempSync(join(tmpdir(), 'ws-mcp-'));
+    const before = mgr.get(ws);
+    const stop = vi.spyOn(before.hub, 'stopAll');
+    mgr.rebuild(ws);
+    await before.ready;
+    await new Promise((r) => setImmediate(r));
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 
   it('resolve() falls back to the default hub without a workspaceRoot', () => {
@@ -164,5 +179,77 @@ describe('per-workspace mcp.json isolation', () => {
     await b.ready;
     expect(a.hub.listServers().map((s) => s.name)).toContain('aserver');
     expect(b.hub.listServers().map((s) => s.name)).not.toContain('aserver');
+  });
+});
+
+/** A hub stand-in: a tool list that can change, and the tools-changed event. */
+function fakeHub(names: string[]) {
+  const events = new EventEmitter();
+  let tools = names;
+  return {
+    events,
+    toTools: () => tools.map(fakeMcpTool),
+    setTools(next: string[]) {
+      tools = next;
+      events.emit('tools-changed');
+    },
+  };
+}
+
+// Wiring gap f: after a trust change the registry kept the old hub's tools
+// (and the listener stayed on the old hub), so revoking trust left the
+// workspace's MCP tools callable.
+describe('WorkspaceMcpToolSync', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ws-sync-'));
+  const setup = () => {
+    const registry = new ToolRegistry();
+    const dangerous: string[] = [];
+    const sync = new WorkspaceMcpToolSync({ registry, adapt: fakeAdapt, markDangerous: (n) => dangerous.push(n) });
+    return { registry, dangerous, sync };
+  };
+  const entry = (hub: ReturnType<typeof fakeHub>, r = root) => ({ root: r, hub: hub as never });
+
+  it('registers a hub\'s tools, and the ones that appear later', () => {
+    const { registry, dangerous, sync } = setup();
+    const hub = fakeHub(['mcp_a']);
+    sync.sync(entry(hub));
+    hub.setTools(['mcp_a', 'mcp_b']);
+    expect(registry.names()).toEqual(['mcp_a', 'mcp_b']);
+    expect(dangerous).toEqual(['mcp_a', 'mcp_b']);
+    expect(sync.toolsOf(root)).toEqual(['mcp_a', 'mcp_b']);
+  });
+
+  it('drop() removes the workspace\'s tools and stops listening to the old hub', () => {
+    const { registry, sync } = setup();
+    const old = fakeHub(['mcp_a']);
+    sync.sync(entry(old));
+    sync.drop(root);
+    expect(registry.names()).toEqual([]);
+    old.setTools(['mcp_a', 'mcp_late']);
+    expect(registry.names()).toEqual([]);
+  });
+
+  it('a revoked workspace keeps none of its old tools; the new hub\'s tools come in', () => {
+    const { registry, sync } = setup();
+    const trusted = fakeHub(['workspace_tool', 'user_tool']);
+    sync.sync(entry(trusted));
+    // Trust revoked: the new hub loads only the user-scope server.
+    sync.drop(root);
+    const untrusted = fakeHub(['user_tool']);
+    sync.sync(entry(untrusted));
+    expect(registry.names()).toEqual(['user_tool']);
+    expect(() => registry.get('workspace_tool')).toThrow(/unknown tool/);
+    // Only the new hub is listened to.
+    trusted.setTools(['workspace_tool', 'user_tool', 'another']);
+    expect(registry.names()).toEqual(['user_tool']);
+  });
+
+  it('never removes a tool another workspace registered', () => {
+    const { registry, sync } = setup();
+    const other = mkdtempSync(join(tmpdir(), 'ws-sync-other-'));
+    sync.sync(entry(fakeHub(['shared']), other));
+    sync.sync(entry(fakeHub(['shared', 'mine'])));
+    sync.drop(root);
+    expect(registry.names()).toEqual(['shared']);
   });
 });

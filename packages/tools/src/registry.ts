@@ -22,6 +22,11 @@ export class ToolRegistry {
     this.tools.set(t.definition.name, t);
   }
 
+  /** Remove a tool. Returns false when no tool had that name. */
+  unregister(name: string): boolean {
+    return this.tools.delete(name);
+  }
+
   get(name: string): Tool {
     const t = this.tools.get(name);
     if (!t) throw new Error(`unknown tool: ${name}`);
