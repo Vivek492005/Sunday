@@ -305,7 +305,10 @@ export const TASKS: EvalTask[] = [
     async setup(root) {
       const url = new URL('../../gateway/dist/multi-scheduler.js', import.meta.url);
       let mod: {
-        MultiAgentScheduler?: new (config: { maxRequests: number; windowMs: number }) => {
+        MultiAgentScheduler?: new (
+          config: { maxRequests: number; windowMs: number },
+          opts?: { now?: () => number },
+        ) => {
           acquire(a: string, p: 0 | 1 | 2): Promise<unknown>;
           release(a: string): void;
           shutdown(): void;
@@ -325,7 +328,23 @@ export const TASKS: EvalTask[] = [
             '(rebuild the gateway package)',
         );
       }
-      const sched = new mod.MultiAgentScheduler({ maxRequests: 2, windowMs: 30 });
+      // Virtual clock. With the real clock this task flaked under CPU load:
+      // when time moved during the loop below, one acquire() could grant its
+      // own request AND later waiters in a single pump, and the `.then` that
+      // records the order was attached only after acquire() returned, so the
+      // recorded order differed from the grant order ("unit-b starved" with a
+      // correct scheduler; a 20,000-run fuzz with grants recorded at the
+      // moment they happen never broke round-robin). Time stands still while
+      // all twelve requests queue, then moves one quota window per step, so
+      // every grant after the first two happens in the scheduler's own resume
+      // timer, after every `.then` is attached. CPU load can delay grants but
+      // cannot reorder them.
+      let virtualNow = 0;
+      const windowMs = 30;
+      const sched = new mod.MultiAgentScheduler(
+        { maxRequests: 2, windowMs },
+        { now: () => virtualNow },
+      );
       const order: string[] = [];
       const agents = ['unit-a', 'unit-b', 'unit-c'];
       const all: Promise<unknown>[] = [];
@@ -340,7 +359,15 @@ export const TASKS: EvalTask[] = [
           );
         }
       }
-      await Promise.all(all);
+      let finished = false;
+      const done = Promise.all(all).then(() => {
+        finished = true;
+      });
+      for (let step = 0; step < 200 && !finished; step++) {
+        virtualNow += windowMs;
+        await new Promise((r) => setTimeout(r, windowMs + 10));
+      }
+      if (finished) await done;
       sched.shutdown();
       write(root, 'fairness.json', JSON.stringify({ order }));
     },
