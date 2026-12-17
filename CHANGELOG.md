@@ -2,13 +2,15 @@
 
 All notable changes to Sunday. Versions follow semver.
 
-Full release notes: [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
+Full release notes: [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
 [1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
 [1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
-## Unreleased
+## 2.7.1 — 2026-12-17
+
+A security fix for the agent browser (a chain of redirects could still reach a private address) and JavaScript debugging with no Node.js installed. [Release notes](docs/releases/2.7.1.md).
 
 ### Added
 - **Debug JavaScript with no Node.js installed.** Debug used to stop with "Debugging needs Node.js" unless Node.js was on PATH. It now runs the program on Sunday's own runtime (Node.js 24, built into the app) with breakpoints, stepping, variables, WATCH and the Debug Console, the same as with Node.js. An installed Node.js is still used first. On Windows a program whose path or arguments contain `"` or `%` (or `& | < > ^` with no space) still needs Node.js, and Sunday says so.

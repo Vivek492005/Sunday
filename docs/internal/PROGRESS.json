@@ -155,6 +155,12 @@
       "percent": 100,
       "status": "done",
       "detail": "Python debugging through the user's own debugpy (live tests 4/4, real-app checks 2). Audit High items 2 (IDE window: sandbox, navigation lock, sender check; ca9988ea) and 7 (agent browser checks every request; 7cce0ad5). Wiring gaps a-g and i fixed (7d466816, c48336b8, 7b65e74f, f6dac6b2), h deferred. IDE budgets charge real requests; stop() no longer kills a daemon that accepted shutdown, nor waits 2 s after a kill. Released as v2.7.0 after real-app checks 97/97 (dev and packaged), the full suite and green CI on Windows, macOS and Linux."
+    },
+    {
+      "name": "Sunday IDE 2.7.1 — agent browser redirect chains, JavaScript debugging without Node.js",
+      "percent": 100,
+      "status": "done",
+      "detail": "A live test in real Chrome (Playwright, opt-in) found that audit item 7's guard missed redirect chains and loaded a page unchecked when its own fetch failed; both fixed (d7d8f1bd), unit 17/17, live 4/4, mutation proofs. Debug runs JavaScript on Sunday's own runtime when Node.js is missing (d3008179): real-app check 92/92 with no Node in dev and packaged. Eval publish tests get a 20 s limit for slow git starts (b7fec68a)."
     }
   ],
   "project": "Sunday IDE",

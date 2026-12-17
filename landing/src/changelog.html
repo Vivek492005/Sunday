@@ -1,4 +1,4 @@
-<!--meta {"title": "Changelog — Sunday", "description": "Every Sunday release, from the first developer preview to Sunday IDE v2.7.0."} -->
+<!--meta {"title": "Changelog — Sunday", "description": "Every Sunday release, from the first developer preview to Sunday IDE v2.7.1."} -->
 <section class="phead">
   <div class="wrap phead-grid">
     <div>
@@ -7,7 +7,7 @@
       <p class="lede reveal" style="--d:.3s">Every release, newest first. Downloads and checksums are on <a class="link" href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">GitHub Releases</a>.</p>
     </div>
     <div class="phead-meta reveal" style="--d:.4s">
-      <div><span class="label">Latest</span><span>v2.7.0 · 17 Dec 2026</span></div>
+      <div><span class="label">Latest</span><span>v2.7.1 · 17 Dec 2026</span></div>
       <div><span class="label">First release</span><span>0.1.0 · 1 Oct 2026</span></div>
     </div>
   </div>
@@ -16,6 +16,7 @@
 <div class="wrap layout">
   <nav class="side" aria-label="Releases">
     <p class="label">Releases</p>
+    <a href="#v2-7-1">v2.7.1</a>
     <a href="#v2-7-0">v2.7.0</a>
     <a href="#v2-6-0">v2.6.0</a>
     <a href="#v2-5-1">v2.5.1</a>
@@ -34,8 +35,15 @@
     <a href="#v0-1-0">v0.1.0</a>
   </nav>
   <article class="prose tl">
+    <section class="rel reveal" id="v2-7-1">
+      <div class="rel-h"><h2>v2.7.1</h2><span class="st stable">Latest</span><span class="label">17 Dec 2026 · Windows, macOS, Linux</span></div>
+      <ul>
+        <li><strong>Security:</strong> the agent browser now checks every hop of a redirect chain, not only the first, and refuses a page it cannot check, so no chain of redirects can lead it onto your network.</li>
+        <li><strong>Debug JavaScript with no Node.js installed:</strong> breakpoints, stepping, variables and the Debug Console run on Sunday&rsquo;s own runtime.</li>
+      </ul>
+    </section>
     <section class="rel reveal" id="v2-7-0">
-      <div class="rel-h"><h2>v2.7.0</h2><span class="st stable">Latest</span><span class="label">17 Dec 2026 · Windows, macOS, Linux</span></div>
+      <div class="rel-h"><h2>v2.7.0</h2><span class="label">17 Dec 2026 · Windows, macOS, Linux</span></div>
       <ul>
         <li><strong>Python debugging:</strong> breakpoints, stepping, Locals, WATCH, the Debug Console and logpoints for <code>.py</code> files, using the debugpy of the Python on your PATH.</li>
         <li><strong>Security:</strong> the IDE window runs sandboxed and only Sunday&rsquo;s own page can reach its 125 main-process requests; the agent browser checks every request it makes, not only the first address.</li>
