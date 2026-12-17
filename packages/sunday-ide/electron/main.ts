@@ -440,15 +440,44 @@ ipcMain.handle('sunday:window:isMaximized', () => mainWindow?.isMaximized() ?? f
  * Test answers for native dialogs (the real-app feature check cannot click
  * OS dialogs). Read from SUNDAY_TEST_DIALOGS, a JSON object set only by the
  * test harness's environment: { openFiles: string[], saveFile: string[],
- * unsaved: ("save"|"dontsave"|"cancel")[] }, each answered in order.
+ * unsaved: ("save"|"dontsave"|"cancel")[], ask: button label[] }, each
+ * answered in order.
  */
-const testDialogs: { openFiles?: string[][]; saveFile?: string[]; unsaved?: string[] } | null = (() => {
+const testDialogs: { openFiles?: string[][]; saveFile?: string[]; unsaved?: string[]; ask?: string[] } | null = (() => {
   try {
     return process.env.SUNDAY_TEST_DIALOGS ? JSON.parse(process.env.SUNDAY_TEST_DIALOGS) : null;
   } catch {
     return null;
   }
 })();
+
+// A question with a few answers (Replace All, a save that would overwrite
+// newer text on disk). Resolves the index of the button chosen.
+ipcMain.handle(
+  'sunday:dialog:ask',
+  async (_e, raw: { message?: unknown; detail?: unknown; buttons?: unknown; cancelId?: unknown }): Promise<number> => {
+    const buttons = Array.isArray(raw?.buttons) ? raw.buttons.map(String).slice(0, 4) : ['OK', 'Cancel'];
+    const cancelId = typeof raw?.cancelId === 'number' ? raw.cancelId : buttons.length - 1;
+    if (testDialogs) {
+      // Under test: answer from the script, and never block on a real dialog.
+      const scripted = testDialogs.ask?.shift();
+      const i = scripted === undefined ? -1 : buttons.indexOf(scripted);
+      return i >= 0 ? i : cancelId;
+    }
+    if (!mainWindow) return cancelId;
+    const res = await dialog.showMessageBox(mainWindow, {
+      type: 'question',
+      title: 'Sunday',
+      message: String(raw?.message ?? ''),
+      detail: raw?.detail ? String(raw.detail) : undefined,
+      buttons,
+      defaultId: 0,
+      cancelId,
+      noLink: true,
+    });
+    return res.response;
+  },
+);
 
 // File > Open File… : one or more files, opened as tabs.
 ipcMain.handle('sunday:dialog:openFiles', async (): Promise<string[]> => {
@@ -741,13 +770,13 @@ export interface SearchResult {
 
 const SEARCH_MAX_RESULTS = 200;
 
-function nodeSearchFallback(query: string, dirPath: string): Promise<SearchResult[]> {
+function nodeSearchFallback(query: string, dirPath: string, o: SearchOptions = {}): Promise<SearchResult[]> {
   // Pure-Node recursive search used when ripgrep is unavailable.
   // Skips binary files, node_modules, .git, and dist folders.
   return (async () => {
     const results: SearchResult[] = [];
     const skip = new Set(['node_modules', '.git', 'dist', 'dist-electron', '.hg', '__pycache__']);
-    const q = query.toLowerCase();
+    const re = searchRegExp(query, o);
     async function walk(dir: string): Promise<void> {
       if (results.length >= SEARCH_MAX_RESULTS) return;
       let names: string[];
@@ -779,9 +808,11 @@ function nodeSearchFallback(query: string, dirPath: string): Promise<SearchResul
           const text = buf.toString('utf-8');
           const lines = text.split('\n');
           for (let i = 0; i < lines.length; i++) {
-            const idx = lines[i].toLowerCase().indexOf(q);
+            re.lastIndex = 0;
+            const m = re.exec(lines[i].replace(/\r$/, ''));
+            const idx = m ? m.index : -1;
             if (idx >= 0) {
-              results.push({ path: full, line: i + 1, column: idx + 1, text: lines[i].trim().slice(0, 200) });
+              results.push({ path: full, line: i + 1, column: idx + 1, text: lines[i].replace(/\r$/, '').slice(0, MAX_LINE_CHARS) });
               if (results.length >= SEARCH_MAX_RESULTS) return;
             }
           }
@@ -801,19 +832,55 @@ function bundledRgPath(): string | null {
 }
 let lastSearchEngine: SearchEngine['kind'] | null = null;
 
+/** Plain-object options from the renderer, with only the fields search knows. */
+function searchOptions(raw: unknown): SearchOptions {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  return {
+    regex: o.regex === true,
+    caseSensitive: o.caseSensitive === true,
+    wholeWord: o.wholeWord === true,
+    include: typeof o.include === 'string' ? o.include : undefined,
+    exclude: typeof o.exclude === 'string' ? o.exclude : undefined,
+  };
+}
+
 ipcMain.handle(
   'sunday:search:text',
-  async (_e, query: string, dirPath: string): Promise<SearchResult[]> => {
-    const q = (query ?? '').trim();
-    if (!q || !dirPath) return [];
+  async (_e, query: string, dirPath: string, rawOptions?: unknown): Promise<SearchResult[]> => {
+    const q = String(query ?? '');
+    if (!q.trim() || !dirPath) return [];
+    const o = searchOptions(rawOptions);
+    const bad = queryError(q, o);
+    if (bad) throw new Error(bad);
     // ripgrep (bundled, then PATH): fast and respects .gitignore.
-    const found = await searchText(q, dirPath, SEARCH_MAX_RESULTS, bundledRgPath());
+    const found = await searchText(q, dirPath, SEARCH_MAX_RESULTS, bundledRgPath(), o);
     if (found) {
       lastSearchEngine = found.engine.kind;
       return found.results;
     }
+    if (globList(o.include).length || globList(o.exclude).length) {
+      throw new Error('Files to include and exclude need ripgrep, which is not available.');
+    }
     lastSearchEngine = 'node';
-    return nodeSearchFallback(q, dirPath);
+    return nodeSearchFallback(q, dirPath, o);
+  },
+);
+
+// Replace in the folder's files on disk. The renderer changes open files in
+// their editors and passes them in skip; the query is checked again here.
+ipcMain.handle(
+  'sunday:search:replace',
+  async (_e, dirPath: string, query: string, rawOptions: unknown, replacement: string, rawScope?: unknown): Promise<ReplaceResult> => {
+    const q = String(query ?? '');
+    if (!q.trim() || !dirPath) return { files: [], total: 0, failed: [], open: [] };
+    const o = searchOptions(rawOptions);
+    const bad = queryError(q, o);
+    if (bad) throw new Error(bad);
+    const sc = (rawScope ?? {}) as { only?: unknown; skip?: unknown };
+    const list = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.filter((p): p is string => typeof p === 'string') : undefined);
+    return replaceInFolder(dirPath, q, o, String(replacement ?? ''), { only: list(sc.only), skip: list(sc.skip) }, () =>
+      matchingFiles(q, dirPath, bundledRgPath(), o),
+    );
   },
 );
 
@@ -2056,7 +2123,9 @@ function detectByKey(key: string): DetectResult {
   return r;
 }
 import { LSP_OWNS_ARG, plannedLspLanguages } from '../src/services/lspProtocol.js';
-import { bundledRipgrep, listFiles, searchText, SEARCH_EXCLUDES, type SearchEngine } from './searchEngine.js';
+import { bundledRipgrep, listFiles, matchingFiles, MAX_LINE_CHARS, searchText, SEARCH_EXCLUDES, type SearchEngine } from './searchEngine.js';
+import { replaceInFolder, type ReplaceResult } from './replaceEngine.js';
+import { globList, queryError, searchRegExp, type SearchOptions } from '../src/services/searchQuery.js';
 import { watchFolder, type FolderWatcher } from './fileWatcher.js';
 import { discoverTasks, launchTask, TaskRun, type TaskEvent, type TaskList } from './taskRunner.js';
 import {

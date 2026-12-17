@@ -5,14 +5,20 @@
  * search no longer depends on `rg` being installed. Order: the bundled
  * binary, then `rg` on PATH, then the caller's pure-Node fallback.
  *
- * Queries are literal and case-insensitive, matching the Node fallback, and
- * always passed after `-e`, so a query that starts with "-" (for example
- * "--pre=cmd") is searched for, never read as a flag.
+ * Queries are literal and case-insensitive unless the Search view's options
+ * say otherwise (Match Case, Match Whole Word, Use Regular Expression, files
+ * to include / exclude), and always passed after `-e`, so a query that
+ * starts with "-" (for example "--pre=cmd") is searched for, never read as a
+ * flag.
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { globList, type SearchOptions } from '../src/services/searchQuery.js';
+
+/** ripgrep rejected the query or a glob (an invalid regular expression): show the reason. */
+export class SearchQueryError extends Error {}
 
 export interface SearchResult {
   path: string;
@@ -58,11 +64,40 @@ export function bundledRipgrep(appPackageJson: string): string | null {
   }
 }
 
-export function ripgrepArgs(query: string, dirPath: string, maxPerFile = 20): string[] {
-  const args = ['--json', '--fixed-strings', '--ignore-case', '--max-count', String(maxPerFile), '--max-filesize', '1M'];
+/** The flags that decide what matches; shared by search and by replace's file list. */
+export function ripgrepMatchArgs(o: SearchOptions = {}): string[] {
+  const args: string[] = [];
+  if (!o.regex) args.push('--fixed-strings');
+  args.push(o.caseSensitive ? '--case-sensitive' : '--ignore-case');
+  if (o.wholeWord) args.push('--word-regexp');
+  args.push('--max-filesize', '1M');
   for (const d of SEARCH_EXCLUDES) args.push('-g', `!${d}`);
-  args.push('-e', query, '--', dirPath);
+  // ripgrep: a later glob wins, so the excludes come after the includes.
+  for (const g of globList(o.include)) args.push('-g', g.replace(/^!+/, ''));
+  for (const g of globList(o.exclude)) args.push('-g', `!${g.replace(/^!+/, '')}`);
   return args;
+}
+
+/*
+ * ripgrep runs inside the folder and searches "." (as VS Code does): its -g
+ * globs are relative to where it runs, so "src/**" in files to include means
+ * the folder's src. Paths it prints are resolved against the folder.
+ */
+export function ripgrepArgs(query: string, maxPerFile = 20, o: SearchOptions = {}): string[] {
+  return ['--json', '--max-count', String(maxPerFile), ...ripgrepMatchArgs(o), '-e', query, '--', '.'];
+}
+
+/** Every file with at least one match (for Replace All), not capped like the results. */
+export function ripgrepMatchingFilesArgs(query: string, o: SearchOptions = {}): string[] {
+  return ['--files-with-matches', ...ripgrepMatchArgs(o), '-e', query, '--', '.'];
+}
+
+/** ripgrep's own words for a bad pattern or glob, without the noise around them. */
+function queryProblem(stderr: string): string | null {
+  if (!/regex parse error|error parsing glob|unrecognized escape|look-around/i.test(stderr)) return null;
+  const lines = stderr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const reason = lines.find((l) => /^error:/i.test(l)) ?? lines[lines.length - 1] ?? stderr.trim();
+  return reason.replace(/^error:\s*/i, '');
 }
 
 interface RgMessage {
@@ -75,8 +110,11 @@ interface RgMessage {
   };
 }
 
+/** Longest line text a result carries. */
+export const MAX_LINE_CHARS = 1000;
+
 /** ripgrep --json output to results; columns are 1-based characters, not bytes. */
-export function parseRipgrepJson(stdout: string, max: number): SearchResult[] {
+export function parseRipgrepJson(stdout: string, max: number, root?: string): SearchResult[] {
   const results: SearchResult[] = [];
   for (const line of stdout.split('\n')) {
     if (results.length >= max) break;
@@ -93,10 +131,12 @@ export function parseRipgrepJson(stdout: string, max: number): SearchResult[] {
     // rg reports byte offsets; convert to a character column.
     const column = Buffer.from(full, 'utf8').subarray(0, byteStart).toString('utf8').length + 1;
     results.push({
-      path: path.normalize(msg.data.path.text),
+      path: root ? path.resolve(root, msg.data.path.text) : path.normalize(msg.data.path.text),
       line: msg.data.line_number ?? 1,
       column,
-      text: full.replace(/\r?\n$/, '').trim().slice(0, 200),
+      // The whole line (up to a limit): the Search view trims it for display,
+      // and highlights matches against the same text the search ran on.
+      text: full.replace(/\r?\n$/, '').slice(0, MAX_LINE_CHARS),
     });
   }
   return results;
@@ -106,21 +146,25 @@ export function parseRipgrepJson(stdout: string, max: number): SearchResult[] {
  * Runs ripgrep. Resolves null when the binary cannot run (so the caller can
  * fall back); "no matches" (exit 1) resolves [].
  */
-export function runRipgrep(command: string, query: string, dirPath: string, max: number): Promise<SearchResult[] | null> {
-  return new Promise((resolve) => {
+export function runRipgrep(command: string, query: string, dirPath: string, max: number, o: SearchOptions = {}): Promise<SearchResult[] | null> {
+  return new Promise((resolve, reject) => {
     execFile(
       command,
-      ripgrepArgs(query, dirPath),
-      { timeout: 15000, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
-      (err, stdout) => {
+      ripgrepArgs(query, 20, o),
+      { cwd: dirPath, timeout: 15000, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
+      (err, stdout, stderr) => {
         const code = (err as { code?: unknown } | null)?.code;
+        if (err && code === 2 && !stdout) {
+          const problem = queryProblem(String(stderr ?? ''));
+          if (problem) return reject(new SearchQueryError(problem));
+        }
         if (err && code !== 1) {
           // ENOENT / EACCES: no usable binary. Exit 2 with output means some
           // files were unreadable but matches were still found.
-          if (typeof code === 'number' && code === 2 && stdout) return resolve(parseRipgrepJson(stdout, max));
+          if (typeof code === 'number' && code === 2 && stdout) return resolve(parseRipgrepJson(stdout, max, dirPath));
           return resolve(null);
         }
-        resolve(parseRipgrepJson(stdout ?? '', max));
+        resolve(parseRipgrepJson(stdout ?? '', max, dirPath));
       },
     );
   });
@@ -132,13 +176,47 @@ export async function searchText(
   dirPath: string,
   max: number,
   bundled: string | null,
+  o: SearchOptions = {},
 ): Promise<{ results: SearchResult[]; engine: SearchEngine } | null> {
+  for (const engine of engines(bundled)) {
+    const results = await runRipgrep(engine.command, query, dirPath, max, o);
+    if (results) return { results, engine };
+  }
+  return null;
+}
+
+function engines(bundled: string | null): SearchEngine[] {
   const candidates: SearchEngine[] = [];
   if (bundled) candidates.push({ kind: 'bundled', command: bundled });
   candidates.push({ kind: 'path', command: 'rg' });
-  for (const engine of candidates) {
-    const results = await runRipgrep(engine.command, query, dirPath, max);
-    if (results) return { results, engine };
+  return candidates;
+}
+
+/** Files with a match, absolute; null when no ripgrep can run. */
+export async function matchingFiles(query: string, dirPath: string, bundled: string | null, o: SearchOptions = {}): Promise<string[] | null> {
+  for (const engine of engines(bundled)) {
+    const files = await new Promise<string[] | null>((resolve, reject) => {
+      execFile(
+        engine.command,
+        ripgrepMatchingFilesArgs(query, o),
+        { cwd: dirPath, timeout: 30000, maxBuffer: 32 * 1024 * 1024, windowsHide: true },
+        (err, stdout, stderr) => {
+          const code = (err as { code?: unknown } | null)?.code;
+          if (err && code === 2 && !stdout) {
+            const problem = queryProblem(String(stderr ?? ''));
+            if (problem) return reject(new SearchQueryError(problem));
+          }
+          if (err && code !== 1 && !(code === 2 && stdout)) return resolve(null);
+          resolve(
+            String(stdout ?? '')
+              .split(/\r?\n/)
+              .filter(Boolean)
+              .map((f) => path.resolve(dirPath, f)),
+          );
+        },
+      );
+    });
+    if (files) return files;
   }
   return null;
 }

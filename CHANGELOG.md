@@ -14,6 +14,13 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 - **Background tasks:** a task with `"isBackground": true` (a watcher or dev server) keeps running. With a background problem matcher, such as the new built-in `$tsc-watch`, each round of work replaces the last round's problems, and the Tasks panel shows **Watching** between rounds.
 - **dependsOn:** a task can run other tasks first, all at once (the default) or one after another (`"dependsOrder": "sequence"`). A task with only `dependsOn` and no command is allowed. A failing dependency stops the tasks that need it; a missing label or a loop is reported instead of running anything. A watcher counts as ready after its first round, keeps running afterwards, and is reused the next time.
 - Task output no longer shows colour or screen-clearing codes (`tsc --watch` printed them).
+- **Search options:** Match Case, Match Whole Word and Use Regular Expression (Alt+C, Alt+W, Alt+R), and files to include / exclude (`src/**, *.ts`). An invalid regular expression says what is wrong instead of failing.
+- **Replace** (Ctrl+Shift+H, or Edit > Replace in Files): the results show each change before it is made (old text struck through, new text beside it). Replace All, or Replace in one file, asks first and then reports what changed. Files open in the editor are changed there, where Ctrl+Z undoes it; other files on disk, keeping their line endings. Binary files and files that are not UTF-8 are left alone. With regular expressions on, `$1`, `$<name>` and `$&` work as in JavaScript.
+- **Saving over a newer file:** if another program changed a file after you opened or saved it, Save asks first: Overwrite, Compare (both versions side by side, keep either), or Cancel. Auto Save leaves such a file unsaved instead of overwriting it.
+
+### Fixed
+- **Search:** clicking a result now goes to the line and selects the match (it only opened the file). Files to include / exclude with a folder in them (`src/**`) now apply: ripgrep runs inside the folder, as in VS Code. Result lines keep their text as found, so a match far into a long line is shown.
+- **Rename (F2):** when the window was busy, the rename box sometimes appeared without the keyboard, so the new name was typed into the code. The box now takes the keyboard as soon as it is on screen.
 
 ## 2.5.1 — 2026-12-17
 

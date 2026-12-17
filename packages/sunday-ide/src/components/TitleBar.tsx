@@ -75,6 +75,7 @@ export function TitleBar() {
       act('Find', 'edit.find'),
       act('Replace', 'edit.replace'),
       act('Find in Files', 'view.search'),
+      act('Replace in Files', 'view.searchReplace'),
       sep,
       act('Toggle Line Comment', 'edit.toggleComment'),
       act('Format Document', 'edit.format'),

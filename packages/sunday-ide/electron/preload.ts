@@ -6,6 +6,8 @@ import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import { parseLspOwnsArg } from '../src/services/lspProtocol.js';
 import type { BreakpointSet, BreakpointSpec, DebugControl, DebugEvent, DebugVariable, EvaluateResult } from './debugManager.js';
 import type { TaskEvent, TaskList } from './taskRunner.js';
+import type { ReplaceResult, ReplaceScope } from './replaceEngine.js';
+import type { SearchOptions } from '../src/services/searchQuery.js';
 
 /** Run File plan (electron/runFile.ts). */
 export type RunPlan =
@@ -64,6 +66,8 @@ export interface SundayAPI {
     openFiles(): Promise<string[]>;
     /** Save As / New File: chosen path, null when cancelled. */
     saveFile(defaultPath?: string): Promise<string | null>;
+    /** A question with up to 4 buttons: the index of the button chosen (cancelId when closed). */
+    ask(opts: { message: string; detail?: string; buttons: string[]; cancelId?: number }): Promise<number>;
   };
   app: {
     info(): Promise<{ version: string; electron: string; chrome: string; node: string; platform: string }>;
@@ -178,7 +182,10 @@ export interface SundayAPI {
     onExit(cb: (info: { id: string; exitCode: number }) => void): () => void;
   };
   search: {
-    text(query: string, dirPath: string): Promise<SearchResult[]>;
+    /** Text search; options add regex, case, whole word and include/exclude globs. */
+    text(query: string, dirPath: string, options?: SearchOptions): Promise<SearchResult[]>;
+    /** Replace on disk in every matching file except `scope.skip` (or only `scope.only`). */
+    replace(dirPath: string, query: string, options: SearchOptions, replacement: string, scope: ReplaceScope): Promise<ReplaceResult>;
     hybrid(query: string, dirPath: string): Promise<HybridSearchResult[]>;
     /** Engine of the last text search: bundled ripgrep, rg on PATH, or the Node fallback. */
     engine(): Promise<{ last: 'bundled' | 'path' | 'node' | null; bundled: boolean }>;
@@ -825,6 +832,7 @@ const api: SundayAPI = {
     openFolder: () => ipcRenderer.invoke('sunday:dialog:openFolder'),
     openFiles: () => ipcRenderer.invoke('sunday:dialog:openFiles'),
     saveFile: (defaultPath) => ipcRenderer.invoke('sunday:dialog:saveFile', defaultPath),
+    ask: (opts) => ipcRenderer.invoke('sunday:dialog:ask', opts),
   },
   app: {
     info: () => ipcRenderer.invoke('sunday:app:info'),
@@ -961,7 +969,9 @@ const api: SundayAPI = {
     },
   },
   search: {
-    text: (query, dirPath) => ipcRenderer.invoke('sunday:search:text', query, dirPath),
+    text: (query, dirPath, options) => ipcRenderer.invoke('sunday:search:text', query, dirPath, options ?? {}),
+    replace: (dirPath, query, options, replacement, scope) =>
+      ipcRenderer.invoke('sunday:search:replace', dirPath, query, options, replacement, scope),
     hybrid: (query, dirPath) => ipcRenderer.invoke('sunday:search:hybrid', query, dirPath),
     engine: () => ipcRenderer.invoke('sunday:search:engine'),
   },

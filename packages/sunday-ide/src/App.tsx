@@ -34,6 +34,7 @@ import { StreakPanel, SHOW_STREAK_PANEL_EVENT } from './components/Streak/Streak
 import { StatusBar } from './components/StatusBar';
 import { QuickPick, openQuickPick } from './components/QuickPick';
 import { KEYBINDINGS, matchKeybinding } from './services/keybindings';
+import { requestSearchReplace } from './services/searchService';
 import { WORKBENCH_ACTION_EVENT } from './services/workbench';
 import { filesToPicks } from './services/quickOpen';
 import { monaco } from './services/monacoSetup';
@@ -135,6 +136,15 @@ function Shell() {
       id: 'sunday.viewSearch',
       title: 'View: Search',
       run: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'search' }),
+    });
+    registerCommand({
+      id: 'sunday.searchReplace',
+      title: 'Search: Replace in Files',
+      hint: 'Ctrl+Shift+H',
+      run: () => {
+        requestSearchReplace();
+        dispatch({ type: 'SET_RAIL_VIEW', view: 'search' });
+      },
     });
     registerCommand({
       id: 'sunday.viewAgent',
@@ -372,6 +382,10 @@ function Shell() {
     'view.sidebar': () => dispatch({ type: 'TOGGLE_SIDEBAR' }),
     'view.explorer': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'explorer' }),
     'view.search': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'search' }),
+    'view.searchReplace': () => {
+      requestSearchReplace();
+      dispatch({ type: 'SET_RAIL_VIEW', view: 'search' });
+    },
     'view.source': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'source' }),
     'view.agent': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'agent' }),
     'view.missions': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'missions' }),

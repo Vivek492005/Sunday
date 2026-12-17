@@ -33,6 +33,7 @@ export const KEYBINDINGS: readonly Keybinding[] = [
   { action: 'view.sidebar', keys: 'Ctrl+B', title: 'Toggle sidebar' },
   { action: 'view.explorer', keys: 'Ctrl+Shift+E', title: 'Show Explorer' },
   { action: 'view.search', keys: 'Ctrl+Shift+F', title: 'Search in files' },
+  { action: 'view.searchReplace', keys: 'Ctrl+Shift+H', title: 'Replace in files' },
   { action: 'view.source', keys: 'Ctrl+Shift+G', title: 'Show Source Control' },
   { action: 'view.debug', keys: 'Ctrl+Shift+D', title: 'Show Run and Debug' },
   { action: 'view.extensions', keys: 'Ctrl+Shift+X', title: 'Show Extensions' },

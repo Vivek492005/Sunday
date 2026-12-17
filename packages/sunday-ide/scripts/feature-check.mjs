@@ -24,6 +24,7 @@ import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
 const IDE = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -31,10 +32,22 @@ const KEEP = process.argv.includes('--keep');
 // Launch the app with no `node` on PATH (a machine without Node.js): Debug
 // must say Node.js is needed, and Run must fall back to Sunday's own Node.
 const NO_NODE = process.argv.includes('--no-node-on-path');
+// --smoke: the release gate. Launch, open a folder, one window, the agent
+// answers through the daemon, no renderer errors. Nothing that depends on
+// compilers, screen size or other tools on the machine.
+const SMOKE = process.argv.includes('--smoke');
 const TOKEN = 'FEATURECHECK_TOKEN_93a1';
 const EDIT = 'edited-by-feature-check';
-const RENDERER_PORT = 9339;
-const MAIN_PORT = 9340;
+// Free ports from the OS for each run: fixed ones collide when a run starts
+// while the previous run's app is still closing.
+const freePort = () => new Promise((done, fail) => {
+  const server = createServer();
+  server.on('error', fail);
+  server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => done(port)); });
+});
+const RENDERER_PORT = await freePort();
+let MAIN_PORT = await freePort();
+while (MAIN_PORT === RENDERER_PORT) MAIN_PORT = await freePort();
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
@@ -68,13 +81,14 @@ const shots = [];
 const snap = async (name) => {
   if (!process.env.SUNDAY_FC_UI_SHOTS) return;
   const file = join(process.env.SUNDAY_FC_UI_SHOTS, `${name}.png`);
-  await page
-    .send('Page.captureScreenshot', { format: 'png' })
-    .then((m) => {
-      const data = m?.result?.data;
-      if (data) writeFileSync(file, Buffer.from(data, 'base64'));
-    })
-    .catch(() => undefined);
+  // A screenshot waits for a drawn frame; never let one stall the run.
+  const shot = page.send('Page.captureScreenshot', { format: 'png' }).then((m) => {
+    const data = m?.result?.data;
+    if (data) writeFileSync(file, Buffer.from(data, 'base64'));
+    return true;
+  });
+  const ok = await Promise.race([shot.catch(() => false), sleep(10000).then(() => false)]);
+  if (!ok) console.log(`(screenshot ${name} skipped: no frame within 10 s)`);
 };
 
 // ---------------------------------------------------------------- fixtures
@@ -166,6 +180,11 @@ writeFileSync(
 writeFileSync(join(ws, '.gitignore'), 'secret-notes.txt\n');
 writeFileSync(join(ws, 'secret-notes.txt'), `${TOKEN}\n`);
 writeFileSync(join(ws, 'notes.md'), 'first version\n');
+// Search options and Replace: a word only these files hold.
+mkdirSync(join(ws, 'rep'), { recursive: true });
+writeFileSync(join(ws, 'rep', 'one.txt'), 'zebrafish Zebrafish zebrafishes\n');
+writeFileSync(join(ws, 'rep', 'two.md'), 'zebrafish\n');
+writeFileSync(join(ws, 'rep', 'open.txt'), 'a zebrafish is open\n');
 writeFileSync(join(ws, 'open-me.txt'), 'opened through File > Open File\n');
 // Late reveal: the line is asked for before the file is open.
 writeFileSync(join(ws, 'late-reveal.txt'), 'one\ntwo\nthree LATE_LINE\nfour\nfive\n');
@@ -216,6 +235,8 @@ const env = {
     openFiles: [[join(ws, 'open-me.txt')], [join(ws, 'late-reveal.txt')]],
     saveFile: [join(ws, 'saved-as.txt')],
     unsaved: ['cancel', 'save'],
+    // Replace All: cancelled once, then done; saving over a changed file: Compare, then Overwrite.
+    ask: ['Cancel', 'Replace', 'Compare', 'Overwrite'],
   }),
 };
 if (NO_NODE) {
@@ -258,9 +279,13 @@ env.SUNDAY_API_TOKEN = 'fc-local-test-token';
 // Chromium crashes at startup (0x80000003) if these folders do not exist yet.
 for (const d of [env.APPDATA, env.LOCALAPPDATA, env.XDG_CONFIG_HOME]) mkdirSync(d, { recursive: true });
 // A packaged app carries its own code, so it takes no app-folder argument.
+// Keep drawing when another window covers this one: Windows otherwise reports
+// a covered window as hidden, Chromium stops drawing frames, and widgets that
+// appear on the next frame (signature help, hovers) never show. Checks only.
+const drawWhenCovered = ['--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows'];
 const appArgs = packaged
-  ? [`--inspect=${MAIN_PORT}`, `--remote-debugging-port=${RENDERER_PORT}`]
-  : [`--inspect=${MAIN_PORT}`, '.', `--remote-debugging-port=${RENDERER_PORT}`];
+  ? [`--inspect=${MAIN_PORT}`, `--remote-debugging-port=${RENDERER_PORT}`, ...drawWhenCovered]
+  : [`--inspect=${MAIN_PORT}`, '.', `--remote-debugging-port=${RENDERER_PORT}`, ...drawWhenCovered];
 if (packaged) console.log(`Checking packaged app: ${packaged}`);
 const app = spawn(exe, appArgs, {
   cwd: packaged ? dirname(exe) : IDE,
@@ -481,6 +506,22 @@ try {
       return t.some((x) => x.includes('src')) && t.some((x) => x.includes('README.md')); })()`),
   );
 
+  // 2b. One app window, and still one a few seconds later (v2.0.0 opened
+  // windows in a loop until the machine ran out of memory).
+  await sleep(3000);
+  const windowCount = async () => (await main.send('Runtime.evaluate', {
+    expression: `process.mainModule.require('electron').BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).length`,
+    returnByValue: true,
+  })).result?.result?.value;
+  const windowsNow = await windowCount();
+  await sleep(3000);
+  const windowsLater = await windowCount();
+  record('one app window, and no more appear', windowsNow === 1 && windowsLater === 1, `windows: ${windowsNow}, then ${windowsLater}`);
+
+  // Everything from here to the agent check is skipped in --smoke mode.
+  full: {
+  if (SMOKE) break full;
+
   // 3. Open a file in the editor
   await clickText('.sunday-tree-row', 'src');
   await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').includes('app.ts'))`);
@@ -640,9 +681,18 @@ try {
     await waitFor(`!document.querySelector('.peekview-widget') && !!document.activeElement && !!document.activeElement.closest('.monaco-editor')`, 5000);
     await sleep(400);
     await clickWord("shout('hey', 2)", 'shout');
+    // Make every frame 250 ms late while F2 runs. Monaco focuses the rename box
+    // 100 ms after showing it, but the box only turns visible on the next frame:
+    // a late frame (a busy window) used to leave the keyboard in the code.
+    await evaluate(`(() => { const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window);
+      const late = new Map(); let n = 1e9;
+      window.__fcFrames = { raf, caf };
+      window.requestAnimationFrame = (cb) => { const id = ++n; late.set(id, setTimeout(() => { late.delete(id); raf(cb); }, 250)); return id; };
+      window.cancelAnimationFrame = (id) => { if (late.has(id)) { clearTimeout(late.get(id)); late.delete(id); } else caf(id); }; })()`);
     await key('F2', 'F2', 113);
     // The box takes focus once the server's prepareRename has answered: type only then.
     const boxOpen = await waitFor(`!!document.activeElement && !!document.activeElement.closest('.rename-box')`, 10000);
+    await evaluate(`(() => { const f = window.__fcFrames; if (f) { window.requestAnimationFrame = f.raf; window.cancelAnimationFrame = f.caf; delete window.__fcFrames; } })()`);
     if (boxOpen) {
       await page.send('Input.insertText', { text: 'yell' });
       await key('Enter', 'Enter', 13, 0, '\r');
@@ -650,6 +700,7 @@ try {
     const renameDiag = boxOpen ? '' : await evaluate(`(() => { const b = document.querySelector('.rename-box'); const a = document.activeElement;
       return 'box ' + (b ? (b.offsetParent ? 'visible' : 'hidden') : 'absent') + '; focus ' + (a ? a.tagName + '.' + String(a.className).slice(0, 60) : 'none')
         + '; peek ' + !!document.querySelector('.reference-zone-widget') + '; ' + (document.querySelector('.sunday-statusbar') || {}).textContent; })()`);
+    record('F2 puts the keyboard in the rename box, even when frames are late', boxOpen, boxOpen ? '' : `rename box never focused: ${renameDiag}`);
     const TAB_DIRTY = (name) => `[...document.querySelectorAll('.sunday-tab')].some((t) => (t.textContent || '').includes('${name}') && !!t.querySelector('.dirty-dot'))`;
     const renamed = await waitFor(
       `[...document.querySelectorAll('.monaco-editor .view-line')].some((l) => (l.textContent || '').replace(/\u00a0/g, ' ').includes("yell('hey', 2)")) && ${TAB_DIRTY('other.ts')} && ${TAB_DIRTY('lib.ts')}`,
@@ -723,15 +774,130 @@ try {
   );
 
   // 6a. The answer came from the ripgrep Sunday ships, which honours .gitignore
-  const engineShown = await waitFor(`!!document.querySelector('.sunday-search-engine[data-engine="bundled"]')`, 5000);
+  // The engine is kept as a tooltip: the summary names it only when search is degraded.
+  const engineShown = await waitFor(`!!document.querySelector('.sunday-search-summary[data-engine="bundled"]')`, 5000);
+  const summary = String(await evaluate(`(document.querySelector('.sunday-search-summary') || {}).textContent || 'none'`));
   const hits = String(await evaluate(`[...document.querySelectorAll('.sunday-search-file')].map((f) => f.textContent || '').join(' | ')`));
   record(
     'search uses the built-in ripgrep and skips .gitignore files',
-    engineShown && !hits.includes('secret-notes'),
-    !engineShown
-      ? `engine label: ${await evaluate(`(document.querySelector('.sunday-search-summary') || {}).textContent || 'none'`)}`
-      : hits.includes('secret-notes') ? `ignored file listed: ${hits.slice(0, 200)}` : '',
+    engineShown && !/ripgrep/i.test(summary) && !hits.includes('secret-notes'),
+    !engineShown ? `engine: ${summary}` : /ripgrep/i.test(summary) ? `summary still names the engine: ${summary}` : `ignored file listed: ${hits.slice(0, 200)}`,
   );
+
+  const viewHas = (t) => `(() => { const l = document.querySelector('.monaco-editor .view-lines'); return !!l && l.textContent.replace(/\\u00a0/g, ' ').includes(${JSON.stringify(t)}); })()`;
+  const activeDirty = `!!document.querySelector('.sunday-tab.active .dirty-dot')`;
+
+  // 6e. Search options: Match Case, Match Whole Word, regular expressions,
+  // files to include; an invalid pattern says why.
+  {
+    const setQuery = async (text) => {
+      await evaluate(`(() => { const i = document.querySelector('.sunday-search-input'); i.focus(); i.select(); })()`);
+      await page.send('Input.insertText', { text });
+    };
+    const files = `[...document.querySelectorAll('.sunday-search-file-name')].map((e) => e.textContent).sort().join(',')`;
+    const hits = (file, cls = 'sunday-search-hit') => `(() => { const f = [...document.querySelectorAll('.sunday-search-file')]
+      .find((x) => (x.querySelector('.sunday-search-file-name') || {}).textContent === ${JSON.stringify(file)});
+      return f ? f.querySelectorAll('.${cls}').length : -1; })()`;
+    const state = async () => JSON.stringify(await evaluate(`({ files: ${files}, one: ${hits('one.txt')}, err: (document.querySelector('.sunday-search-error') || {}).textContent || '' })`));
+
+    await setQuery('zebrafish');
+    const plain = await waitFor(`${files} === 'one.txt,open.txt,two.md' && ${hits('one.txt')} === 3`, 10000);
+    await clickAt('[data-toggle="caseSensitive"]');
+    const cased = await waitFor(`${hits('one.txt')} === 2`, 8000); // not "Zebrafish"
+    await clickAt('.sunday-search-input');
+    await key('w', 'KeyW', 87, 1); // Alt+W: Match Whole Word
+    const word = await waitFor(`${hits('one.txt')} === 1 && ${files} === 'one.txt,open.txt,two.md'`, 8000); // not "zebrafishes"
+    await snap('06e-search-options');
+    const pressed = await evaluate(`['caseSensitive', 'wholeWord'].every((k) => document.querySelector('[data-toggle="' + k + '"]').getAttribute('aria-pressed') === 'true')`);
+    record('Match Case and Match Whole Word narrow the search (button and Alt+W)', plain && cased && word && pressed, await state());
+
+    await clickAt('[data-toggle="caseSensitive"]');
+    await clickAt('[data-toggle="wholeWord"]');
+    await clickAt('[data-toggle="regex"]');
+    await setQuery('zebra\\w+es');
+    const regex = await waitFor(`${files} === 'one.txt' && ${hits('one.txt')} === 1`, 8000);
+    await setQuery('zebra(');
+    const invalid = await waitFor(`/Invalid regular expression/.test((document.querySelector('.sunday-search-error') || {}).textContent || '') && !document.querySelector('.sunday-search-file')`, 8000);
+    record('a regular expression searches as one, and an invalid one says why', regex && invalid, await state());
+    await clickAt('[data-toggle="regex"]');
+
+    await setQuery('zebrafish');
+    await waitFor(`${files} === 'one.txt,open.txt,two.md'`, 8000);
+    await clickAt('.sunday-search-more');
+    await waitFor(`!!document.querySelector('.sunday-search-include')`, 3000);
+    await clickAt('.sunday-search-include');
+    await page.send('Input.insertText', { text: 'rep/*.md' });
+    const included = await waitFor(`${files} === 'two.md'`, 8000);
+    await evaluate(`(() => { const i = document.querySelector('.sunday-search-include'); i.focus(); i.select(); })()`);
+    await key('Delete', 'Delete', 46);
+    await clickAt('.sunday-search-exclude');
+    await page.send('Input.insertText', { text: '**/one.txt' });
+    const excluded = await waitFor(`${files} === 'open.txt,two.md'`, 8000);
+    record('files to include and exclude pick the files searched', included && excluded, await state());
+    await evaluate(`(() => { const i = document.querySelector('.sunday-search-exclude'); i.focus(); i.select(); })()`);
+    await key('Delete', 'Delete', 46);
+    await clickAt('.sunday-search-more');
+    await waitFor(`${files} === 'one.txt,open.txt,two.md'`, 8000);
+
+    // 6f. A result opens its file with the match selected.
+    await clickText('.sunday-search-file', 'two.md');
+    await evaluate(`(() => { const f = [...document.querySelectorAll('.sunday-search-file')].find((x) => (x.textContent || '').includes('two.md'));
+      f.querySelector('.sunday-search-row').click(); })()`);
+    const atMatch = await waitFor(`(document.querySelector('.sunday-tab.active') || {}).textContent === 'two.md'
+      && !!document.querySelector('.monaco-editor .selected-text')`, 8000);
+    record('a search result opens its file with the match selected', atMatch, atMatch ? '' : await editorText());
+
+    // 6g. Replace All: shows what changes, asks first (Cancel changes nothing),
+    // changes files on disk and an open file in its editor (Ctrl+Z undoes it).
+    await evaluate(`(() => { const f = [...document.querySelectorAll('.sunday-search-file')].find((x) => (x.textContent || '').includes('open.txt'));
+      f.querySelector('.sunday-search-row').click(); })()`);
+    await waitFor(`(document.querySelector('.sunday-tab.active') || {}).textContent === 'open.txt'`, 8000);
+    // From the editor, Ctrl+Shift+H (Replace in Files) shows Search with Replace open.
+    await clickAt('.monaco-editor .view-lines');
+    await key('H', 'KeyH', 72, CTRL | 8);
+    const replaceKey = await waitFor(`!!document.querySelector('.sunday-search-replace-input')
+      && (document.activeElement || {}).className === 'sunday-search-input'`, 5000);
+    record('Ctrl+Shift+H opens Search with Replace showing', replaceKey,
+      replaceKey ? '' : String(await evaluate(`(document.activeElement || {}).className + ' | replace row ' + !!document.querySelector('.sunday-search-replace-input')`)));
+    await clickAt('.sunday-search-replace-input');
+    await page.send('Input.insertText', { text: 'okapi' });
+    const previewed = await waitFor(`${hits('one.txt', 'sunday-search-new')} === 3 && [...document.querySelectorAll('.sunday-search-new')].every((e) => e.textContent === 'okapi')`, 8000);
+    await snap('06g-replace-preview');
+    const disk = (f) => readFileSync(join(ws, 'rep', f), 'utf8');
+    // Opening Replace switches Smart search off, which searches again: the
+    // button is greyed with a spinner until that finishes. Click when a user could.
+    const replaceAllReady = `(() => { const b = document.querySelector('.sunday-search-replace-all');
+      return !!b && !b.disabled && !document.querySelector('.sunday-search-spinner'); })()`;
+    await waitFor(replaceAllReady, 8000);
+    await clickAt('.sunday-search-replace-all'); // answered Cancel
+    await sleep(1200);
+    const unchanged = disk('one.txt') === 'zebrafish Zebrafish zebrafishes\n';
+    await waitFor(replaceAllReady, 8000);
+    await clickAt('.sunday-search-replace-all'); // answered Replace
+    const notice = await waitFor(`/Replaced 5 occurrences in 3 files/.test((document.querySelector('.sunday-search-notice') || {}).textContent || '')`, 10000);
+    const onDisk = disk('one.txt') === 'okapi okapi okapies\n' && disk('two.md') === 'okapi\n';
+    // The open file was changed in its editor, then saved (it had no other edits).
+    const inEditor = await waitFor(`${viewHas('a okapi is open')} && !${activeDirty}`, 8000);
+    const openSaved = disk('open.txt') === 'a okapi is open\n';
+    record(
+      'Replace All asks first, then changes files on disk and open files in their editor',
+      previewed && unchanged && notice && onDisk && inEditor && openSaved,
+      JSON.stringify({ previewed, unchanged, notice: await evaluate(`(document.querySelector('.sunday-search-notice') || {}).textContent || ''`), one: disk('one.txt'), open: disk('open.txt'), inEditor }),
+    );
+    await clickAt('.monaco-editor .view-lines');
+    await key('z', 'KeyZ', 90, CTRL);
+    const undone = await waitFor(viewHas('a zebrafish is open'), 5000);
+    await key('y', 'KeyY', 89, CTRL); // back to the saved text: the tab is clean again
+    const redone = await waitFor(`${viewHas('a okapi is open')} && !${activeDirty}`, 5000);
+    record('Ctrl+Z undoes Replace All in an open file', undone && redone, await editorText());
+    // Leave things as they were: Replace closed, the two tabs closed.
+    await clickRail('Search');
+    await clickAt('.sunday-search-chevron');
+    for (const name of ['two.md', 'open.txt']) {
+      await evaluate(`(() => { const t = [...document.querySelectorAll('.sunday-tab')].find((x) => x.textContent === ${JSON.stringify(name)});
+        if (t) t.querySelector('.tab-close').click(); })()`);
+    }
+  }
 
   // 6b–d. File watcher: changes made outside Sunday show up inside it
   await clickRail('Explorer');
@@ -742,8 +908,6 @@ try {
   record('a file created outside Sunday appears in the Explorer', await waitFor(treeHas('added-later.ts'), 8000));
 
   await clickText('.sunday-tree-row', 'notes.md');
-  const viewHas = (t) => `(() => { const l = document.querySelector('.monaco-editor .view-lines'); return !!l && l.textContent.replace(/\\u00a0/g, ' ').includes(${JSON.stringify(t)}); })()`;
-  const activeDirty = `!!document.querySelector('.sunday-tab.active .dirty-dot')`;
   await waitFor(viewHas('first version'), 8000);
   writeFileSync(join(ws, 'notes.md'), 'second version from disk\n');
   const reloaded = await waitFor(`${viewHas('second version from disk')} && !${activeDirty}`, 8000);
@@ -758,6 +922,36 @@ try {
   const kept = await evaluate(`${viewHas('MINE')} && !${viewHas('third version')} && ${activeDirty}`);
   record('unsaved edits are kept when the file changes on disk', kept, kept ? '' : await editorText());
   await key('z', 'KeyZ', 90, CTRL); // undo the typing: the tab is clean again
+
+  // 6h. Saving over a file another program changed asks first. Compare
+  // shows both versions and can take the one on disk; Overwrite keeps yours.
+  {
+    await waitFor(`!${activeDirty}`, 4000);
+    await key('End', 'End', 35, CTRL);
+    await page.send('Input.insertText', { text: ' EDIT' });
+    await waitFor(activeDirty, 4000);
+    await key('s', 'KeyS', 83, CTRL); // answered Compare
+    const compare = await waitFor(`(() => { const m = document.querySelector('.sunday-conflict-modal');
+      const t = m ? (m.textContent || '').replace(/\\u00a0/g, ' ') : '';
+      return t.includes('third version from disk') && t.includes('EDIT'); })()`, 8000);
+    await snap('06h-save-conflict-compare');
+    const untouched = readFileSync(join(ws, 'notes.md'), 'utf8') === 'third version from disk\n';
+    await clickAt('.sunday-conflict-modal [data-choice="disk"]');
+    const tookDisk = await waitFor(`!document.querySelector('.sunday-conflict-modal') && ${viewHas('third version from disk')} && !${viewHas('EDIT')} && !${activeDirty}`, 8000);
+    record('saving over a file changed on disk asks; Compare can take the disk version', compare && untouched && tookDisk, await editorText());
+
+    // No click first: after the choice, the keyboard is back in the editor.
+    await key('End', 'End', 35, CTRL);
+    await page.send('Input.insertText', { text: ' AGAIN' });
+    await waitFor(activeDirty, 4000);
+    writeFileSync(join(ws, 'notes.md'), 'fourth version from disk\n');
+    await sleep(1500);
+    await key('s', 'KeyS', 83, CTRL); // answered Overwrite
+    const saved = await waitFor(`!${activeDirty}`, 8000);
+    const text = readFileSync(join(ws, 'notes.md'), 'utf8');
+    const overwritten = saved && text.startsWith('third version from disk') && text.includes('AGAIN');
+    record('Overwrite saves your version over the one on disk', overwritten, readFileSync(join(ws, 'notes.md'), 'utf8'));
+  }
 
   // 7. Source control sees the saved change
   await clickRail('Source Control');
@@ -1106,6 +1300,8 @@ try {
     return { detected: d.some((x) => x.label === 'CLAUDE.md'), plansAgents: p.writes.some((w) => w.path.endsWith('AGENTS.md') && w.action === 'create') }; })()`);
   record('importer detects CLAUDE.md and plans AGENTS.md', imp?.detected && imp?.plansAgents && !existsSync(join(ws, 'AGENTS.md')));
 
+  }
+
   // 11c. The agent, end to end: the chat panel sends a message, the daemon
   // calls the (scripted) gateway, runs the write_file tool it asks for, sends
   // the result back and shows the final answer.
@@ -1130,6 +1326,7 @@ try {
     const toolTurn = calls.find((c) => c.lastRole === 'tool');
     const ok = !!done && made === 'made by the agent\n' && !!first && first.stream && first.auth === 'fc-local-test-token' && first.tools.includes('write_file') && !!toolTurn;
     await snap('04-agent-after-turn');
+    if (!SMOKE) {
     // Layout of the panel after a turn: the meters line up with each other above the
     // messages (nothing flush against the edge or the list), and the modes fit on one row.
     await waitFor(`!!document.querySelector('.sunday-agent-usage-pill') && !!document.querySelector('.sunday-agent-ctx-pill')`, 5000);
@@ -1163,6 +1360,7 @@ try {
         modelFits: sel.getBoundingClientRect().width >= need, cutModes: cut }; })()`);
     record('every agent control is fully visible: Clear, Local-only, the model name and each mode',
       shown.clear && shown.localOnly && shown.model && shown.modelFits && shown.cutModes.length === 0, JSON.stringify(shown));
+    }
     record(
       'an agent turn calls the model, runs write_file and shows the answer',
       ok,
@@ -1173,6 +1371,9 @@ try {
           : `typed: ${typed}; done=${!!done} file=${JSON.stringify(made)} requests=${JSON.stringify(calls).slice(0, 300)} panel: ${(await evaluate(`(document.querySelector('.sunday-agent-messages') || {}).textContent || ''`)).slice(-300)}`,
     );
   }
+
+  rest: {
+  if (SMOKE) break rest;
 
   // 12. Safety policy: destructive command denied, harmless one not denied
   const pol = await evaluate(`(async () => { const p = window.sunday.policy;
@@ -1430,6 +1631,8 @@ try {
     for (let i = 0; i < 40 && !exited; i++) { await sleep(250); exited = app.exitCode !== null; }
     const disk = readFileSync(join(ws, 'saved-as.txt'), 'utf8');
     record('closing with "Save" writes the unsaved file and then quits', exited && disk.includes('unsaved-at-close'), JSON.stringify({ exited, disk: disk.slice(-60) }));
+  }
+
   }
 
   // 13. No renderer errors during the whole run

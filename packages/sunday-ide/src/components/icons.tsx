@@ -134,6 +134,22 @@ export const RefreshIcon = (p: IconProps) => (
   </svg>
 );
 
+/** Replace: a line of text swapped for another (Search > Replace). */
+export const ReplaceIcon = (p: IconProps) => (
+  <svg {...base({ ...p, size: p.size ?? 16 })}>
+    <path d="M4 6h9M4 10h6" />
+    <path d="M14 13l3 3-3 3" />
+    <path d="M17 16H9a3 3 0 0 1-3-3" />
+  </svg>
+);
+
+/** More options (three dots). */
+export const MoreIcon = (p: IconProps) => (
+  <svg {...base({ ...p, size: p.size ?? 16 })}>
+    <path d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth={2.6} />
+  </svg>
+);
+
 export const CloseIcon = (p: IconProps) => (
   <svg {...base({ ...p, size: p.size ?? 14 })}>
     <path d="M6 6l12 12M18 6L6 18" />

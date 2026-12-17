@@ -102,7 +102,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Menus, shortcuts and file commands | Beta | 3 | 3 |
 | JavaScript debugging (js-debug) | Beta | 8 | 3 |
 | Tasks and the Problems panel | Beta | 6 | 4 |
-| ripgrep search and the file watcher | Beta | 5 | 4 |
+| Search, Replace and the file watcher | Beta | 8 | 5 |
 | VS Code extension | Tested | 4 | — |
 | CLI (sunday) | Tested | 2 | — |
 | JetBrains plugin | Partial | 2 | 1 |

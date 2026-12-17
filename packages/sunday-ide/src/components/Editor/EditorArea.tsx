@@ -32,7 +32,11 @@ import {
 } from '../../services/lspService';
 import { languageForFile } from '../../services/languageMap';
 import { streakService } from '../../services/streakService';
-import { decideReload, samePath } from '../../services/externalChange';
+import { decideReload, samePath, saveConflict } from '../../services/externalChange';
+import { setOpenModelsHost } from '../../services/openModels';
+import { replaceLines } from '../../services/searchQuery';
+import { SaveConflictModal, type SaveConflictChoice } from './SaveConflictModal';
+import { keepRenameBoxFocused } from './renameFocus';
 import { CloseIcon } from '../icons';
 
 /** Engagement: report editing activity at most once per 10s (the
@@ -149,11 +153,134 @@ export function EditorArea() {
         if (autoSaveTimer.current !== null) window.clearTimeout(autoSaveTimer.current);
         autoSaveTimer.current = window.setTimeout(() => {
           autoSaveTimer.current = null;
-          window.dispatchEvent(new CustomEvent('sunday:save-all'));
+          window.dispatchEvent(new CustomEvent('sunday:save-all', { detail: { auto: true } }));
         }, 1000);
       }
     });
   };
+
+  /**
+   * Writes a tab's text. If another program changed the file after it was
+   * opened or saved, asks first (Overwrite / Compare / Cancel); Auto Save
+   * leaves such a file unsaved instead. Resolves true when nothing is left
+   * unsaved (written, or the disk version taken).
+   */
+  const [conflict, setConflict] = React.useState<{
+    path: string;
+    disk: string;
+    mine: string;
+    resolve: (c: SaveConflictChoice) => void;
+  } | null>(null);
+  const saveEntryRef = useRef<(path: string, entry: ModelEntry, auto?: boolean) => Promise<boolean>>(async () => false);
+  saveEntryRef.current = async (path, entry, auto = false) => {
+    if (entry.model.isDisposed()) return false;
+    let disk: string | null = null;
+    try {
+      const read = await fileService.readFile(path);
+      disk = read.isBinary ? null : read.content;
+    } catch {
+      disk = null; // deleted: saving writes it again
+    }
+    const mine = entry.model.getValue();
+    if (disk !== null && saveConflict(mine, entry.savedContent, disk)) {
+      if (auto) return false;
+      const name = path.split(/[\\/]/).pop() ?? path;
+      const asked = await (window.sunday?.dialog
+        .ask({
+          message: `"${name}" was changed on disk`,
+          detail: 'Another program changed this file after you opened or last saved it. Overwrite replaces that version with yours.',
+          buttons: ['Overwrite', 'Compare', 'Cancel'],
+          cancelId: 2,
+        })
+        .catch(() => 2) ?? Promise.resolve(2));
+      let choice: SaveConflictChoice = asked === 0 ? 'mine' : 'cancel';
+      if (asked === 1) {
+        const onDisk = disk;
+        choice = await new Promise<SaveConflictChoice>((resolve) =>
+          setConflict({
+            path,
+            disk: onDisk,
+            mine,
+            resolve: (c) => {
+              setConflict(null);
+              resolve(c);
+              // Back to typing where you were.
+              requestAnimationFrame(() => editorRef.current?.focus());
+            },
+          }),
+        );
+      }
+      if (choice === 'cancel') return false;
+      if (choice === 'disk') {
+        entry.savedContent = disk;
+        // An edit, not setValue: Ctrl+Z brings the unsaved version back.
+        entry.model.pushEditOperations([], [{ range: entry.model.getFullModelRange(), text: disk }], () => null);
+        dispatch({ type: 'SET_DIRTY', path, dirty: false });
+        return true;
+      }
+    }
+    const content = entry.model.getValue();
+    try {
+      await fileService.writeFile(path, content);
+    } catch (err) {
+      console.error('save failed', path, err);
+      return false;
+    }
+    entry.savedContent = content;
+    dispatch({ type: 'SET_DIRTY', path, dirty: entry.model.getValue() !== content });
+    return true;
+  };
+
+  // Replace All in the Search view changes open files here, in their
+  // editors, so the change can be undone like any other edit.
+  useEffect(() => {
+    const find = (p: string): [string, ModelEntry] | null => {
+      for (const [path, entry] of modelsRef.current) {
+        if (!entry.model.isDisposed() && samePath(path, p)) return [path, entry];
+      }
+      return null;
+    };
+    setOpenModelsHost({
+      openPaths: () => [...modelsRef.current.entries()].filter(([, e]) => !e.model.isDisposed()).map(([p]) => p),
+      isDirty: (p) => {
+        const f = find(p);
+        return !!f && f[1].model.getValue() !== f[1].savedContent;
+      },
+      replaceIn: (p, query, options, replacement) => {
+        const f = find(p);
+        if (!f) return 0;
+        const model = f[1].model;
+        const { edits, count } = replaceLines(model.getLinesContent(), query, options, replacement);
+        if (!count) return 0;
+        model.pushStackElement();
+        model.pushEditOperations(
+          [],
+          edits.map((e) => ({
+            range: new monaco.Range(e.index + 1, 1, e.index + 1, model.getLineMaxColumn(e.index + 1)),
+            text: e.text,
+          })),
+          () => null,
+        );
+        model.pushStackElement();
+        return count;
+      },
+      save: async (paths) => {
+        for (const p of paths) {
+          const f = find(p);
+          if (f) await saveEntryRef.current(f[0], f[1]);
+        }
+      },
+      forget: (paths) => {
+        for (const [key, p] of previewsRef.current) {
+          if (!paths.some((x) => samePath(x, p.path))) continue;
+          previewsRef.current.delete(key);
+          p.listener.dispose();
+          p.model.dispose();
+        }
+      },
+    });
+    return () => setOpenModelsHost(null);
+  }, []);
 
   // Load files that are not open, for the language server's cross-file
   // edits and reference lists. An edited one becomes an unsaved tab.
@@ -360,6 +487,8 @@ export function EditorArea() {
     };
     window.addEventListener('keydown', onKey);
 
+    const stopRenameFocus = keepRenameBoxFocused(editor.getContainerDomNode());
+
     // Wave 3: gutter click toggles breakpoints (debug service).
     const mouseDisp = editor.onMouseDown((ev) => {
       if (ev.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) return;
@@ -393,9 +522,15 @@ export function EditorArea() {
 
     // Wave 3: debug panel asks us to reveal a breakpoint line.
     const onReveal = (ev: Event) => {
-      const { filePath, line } = (ev as CustomEvent<{ filePath?: string; line: number }>).detail ?? {};
+      const { filePath, line, column, endColumn } =
+        (ev as CustomEvent<{ filePath?: string; line: number; column?: number; endColumn?: number }>).detail ?? {};
       if (typeof line !== 'number') return;
-      const at = { lineNumber: line, column: 1 };
+      const col = typeof column === 'number' && column > 0 ? column : 1;
+      // With an end column (a search result), the match is selected.
+      const at: monaco.IRange | monaco.IPosition =
+        typeof endColumn === 'number' && endColumn > col
+          ? { startLineNumber: line, startColumn: col, endLineNumber: line, endColumn }
+          : { lineNumber: line, column: col };
       const current = editor.getModel()?.uri.fsPath;
       if (filePath && !(current && sameFilePath(current, filePath))) {
         // That file is still loading: reveal once its text is in the editor,
@@ -403,8 +538,13 @@ export function EditorArea() {
         pendingRevealRef.current = { path: filePath, at, requestedAt: Date.now() };
         return;
       }
-      editor.revealLineInCenter(line);
-      editor.setPosition(at);
+      if ('startLineNumber' in at) {
+        editor.setSelection(at);
+        editor.revealRangeInCenter(at);
+      } else {
+        editor.revealLineInCenter(line);
+        editor.setPosition(at);
+      }
       focusUnlessTypingElsewhere(editor, Date.now());
     };
     window.addEventListener('sunday:reveal-line', onReveal);
@@ -433,6 +573,7 @@ export function EditorArea() {
       window.removeEventListener('keydown', onDebugKey, true);
       openerDisp.dispose();
       mouseDisp.dispose();
+      stopRenameFocus();
       modelsRef.current.forEach((e) => e.model.dispose());
       modelsRef.current.clear();
       editor.dispose();
@@ -448,14 +589,7 @@ export function EditorArea() {
       if (!path || !editor) return;
       const entry = modelsRef.current.get(path);
       if (!entry) return;
-      const content = entry.model.getValue();
-      fileService
-        .writeFile(path, content)
-        .then(() => {
-          entry.savedContent = content;
-          dispatch({ type: 'SET_DIRTY', path, dirty: entry.model.getValue() !== content });
-        })
-        .catch((err) => console.error('save failed', err));
+      void saveEntryRef.current(path, entry);
     };
     const onSaveEvent = () => saveHandlerRef.current();
     // Save As: write the text to a new file and swap the tab to it. The
@@ -486,31 +620,18 @@ export function EditorArea() {
     const onSaveAsEvent = () => void onSaveAs();
     window.addEventListener('sunday:save-as', onSaveAsEvent);
     window.addEventListener('sunday:save-active', onSaveEvent);
-    // Save All: every tab with unsaved edits (a rename can touch several).
-    // Resolves true only when every write succeeded.
-    const saveAll = async (): Promise<boolean> => {
-      const writes: Promise<boolean>[] = [];
-      for (const [path, entry] of modelsRef.current) {
-        if (entry.model.isDisposed()) continue;
-        const content = entry.model.getValue();
-        if (content === entry.savedContent) continue;
-        writes.push(
-          fileService
-            .writeFile(path, content)
-            .then(() => {
-              entry.savedContent = content;
-              dispatch({ type: 'SET_DIRTY', path, dirty: entry.model.getValue() !== content });
-              return true;
-            })
-            .catch((err) => {
-              console.error('save failed', path, err);
-              return false;
-            }),
-        );
+    // Save All: every tab with unsaved edits (a rename can touch several),
+    // one at a time so a "changed on disk" question is asked per file.
+    // Resolves true only when nothing is left unsaved.
+    const saveAll = async (auto = false): Promise<boolean> => {
+      let ok = true;
+      for (const [path, entry] of [...modelsRef.current]) {
+        if (entry.model.isDisposed() || entry.model.getValue() === entry.savedContent) continue;
+        if (!(await saveEntryRef.current(path, entry, auto))) ok = false;
       }
-      return (await Promise.all(writes)).every(Boolean);
+      return ok;
     };
-    const onSaveAll = () => void saveAll();
+    const onSaveAll = (ev: Event) => void saveAll((ev as CustomEvent<{ auto?: boolean } | null>).detail?.auto === true);
     window.addEventListener('sunday:save-all', onSaveAll);
 
     // Closing the window with unsaved files: block the unload so the main
@@ -741,6 +862,9 @@ export function EditorArea() {
         <div className="monaco-host" ref={hostRef} style={{ display: hasTabs ? 'block' : 'none' }} />
         {!hasTabs && <WelcomePage />}
       </div>
+      {conflict && (
+        <SaveConflictModal path={conflict.path} disk={conflict.disk} mine={conflict.mine} onChoose={conflict.resolve} />
+      )}
     </div>
   );
 }

@@ -10,6 +10,14 @@ export function decideReload(current: string, saved: string, disk: string): Exte
   return disk === current ? 'none' : 'reload';
 }
 
+/**
+ * Saving would overwrite a version another program wrote after the file was
+ * opened or last saved (null disk: deleted or unreadable, nothing to lose).
+ */
+export function saveConflict(mine: string, saved: string, disk: string | null): boolean {
+  return disk !== null && disk !== saved && disk !== mine;
+}
+
 /** Same file? Case-insensitive with either slash on Windows-style paths. */
 export function samePath(a: string, b: string): boolean {
   const win = /^[a-zA-Z]:[\\/]/.test(a) || /^[a-zA-Z]:[\\/]/.test(b);
