@@ -726,10 +726,31 @@
       ]
     },
     {
+      "id": "sunday-account",
+      "name": "Sunday account (Google sign-in)",
+      "status": "partial",
+      "summary": "The desktop IDE signs in with Google through the loopback OAuth flow with PKCE, sends the Desktop client's secret that Google requires, trades the Google token for a Sunday session at the gateway, keeps it in ~/.sunday-ide/session.json (0600), refreshes it, shows plan and quota, and signs out (removing the token from the running agent).",
+      "packages": [
+        "packages/sunday-ide",
+        "packages/hosted-gateway"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-ide/electron/accountManager.test.ts",
+          "packages/hosted-gateway/src/security-fixes.test.ts"
+        ]
+      },
+      "gaps": [
+        "Up to 2.7.1 every sign-in failed: Google refused the code exchange because no client secret was sent. The fix is tested against a stand-in for Google; a real sign-in has not been completed yet, because the release secret must first be added by the owner.",
+        "Builds made without SUNDAY_GOOGLE_CLIENT_SECRET (forks, local builds) cannot sign in; they say so before opening the browser.",
+        "Google only: no GitHub or Microsoft sign-in in the desktop IDE."
+      ]
+    },
+    {
       "id": "second-brain-memory",
       "name": "Second Brain memory",
       "status": "tested",
-      "summary": "Decisions, preferences and bug-fix notes in your own chat messages are saved to ~/.sunday/memory/ (secrets refused) and the newest 8 for the project, plus global ones, are added to later sessions' prompts. The agent's read-only recall_memory tool searches every saved note for the project and global ones and returns them in full. Search ranks stemmed words by BM25 (rare words and short notes count for more). Panels list, search, save and remove entries. SUNDAY_AUTO_MEMORY=0 turns auto-saving off.",
+      "summary": "Decisions, preferences and bug-fix notes in your own chat messages are saved to ~/.sunday/memory/ (secrets refused) and the newest 8 for the project, plus global ones, are added to later sessions' prompts. The agent's read-only recall_memory tool searches every saved note for the project and global ones and returns them in full. Search ranks stemmed words by BM25 (rare words and short notes count for more); in the desktop IDE a local embedding model (all-MiniLM-L6-v2, int8 ONNX, on onnxruntime-web) adds meaning search, fused by reciprocal rank, with a note found by meaning alone labelled. On the hand-written 19-question set in packages/skills/src/memory-meaning.eval.json, word search found 0 reworded questions' notes in its top 3 and word + meaning 17. Panels list, search, save and remove entries. SUNDAY_AUTO_MEMORY=0 turns auto-saving off.",
       "packages": [
         "packages/skills",
         "packages/ext-agent",
@@ -743,11 +764,18 @@
           "packages/sunday-ide/electron/memoryService.test.ts",
           "packages/sundayd/src/auto-memory.test.ts",
           "packages/sundayd/src/agent-tools.test.ts",
-          "packages/sundayd/src/memory-recall.test.ts"
+          "packages/sundayd/src/memory-recall.test.ts",
+          "packages/skills/src/memory-meaning.test.ts",
+          "packages/context/src/local-embeddings.test.ts",
+          "packages/sundayd/src/agent-tools.meaning.test.ts",
+          "packages/sunday-ide/electron/memoryMeaning.live.test.ts",
+          "packages/sunday-ide/scripts/fetch-embed-model.test.ts"
         ]
       },
       "gaps": [
-        "Matching is by words, not meaning: there are no embeddings, so a note that uses different words (\"database\" for \"Postgres\") is not found.",
+        "Meaning search runs in the desktop IDE only: the VS Code extension and the CLI ship no model and still match words.",
+        "The model mostly understands English; notes in Hindi or other languages are found by words only.",
+        "The eval set is small and hand-written by the developers (19 reworded, 5 keyword, 6 unrelated questions), not a published benchmark; 2 of the 19 reworded questions are still missed.",
         "Saving uses wording patterns over your own messages, so a decision phrased in an unusual way is not saved.",
         "Not run end to end with a live model (no API key on the test machine); each side is tested with a stubbed model."
       ]

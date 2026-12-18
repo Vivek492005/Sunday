@@ -16,6 +16,8 @@ export interface MemoryRecordOut {
   project: string;
   tags: string[];
   source: 'auto' | 'manual';
+  /** Search results only: how the note matched the query. */
+  matchedBy?: 'words' | 'meaning' | 'both';
 }
 
 export interface SaveMemoryInput {

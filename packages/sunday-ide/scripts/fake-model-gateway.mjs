@@ -8,6 +8,7 @@
  *
  * Script (by the last message):
  *  - a user message containing FC_AGENT → a write_file tool call
+ *  - a user message containing FC_RECALL → a recall_memory tool call
  *  - a tool result → the final text FAKE_AGENT_DONE
  *  - anything else → the text FAKE_AGENT_HELLO
  *
@@ -76,25 +77,30 @@ const server = http.createServer((req, res) => {
           auth: (req.headers.authorization || '').replace(/^Bearer\s+/i, '').slice(0, 40),
           stream: !!body.stream,
           lastRole: last.role,
-          lastText: contentOf(last).slice(0, 200),
+          lastText: contentOf(last).slice(0, 600),
           system: contentOf(messages.find((m) => m.role === 'system')).slice(0, 80),
           tools,
         }) + '\n',
       );
     }
     if (last.role === 'tool') return text(res, body.stream, `FAKE_AGENT_DONE: ${contentOf(last).slice(0, 80)}`);
-    if (last.role === 'user' && contentOf(last).includes('FC_AGENT') && tools.includes('write_file')) {
-      const args = JSON.stringify({ path: 'agent-made.txt', content: 'made by the agent\n' });
+    const toolCall = (name, args) => {
       if (!body.stream) {
         res.writeHead(200, { 'content-type': 'application/json' });
-        return res.end(JSON.stringify({ id: 'fc', object: 'chat.completion', model: MODEL, choices: [{ index: 0, message: { role: 'assistant', content: null, tool_calls: [{ id: 'call_fc1', type: 'function', function: { name: 'write_file', arguments: args } }] }, finish_reason: 'tool_calls' }] }));
+        return res.end(JSON.stringify({ id: 'fc', object: 'chat.completion', model: MODEL, choices: [{ index: 0, message: { role: 'assistant', content: null, tool_calls: [{ id: 'call_fc1', type: 'function', function: { name, arguments: args } }] }, finish_reason: 'tool_calls' }] }));
       }
       return sse(res, [
-        delta({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_fc1', type: 'function', function: { name: 'write_file', arguments: args.slice(0, 15) } }] }),
+        delta({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_fc1', type: 'function', function: { name, arguments: args.slice(0, 15) } }] }),
         delta({ tool_calls: [{ index: 0, function: { arguments: args.slice(15) } }] }),
         delta({}, 'tool_calls'),
         usage,
       ]);
+    };
+    if (last.role === 'user' && contentOf(last).includes('FC_AGENT') && tools.includes('write_file')) {
+      return toolCall('write_file', JSON.stringify({ path: 'agent-made.txt', content: 'made by the agent\n' }));
+    }
+    if (last.role === 'user' && contentOf(last).includes('FC_RECALL') && tools.includes('recall_memory')) {
+      return toolCall('recall_memory', JSON.stringify({ query: 'ship containers to the test server' }));
     }
     return text(res, body.stream, 'FAKE_AGENT_HELLO from the scripted gateway');
   });

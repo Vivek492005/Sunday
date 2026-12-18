@@ -90,6 +90,7 @@ To exercise these rights, open an issue at [github.com/Vivek492005/Sunday/issues
 - Secrets at rest: refresh tokens are SHA-256 hashed; session signing keys live in server environment, never in code or logs.
 - Secrets in transit: all gateway traffic is HTTPS; OAuth follows the PKCE loopback flow (RFC 8252) with no embedded client secrets.
 - Local data: session files, memory, and checkpoints are written with restrictive permissions (0600/0700), and credential filenames are never indexed.
+- Memory search: the model that searches your saved notes by meaning ships inside the desktop IDE and runs on your computer. Notes, questions and the vectors made from them (`~/.sunday/memory/vectors-*.json`) never leave your machine.
 - Secret redaction: outbound prompts pass through a redactor that strips API keys and tokens before they reach any AI provider (best-effort defense in depth — always review sensitive content before sharing it).
 
 No system is perfectly secure; if you discover a vulnerability, please report it via a GitHub issue (mark it "Security") so we can fix it promptly.

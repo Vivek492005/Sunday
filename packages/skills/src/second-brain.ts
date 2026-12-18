@@ -141,6 +141,11 @@ export class MemoryStore {
     this.file = join(this.homeDir, '.sunday', 'memory', MEMORIES_FILE);
   }
 
+  /** Folder that holds the store (`<home>/.sunday/memory`). */
+  get memoryDir(): string {
+    return dirname(this.file);
+  }
+
   /**
    * Backfill: records written before project tagging (missing/empty
    * `project`) get `project = 'global'`. Runs once per store instance,

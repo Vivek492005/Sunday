@@ -18,6 +18,13 @@ files:
   - dist-electron/**/*
   - package.json
   - "!**/*.map"
+  # Memory search: esbuild bundles the onnxruntime-web and tokenizer JS into
+  # main.cjs and sundayd.cjs, and the two runtime files it loads ship in
+  # extraResources (embed-model). The npm packages themselves (~130 MB of
+  # browser and WebGPU builds) are never loaded, so they stay out.
+  - "!**/node_modules/onnxruntime-web/**"
+  - "!**/node_modules/onnxruntime-common/**"
+  - "!**/node_modules/@huggingface/tokenizers/**"
 
 # Copies TypeScript's lib.*.d.ts, which electron-builder always drops.
 afterPack: scripts/after-pack.cjs
@@ -46,6 +53,12 @@ asarUnpack:
 extraResources:
   - from: vendor/js-debug
     to: js-debug
+  # all-MiniLM-L6-v2 (Apache-2.0, int8 ONNX) and the onnxruntime-web WASM
+  # runtime (MIT) for meaning-based memory search, fetched pinned and SHA-256
+  # checked by scripts/fetch-embed-model.mjs. Found through
+  # SUNDAY_EMBED_MODEL_DIR (electron/main.ts).
+  - from: vendor/embed-model
+    to: embed-model
 
 # Releases are created by .github/workflows/sunday-ide-release.yml, never by
 # electron-builder itself.

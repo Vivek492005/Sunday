@@ -140,7 +140,7 @@ export function MemoryPanel() {
       ) : (
         <div className="ops-section">
           {memories.map((m) => (
-            <div key={m.id} className="ops-result">
+            <div key={m.id} className="ops-result" data-matched-by={m.matchedBy}>
               <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.text}</div>
               <div
                 style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
@@ -151,6 +151,14 @@ export function MemoryPanel() {
                     {t}
                   </span>
                 ))}
+                {m.matchedBy === 'meaning' && (
+                  <span
+                    className="ops-chip meaning"
+                    title="Shares no words with your search; found because it means something similar"
+                  >
+                    similar meaning
+                  </span>
+                )}
                 <span className="dim">{savedLabel(m.timestamp)}</span>
                 <span className="dim">· {m.source}</span>
                 {confirmId === m.id ? (
@@ -180,7 +188,8 @@ export function MemoryPanel() {
       <div className="ops-note">
         Stored as JSONL at <span className="mono">~/.sunday/memory/memories.jsonl</span> by the real
         Second Brain store (@sunday/skills). Every save is scanned for secrets first — anything that
-        looks like a credential is refused and nothing is written.
+        looks like a credential is refused and nothing is written. Search matches words and similar
+        meaning; the meaning model runs on this computer.
       </div>
     </div>
   );

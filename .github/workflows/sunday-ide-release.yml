@@ -112,7 +112,23 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      - name: Require the Google client secret
+        # Without it every Google sign-in fails ("client_secret is missing."),
+        # as it did up to 2.7.1. Add it under Settings > Secrets and variables
+        # > Actions as SUNDAY_GOOGLE_CLIENT_SECRET (Google Cloud Console >
+        # Credentials > Sunday's Desktop OAuth client > Client secret).
+        env:
+          SUNDAY_GOOGLE_CLIENT_SECRET: ${{ secrets.SUNDAY_GOOGLE_CLIENT_SECRET }}
+        shell: bash
+        run: |
+          if [ -z "$SUNDAY_GOOGLE_CLIENT_SECRET" ]; then
+            echo "::error::The repository secret SUNDAY_GOOGLE_CLIENT_SECRET is not set; this release would ship with Google sign-in broken."
+            exit 1
+          fi
+
       - name: Build renderer + electron
+        env:
+          SUNDAY_GOOGLE_CLIENT_SECRET: ${{ secrets.SUNDAY_GOOGLE_CLIENT_SECRET }}
         run: pnpm build
 
       - name: Package

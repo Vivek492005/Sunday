@@ -26,6 +26,7 @@ import {
   MemoryStore,
   memoryTerms,
   remember as rememberEntry,
+  searchMemories,
   SecretRefusedError,
   SkillLoader,
   type LoadedSkill,
@@ -39,6 +40,7 @@ import {
   type ToolContext,
   type ToolResult,
 } from '@sunday/tools';
+import { memoryEmbedder, warnMeaningSearchFailed } from './memory-embedder.js';
 import { PolicyGate, type PolicyOptions } from './policy.js';
 import { isWorkspaceTrusted, mcpSecretEnvName } from './trust.js';
 import { adaptMcpToolForWorkspace } from './workspace-mcp.js';
@@ -271,17 +273,21 @@ function createRecallTool(userDir: string): Tool {
       const project = projectIdFor(ctx.cwd);
       let found;
       try {
-        found = await new MemoryStore({ homeDir: userDir }).search(query, {
-          projects: [project, GLOBAL_PROJECT],
-          limit,
-        });
+        found = await searchMemories(
+          new MemoryStore({ homeDir: userDir }),
+          query,
+          { projects: [project, GLOBAL_PROJECT], limit, onError: warnMeaningSearchFailed },
+          memoryEmbedder(),
+        );
       } catch (e) {
         return err(`recall_memory failed: ${(e as Error).message}`);
       }
       if (found.length === 0) return { output: `No saved notes match "${query}".` };
-      const lines = found.map((m) => {
+      const lines = found.map(({ memory: m, matchedBy }) => {
         const where = m.project === GLOBAL_PROJECT ? 'global' : 'this project';
-        return `- ${m.timestamp.slice(0, 10)} [${where}] [${m.tags.join(', ') || 'note'}] ${m.text}`;
+        // A note that shares no words with the query is a softer match: say so.
+        const soft = matchedBy === 'meaning' ? ' (related by meaning)' : '';
+        return `- ${m.timestamp.slice(0, 10)} [${where}] [${m.tags.join(', ') || 'note'}] ${m.text}${soft}`;
       });
       return { output: `${found.length} saved note(s) match "${query}", best first:\n${lines.join('\n')}` };
     },

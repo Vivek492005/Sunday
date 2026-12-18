@@ -7,7 +7,7 @@
  * 'api-key-assignment' pattern in SECRET_PATTERNS
  * (packages/protocol/src/secrets.ts: /\bapi[_-]?key\s*[:=]/i).
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -93,5 +93,28 @@ describe('memoryService (real Second Brain store)', () => {
       svc.saveMemory({ text: 'x'.repeat(MAX_MEMORY_TEXT_CHARS + 1) }),
     ).rejects.toThrow(/too long/);
     await expect(svc.listMemories()).resolves.toEqual([]);
+  });
+});
+
+describe('memoryService search: words and meaning', () => {
+  it('without a model every hit is marked as a word match', async () => {
+    await svc.saveMemory({ text: 'Deploy with Docker Compose on the staging box' });
+    const hits = await svc.searchMemories('docker');
+    expect(hits.map((h) => [h.text, h.matchedBy])).toEqual([['Deploy with Docker Compose on the staging box', 'words']]);
+  });
+
+  it('a failing model falls back to word results and warns once', async () => {
+    const broken = { name: 'broken', embed: async () => Promise.reject(new Error('model gone')) };
+    const withBroken = createMemoryService(new MemoryStore({ homeDir }), () => broken);
+    await withBroken.saveMemory({ text: 'Deploy with Docker Compose on the staging box' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      expect((await withBroken.searchMemories('docker')).map((h) => h.matchedBy)).toEqual(['words']);
+      expect((await withBroken.searchMemories('compose')).map((h) => h.matchedBy)).toEqual(['words']);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toMatch(/model gone/);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

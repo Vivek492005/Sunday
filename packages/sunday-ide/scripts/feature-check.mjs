@@ -97,6 +97,13 @@ const home = mkdtempSync(join(tmpdir(), 'sunday-fc-home-'));
 mkdirSync(join(ws, 'src'));
 writeFileSync(join(ws, 'src', 'app.ts'), `export const greeting = 'hello';\n// ${TOKEN}\n`);
 writeFileSync(join(ws, 'README.md'), '# Feature check workspace\n');
+// Second Brain notes for the Memory search check, in the isolated home.
+{
+  const { MemoryStore } = await import('@sunday/skills');
+  const notes = new MemoryStore({ homeDir: home });
+  await notes.save({ text: 'We deploy with Docker Compose on the staging box before every release.', project: 'global', tags: ['decision'], source: 'manual' });
+  await notes.save({ text: 'I prefer tabs over spaces.', project: 'global', tags: ['preference'], source: 'manual' });
+}
 // Built-in language servers: main.ts imports a file that is never opened
 // (only tsserver's project view resolves it) and has one real type error.
 writeFileSync(join(ws, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: false, noEmit: true }, include: ['src'] }));
@@ -1503,6 +1510,24 @@ try {
     );
   }
 
+  // 11d. The agent's recall_memory in the real daemon, with the shipped model:
+  // a question that shares no words with the saved note still finds it.
+  {
+    const doneCount = `[...document.querySelectorAll('.sunday-agent-msg.assistant')].filter((m) => (m.textContent || '').includes('FAKE_AGENT_DONE')).length`;
+    const before = (await evaluate(doneCount)) || 0;
+    await clickAt('.sunday-agent-input');
+    await page.send('Input.insertText', { text: 'FC_RECALL how do we ship containers to the test server?' });
+    await key('Enter', 'Enter', 13, 0, '\r');
+    const answered = await waitFor(`${doneCount} > ${before}`, 90000);
+    const calls = existsSync(gatewayLog) ? readFileSync(gatewayLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+    const result = calls.filter((c) => c.lastRole === 'tool').map((c) => c.lastText).find((t) => t.includes('saved note')) ?? '';
+    record(
+      "the agent's recall_memory finds a saved note by meaning in the real daemon",
+      !!answered && result.includes('Docker Compose') && result.includes('(related by meaning)'),
+      JSON.stringify(result.slice(0, 260)),
+    );
+  }
+
   rest: {
   if (SMOKE) break rest;
 
@@ -1789,6 +1814,31 @@ try {
     const labels = await evaluate(`[...document.querySelectorAll('.ops-tab')].map((t) => (t.textContent || '').trim())`);
     const clean = Array.isArray(labels) && labels.length === 10 && new Set(labels).size === 10 && labels.every((l) => !/\bF\d+\b|Brain/.test(l));
     record('the Ops palette command opens its own tab, and tab names carry no fake shortcuts', onSecurity && clean, JSON.stringify(labels));
+  }
+
+  // Memory: the built-in model finds a note that shares no words with the
+  // search, and marks it; a plain word match carries no such mark.
+  {
+    await evaluate(`[...document.querySelectorAll('.ops-tab')].find((t) => (t.textContent || '').trim() === 'Memory')?.click()`);
+    const listed = await waitFor(`document.querySelectorAll('.ops-result').length === 2`, 8000);
+    const search = async (q) => {
+      await evaluate(`(() => { const i = document.querySelector('input[aria-label="Search memories"]'); i.focus(); i.select(); })()`);
+      await page.send('Input.insertText', { text: q });
+    };
+    const rows = () => evaluate(`[...document.querySelectorAll('.ops-result')].map((r) => [r.dataset.matchedBy, (r.textContent || '').slice(0, 40), (r.textContent || '').includes('similar meaning')])`);
+    await search('ship containers to the test server');
+    const byMeaning = await waitFor(
+      `(() => { const r = [...document.querySelectorAll('.ops-result')]; return r.length === 1 && r[0].dataset.matchedBy === 'meaning' && r[0].textContent.includes('Docker Compose') && r[0].textContent.includes('similar meaning'); })()`,
+      30000,
+    );
+    await snap('memory-search-by-meaning');
+    record('Memory search finds a note by meaning alone and marks it', listed && byMeaning, JSON.stringify(await rows()));
+    await search('tabs');
+    const byWords = await waitFor(
+      `(() => { const r = [...document.querySelectorAll('.ops-result')]; return r.length === 1 && r[0].textContent.includes('tabs over spaces') && r[0].dataset.matchedBy !== 'meaning' && !r[0].textContent.includes('similar meaning'); })()`,
+      15000,
+    );
+    record('a word match in Memory search carries no meaning mark', byWords, JSON.stringify(await rows()));
   }
 
   // 11–12 need the app; the last check closes it: "Save" saves and quits.

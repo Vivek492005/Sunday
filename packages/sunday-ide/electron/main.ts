@@ -1685,6 +1685,16 @@ ipc.handle('sunday:extensions:executeCommand', async (_e, id: string, args: unkn
 let debugSession: DebugSession | null = null;
 let plainRun: ChildProcess | null = null;
 
+/**
+ * Folder with the local embedding model for meaning-based memory search
+ * (scripts/fetch-embed-model.mjs). Set once here so the Memory panel and
+ * the daemon, which inherits this environment, read the same folder.
+ * An inherited value wins, so a test run can point elsewhere.
+ */
+process.env.SUNDAY_EMBED_MODEL_DIR ??= app.isPackaged
+  ? path.join(process.resourcesPath, 'embed-model')
+  : path.join(app.getAppPath(), 'vendor', 'embed-model');
+
 function jsDebugEntry(): string {
   return app.isPackaged
     ? path.join(process.resourcesPath, 'js-debug', 'src', 'dapDebugServer.js')

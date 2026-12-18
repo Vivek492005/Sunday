@@ -10,6 +10,13 @@ import { createRequire } from 'node:module';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(dir, '..');
 
+// Google requires the client secret of Sunday's "Desktop app" OAuth client in
+// the code exchange, even with PKCE; Google does not treat a desktop app's
+// secret as confidential. It comes from the environment at build time (a
+// GitHub Actions secret for releases) and is never printed.
+const googleClientSecret = (process.env.SUNDAY_GOOGLE_CLIENT_SECRET ?? '').trim();
+console.log(`Google client secret: ${googleClientSecret ? 'included' : 'not set (Google sign-in will say it is unavailable)'}`);
+
 await build({
   entryPoints: [path.join(root, 'electron', 'main.ts')],
   bundle: true,
@@ -18,6 +25,15 @@ await build({
   target: 'node18',
   outfile: path.join(root, 'dist-electron', 'main.cjs'),
   external: ['electron', '@lydell/node-pty', '@lydell/node-pty-*', '@parcel/watcher', '@parcel/watcher-*', '@vscode/ripgrep', '@vscode/ripgrep-*'],
+  // CJS has no import.meta.url; onnxruntime-web (memory search) calls
+  // createRequire(import.meta.url), so shim it as the daemon bundle does.
+  banner: {
+    js: `var __sundayPtfu = require('node:url').pathToFileURL;\nvar __sundayImportMetaUrl = __sundayPtfu(__filename).href;`,
+  },
+  define: {
+    'import.meta.url': '__sundayImportMetaUrl',
+    __SUNDAY_GOOGLE_CLIENT_SECRET__: JSON.stringify(googleClientSecret),
+  },
   logLevel: 'info',
 });
 

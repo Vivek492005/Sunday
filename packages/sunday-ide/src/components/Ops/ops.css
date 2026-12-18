@@ -154,6 +154,13 @@
   border-color: rgba(224, 92, 92, 0.4);
 }
 
+/* A search note, not a tag: dashed and in the body font. */
+.ops-chip.meaning {
+  font-family: inherit;
+  font-style: italic;
+  border-style: dashed;
+}
+
 .ops-row {
   display: flex;
   gap: 8px;

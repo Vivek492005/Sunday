@@ -19,6 +19,13 @@ to start. Every check here is meant to stop that from happening again.
 
 ## Before tagging
 
+0. **Repository secret `SUNDAY_GOOGLE_CLIENT_SECRET`** (once). Google requires
+   the client secret of Sunday's "Desktop app" OAuth client to finish a
+   sign-in, even with PKCE. Copy it from Google Cloud Console > APIs & Services
+   > Credentials > the Desktop client, and add it under the repository's
+   Settings > Secrets and variables > Actions. The release workflow builds it
+   into the app and stops if it is missing. For a local build, set the same
+   variable in your environment before `pnpm build`; never commit it.
 1. **CI is green on all three OSes** for the commit you will tag: product
    tests, repo health, and the IDE's own workflows.
 2. **Full test suite.** Run `pnpm -r test` from the repo root. Failures that

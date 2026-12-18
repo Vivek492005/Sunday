@@ -33,6 +33,8 @@ export {
   stem,
 } from './second-brain.js';
 export type { LongTermMemory, MemoryStoreOptions, MemorySearchOptions, MemoryListOptions, TranscriptTurn } from './second-brain.js';
+export { MEANING_MAX_GAP, MEANING_MIN_SIMILARITY, MemoryVectorCache, searchMemories } from './memory-meaning.js';
+export type { MatchedBy, MemoryHit, SearchMemoriesOptions, TextEmbedder } from './memory-meaning.js';
 
 export { detectImports, planImport, applyImport, nodeFsLike, memoryFsLike } from './importers/index.js';
 export type {

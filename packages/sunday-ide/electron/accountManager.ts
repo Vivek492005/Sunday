@@ -44,11 +44,32 @@ export { decodeJwtExp, GatewayError };
 export type { SundayUser };
 
 // ---------------------------------------------------------------------------
-// Constants (from extension.ts — Desktop-app OAuth client, no client_secret)
+// Constants — Google "Desktop app" OAuth client
 // ---------------------------------------------------------------------------
 
 export const GOOGLE_CLIENT_ID =
   '110112861017-vceq10n514dajcj2hakr1mulk2feop6t.apps.googleusercontent.com';
+
+/** Replaced at build time by scripts/build-electron.mjs; absent under tests. */
+declare const __SUNDAY_GOOGLE_CLIENT_SECRET__: string | undefined;
+
+/**
+ * The client secret Google requires in the code exchange for a "Desktop app"
+ * client, even with PKCE (without it Google answers 400 "client_secret is
+ * missing."). Google does not treat a desktop app's secret as confidential;
+ * PKCE and the loopback redirect protect the flow. Built in from
+ * SUNDAY_GOOGLE_CLIENT_SECRET at build time; the same variable at run time
+ * wins, for development builds.
+ */
+export function googleClientSecret(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const fromEnv = env.SUNDAY_GOOGLE_CLIENT_SECRET?.trim();
+  if (fromEnv) return fromEnv;
+  const built =
+    typeof __SUNDAY_GOOGLE_CLIENT_SECRET__ === 'string' ? __SUNDAY_GOOGLE_CLIENT_SECRET__.trim() : '';
+  return built || undefined;
+}
+
+export const SIGN_IN_UNAVAILABLE = "Sign-in isn't set up in this build (no Google client secret).";
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -117,6 +138,8 @@ export interface AccountManagerDeps {
   /** Gateway base URL override. Defaults to SUNDAY_GATEWAY_URL env / hosted default. */
   gatewayUrl?: string;
   googleClientId?: string;
+  /** Google client secret override (tests). Defaults to googleClientSecret(). */
+  googleClientSecret?: string;
   /** Opens the Google consent URL (main.ts: shell.openExternal). */
   openUrl?: (url: string) => Promise<void>;
   /** Best-effort daemon configure with the Sunday session token. */
@@ -451,7 +474,19 @@ async function googleFetchJson(
   try {
     const res = await fetchImpl(url, { ...init, signal: controller.signal });
     if (!res.ok) {
-      throw new Error(`request failed (HTTP ${res.status})`);
+      // Google's OAuth errors carry a code and a short reason (never a token):
+      // show them, so a failure says what went wrong, not just the status.
+      let reason = '';
+      try {
+        const err = (await res.json()) as Record<string, unknown>;
+        reason = [err.error, err.error_description]
+          .filter((v): v is string => typeof v === 'string' && v.length > 0)
+          .join(': ')
+          .slice(0, 200);
+      } catch {
+        /* not JSON */
+      }
+      throw new Error(`request failed (HTTP ${res.status}${reason ? `, ${reason}` : ''})`);
     }
     return (await res.json()) as Record<string, unknown>;
   } finally {
@@ -465,6 +500,7 @@ async function exchangeCode(
   redirectUri: string,
   codeVerifier: string,
   clientId: string,
+  clientSecret: string,
 ): Promise<{ accessToken: string; refreshToken?: string; expiresIn: number }> {
   let body: Record<string, unknown>;
   try {
@@ -474,6 +510,7 @@ async function exchangeCode(
       body: new URLSearchParams({
         code,
         client_id: clientId,
+        client_secret: clientSecret,
         redirect_uri: redirectUri,
         code_verifier: codeVerifier,
         grant_type: 'authorization_code',
@@ -546,12 +583,15 @@ export async function signIn(deps: AccountManagerDeps): Promise<AccountStatusOut
   const fetchImpl = fetchFor(deps);
   const gatewayUrl = gatewayFor(deps);
   const clientId = deps.googleClientId ?? GOOGLE_CLIENT_ID;
+  const clientSecret = deps.googleClientSecret ?? googleClientSecret();
+  // Say so before the browser opens: Google would refuse the code afterwards.
+  if (!clientSecret) return { signedIn: false, error: SIGN_IN_UNAVAILABLE };
 
   let google: { accessToken: string; refreshToken?: string };
   let userinfo: { sub: string; email?: string; name?: string };
   try {
     const { code, redirectUri, codeVerifier } = await loopbackFlow(clientId, deps.openUrl);
-    google = await exchangeCode(fetchImpl, code, redirectUri, codeVerifier, clientId);
+    google = await exchangeCode(fetchImpl, code, redirectUri, codeVerifier, clientId, clientSecret);
     userinfo = await fetchUserinfo(fetchImpl, google.accessToken);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

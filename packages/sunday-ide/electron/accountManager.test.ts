@@ -14,6 +14,9 @@ import * as path from 'node:path';
 import {
   configureDaemonWithSession,
   getAccountStatus,
+  googleClientSecret,
+  signIn,
+  SIGN_IN_UNAVAILABLE,
   getQuota,
   signOut,
   machineId,
@@ -309,5 +312,79 @@ describe('machineId', () => {
     expect(a).toMatch(/^[0-9a-f]{64}$/);
     // Different home → different id (homedir is part of the hash input).
     expect(machineId(path.join(homeDir, 'other'))).not.toBe(a);
+  });
+});
+
+// -- signIn --------------------------------------------------------------------
+
+describe('signIn', () => {
+  /** Plays the browser: follows Google's redirect back to the loopback callback. */
+  const browser = (code = 'auth-code-1') =>
+    async (authUrl: string): Promise<void> => {
+      const u = new URL(authUrl);
+      const back = new URL(u.searchParams.get('redirect_uri')!);
+      back.searchParams.set('code', code);
+      back.searchParams.set('state', u.searchParams.get('state')!);
+      setTimeout(() => void fetch(back).catch(() => undefined), 10);
+    };
+
+  function google(tokenStatus = 200, tokenBody: unknown = { access_token: 'g-access', expires_in: 3600 }) {
+    return makeFetch((url) => {
+      if (url === 'https://oauth2.googleapis.com/token') return jsonResponse(tokenStatus, tokenBody);
+      if (url === 'https://www.googleapis.com/oauth2/v3/userinfo') return jsonResponse(200, { sub: 'g-sub', email: 'a@example.com' });
+      if (url.endsWith('/auth/session')) {
+        return jsonResponse(200, { session_token: makeJwt(futureExp()), refresh_token: 'r-1', user: { id: 'u_1', email: 'a@example.com' } });
+      }
+      return jsonResponse(200, { plan: 'basic' });
+    });
+  }
+
+  it('sends the client secret with the code and PKCE verifier, then signs in', async () => {
+    const fetchImpl = google();
+    const status = await signIn({ homeDir, fetchImpl, gatewayUrl: 'https://gw.test', googleClientSecret: 'test-secret', openUrl: browser() });
+    expect(status.signedIn).toBe(true);
+    const token = fetchImpl.calls.find((c) => c.url === 'https://oauth2.googleapis.com/token')!;
+    const form = new URLSearchParams(String(token.body));
+    expect(form.get('client_secret')).toBe('test-secret');
+    expect(form.get('code')).toBe('auth-code-1');
+    expect(form.get('grant_type')).toBe('authorization_code');
+    expect(form.get('code_verifier')).toMatch(/^[A-Za-z0-9_-]{43,128}$/);
+    expect(form.get('redirect_uri')).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
+    expect(fs.existsSync(sessionFilePath(homeDir))).toBe(true);
+  });
+
+  it('without a client secret it says so and never opens the browser', async () => {
+    let opened = false;
+    const status = await signIn({
+      homeDir,
+      fetchImpl: google(),
+      googleClientSecret: '',
+      openUrl: async () => {
+        opened = true;
+      },
+    });
+    expect(status).toEqual({ signedIn: false, error: SIGN_IN_UNAVAILABLE });
+    expect(opened).toBe(false);
+  });
+
+  it("shows Google's reason when the token exchange is refused", async () => {
+    const status = await signIn({
+      homeDir,
+      fetchImpl: google(400, { error: 'invalid_request', error_description: 'client_secret is missing.' }),
+      googleClientSecret: 'test-secret',
+      openUrl: browser(),
+    });
+    expect(status.signedIn).toBe(false);
+    expect(status.error).toBe(
+      'Sign-in failed: Google token exchange request failed (HTTP 400, invalid_request: client_secret is missing.)',
+    );
+  });
+});
+
+describe('googleClientSecret', () => {
+  it('reads SUNDAY_GOOGLE_CLIENT_SECRET, trimmed; blank or unset is none (no secret is built in under tests)', () => {
+    expect(googleClientSecret({ SUNDAY_GOOGLE_CLIENT_SECRET: '  s3cret  ' })).toBe('s3cret');
+    expect(googleClientSecret({ SUNDAY_GOOGLE_CLIENT_SECRET: '   ' })).toBeUndefined();
+    expect(googleClientSecret({})).toBeUndefined();
   });
 });

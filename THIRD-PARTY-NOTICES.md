@@ -27,6 +27,23 @@ toolchain. Each keeps its own license; none of them is modified.
 The full license texts ship inside each package (`LICENSE` in its folder
 under `node_modules`, or under `vendor/js-debug/` for js-debug).
 
+## Local embedding model for memory search
+
+The desktop IDE ships a sentence-embedding model and its runtime in
+`resources/embed-model/`, fetched at build time by
+`packages/sunday-ide/scripts/fetch-embed-model.mjs` (pinned commit and
+SHA-256 for every file). They run on the user's machine only.
+
+| Component | Version | License | Used for |
+|---|---|---|---|
+| `all-MiniLM-L6-v2` (sentence-transformers), int8 ONNX export `Xenova/all-MiniLM-L6-v2` | commit `751bff37` | Apache-2.0 | Embedding Second Brain notes and queries |
+| `onnxruntime-web`, `onnxruntime-common` | 1.31.1 | MIT, Microsoft | Runs the model (WebAssembly) |
+| `@huggingface/tokenizers` | 0.2.0 | Apache-2.0, Hugging Face | Splits text into the model's tokens |
+| `flatbuffers`, `long` | per lockfile | Apache-2.0 | Used inside onnxruntime-web |
+| `protobufjs`, `@protobufjs/*` | per lockfile | BSD-3-Clause | Used inside onnxruntime-web |
+| `platform` | 1.3.6 | MIT | Used inside onnxruntime-web |
+| `guid-typescript` | 1.0.9 | ISC | Used inside onnxruntime-web |
+
 ## Formerly vendored: Visual Studio Code (Code-OSS)
 
 Until December 2026 this repository also contained a full copy of the VS Code

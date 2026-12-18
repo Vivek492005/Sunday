@@ -1,0 +1,133 @@
+{
+  "about": "Hand-written eval set for meaning-based memory search, made by the Sunday developers (not a published benchmark). paraphrase: [query, index of the note it should find], sharing no searchable words with that note. keyword: [query, index] that word search already finds. unrelated: queries no note should answer.",
+  "notes": [
+    "We deploy with Docker Compose on the staging box before every release.",
+    "Use pnpm, never npm or yarn, in this repo.",
+    "The API returns dates as UTC ISO strings; convert to local time only in the UI.",
+    "Run the database migrations with pnpm db:migrate after pulling.",
+    "The team prefers short commit messages in the imperative mood.",
+    "Never log access tokens; the logger redacts fields named token or secret.",
+    "Tests live next to the source file as *.test.ts and run with vitest.",
+    "The login page uses Google OAuth; GitHub sign-in is planned.",
+    "Images are stored in S3 and served through CloudFront.",
+    "Prefer functional React components with hooks over class components.",
+    "The payment service retries failed webhooks three times with exponential backoff.",
+    "Feature flags are read from LaunchDarkly at startup.",
+    "Our CI runs on GitHub Actions for Windows, macOS and Linux.",
+    "The search index is rebuilt every night at 2 AM.",
+    "Use Tailwind utility classes; do not write custom CSS files.",
+    "Error messages shown to users must say what to do next.",
+    "Python scripts target 3.11 and are formatted with black.",
+    "The mobile app talks to the backend over GraphQL.",
+    "Large files go through Git LFS.",
+    "Cache API responses in Redis for five minutes."
+  ],
+  "paraphrase": [
+    [
+      "how do we ship containers to the test server",
+      0
+    ],
+    [
+      "which package manager should I pick",
+      1
+    ],
+    [
+      "timezone handling for timestamps",
+      2
+    ],
+    [
+      "how to update the schema",
+      3
+    ],
+    [
+      "how should change descriptions in version control be worded",
+      4
+    ],
+    [
+      "keep credentials out of output",
+      5
+    ],
+    [
+      "where are specs kept",
+      6
+    ],
+    [
+      "authentication provider",
+      7
+    ],
+    [
+      "where are pictures hosted",
+      8
+    ],
+    [
+      "how to write UI widgets in our frontend framework",
+      9
+    ],
+    [
+      "what if a billing callback does not arrive",
+      10
+    ],
+    [
+      "toggles to switch functionality on and off",
+      11
+    ],
+    [
+      "continuous integration operating systems",
+      12
+    ],
+    [
+      "when is the lookup data regenerated",
+      13
+    ],
+    [
+      "styling approach",
+      14
+    ],
+    [
+      "how should we phrase failure text for people",
+      15
+    ],
+    [
+      "API protocol used by the phone client",
+      17
+    ],
+    [
+      "how to store big binaries in the repository",
+      18
+    ],
+    [
+      "how long is backend data kept in the in-memory store",
+      19
+    ]
+  ],
+  "keyword": [
+    [
+      "pnpm",
+      1
+    ],
+    [
+      "Redis",
+      19
+    ],
+    [
+      "LaunchDarkly",
+      11
+    ],
+    [
+      "GraphQL",
+      17
+    ],
+    [
+      "vitest",
+      6
+    ]
+  ],
+  "unrelated": [
+    "recipe for paneer tikka",
+    "best cricket team in the IPL",
+    "how tall is Mount Everest",
+    "my favourite song",
+    "weather tomorrow in Dehradun",
+    "who won the football match yesterday"
+  ]
+}

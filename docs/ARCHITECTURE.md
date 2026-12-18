@@ -123,7 +123,15 @@ depend only on `@sunday/protocol`).
   (`~/.sunday/memory/memories.jsonl`), scoped to the session's project plus
   global notes. The prompt's `### Second Brain` block lists only the newest
   few, shortened, and points to this tool. Ranking is BM25 over stemmed words
-  plus tag boosts (`MemoryStore.search` in `@sunday/skills`).
+  plus tag boosts (`MemoryStore.search` in `@sunday/skills`), fused with
+  meaning search when the IDE's local model is present (`searchMemories`,
+  reciprocal rank fusion). The model (all-MiniLM-L6-v2, int8 ONNX) runs on
+  onnxruntime-web's WebAssembly build in the daemon and in the IDE's main
+  process (`LocalEmbeddingBackend` in `@sunday/context`), found through
+  `SUNDAY_EMBED_MODEL_DIR`, which electron/main.ts sets. Note vectors are
+  cached per model in `~/.sunday/memory/vectors-<model>.json`. A note found
+  by meaning alone must reach cosine 0.25 and be within 0.15 of the best one.
+  Any model error falls back to word search.
 
 ## Editor intelligence (Part B)
 

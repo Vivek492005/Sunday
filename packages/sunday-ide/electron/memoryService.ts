@@ -12,9 +12,19 @@
  * errors — the IPC boundary turns a throw into a rejected promise, which
  * the renderer catches and displays. Nothing here can crash the IDE.
  */
-import { MemoryStore, type LongTermMemory } from '@sunday/skills';
+import { localEmbedderFromEnv } from '@sunday/context/dist/local-embeddings.js';
+import {
+  MemoryStore,
+  searchMemories as rankMemories,
+  type LongTermMemory,
+  type MatchedBy,
+  type TextEmbedder,
+} from '@sunday/skills';
 
-export type { LongTermMemory };
+export type { LongTermMemory, MatchedBy };
+
+/** A search result: the note, and whether it matched by words, meaning or both. */
+export type MemorySearchHit = LongTermMemory & { matchedBy: MatchedBy };
 
 /** Hard cap on a single memory's text — the store is a second brain, not a dump. */
 export const MAX_MEMORY_TEXT_CHARS = 4000;
@@ -30,7 +40,7 @@ export interface SaveMemoryInput {
 
 export interface MemoryService {
   listMemories(limit?: number): Promise<LongTermMemory[]>;
-  searchMemories(query: string, limit?: number): Promise<LongTermMemory[]>;
+  searchMemories(query: string, limit?: number): Promise<MemorySearchHit[]>;
   saveMemory(input: SaveMemoryInput): Promise<LongTermMemory>;
   deleteMemory(id: string): Promise<boolean>;
 }
@@ -55,18 +65,36 @@ function cleanTags(tags: string[] | undefined): string[] {
 /**
  * Build the service over a given store. Production uses the module
  * singleton below (default home dir); tests inject a MemoryStore pointed
- * at a temp homeDir.
+ * at a temp homeDir. `embedder` is asked on every search, so a model that
+ * appears or goes away later is picked up; undefined means word search.
  */
-export function createMemoryService(store: MemoryStore): MemoryService {
+export function createMemoryService(
+  store: MemoryStore,
+  embedder: () => TextEmbedder | undefined = () => undefined,
+): MemoryService {
+  let warned = false;
   return {
     async listMemories(limit = 100): Promise<LongTermMemory[]> {
       return store.list({ limit: clampLimit(limit, 100) });
     },
 
-    async searchMemories(query: string, limit = 50): Promise<LongTermMemory[]> {
-      return store.search(typeof query === 'string' ? query : '', {
-        limit: clampLimit(limit, 50),
-      });
+    async searchMemories(query: string, limit = 50): Promise<MemorySearchHit[]> {
+      const hits = await rankMemories(
+        store,
+        typeof query === 'string' ? query : '',
+        {
+          limit: clampLimit(limit, 50),
+          // Meaning search is a bonus: on any failure the panel still gets
+          // word results, and the reason is logged once.
+          onError: (e) => {
+            if (warned) return;
+            warned = true;
+            console.warn(`[memory] meaning-based search failed, using word search: ${(e as Error)?.message ?? e}`);
+          },
+        },
+        embedder(),
+      );
+      return hits.map((h) => ({ ...h.memory, matchedBy: h.matchedBy }));
     },
 
     async saveMemory(input: SaveMemoryInput): Promise<LongTermMemory> {
@@ -95,7 +123,7 @@ export function createMemoryService(store: MemoryStore): MemoryService {
 }
 
 /** Production singleton — one MemoryStore for the whole main process. */
-const singleton = createMemoryService(new MemoryStore());
+const singleton = createMemoryService(new MemoryStore(), () => localEmbedderFromEnv());
 
 export const listMemories: MemoryService['listMemories'] = singleton.listMemories;
 export const searchMemories: MemoryService['searchMemories'] = singleton.searchMemories;

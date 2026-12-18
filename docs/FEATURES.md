@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 14 · Tested 36 · Experimental 4 · Partial 1
+**Counts:** Beta 14 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -334,12 +334,14 @@ Infers indentation, quotes and naming once per project and adds them to the prom
 
 ### Second Brain memory
 
-Decisions, preferences and bug-fix notes in your own chat messages are saved to ~/.sunday/memory/ (secrets refused) and the newest 8 for the project, plus global ones, are added to later sessions' prompts. The agent's read-only recall_memory tool searches every saved note for the project and global ones and returns them in full. Search ranks stemmed words by BM25 (rare words and short notes count for more). Panels list, search, save and remove entries. SUNDAY_AUTO_MEMORY=0 turns auto-saving off.
+Decisions, preferences and bug-fix notes in your own chat messages are saved to ~/.sunday/memory/ (secrets refused) and the newest 8 for the project, plus global ones, are added to later sessions' prompts. The agent's read-only recall_memory tool searches every saved note for the project and global ones and returns them in full. Search ranks stemmed words by BM25 (rare words and short notes count for more); in the desktop IDE a local embedding model (all-MiniLM-L6-v2, int8 ONNX, on onnxruntime-web) adds meaning search, fused by reciprocal rank, with a note found by meaning alone labelled. On the hand-written 19-question set in packages/skills/src/memory-meaning.eval.json, word search found 0 reworded questions' notes in its top 3 and word + meaning 17. Panels list, search, save and remove entries. SUNDAY_AUTO_MEMORY=0 turns auto-saving off.
 
 - **Package:** `packages/skills`, `packages/ext-agent`, `packages/sunday-ide`, `packages/sundayd`
-- **Tests:** [second-brain.test.ts](../packages/skills/src/second-brain.test.ts), [memoryPanel.test.ts](../packages/ext-agent/src/memoryPanel.test.ts), [memoryService.test.ts](../packages/sunday-ide/electron/memoryService.test.ts), [auto-memory.test.ts](../packages/sundayd/src/auto-memory.test.ts), [agent-tools.test.ts](../packages/sundayd/src/agent-tools.test.ts), [memory-recall.test.ts](../packages/sundayd/src/memory-recall.test.ts)
+- **Tests:** [second-brain.test.ts](../packages/skills/src/second-brain.test.ts), [memoryPanel.test.ts](../packages/ext-agent/src/memoryPanel.test.ts), [memoryService.test.ts](../packages/sunday-ide/electron/memoryService.test.ts), [auto-memory.test.ts](../packages/sundayd/src/auto-memory.test.ts), [agent-tools.test.ts](../packages/sundayd/src/agent-tools.test.ts), [memory-recall.test.ts](../packages/sundayd/src/memory-recall.test.ts), [memory-meaning.test.ts](../packages/skills/src/memory-meaning.test.ts), [local-embeddings.test.ts](../packages/context/src/local-embeddings.test.ts), [agent-tools.meaning.test.ts](../packages/sundayd/src/agent-tools.meaning.test.ts), [memoryMeaning.live.test.ts](../packages/sunday-ide/electron/memoryMeaning.live.test.ts), [fetch-embed-model.test.ts](../packages/sunday-ide/scripts/fetch-embed-model.test.ts)
 - **Gaps:**
-  - Matching is by words, not meaning: there are no embeddings, so a note that uses different words ("database" for "Postgres") is not found.
+  - Meaning search runs in the desktop IDE only: the VS Code extension and the CLI ship no model and still match words.
+  - The model mostly understands English; notes in Hindi or other languages are found by words only.
+  - The eval set is small and hand-written by the developers (19 reworded, 5 keyword, 6 unrelated questions), not a published benchmark; 2 of the 19 reworded questions are still missed.
   - Saving uses wording patterns over your own messages, so a decision phrased in an unusual way is not saved.
   - Not run end to end with a live model (no API key on the test machine); each side is tested with a stubbed model.
 
@@ -552,4 +554,15 @@ IntelliJ Platform plugin in Kotlin. CI builds it against IntelliJ IDEA 2024.3 an
 - **Tests:** [DaemonPathsTest.kt](../packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/DaemonPathsTest.kt), [JsonRpcTest.kt](../packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/JsonRpcTest.kt)
 - **Gaps:**
   - Only a chat tool window and three actions (open chat, send selection, explain) exist so far; version 0.1.0.
+
+### Sunday account (Google sign-in)
+
+The desktop IDE signs in with Google through the loopback OAuth flow with PKCE, sends the Desktop client's secret that Google requires, trades the Google token for a Sunday session at the gateway, keeps it in ~/.sunday-ide/session.json (0600), refreshes it, shows plan and quota, and signs out (removing the token from the running agent).
+
+- **Package:** `packages/sunday-ide`, `packages/hosted-gateway`
+- **Tests:** [accountManager.test.ts](../packages/sunday-ide/electron/accountManager.test.ts), [security-fixes.test.ts](../packages/hosted-gateway/src/security-fixes.test.ts)
+- **Gaps:**
+  - Up to 2.7.1 every sign-in failed: Google refused the code exchange because no client secret was sent. The fix is tested against a stand-in for Google; a real sign-in has not been completed yet, because the release secret must first be added by the owner.
+  - Builds made without SUNDAY_GOOGLE_CLIENT_SECRET (forks, local builds) cannot sign in; they say so before opening the browser.
+  - Google only: no GitHub or Microsoft sign-in in the desktop IDE.
 
