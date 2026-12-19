@@ -819,3 +819,9 @@ pre:hover .copy-btn, .copy-btn:focus { opacity: 1; }
 #download { background: radial-gradient(60% 55% at 50% 100%, rgba(234, 88, 12, .12), transparent 70%); }
 /* the sea fades into the page instead of ending on a hard edge */
 .hero-stage::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24vh; z-index: 1; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(11, 12, 24, .75) 60%, #0b0c18); }
+
+/* launch film (home, section 02): the MP4 lives in the media-assets release and
+   deploy-landing.yml copies it into media/ when the site is built */
+.film { margin: 0 auto; max-width: 1180px; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: #000;
+  box-shadow: 0 60px 140px -70px rgba(245, 158, 11, .45); }
+.film video { display: block; width: 100%; height: 100%; object-fit: cover; background: #000; }

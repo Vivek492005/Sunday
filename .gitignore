@@ -12,3 +12,6 @@ dist-installer/
 
 # Raw eval runs (publish summaries under packages/eval/published/)
 packages/eval/eval-results/
+
+# Launch film for the website: copied from the media-assets release at deploy time
+landing/media/
