@@ -183,7 +183,8 @@ describe('run_terminal', () => {
     const res = await r.call('run_terminal', { command: cmd }, ctx);
     expect(res.isError).toBe(true);
     expect(res.metadata).toMatchObject({ exitCode: 3 });
-  });
+    // Starting PowerShell alone can take several seconds on a busy Windows machine.
+  }, 20000);
   it('kills commands that exceed timeoutMs', async () => {
     const r = createDefaultRegistry();
     const cmd = process.platform === 'win32' ? 'Start-Sleep -Seconds 30' : 'sleep 30';

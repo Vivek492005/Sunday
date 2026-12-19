@@ -3,7 +3,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatEventNotification } from '@sunday/protocol';
 
-const captured: { participant?: Function; lm?: any } = {};
+// The chat participant's request handler, as the extension registers it.
+type ChatHandler = (...args: any[]) => unknown;
+const captured: { participant?: ChatHandler; lm?: any } = {};
 
 vi.mock('vscode', () => {
   class LanguageModelTextPart {
@@ -21,7 +23,7 @@ vi.mock('vscode', () => {
   return {
     Uri: { joinPath: () => ({ fsPath: '/icon.svg' }) },
     chat: {
-      createChatParticipant: (_id: string, handler: Function) => {
+      createChatParticipant: (_id: string, handler: ChatHandler) => {
         captured.participant = handler;
         return { dispose() {} };
       },
