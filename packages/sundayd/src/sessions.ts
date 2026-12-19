@@ -24,6 +24,8 @@ export interface SessionCreateParams {
   title?: string;
   cwd?: string;
   model?: string;
+  /** 'chat': a Sunday Chat window conversation, locked to no tools. */
+  kind?: 'chat';
 }
 
 export function defaultSessionsDir(): string {
@@ -220,6 +222,7 @@ export class SessionStore {
       updatedAt: now,
       cwd: params.cwd,
       model: params.model,
+      ...(params.kind ? { kind: params.kind } : {}),
       messages: [],
     };
     this.sessions.set(s.id, s);
@@ -272,6 +275,7 @@ export class SessionStore {
           updatedAt: now,
           cwd: replayed.created?.cwd,
           model: replayed.created?.model,
+          ...(replayed.created?.kind ? { kind: replayed.created.kind } : {}),
           messages: replayed.messages as ProviderMessage[],
         };
         this.sessions.set(id, s);

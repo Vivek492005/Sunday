@@ -49,7 +49,7 @@ import {
 } from './trust.js';
 import { workspaceSecrets } from './workspace-secrets.js';
 import { AgentLoop, DEFAULT_MODEL, loopGuardPolicyFromEnv, newTurnId } from './loop.js';
-import { AGENT_MODE_ENV, parseAgentMode, type AgentMode } from '@sunday/tools';
+import { AGENT_MODE_ENV, CHAT_MODE, modeSystemPromptSuffix, parseAgentMode, type AgentMode } from '@sunday/tools';
 import { BrowserdManager } from './browserd.js';
 import { registerBrowserTools } from './browser-tools.js';
 import { CloudTaskRunner } from './task-runner.js';
@@ -568,6 +568,15 @@ export class SundayDaemon {
    */
   private async injectSystemPrompt(s: StoredSession): Promise<void> {
     try {
+      // Sunday Chat: a plain conversation. No project rules, memory or skills,
+      // and the chat working agreement (no tools).
+      if (s.kind === 'chat') {
+        s.messages.push({
+          role: 'system',
+          content: `${buildSystemPrompt({ skills: [], rules: [], memory: {} })}\n\n${modeSystemPromptSuffix(CHAT_MODE)}`,
+        });
+        return;
+      }
       // Bare eval profile: the injection guard only, none of Sunday's context.
       if (this.evalProfile === 'bare') {
         s.messages.push({ role: 'system', content: buildSystemPrompt({ skills: [], rules: [], memory: {} }) });
@@ -771,6 +780,7 @@ export class SundayDaemon {
           title: s.title,
           ...(s.cwd ? { cwd: s.cwd } : {}),
           ...(s.model ? { model: s.model } : {}),
+          ...(s.kind ? { kind: s.kind } : {}),
         });
         // Part A: skills/rules/memory system prompt (no-op when empty).
         await this.injectSystemPrompt(s);
@@ -1047,7 +1057,10 @@ export class SundayDaemon {
       typeof p.message === 'string'
         ? p.message
         : p.message.map((c) => (c.type === 'text' ? c.text : '')).join(' ');
-    void learnFromMessage(this.ruleStore, messageText, {
+    // A Sunday Chat session is locked to chat mode (no tools), whatever the
+    // request asks for, and does not feed the coding agent's rules or memory.
+    const isChat = session.kind === 'chat';
+    if (!isChat) void learnFromMessage(this.ruleStore, messageText, {
       previousAgentAction: lastAssistantText(session),
       project: session.cwd ?? '',
     })
@@ -1056,7 +1069,7 @@ export class SundayDaemon {
       })
       .catch(() => undefined);
     // Second Brain: decisions and preferences in the user's own message.
-    void rememberFromMessage(this.memoryStore, messageText, { workspaceRoot: session.cwd })
+    if (!isChat) void rememberFromMessage(this.memoryStore, messageText, { workspaceRoot: session.cwd })
       .then((saved) => {
         for (const m of saved) console.error(`[sundayd] remembered: ${m.text}`);
       })
@@ -1068,7 +1081,7 @@ export class SundayDaemon {
       .runTurn(turnId, session, p.message, {
         model: p.model,
         signal: ctrl.signal,
-        agentMode: p.mode,
+        agentMode: isChat ? CHAT_MODE : p.mode,
         // A local model is a promise that nothing leaves the machine: no cloud fallback.
         privacy: p.privacy ?? (p.model?.startsWith('ollama:') ? 'local-only' : undefined),
       })

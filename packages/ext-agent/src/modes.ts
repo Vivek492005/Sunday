@@ -50,6 +50,7 @@ const MODE_DESCRIPTIONS: Record<AgentMode, string> = {
   architect: 'Planning only — read-only tools, no writes or execution',
   implementer: 'Full tool access — make changes directly',
   reviewer: 'Read + diff only — writes are disabled',
+  chat: 'Conversation only — no tools (the Sunday Chat window)',
 };
 
 export interface AgentModesDeps {

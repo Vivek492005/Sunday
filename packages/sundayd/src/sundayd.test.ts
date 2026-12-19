@@ -789,6 +789,10 @@ describe('automatic checkpoints through the daemon', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Sunday Chat sessions
+// ---------------------------------------------------------------------------
+
 describe('Local-only turns (privacy)', () => {
   /** Counts the model calls that reach this (cloud) provider. */
   class CountingProvider extends MockProvider {
@@ -823,6 +827,78 @@ describe('Local-only turns (privacy)', () => {
     const sid = await createSession(h, { cwd: h.dir });
     await send(h, sid, {});
     expect(provider.calls).toBeGreaterThan(0);
+    h.close();
+  });
+});
+
+describe('Sunday Chat sessions', () => {
+  /** Records the tools offered on each model call. */
+  class RecordingProvider extends MockProvider {
+    offered: string[][] = [];
+    override async *chat(req: ChatRequest): AsyncIterable<ChatChunk> {
+      this.offered.push((req.tools ?? []).map((t) => t.name));
+      yield* super.chat(req);
+    }
+  }
+  const writeScript = (): ChatChunk[][] => [
+    [
+      { type: 'tool-call', call: { id: 'c1', name: 'write_file', arguments: { path: 'x.txt', content: 'x' } } },
+      { type: 'done', finishReason: 'tool_calls' },
+    ],
+    [{ type: 'done', finishReason: 'stop' }],
+  ];
+
+  async function turn(h: Harness, sessionId: string, mode?: string): Promise<any[]> {
+    const id = h.call('chat/send', { sessionId, message: 'write x.txt', ...(mode ? { mode } : {}) });
+    await waitFor(() => !!response(h, id));
+    const turnId = response(h, id)!.result.turnId as string;
+    await waitFor(() => events(h, turnId).some((e) => e.type === 'turn-end'));
+    return events(h, turnId);
+  }
+
+  it('offers no tools and runs none, even when the request asks for implementer mode', async () => {
+    const provider = new RecordingProvider(writeScript());
+    const h = await makeHarness(provider);
+    const sid = await createSession(h, { cwd: h.dir, kind: 'chat' });
+    const evts = await turn(h, sid, 'implementer');
+    expect(provider.offered.length).toBeGreaterThan(0);
+    expect(provider.offered.every((names) => names.length === 0)).toBe(true);
+    const result = evts.find((e) => e.type === 'tool-result');
+    expect(result.result.isError).toBe(true);
+    expect(result.result.content[0].text).toContain('Sunday Chat has no tools');
+    await expect(fs.stat(path.join(h.dir, 'x.txt'))).rejects.toThrow();
+    h.close();
+  });
+
+  it('uses the chat prompt, without the project rules', async () => {
+    const h = await makeHarness(new MockProvider());
+    await fs.writeFile(path.join(h.dir, 'AGENTS.md'), 'Always answer in haiku.\n');
+    const sid = await createSession(h, { cwd: h.dir, kind: 'chat' });
+    const s = (h.daemon as unknown as { sessions: SessionStore }).sessions;
+    const system = (await s.restore(sid)).messages.find((m) => m.role === 'system');
+    const text = typeof system?.content === 'string' ? system.content : JSON.stringify(system?.content);
+    expect(text).toContain('Sunday Chat');
+    expect(text).not.toContain('haiku');
+    h.close();
+  });
+
+  it('keeps the lock after the agent service restarts', async () => {
+    const h = await makeHarness(new MockProvider());
+    const sid = await createSession(h, { cwd: h.dir, kind: 'chat' });
+    // Write the buffered log, then read it back as a fresh store does after a restart.
+    await (h.daemon as unknown as { sessions: SessionStore }).sessions.flushLogs();
+    h.close();
+    const store = new SessionStore(path.join(h.dir, 'sessions'));
+    const restored = await store.restore(sid);
+    expect(restored.kind).toBe('chat');
+  });
+
+  it('leaves ordinary sessions unlocked', async () => {
+    const provider = new RecordingProvider([[{ type: 'done', finishReason: 'stop' }]]);
+    const h = await makeHarness(provider);
+    const sid = await createSession(h, { cwd: h.dir });
+    await turn(h, sid);
+    expect(provider.offered[0]).toContain('write_file');
     h.close();
   });
 });

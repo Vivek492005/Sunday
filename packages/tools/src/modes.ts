@@ -20,10 +20,17 @@ import { READ_ONLY_TOOLS, WRITE_TOOLS } from './scopes.js';
 // Re-exported so consumers get the canonical tool scopes from one place.
 export { READ_ONLY_TOOLS, WRITE_TOOLS };
 
-/** The four agent modes. */
-export type AgentMode = 'auto' | 'architect' | 'implementer' | 'reviewer';
+/**
+ * The four agent modes, plus `chat`: the Sunday Chat window's conversation
+ * mode, with no tools at all. A chat session is locked to it by the daemon,
+ * so it is not one of the picker's modes.
+ */
+export type AgentMode = 'auto' | 'architect' | 'implementer' | 'reviewer' | 'chat';
 
-/** All modes, in UI order. */
+/** Conversation only: no tools, no files, no commands. */
+export const CHAT_MODE: AgentMode = 'chat';
+
+/** The picker's modes, in UI order (chat is not one of them). */
 export const AGENT_MODES: readonly AgentMode[] = ['auto', 'architect', 'implementer', 'reviewer'];
 
 /** Default mode when nothing is configured. */
@@ -60,6 +67,8 @@ export function modeToolAllowlist(mode: AgentMode): ReadonlySet<string> | null {
       return new Set([...READ_ONLY_TOOLS, ...ARCHITECT_PLANNING_TOOLS]);
     case 'reviewer':
       return new Set([...READ_ONLY_TOOLS, ...REVIEWER_EXTRA_TOOLS]);
+    case 'chat':
+      return new Set();
   }
 }
 
@@ -86,6 +95,9 @@ export function modeDenialMessage(mode: AgentMode, toolName: string): string {
   if (mode === 'architect') {
     return `Architect mode: tool '${toolName}' is not available. ` +
       `Architects plan with read-only tools; switch to Implementer mode to write or execute.`;
+  }
+  if (mode === 'chat') {
+    return `Sunday Chat has no tools ('${toolName}' was not run). Answer in text; work on files happens in the IDE's agent panel.`;
   }
   return `tool '${toolName}' is not available in ${mode} mode`;
 }
@@ -117,6 +129,15 @@ export function modeSystemPromptSuffix(mode: AgentMode): string {
         'are disabled — never attempt write_file, edit_file, or run_terminal. ',
         'Summarize issues and propose concrete fixes in text.',
       ].join('\n');
+    case 'chat':
+      return [
+        '## Sunday Chat',
+        '',
+        'You are Sunday, a helpful assistant in a chat window. This conversation has ',
+        'no tools: you cannot read or change files or run commands. Answer directly ',
+        'and clearly. If the user wants work done in their project, tell them the ',
+        'agent panel in the Sunday IDE can do it.',
+      ].join('\n');
     case 'auto':
       return '';
   }
@@ -129,5 +150,6 @@ export function agentModeLabel(mode: AgentMode): string {
     case 'architect': return 'Architect';
     case 'implementer': return 'Implementer';
     case 'reviewer': return 'Reviewer';
+    case 'chat': return 'Chat';
   }
 }

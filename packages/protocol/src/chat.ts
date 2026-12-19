@@ -86,7 +86,7 @@ export const CHAT_METHODS = {
       model: z.string().optional(),
       effort: z.enum(['low', 'medium', 'high']).optional(), // orchestration depth (Phase 5)
       // Agent mode for this turn (IDE mode picker); omitted = the daemon's own.
-      mode: z.enum(['auto', 'architect', 'implementer', 'reviewer']).optional(),
+      mode: z.enum(['auto', 'architect', 'implementer', 'reviewer', 'chat']).optional(),
       // 'local-only': the turn may use local (Ollama) models only, never the cloud.
       privacy: z.enum(['local-only', 'any']).optional(),
     }),

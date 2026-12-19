@@ -148,7 +148,7 @@ export interface ReplayResult {
   checkpoints: Array<{ entryId: string; checkpointId: string; label: string }>;
   /** The newest entry id per type — handy for "latest checkpoint" lookups. */
   latestByType: Partial<Record<SessionLogEntryType, string>>;
-  created?: { title?: string; cwd?: string; model?: string };
+  created?: { title?: string; cwd?: string; model?: string; kind?: 'chat' };
 }
 
 /**
@@ -169,6 +169,7 @@ export function replayLog(entries: SessionLogEntry[]): ReplayResult {
           title: typeof e.payload.title === 'string' ? e.payload.title : undefined,
           cwd: typeof e.payload.cwd === 'string' ? e.payload.cwd : undefined,
           model: typeof e.payload.model === 'string' ? e.payload.model : undefined,
+          kind: e.payload.kind === 'chat' ? 'chat' : undefined,
         };
         break;
       case 'message': {

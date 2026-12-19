@@ -113,3 +113,25 @@ describe('modeSystemPromptSuffix / agentModeLabel', () => {
     expect(agentModeLabel('reviewer')).toBe('Reviewer');
   });
 });
+
+describe('chat mode (Sunday Chat window)', () => {
+  it('offers no tools at all and denies any call', () => {
+    expect([...(modeToolAllowlist('chat') ?? new Set(['all']))]).toEqual([]);
+    for (const name of ['read_file', 'write_file', 'run_terminal', 'recall_memory']) {
+      expect(canUseTool('chat', name)).toBe(false);
+    }
+    expect(modeDenialMessage('chat', 'write_file')).toContain('Sunday Chat has no tools');
+  });
+
+  it('is not a picker mode, and the env var cannot select it', () => {
+    expect(AGENT_MODES).not.toContain('chat');
+    expect(parseAgentMode('chat')).toBe('auto');
+    expect(agentModeLabel('chat')).toBe('Chat');
+  });
+
+  it('tells the model it has no tools', () => {
+    const s = modeSystemPromptSuffix('chat');
+    expect(s).toContain('## Sunday Chat');
+    expect(s).toContain('no tools');
+  });
+});

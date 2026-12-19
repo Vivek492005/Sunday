@@ -10,6 +10,9 @@ export const sessionSchema = z.object({
   updatedAt: z.string(), // ISO-8601
   cwd: z.string().optional(),
   model: z.string().optional(), // model id override for this session
+  // 'chat': a Sunday Chat window conversation. The daemon locks it to the
+  // tool-free chat mode, whatever mode a turn asks for.
+  kind: z.enum(['chat']).optional(),
 });
 export type Session = z.infer<typeof sessionSchema>;
 
@@ -19,6 +22,7 @@ export const SESSION_METHODS = {
       title: z.string().optional(),
       cwd: z.string().optional(),
       model: z.string().optional(),
+      kind: z.enum(['chat']).optional(),
     }),
     result: z.object({ session: sessionSchema }),
   },
