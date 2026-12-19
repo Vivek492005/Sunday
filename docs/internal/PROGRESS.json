@@ -176,9 +176,21 @@
     },
     {
       "name": "Memory search by meaning; Google sign-in fix",
-      "percent": 90,
-      "status": "in_progress",
-      "detail": "BUILT 2026-12-18: memory search ranks words (BM25) and meaning (all-MiniLM-L6-v2 int8, onnxruntime-web WASM, on this computer) together; the agent's recall_memory and the Memory panel use it and fall back to word search on any error. On the hand-written eval set (19 paraphrases, 5 keyword, 6 unrelated): paraphrase hit@3 0/19 words-only vs 17/19 hybrid, keyword 5/5 at rank 1, no meaning-only hits for unrelated questions. Model and runtime fetched pinned and SHA-256 checked; installer +18 MiB (155.7 to 173.6). Google sign-in sent no client secret, which Google requires for desktop clients (HTTP 400 client_secret is missing): the secret now comes from the build (repo secret SUNDAY_GOOGLE_CLIENT_SECRET, required by the release workflow). Tests: context 5, skills 12, sundayd 3 new, IDE accountManager 4 new, memoryService 2 new, fetch-embed-model 5, live 6; 8 mutations caught. Real-app check 105/105 dev and packaged. Left: CI; sign-in tested only against a stand-in until the secret is added and a release is built."
+      "percent": 100,
+      "status": "done",
+      "detail": "DONE 2026-12-18 (4864d677): memory search ranks words (BM25) and meaning (all-MiniLM-L6-v2 int8, onnxruntime-web WASM, on this computer) together; the agent's recall_memory and the Memory panel use it and fall back to word search on any error. On the hand-written eval set (19 paraphrases, 5 keyword, 6 unrelated): paraphrase hit@3 0/19 words-only vs 17/19 hybrid, keyword 5/5 at rank 1, no meaning-only hits for unrelated questions. Model and runtime fetched pinned and SHA-256 checked; installer +18 MiB (155.7 to 173.6). Google sign-in sent no client secret, which Google requires for desktop clients (HTTP 400 client_secret is missing): the secret now comes from the build (repo secret SUNDAY_GOOGLE_CLIENT_SECRET, required by the release workflow). Tests: context 5, skills 12, sundayd 3 new, IDE accountManager 4 new, memoryService 2 new, fetch-embed-model 5, live 6; 8 mutations caught. Real-app check 105/105 dev and packaged. Left: CI; sign-in tested only against a stand-in until the secret is added and a release is built. The release secret SUNDAY_GOOGLE_CLIENT_SECRET was added on 2026-12-19; the first real sign-in is the first one made with 2.8.0."
+    },
+    {
+      "name": "Checklist cross-verification: Sunday Chat, Run/Go Live/Run Dev Server, VS Code settings, fixes",
+      "percent": 100,
+      "status": "done",
+      "detail": "DONE 2026-12-19 (35f69c98, e81ae27b, 4c86ce0d, c62ec6ff): every hands-on checklist item that can be scripted was run in the real app; 140 pass in the packaged app; what it found is fixed with mutation proofs (Ctrl+` keeps the last panel tab, preview outlives the IDE window, active tab clipped, Run button flash, stale dev-server preview). New: Sunday Chat window (daemon chat sessions, no tools), Local-only never reaches a cloud model (daemon test), Run button with Go Live and Run Dev Server, 40 VS Code settings. feature-check 115/115 dev and packaged; IDE tests 870/870; CI green on 3 OS."
+    },
+    {
+      "name": "Sunday IDE 2.8.0 — Sunday Chat, Run Dev Server, VS Code settings, Google sign-in",
+      "percent": 100,
+      "status": "done",
+      "detail": "Release of the work above plus memory by meaning, recall_memory, quests/XP/badges and the Google sign-in fix (client secret from the SUNDAY_GOOGLE_CLIENT_SECRET repository secret). Notes: docs/releases/2.8.0.md."
     }
   ],
   "project": "Sunday IDE",
@@ -187,7 +199,7 @@
     "green": 1,
     "total": 11
   },
-  "updated": "2026-12-18",
+  "updated": "2026-12-19",
   "open_items": [
     {
       "id": "M8-recording",

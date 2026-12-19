@@ -2,13 +2,15 @@
 
 All notable changes to Sunday. Versions follow semver.
 
-Full release notes: [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
+Full release notes: [2.8.0](docs/releases/2.8.0.md) · [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
 [1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
 [1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
-## Unreleased
+## 2.8.0 — 2026-12-19
+
+Sunday Chat, a Run button with Go Live and Run Dev Server, VS Code's everyday settings, memory search by meaning, daily quests, and Google sign-in that works. [Release notes](docs/releases/2.8.0.md).
 
 ### Fixed
 - **Google sign-in in the desktop IDE.** Every sign-in failed with "Google token exchange request failed (HTTP 400)": Google requires the client secret of a "Desktop app" OAuth client in the code exchange, even with PKCE, and the IDE never sent it. Release builds now include the secret (from the `SUNDAY_GOOGLE_CLIENT_SECRET` repository secret; Google does not treat a desktop app's secret as confidential), and the release workflow stops if it is missing. A build without it says sign-in isn't set up before opening the browser, and a refused sign-in now shows Google's reason instead of only the status code.
