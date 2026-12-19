@@ -281,8 +281,17 @@ describe('launchTask (live)', () => {
     const r1 = await firstRound;
     expect(r1.type === 'background' && r1.problems.map((p) => p.code)).toEqual(['2322']);
     const cleared = waitForEvent(run, (e) => e.type === 'background' && e.state === 'idle', 60_000);
-    writeFileSync(path.join(dir, 'src', 'a.ts'), 'const n: number = 1;\n');
-    const r2 = await cleared;
+    // macOS's file events can miss a change made right after tsc starts
+    // watching (CI saw no second round in 60 s), while a person's edit comes
+    // later: wait a moment, and write the fix again if tsc has not reacted.
+    await new Promise((r) => setTimeout(r, 1000));
+    let tries = 0;
+    const writeFix = () => writeFileSync(path.join(dir, 'src', 'a.ts'), `const n: number = 1;${' '.repeat(tries++)}\n`);
+    writeFix();
+    const again = setInterval(() => {
+      if (tries < 4) writeFix();
+    }, 12_000);
+    const r2 = await cleared.finally(() => clearInterval(again));
     expect(r2.type === 'background' && r2.problems).toEqual([]);
     const ended = runToExit(run, 20_000);
     run.stop();
