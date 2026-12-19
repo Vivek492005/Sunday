@@ -226,12 +226,17 @@ export function buildTheme(def: ThemeDef): BuiltTheme {
     '--sunday-accent': p.accent,
     '--sunday-accent-fg': p.accentFg,
     '--sunday-accent-soft': withAlpha(p.accent, 0.14),
+    // Small accent-coloured text (file badges) must stay readable on selected rows too.
+    '--sunday-accent-text': readableOn(p.accent, [p.sidebar, p.hover, p.active], def.kind),
     '--sunday-danger': p.danger,
     '--sunday-ok': p.ok,
     '--sunday-statusbar': p.accent,
     '--sunday-statusbar-fg': p.accentFg,
     '--sunday-scrollbar': p.borderStrong,
     '--sunday-scrollbar-hover': p.active,
+    // Menus and popovers sit on the raised surface; a light theme needs a soft shadow.
+    '--sunday-popover': p.tabActive,
+    '--sunday-shadow': def.kind === 'light' ? 'rgba(60, 45, 20, 0.18)' : 'rgba(0, 0, 0, 0.55)',
   };
 
   const monaco: MonacoThemeData = {
@@ -315,6 +320,21 @@ export function luminance(hex: string): number {
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   };
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/**
+ * The colour, darkened (light theme) or lightened (dark theme) just enough
+ * to reach 4.5:1 on every given background. Unchanged when it already does.
+ */
+export function readableOn(hex: string, backgrounds: readonly string[], kind: 'light' | 'dark', min = 4.5): string {
+  const { r, g, b } = parseHex(hex);
+  const target = kind === 'light' ? 0 : 255;
+  for (let t = 0; t <= 1.0001; t += 0.02) {
+    const mix = (c: number) => Math.round(c + (target - c) * t);
+    const out = '#' + [mix(r), mix(g), mix(b)].map((c) => c.toString(16).padStart(2, '0')).join('');
+    if (backgrounds.every((bg) => contrastRatio(out, bg) >= min)) return out;
+  }
+  return kind === 'light' ? '#000000' : '#ffffff';
 }
 
 /** WCAG contrast ratio between two colours (1..21). */

@@ -76,7 +76,7 @@ export const updateService = {
    * Check the gateway (with GitHub Releases fallback in the main process).
    * Never rejects for a failed check — the main process resolves with
    * `{ available: false, error }`. Also broadcasts
-   * 'sunday:update:status' for the UpdatePill.
+   * 'sunday:update:status' for the title-bar UpdateButton.
    */
   async check(): Promise<UpdateCheckResult> {
     const result = await update().check();

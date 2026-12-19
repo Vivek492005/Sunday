@@ -47,6 +47,12 @@ describe.each(THEMES.map((t) => [t.id, t] as const))('theme %s', (_id, def) => {
     expect(contrastRatio(p.fgFaint, p.bg)).toBeGreaterThanOrEqual(3);
   });
 
+  it('small accent text (file badges) is readable on plain, hovered and selected rows', () => {
+    const t = buildTheme(def);
+    const text = t.cssVars['--sunday-accent-text'];
+    for (const bg of [p.sidebar, p.hover, p.active]) expect(contrastRatio(text, bg), bg).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('text on the accent (status bar, primary buttons) is readable', () => {
     expect(contrastRatio(p.accentFg, p.accent)).toBeGreaterThanOrEqual(4.5);
   });

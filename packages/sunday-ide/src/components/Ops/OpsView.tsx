@@ -14,6 +14,7 @@ import { DesignModeSection } from './DesignMode';
 import { SessionReplay } from './SessionReplay';
 import { MemoryPanel } from './MemoryPanel';
 import { OPS_TABS, OPS_TAB_EVENT, takePendingOpsTab, type OpsTab } from './opsTabs';
+import { confirmAction } from '../../services/confirmDialog';
 import './ops.css';
 
 
@@ -243,9 +244,13 @@ function SessionsPanel() {
                         disabled={busy}
                         title="Rewind session to this entry"
                         onClick={() => {
-                          if (window.confirm(`Rewind session to entry #${e.seq} (${e.type})?`)) {
-                            void act('rewind', e.id);
-                          }
+                          void confirmAction({
+                            message: `Rewind the session to entry #${e.seq} (${e.type})?`,
+                            detail: 'Entries after it are dropped from the session.',
+                            confirm: 'Rewind',
+                          }).then((yes) => {
+                            if (yes) void act('rewind', e.id);
+                          });
                         }}
                       >
                         rewind

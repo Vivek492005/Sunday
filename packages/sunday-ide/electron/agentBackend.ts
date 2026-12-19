@@ -381,8 +381,23 @@ import {
   daemonRpc,
   addChatEventHandler,
   removeChatEventHandler,
+  daemonBootToken,
   type ChatEventHandler,
 } from './daemonClient.js';
+import { approvalAsk, deniedTool, isToolName, type ApprovalAsk } from './toolApproval.js';
+
+/** Tools a turn was refused for lack of approval: only these can be approved from the panel. */
+const pendingApprovals = new Set<string>();
+
+/** The user allowed a refused tool for this session: tell the daemon's policy gate. */
+export async function approveAgentTool(tool: unknown): Promise<{ ok: boolean; error?: string }> {
+  if (!isToolName(tool) || !pendingApprovals.has(tool)) {
+    return { ok: false, error: 'Nothing is waiting for that approval.' };
+  }
+  await daemonRpc('policy/approve', { tool, bootToken: daemonBootToken() }, 15000);
+  pendingApprovals.delete(tool);
+  return { ok: true };
+}
 
 /** F6: rewind a daemon session to a log entry. Real RPC. */
 export async function sessionRewind(sessionId: string, entryId: string): Promise<unknown> {
@@ -416,6 +431,8 @@ export interface RealAgentReply {
   requestsUsed: number;
   turnId?: string;
   sessionId?: string;
+  /** A tool the turn needed but the user has not allowed yet. */
+  approval?: ApprovalAsk;
 }
 
 // ---------------------------------------------------------------------------
@@ -475,18 +492,40 @@ function summarizeResultContent(content: unknown): string {
   return joined.length > 200 ? `${joined.slice(0, 197)}…` : joined;
 }
 
-let ideSessionId: string | null = null;
-/** The folder the cached session works in: a different folder needs a new session. */
-let ideSessionCwd: string | undefined;
+/**
+ * One cached daemon session per kind: the IDE's agent, and the Sunday Chat
+ * window (kind 'chat': no tools, no workspace files in its prompt, locked by
+ * the daemon). Each keeps the folder it was made for: a different folder
+ * needs a new session.
+ */
+type SessionKind = 'ide' | 'chat';
+const cachedSessions: Record<SessionKind, { id: string; cwd?: string } | null> = { ide: null, chat: null };
 
-async function ensureIdeSession(cwd?: string): Promise<string> {
-  if (ideSessionId && ideSessionCwd === cwd) return ideSessionId;
-  const res = (await daemonRpc('session/create', { cwd })) as { session?: { id?: string }; id?: string };
+async function ensureSession(kind: SessionKind, cwd?: string): Promise<string> {
+  const cached = cachedSessions[kind];
+  if (cached && cached.cwd === cwd) return cached.id;
+  const res = (await daemonRpc('session/create', { cwd, ...(kind === 'chat' ? { kind: 'chat' } : {}) })) as {
+    session?: { id?: string };
+    id?: string;
+  };
   const id = res.session?.id ?? res.id;
   if (!id) throw new Error('daemon session/create returned no id');
-  ideSessionId = id;
-  ideSessionCwd = cwd;
+  cachedSessions[kind] = { id, cwd };
   return id;
+}
+
+/** Sunday Chat > New chat: the next message starts a fresh conversation. */
+export function resetChatSession(): void {
+  cachedSessions.chat = null;
+}
+
+/** The chat turn being answered, so Stop can cancel it. */
+let chatTurnId: string | null = null;
+
+/** Sunday Chat > Stop: end the reply being written (what came so far stays). */
+export async function cancelChatTurn(): Promise<void> {
+  const turnId = chatTurnId;
+  if (turnId) await daemonRpc('chat/cancel', { turnId }, 10000).catch(() => undefined);
 }
 
 /**
@@ -532,7 +571,14 @@ export async function realAgentSend(req: {
   mode: string;
   model: string;
   cwd?: string;
+  /** 'local-only': the daemon may use local (Ollama) models only. */
+  privacy?: 'local-only';
+  /** 'chat': the Sunday Chat window's conversation (no tools). */
+  kind?: 'chat';
+  /** Called with each piece of the reply as it is written. */
+  onDelta?: (text: string) => void;
 }): Promise<RealAgentReply> {
+  const kind: SessionKind = req.kind === 'chat' ? 'chat' : 'ide';
   // F1: hard-budget gate (real)
   checkBudgetGate();
 
@@ -551,22 +597,24 @@ export async function realAgentSend(req: {
         model: req.model === 'auto' ? undefined : req.model,
         // The mode picker: Architect and Reviewer get read-only tools.
         ...(AGENT_TURN_MODES.has(req.mode) ? { mode: req.mode } : {}),
+        ...(req.privacy ? { privacy: req.privacy } : {}),
       },
       30000,
     )) as { turnId?: string };
 
-  let sessionId = await ensureIdeSession(req.cwd);
+  let sessionId = await ensureSession(kind, req.cwd);
   let sendRes: { turnId?: string };
   try {
     sendRes = await attemptSend(sessionId);
   } catch (e) {
     if (!isSessionNotFoundError(e)) throw e;
-    ideSessionId = null;
-    sessionId = await ensureIdeSession(req.cwd);
+    cachedSessions[kind] = null;
+    sessionId = await ensureSession(kind, req.cwd);
     sendRes = await attemptSend(sessionId);
   }
   const turnId = sendRes.turnId;
   if (!turnId) throw new Error('daemon chat/send returned no turnId');
+  if (kind === 'chat') chatTurnId = turnId;
 
   // Collect the turn: accumulate text-delta until turn-end / turn-error.
   // In parallel, build the activity trace from the SAME real event stream:
@@ -578,7 +626,8 @@ export async function realAgentSend(req: {
     status: 'running',
     entries: [],
   };
-  turnTraces.push(trace);
+  // The IDE's Agent activity panel lists the IDE agent's turns only.
+  if (kind === 'ide') turnTraces.push(trace);
   if (turnTraces.length > MAX_TRACE_TURNS) {
     turnTraces.splice(0, turnTraces.length - MAX_TRACE_TURNS);
   }
@@ -586,12 +635,13 @@ export async function realAgentSend(req: {
   turnModel = req.model;
   // Requests the turn really made (counted by spendFeed from its events).
   let requestsUsed = 0;
+  let approval: ApprovalAsk | undefined;
   const feed = (ev: { type: string; [k: string]: unknown }): void => {
     if (ev.type === 'turn-end' || ev.type === 'turn-error') requestsUsed = spendFeed.requestsFor(turnId) ?? 0;
     spendFeed.handle({ sessionId, turnId, event: ev } as unknown as ChatEventNotification);
   };
 
-  const content = await new Promise<string>((resolve, reject) => {
+  const answer = new Promise<string>((resolve, reject) => {
     let text = '';
     const finishTrace = (status: 'done' | 'error') => {
       trace.status = status;
@@ -608,7 +658,10 @@ export async function realAgentSend(req: {
     const handler: ChatEventHandler = (ev) => {
       if ((ev.turnId ?? ev.turn_id) !== turnId) return;
       feed(ev);
-      if (ev.type === 'text-delta' && typeof ev.delta === 'string') text += ev.delta;
+      if (ev.type === 'text-delta' && typeof ev.delta === 'string') {
+        text += ev.delta;
+        req.onDelta?.(ev.delta);
+      }
       else if (ev.type === 'tool-call') {
         const call = ev.call as
           | { id?: string; name?: string; arguments?: Record<string, unknown> }
@@ -635,6 +688,12 @@ export async function realAgentSend(req: {
           const summary = summarizeResultContent(result?.content);
           if (summary) entry.resultSummary = summary;
           pendingCalls.delete(entry.callId);
+        }
+        // Refused for lack of approval: the panel asks the user.
+        const refused = result?.isError && !approval ? deniedTool(result.content) : null;
+        if (refused) {
+          approval = approvalAsk(refused, entry?.argsSummary);
+          pendingApprovals.add(refused);
         }
       } else if (ev.type === 'usage') {
         const usage = ev.usage as { inputTokens?: number; outputTokens?: number } | undefined;
@@ -666,9 +725,15 @@ export async function realAgentSend(req: {
     };
     addChatEventHandler(handler);
   });
+  let content: string;
+  try {
+    content = await answer;
+  } finally {
+    if (kind === 'chat' && chatTurnId === turnId) chatTurnId = null;
+  }
 
   // F4: track the turn in the context meter (real accounting)
-  trackTurn(req.message, content);
+  if (kind === 'ide') trackTurn(req.message, content);
 
   return {
     content,
@@ -676,6 +741,7 @@ export async function realAgentSend(req: {
     requestsUsed,
     turnId,
     sessionId,
+    ...(approval ? { approval } : {}),
   };
 }
 

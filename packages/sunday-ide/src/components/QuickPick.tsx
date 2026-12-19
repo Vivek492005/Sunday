@@ -16,6 +16,8 @@ export interface QuickPickRequest {
   onPick: (item: PickItem) => void;
   /** Shown when there are no items at all, e.g. "Open a folder first". */
   emptyText?: string;
+  /** Enter with text typed picks the text itself (an address, say), not a listed item. */
+  acceptInput?: boolean;
 }
 
 const EVENT = 'sunday:quick-pick';
@@ -96,7 +98,9 @@ export function QuickPick() {
       setIndex((i) => (shown.length ? (i - 1 + shown.length) % shown.length : 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      pick(shown[index]);
+      const typed = query.trim();
+      if (req.acceptInput && typed) pick({ id: typed, label: typed });
+      else pick(shown[index]);
     }
   };
 

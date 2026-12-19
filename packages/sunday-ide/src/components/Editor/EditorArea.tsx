@@ -7,6 +7,9 @@ import React, { useEffect, useRef } from 'react';
 import { useIde } from '../../state/ideStore';
 import { fileService } from '../../services/fileService';
 import { ensureSundayTheme, ensureLanguageServices, monaco } from '../../services/monacoSetup';
+import { registerDebugHover } from '../../services/debugHover';
+import { applyIndentation, editorOptionsFor } from '../../services/editorOptions';
+import { saveEdits } from '../../services/saveParticipants';
 import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '../../services/settingsService';
 import { themeById } from '../../theme/themes';
 import { isEditableElement, sameFilePath, shouldFocusAfterReveal } from './revealFocus';
@@ -26,6 +29,7 @@ import {
   configureLsp,
   ensureLspForLanguage,
   lspCloseDocument,
+  lspHtmlAutoInsert,
   lspServerFor,
   lspSyncDocument,
   setWorkspaceModelHost,
@@ -43,6 +47,9 @@ import { CloseIcon } from '../icons';
  *  main-process tracker accrues active minutes from the gaps). */
 let lastStreakNoteMs = 0;
 import { WelcomePage } from './WelcomePage';
+import { EditorActions } from './EditorActions';
+import { attachHtmlAutoInsert } from '../../services/htmlAutoInsert';
+import { revealActiveTab } from './tabReveal';
 
 /** Ensure the LSP server for a language is up and sync the model with it. */
 async function lspEnsureAndSync(languageId: string, model: monaco.editor.ITextModel): Promise<void> {
@@ -143,18 +150,19 @@ export function EditorArea() {
       previewsRef.current.delete(model.uri.toString());
     }
     modelsRef.current.set(path, { model, savedContent });
+    applyIndentation(model, currentSettings());
     model.onDidChangeContent(() => {
       const entry = modelsRef.current.get(path);
       if (!entry || entry.model !== model) return;
       dispatch({ type: 'SET_DIRTY', path, dirty: model.getValue() !== entry.savedContent });
       if (lspServerFor(model.getLanguageId())) scheduleLspSync(model);
-      // Auto Save (File menu / setting): write a second after typing stops.
+      // Auto Save (File menu / setting): write once typing stops (Auto Save delay).
       if (currentSettings().autoSave) {
         if (autoSaveTimer.current !== null) window.clearTimeout(autoSaveTimer.current);
         autoSaveTimer.current = window.setTimeout(() => {
           autoSaveTimer.current = null;
           window.dispatchEvent(new CustomEvent('sunday:save-all', { detail: { auto: true } }));
-        }, 1000);
+        }, Math.max(100, currentSettings().autoSaveDelay || 1000));
       }
     });
   };
@@ -171,6 +179,37 @@ export function EditorArea() {
     mine: string;
     resolve: (c: SaveConflictChoice) => void;
   } | null>(null);
+  /**
+   * Format on save, trim trailing whitespace and the final newline (settings),
+   * applied as edits so Ctrl+Z undoes them. Auto Save never formats and
+   * leaves the cursor's line alone, as in VS Code.
+   */
+  const runSaveParticipants = async (model: monaco.editor.ITextModel, auto: boolean): Promise<void> => {
+    const s = currentSettings();
+    const ed = editorRef.current;
+    const active = !!ed && ed.getModel() === model;
+    if (s.editorFormatOnSave && !auto && active) {
+      const format = ed.getAction('editor.action.formatDocument');
+      if (format?.isSupported()) {
+        await Promise.race([format.run(), new Promise((r) => window.setTimeout(r, 1500))]).catch(() => undefined);
+      }
+    }
+    if (model.isDisposed()) return;
+    const skipLines = auto && active ? (ed.getSelections() ?? []).map((sel) => sel.positionLineNumber) : [];
+    const edits = saveEdits(model.getLinesContent(), {
+      trimTrailingWhitespace: s.filesTrimTrailingWhitespace,
+      insertFinalNewline: s.filesInsertFinalNewline && !auto,
+      languageId: model.getLanguageId(),
+      eol: model.getEOL(),
+      skipLines,
+    });
+    if (edits.length === 0) return;
+    model.pushEditOperations(
+      ed && active ? ed.getSelections() : [],
+      edits.map((e) => ({ range: new monaco.Range(e.startLineNumber, e.startColumn, e.endLineNumber, e.endColumn), text: e.text })),
+      () => null,
+    );
+  };
   const saveEntryRef = useRef<(path: string, entry: ModelEntry, auto?: boolean) => Promise<boolean>>(async () => false);
   saveEntryRef.current = async (path, entry, auto = false) => {
     if (entry.model.isDisposed()) return false;
@@ -219,6 +258,7 @@ export function EditorArea() {
         return true;
       }
     }
+    await runSaveParticipants(entry.model, auto);
     const content = entry.model.getValue();
     try {
       await fileService.writeFile(path, content);
@@ -363,6 +403,21 @@ export function EditorArea() {
   const saveHandlerRef = useRef<() => void>(() => undefined);
   const activePathRef = useRef<string | null>(null);
   const rootFolderRef = useRef<string | null>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  // With more tabs than fit, the strip scrolls: keep the active tab in view (as VS Code does).
+  useEffect(() => {
+    revealActiveTab(tabsRef.current);
+  }, [state.activePath, state.openFiles.length]);
+  // The strip also narrows after a tab opens, e.g. when the Run button's label
+  // grows from "Go Live" to "Run Dev Server": reveal the active tab again.
+  const stripShown = state.openFiles.length > 0;
+  useEffect(() => {
+    const strip = tabsRef.current;
+    if (!stripShown || !strip || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => revealActiveTab(strip));
+    ro.observe(strip);
+    return () => ro.disconnect();
+  }, [stripShown]);
   const bpDecorationsRef = useRef<string[]>([]);
   const pausedDecorationsRef = useRef<string[]>([]);
   const openFilesRef = useRef<string[]>([]);
@@ -379,6 +434,7 @@ export function EditorArea() {
     if (!hostRef.current || editorRef.current) return;
     ensureSundayTheme();
     ensureLanguageServices();
+    registerDebugHover(monaco);
     const editor = monaco.editor.create(hostRef.current, {
       theme: themeById(currentSettings().theme).id,
       automaticLayout: true,
@@ -415,6 +471,8 @@ export function EditorArea() {
       stickyScroll: { enabled: true },
       multiCursorModifier: 'alt',
       find: { addExtraSpaceOnTop: false },
+      // The user's settings win over the defaults above.
+      ...editorOptionsFor(currentSettings()),
     });
     editorRef.current = editor;
 
@@ -426,12 +484,18 @@ export function EditorArea() {
       }
       // Unsaved state and language-server sync: per model (trackModelRef).
     });
+    // HTML: typing ">" adds the closing tag, "=" adds quotes (as in VS Code).
+    attachHtmlAutoInsert(editor, lspHtmlAutoInsert);
 
     // Go to definition in another file (tsserver/Pyright answer across the
     // project): open that file as a tab, then reveal the target once loaded.
     const openerDisp = monaco.editor.registerEditorOpener({
-      openCodeEditor(_source, resource, selectionOrPosition) {
+      openCodeEditor(source, resource, selectionOrPosition) {
         if (resource.scheme !== 'file') return false;
+        // Same file (F12 on a local function): Monaco moves the cursor itself.
+        // Taking it here would open the tab that is already open, which changes
+        // nothing, so the cursor would never move.
+        if (source.getModel()?.uri.toString() === resource.toString()) return false;
         const target = fsPathFromUri(resource);
         pendingRevealRef.current = { path: target, at: selectionOrPosition, requestedAt: Date.now() };
         dispatch({ type: 'OPEN_FILE', path: target });
@@ -502,13 +566,8 @@ export function EditorArea() {
     const onSettings = (ev: Event) => {
       const s = (ev as CustomEvent<SundaySettings>).detail;
       if (!s) return;
-      editor.updateOptions({
-        fontSize: s.editorFontSize,
-        fontFamily: s.editorFontFamily,
-        tabSize: s.editorTabSize,
-        wordWrap: s.editorWordWrap ? 'on' : 'off',
-        minimap: { enabled: s.editorMinimap !== false },
-      });
+      editor.updateOptions(editorOptionsFor(s));
+      for (const { model } of modelsRef.current.values()) if (!model.isDisposed()) applyIndentation(model, s);
       monaco.editor.setTheme(themeById(s.theme).id);
       lspSettingsRef.current = {
         servers: s.lspServers ?? {},
@@ -672,7 +731,12 @@ export function EditorArea() {
       editor.setModel(null);
       return;
     }
-    const existing = modelsRef.current.get(activePath);
+    let existing = modelsRef.current.get(activePath);
+    if (existing?.model.isDisposed()) {
+      console.error('[editor] the open file\'s text model was disposed; loading it again:', activePath);
+      modelsRef.current.delete(activePath);
+      existing = undefined;
+    }
     if (existing) {
       if (editor.getModel() !== existing.model) {
         monaco.editor.setModelLanguage(existing.model, openFile.language);
@@ -809,21 +873,37 @@ export function EditorArea() {
     return onDebugSessionChanged(paint);
   }, [state.activePath, dispatch]);
 
-  const closeFile = (path: string) => {
+  /** Closing an unsaved tab asks Save / Don't Save / Cancel, as VS Code does. */
+  const closeFile = async (path: string) => {
     const file = state.openFiles.find((f) => f.path === path);
-    if (file?.dirty && !window.confirm(`"${file.name}" has unsaved changes. Close anyway?`)) return;
+    if (file?.dirty) {
+      const choice = await (window.sunday?.dialog
+        .ask({
+          message: `Do you want to save the changes you made to ${file.name}?`,
+          detail: "Your changes will be lost if you don't save them.",
+          buttons: ['Save', "Don't Save", 'Cancel'],
+          cancelId: 2,
+        })
+        .catch(() => 2) ?? Promise.resolve(2));
+      if (choice === 2) return;
+      if (choice === 0) {
+        const entry = modelsRef.current.get(path);
+        // A save that failed or was cancelled (changed on disk) keeps the tab open.
+        if (!entry || !(await saveEntryRef.current(path, entry))) return;
+      }
+    }
     dispatch({ type: 'CLOSE_FILE', path });
   };
   const closeTab = (e: React.MouseEvent, path: string) => {
     e.stopPropagation();
-    closeFile(path);
+    void closeFile(path);
   };
   // File > Close Editor (Ctrl+W): the active tab, with the same unsaved check.
   const closeFileRef = useRef(closeFile);
   closeFileRef.current = closeFile;
   useEffect(() => {
     const onClose = () => {
-      if (state.activePath) closeFileRef.current(state.activePath);
+      if (state.activePath) void closeFileRef.current(state.activePath);
     };
     window.addEventListener('sunday:close-editor', onClose);
     return () => window.removeEventListener('sunday:close-editor', onClose);
@@ -834,7 +914,8 @@ export function EditorArea() {
   return (
     <div className="sunday-editor-area">
       {hasTabs && (
-        <div className="sunday-tabs" role="tablist" aria-label="Open files">
+        <div className="sunday-tabbar">
+        <div className="sunday-tabs" role="tablist" aria-label="Open files" ref={tabsRef}>
           {state.openFiles.map((f) => (
             <div
               key={f.path}
@@ -855,6 +936,8 @@ export function EditorArea() {
               </button>
             </div>
           ))}
+        </div>
+        <EditorActions file={state.openFiles.find((f) => f.path === state.activePath) ?? null} root={state.rootFolder ?? null} />
         </div>
       )}
       <div className="sunday-editor-host">

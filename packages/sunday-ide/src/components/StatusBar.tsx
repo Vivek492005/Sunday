@@ -8,7 +8,6 @@ import React from 'react';
 import { useIde } from '../state/ideStore';
 import { BranchIcon } from './icons';
 import { runAction } from '../services/workbench';
-import { UpdatePill } from './Update/UpdateDialog';
 import { StreakPill, useStreakInfo } from './Streak/StreakPill';
 import { StreakReminder } from './Streak/StreakReminder';
 import { ProgressNotice } from './Streak/ProgressNotice';
@@ -16,6 +15,7 @@ import { useSetting } from '../services/useSetting';
 import { LSP_STATUS_EVENT, lspStatusFor } from '../services/lspService';
 import { languageLabel, lspStatusView, missingServerNotice } from '../services/lspStatusText';
 import { monaco } from '../services/monacoSetup';
+import { LiveStatus } from './LiveStatus';
 
 /** Re-reads the language-server status whenever it may have changed. */
 function useLspStatus(language: string | undefined) {
@@ -57,7 +57,7 @@ export function StatusBar() {
           <ProgressNotice />
           <StreakReminder info={streakInfo} />
         </div>
-        <UpdatePill />
+        <LiveStatus />
         {activeFile && (
           <button
             className="sb-item sb-btn"

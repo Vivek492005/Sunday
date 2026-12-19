@@ -48,6 +48,18 @@ await build({
   logLevel: 'info',
 });
 
+// The Sunday Chat window's own, smaller bridge.
+await build({
+  entryPoints: [path.join(root, 'electron', 'chatPreload.ts')],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node18',
+  outfile: path.join(root, 'dist-electron', 'chatPreload.cjs'),
+  external: ['electron'],
+  logLevel: 'info',
+});
+
 console.log('electron build ok');
 
 // Bundle the sundayd daemon into a single file so the packaged app

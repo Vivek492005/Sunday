@@ -524,12 +524,12 @@ export class DebugSession extends EventEmitter {
    * Evaluates an expression in the paused frame (watch, Debug Console) or,
    * for the console while running, in the program's global scope.
    */
-  async evaluate(expression: string, context: 'watch' | 'repl', frameId?: number): Promise<EvaluateResult> {
+  async evaluate(expression: string, context: 'watch' | 'repl' | 'hover', frameId?: number): Promise<EvaluateResult> {
     const expr = expression.trim();
     if (!expr) return { ok: false, error: 'Nothing to evaluate' };
     if (!this.child || this.finished) return { ok: false, error: 'No debug session is running' };
     const frame = frameId ?? this.stoppedFrame ?? undefined;
-    if (context === 'watch' && frame === undefined) return { ok: false, error: 'not available (program is running)' };
+    if (context !== 'repl' && frame === undefined) return { ok: false, error: 'not available (program is running)' };
     try {
       const res = await this.child.request<{ result?: string; type?: string; variablesReference?: number }>(
         'evaluate',

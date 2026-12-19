@@ -6,6 +6,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useIde } from '../../state/ideStore';
 import { fileService, FsEntry } from '../../services/fileService';
+import { currentSettings } from '../../services/settingsService';
+import { binName, confirmAction } from '../../services/confirmDialog';
+import { useSetting } from '../../services/useSetting';
+import { isExcluded, parseExcludes } from '../../services/globExclude';
 import { badgeForFile } from '../../services/languageMap';
 import {
   ExplorerIcon,
@@ -39,6 +43,10 @@ export function Explorer() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [creating, setCreating] = useState<{ dir: string; kind: 'file' | 'dir' } | null>(null);
   const [ctx, setCtx] = useState<{ x: number; y: number; node: TreeNode | null } | null>(null);
+  // files.exclude: globs hidden from the tree (Settings > Files).
+  const excludeText = useSetting('filesExclude');
+  const excludeRef = useRef({ root: '', globs: parseExcludes(excludeText) });
+  excludeRef.current = { root: state.rootFolder ?? '', globs: parseExcludes(excludeText) };
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadDir = useCallback(async (dirPath: string) => {
@@ -48,7 +56,9 @@ export function Explorer() {
         const next = new Map(prev);
         next.set(
           dirPath,
-          entries.map((e) => ({ path: e.path, name: e.name, isDirectory: e.isDirectory })),
+          entries
+            .filter((e) => !isExcluded(excludeRef.current.root, e.path, excludeRef.current.globs))
+            .map((e) => ({ path: e.path, name: e.name, isDirectory: e.isDirectory })),
         );
         return next;
       });
@@ -56,6 +66,15 @@ export function Explorer() {
       console.error('readDir failed', dirPath, err);
     }
   }, []);
+
+  // A changed exclude list shows or hides entries at once.
+  const expandedRef = useRef(expanded);
+  expandedRef.current = expanded;
+  useEffect(() => {
+    if (!state.rootFolder) return;
+    void loadDir(state.rootFolder);
+    expandedRef.current.forEach((p) => void loadDir(p));
+  }, [excludeText]);
 
   // (re)load root when folder changes
   useEffect(() => {
@@ -176,13 +195,48 @@ export function Explorer() {
     }
   };
 
+  /** The tree node for a path, from the loaded rows. */
+  const findNode = (path: string): TreeNode | undefined => {
+    for (const list of children.values()) {
+      const hit = list.find((n) => n.path === path);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+
   const deleteNode = async (node: TreeNode) => {
     setCtx(null);
-    if (!window.confirm(`Delete "${node.name}"?`)) return;
+    const bin = binName();
+    if (
+      currentSettings().explorerConfirmDelete &&
+      !(await confirmAction({
+        message: `Are you sure you want to delete '${node.name}'?`,
+        detail: `You can restore it from the ${bin}.`,
+        confirm: `Move to ${bin}`,
+      }))
+    )
+      return;
     try {
-      await fileService.deletePath(node.path);
+      const r = await fileService.deletePath(node.path);
+      if (!r.ok) {
+        const why = r.error ? ` (${r.error})` : '';
+        if (
+          !(await confirmAction({
+            message: `'${node.name}' could not be moved to the ${bin}${why}.`,
+            detail: 'Delete it permanently? This cannot be undone.',
+            confirm: 'Delete Permanently',
+          }))
+        )
+          return;
+        await fileService.deletePath(node.path, { permanent: true });
+      }
+      const inside = (p: string): boolean => {
+        const a = p.replace(/\\/g, '/');
+        const b = node.path.replace(/\\/g, '/');
+        return a === b || a.startsWith(`${b}/`);
+      };
       state.openFiles.forEach((f) => {
-        if (f.path === node.path || f.path.startsWith(node.path + '/')) {
+        if (inside(f.path)) {
           dispatch({ type: 'CLOSE_FILE', path: f.path });
         }
       });
@@ -266,7 +320,21 @@ export function Explorer() {
           </button>
         </div>
       </div>
-      <div className="sunday-explorer-body" onClick={() => setCtx(null)}>
+      <div
+        className="sunday-explorer-body"
+        tabIndex={-1}
+        onClick={() => setCtx(null)}
+        onKeyDown={(e) => {
+          // F2 renames and Delete deletes the selected row, as in VS Code.
+          if (e.target instanceof HTMLInputElement || !selected) return;
+          if (e.key !== 'F2' && e.key !== 'Delete') return;
+          const node = findNode(selected);
+          if (!node) return;
+          e.preventDefault();
+          if (e.key === 'F2') setRenaming(node.path);
+          else void deleteNode(node);
+        }}
+      >
         {/* The root folder has no row of its own: a new file or folder at the
             top level gets its name box here. */}
         {creating && creating.dir === state.rootFolder && (

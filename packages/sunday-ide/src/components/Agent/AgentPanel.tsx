@@ -28,6 +28,8 @@ import type {
   LocalModel,
 } from '../../services/agentService';
 import { Markdown } from './markdown';
+import { SignInCard, needsSignIn, type SignInAccess } from '../Account/SignInCard';
+import { accountService } from '../../services/accountService';
 import { parsePlanFromText } from './planParse';
 import { PlanCard } from './PlanCard';
 import { TracePanel } from './TracePanel';
@@ -41,6 +43,7 @@ import {
 import './agent.css';
 import { useIde } from '../../state/ideStore';
 import { enterToSend } from './enterToSend';
+import { modelForLocalOnly, type LocalOnlySwitch } from './localOnlyModel';
 
 const SUGGESTIONS = [
   'Explain the selected file',
@@ -58,14 +61,36 @@ export function AgentPanel() {
   const [model, setModel] = useState<string>(AGENT_MODELS[0].id);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  /** Signed in or own key? Null until known; the Sign in card shows when neither. */
+  const [access, setAccess] = useState<SignInAccess | null>(null);
+  const refreshAccess = useCallback(() => {
+    agentService
+      .access()
+      .then(setAccess)
+      .catch(() => setAccess(null));
+  }, []);
+  useEffect(() => {
+    refreshAccess();
+    window.addEventListener('sunday:account:changed', refreshAccess);
+    return () => window.removeEventListener('sunday:account:changed', refreshAccess);
+  }, [refreshAccess]);
+  /** After the card signs in: the title-bar chip and other surfaces refresh too. */
+  const onSignedIn = useCallback(() => {
+    window.dispatchEvent(new CustomEvent('sunday:account:changed'));
+  }, []);
   const [estimate, setEstimate] = useState<AgentEstimate | null>(null);
   const [usage, setUsage] = useState<AgentUsage | null>(null);
   const [budgetPaused, setBudgetPaused] = useState(false);
+  // A tool the agent was refused until the user allows it (e.g. terminal commands).
+  const [approval, setApproval] = useState<{ tool: string; what: string; detail?: string } | null>(null);
+  const [approvalError, setApprovalError] = useState<string | null>(null);
   const [ctxUsage, setCtxUsage] = useState<ContextUsage | null>(null);
   /* ---------------- F14: local-first chat (Ollama) ---------------- */
   const [localStatus, setLocalStatus] = useState<LocalChatStatus | null>(null);
   const [localModels, setLocalModels] = useState<LocalModel[]>([]);
   const [localOnly, setLocalOnly] = useState(false);
+  /** Set when Local-only moved the model pick, so switching it off can move it back. */
+  const localAutoRef = useRef<LocalOnlySwitch['auto']>(null);
   /* Design Mode: element chip picked in Ops → Browser preview */
   const [designChip, setDesignChip] = useState<DesignChip | null>(() => getDesignChip());
 
@@ -86,7 +111,11 @@ export function AgentPanel() {
         setLocalOnly(privacy);
         // Persisted local-only: switch to a local model if the current one is cloud.
         if (privacy && models.length > 0) {
-          setModel((prev) => (prev.startsWith('ollama:') ? prev : models[0].id));
+          setModel((prev) => {
+            const s = modelForLocalOnly(true, prev, models.map((m) => m.id), null);
+            localAutoRef.current = s.auto;
+            return s.model;
+          });
         }
       } catch {
         if (!cancelled) {
@@ -108,11 +137,12 @@ export function AgentPanel() {
     } catch {
       // persistence failed — revert the toggle
       setLocalOnly(!next);
+      return;
     }
-    // When enabling local-only with no local models, fall back to first local model id if any.
-    if (next && localModels.length > 0 && !model.startsWith('ollama:')) {
-      setModel(localModels[0].id);
-    }
+    // On: a cloud pick moves to the first local model. Off: that move is undone.
+    const s = modelForLocalOnly(next, model, localModels.map((m) => m.id), localAutoRef.current);
+    localAutoRef.current = s.auto;
+    if (s.model !== model) setModel(s.model);
   }, [localOnly, localModels, model]);
 
   // Visible models: local-only mode offers ONLY Ollama models (privacy enforced at UI).
@@ -173,6 +203,8 @@ export function AgentPanel() {
       if (!message || sending) return;
       setSending(true);
       setBudgetPaused(false);
+      setApproval(null);
+      setApprovalError(null);
       lastUserMessage.current = message;
 
       const userMsg: AgentMessage = { role: 'user', content: message };
@@ -200,6 +232,8 @@ export function AgentPanel() {
         setMessages(next);
         saveHistory(next);
         if (reply.budgetPaused) setBudgetPaused(true);
+        if (reply.approval) setApproval(reply.approval);
+        if (reply.errorKind === 'sign-in') refreshAccess();
         if (chip) clearDesignChip(); // consumed by this send
       } catch (err) {
         const failed: AgentMessage = {
@@ -215,7 +249,7 @@ export function AgentPanel() {
         void refreshUsage();
       }
     },
-    [messages, mode, model, sending, refreshUsage, designChip, rootFolder],
+    [messages, mode, model, sending, refreshUsage, designChip, rootFolder, refreshAccess],
   );
 
   const handleSendClick = () => {
@@ -390,18 +424,22 @@ export function AgentPanel() {
               ☀️
             </span>
             <div className="sunday-agent-empty-title">Ask Sunday anything…</div>
-            <div className="sunday-agent-suggestions">
-              {SUGGESTIONS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className="sunday-agent-suggestion"
-                  onClick={() => setInput(s)}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
+            {access && needsSignIn(access) ? (
+              <SignInCard access={access} signIn={() => accountService.signIn()} onSignedIn={onSignedIn} />
+            ) : (
+              <div className="sunday-agent-suggestions">
+                {SUGGESTIONS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className="sunday-agent-suggestion"
+                    onClick={() => setInput(s)}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -431,6 +469,38 @@ export function AgentPanel() {
               <span />
               <span />
               <span />
+            </div>
+          </div>
+        )}
+
+        {approval && !sending && (
+          <div className="sunday-agent-approval" role="group" aria-label="Approval needed">
+            <div className="sunday-agent-approval-text">
+              The agent wants to {approval.what}.
+              {approval.detail && <code>{approval.detail}</code>}
+              {approvalError && <span className="sunday-agent-approval-error">{approvalError}</span>}
+            </div>
+            <div className="sunday-agent-approval-actions">
+              <button
+                type="button"
+                className="sunday-agent-budget-continue"
+                onClick={() => {
+                  const ask = approval;
+                  void agentService.approveTool(ask.tool).then((r) => {
+                    if (!r.ok) {
+                      setApprovalError(r.error ?? 'Could not allow it.');
+                      return;
+                    }
+                    setApproval(null);
+                    void doSend(`You can now ${ask.what}. Please continue.`);
+                  });
+                }}
+              >
+                Allow for this session
+              </button>
+              <button type="button" className="sunday-btn" onClick={() => setApproval(null)}>
+                Not now
+              </button>
             </div>
           </div>
         )}
@@ -477,6 +547,9 @@ export function AgentPanel() {
           <span className="sunday-agent-estimate" title={estimate.rationale}>
             ~{estimate.min}–{estimate.max} requests · {estimate.confidence} confidence
           </span>
+        )}
+        {access && needsSignIn(access) && messages.length > 0 && (
+          <SignInCard access={access} signIn={() => accountService.signIn()} onSignedIn={onSignedIn} compact />
         )}
         <div className="sunday-agent-input-row">
           <textarea

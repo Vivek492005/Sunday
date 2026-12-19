@@ -38,6 +38,7 @@ export const KEYBINDINGS: readonly Keybinding[] = [
   { action: 'view.debug', keys: 'Ctrl+Shift+D', title: 'Show Run and Debug' },
   { action: 'view.extensions', keys: 'Ctrl+Shift+X', title: 'Show Extensions' },
   { action: 'view.agent', keys: 'Ctrl+Shift+A', title: 'Show Agent' },
+  { action: 'chat.open', keys: 'Ctrl+Alt+I', title: 'Open Sunday Chat (a separate chat window)' },
   { action: 'view.problems', keys: 'Ctrl+Shift+M', title: 'Show Problems' },
   { action: 'view.terminal', keys: 'Ctrl+`', title: 'Toggle terminal' },
   { action: 'terminal.new', keys: 'Ctrl+Shift+`', title: 'New terminal' },
@@ -49,6 +50,7 @@ export const KEYBINDINGS: readonly Keybinding[] = [
   { action: 'run.debug', keys: 'F5', title: 'Start debugging' },
   { action: 'run.noDebug', keys: 'Ctrl+F5', title: 'Run without debugging' },
   { action: 'run.file', keys: 'Ctrl+Alt+N', title: 'Run file (compile and run in a terminal)' },
+  { action: 'live.preview', keys: 'Ctrl+Alt+L', title: 'Go Live: preview the page in Sunday' },
   // Monaco's own keys: listed for discovery, handled by the editor.
   { action: 'edit.undo', keys: 'Ctrl+Z', title: 'Undo', editorOwned: true },
   { action: 'edit.redo', keys: 'Ctrl+Y', title: 'Redo', editorOwned: true },

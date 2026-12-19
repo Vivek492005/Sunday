@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 14 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 17 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -28,9 +28,8 @@ Standalone Electron, React and Monaco editor with explorer, search, source contr
 
 - **Package:** `packages/sunday-ide`
 - **Tests:** [agentBackend.test.ts](../packages/sunday-ide/electron/agentBackend.test.ts), [daemonClient.test.ts](../packages/sunday-ide/electron/daemonClient.test.ts), [missionService.test.ts](../packages/sunday-ide/electron/missionService.test.ts)
-- **IDE feature-check:** "app shell renders", "open folder shows the workspace tree", "clicking a file opens it in the editor", "typing marks the file unsaved", "Ctrl+S saves to disk", "search finds text across files", "command palette opens and closes", "no console errors or uncaught exceptions"
+- **IDE feature-check:** "app shell renders", "open folder shows the workspace tree", "clicking a file opens it in the editor", "typing marks the file unsaved", "Ctrl+S saves to disk", "search finds text across files", "command palette opens and closes", "no console errors or uncaught exceptions", "the title bar has one Check for updates button, next to Sign in, and it opens the update dialog", "with the panel on Problems, Ctrl+` shows the terminal, and Ctrl+` again hides the panel"
 - **Gaps:**
-  - Sunday does not reopen the last folder when it starts again.
   - The Extensions view installs extensions from Open VSX, but no extension host runs them yet.
 
 ### Built-in language servers (TypeScript, Python, HTML, CSS, JSON)
@@ -61,15 +60,38 @@ When no server is configured or built in, Sunday looks on PATH for the server th
 
 ### Run File (Ctrl+Alt+N) for ~22 languages
 
-Runs the open file in a new terminal with the toolchain found on PATH: compiles and runs C, C++, Java, C#, Go, Rust and others, and runs Python, JavaScript/TypeScript, PHP, Ruby and other scripts; the program can read typed input. The command uses the full path of the tool, and Windows Store python shortcuts are skipped. When no toolchain is found, the terminal shows how to install one.
+Runs the open file in a new terminal with the toolchain found on PATH: compiles and runs C, C++, Java, C#, Go, Rust and others, and runs Python, JavaScript/TypeScript, PHP, Ruby and other scripts; the program can read typed input. The command uses the full path of the tool, and Windows Store python shortcuts are skipped. The ▶ Run button at the right of the editor tabs does the same. When no toolchain is found, the terminal says so, with an Install button that types the exact install command (winget, Homebrew or apt).
 
 - **Package:** `packages/sunday-ide`
 - **Tests:** [runFile.test.ts](../packages/sunday-ide/electron/runFile.test.ts), [terminalRequests.test.ts](../packages/sunday-ide/src/components/Panel/terminalRequests.test.ts)
-- **IDE feature-check:** "Run File compiles and runs a C program in a new terminal", "Run File runs Python and the program reads what is typed", "Run File explains how to install a missing toolchain"
+- **IDE feature-check:** "Run File runs Python and the program reads what is typed", "Run File explains how to install a missing toolchain", "the ▶ Run button compiles and runs a C program in a new terminal", "a missing toolchain notice has an Install button with the exact install command"
 - **Gaps:**
   - Only C (gcc) and Python ran for real on this machine; the other languages are covered by unit tests of the command that would run.
   - Single-file only: no project build systems (Maven, Gradle, Cargo, CMake); use a task for those.
   - No arguments or run configuration per file.
+
+### Go Live and Run Dev Server (Sunday Preview)
+
+The ▶ Run button on a web page. Go Live serves the folder on 127.0.0.1 and shows the page in a sandboxed Sunday Preview window that reloads when the file is saved. A page or component (.html, .jsx, .tsx, .vue, .svelte, .astro) inside an npm, pnpm, Yarn or Bun project that uses a dev tool (Vite, Next.js, Nuxt, Astro, SvelteKit, Angular, Create React App, Vue CLI, Parcel, webpack, Remix, Gatsby) gets Run Dev Server instead: it installs the packages first when node_modules is missing, runs the dev script in its own terminal and opens the URL the server prints in Sunday Preview. When any terminal prints a localhost URL, the status bar offers to preview it, and drops the offer once the server stops answering.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [liveServer.test.ts](../packages/sunday-ide/electron/liveServer.test.ts), [previewWindow.test.ts](../packages/sunday-ide/electron/previewWindow.test.ts), [webProject.test.ts](../packages/sunday-ide/electron/webProject.test.ts), [devServerProbe.test.ts](../packages/sunday-ide/electron/devServerProbe.test.ts), [runChoices.test.ts](../packages/sunday-ide/src/components/Editor/runChoices.test.ts), [LiveStatus.test.ts](../packages/sunday-ide/src/components/LiveStatus.test.ts), [webFiles.test.ts](../packages/sunday-ide/src/services/webFiles.test.ts), [runTargets.test.ts](../packages/sunday-ide/src/services/runTargets.test.ts)
+- **IDE feature-check:** "Go Live opens the HTML page in a sandboxed Sunday Preview window, served on 127.0.0.1", "saving the page reloads Sunday Preview by itself", "the status bar shows Go Live with its port, and a click stops the server", "on a page in a web project the Run button is Run Dev Server: it runs the dev script in a terminal and opens the page in Sunday Preview"
+- **Gaps:**
+  - The feature check runs Run Dev Server against a stand-in dev server; a real Vite + React app (page compiled, a saved component updated without a reload) was checked by hand on Windows only.
+  - Go Live serves files as they are, with no build step: a compiled project needs Run Dev Server.
+  - Sunday Preview is a plain window: no device sizes or responsive view.
+
+### VS Code's everyday settings
+
+Settings has 40 of VS Code's settings, each found by its VS Code id (editor.rulers, files.autoSave, ...): font, ligatures, line height, line numbers, whitespace, cursor, word wrap, minimap, rulers, bracket colours, sticky scroll, tab size and indentation, auto-closing brackets, format on save and paste, trim trailing whitespace, final newline, suggestions, auto save, files.exclude, confirm delete, the terminal's font, cursor, scrollback and copy on selection, reopening the last folder, and update mode. Changes apply at once in every window, and each setting has Reset.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [vscodeSettings.test.ts](../packages/sunday-ide/src/services/vscodeSettings.test.ts), [settingDefs.test.ts](../packages/sunday-ide/src/components/Settings/settingDefs.test.ts)
+- **IDE feature-check:** "with the VS Code save settings on, Ctrl+S formats the file, trims trailing spaces and adds one final newline"
+- **Gaps:**
+  - Sunday does not read VS Code's settings.json: the settings are set in Sunday's Settings.
+  - Only the save settings run in the feature check; the others are covered by unit tests and were checked by hand on Windows.
 
 ### Colour themes and theme picker
 
@@ -146,6 +168,17 @@ The Sunday Agent panel sends each message to the local daemon (sundayd), which c
   - The real-app check uses a local stand-in model gateway; a turn against the hosted gateway or a real provider was not run (it needs the user's sign-in or an API key).
   - Answer quality depends entirely on the model chosen; the check proves the wiring, not how good the answers are.
   - The real-app check ran on Windows only; on macOS and Linux only the unit tests run (in CI).
+
+### Sunday Chat window
+
+Title bar > Chat (Ctrl+Alt+I) opens a separate window for plain conversation with Sunday's AI, next to the IDE, like a chat app: built in, with the same sign-in and models as the agent. It has its own daemon session, locked to chat mode, so the model is offered no tools and none of the project's files or rules; the window has its own small bridge and no access to the IDE. Answers stream in, can be stopped (the partial answer stays) and copied; New chat starts over; the window follows the Sunday theme and Local-only mode.
+
+- **Package:** `packages/sunday-ide`, `packages/sundayd`, `packages/tools`
+- **Tests:** [chatWindow.test.ts](../packages/sunday-ide/electron/chatWindow.test.ts), [agentBackend.chat.test.ts](../packages/sunday-ide/electron/agentBackend.chat.test.ts), [chatState.test.ts](../packages/sunday-ide/src/chat/chatState.test.ts), [sundayd.test.ts](../packages/sundayd/src/sundayd.test.ts), [modes.test.ts](../packages/tools/src/modes.test.ts)
+- **IDE feature-check:** "the title-bar Chat button opens Sunday Chat, a separate window with no IDE access, whose model gets no tools"
+- **Gaps:**
+  - The check uses the local stand-in model gateway; a conversation with the hosted gateway or a real provider was not run (it needs the user's sign-in or an API key).
+  - Text only: no files or images can be attached.
 
 ### Coding streaks
 
@@ -561,6 +594,7 @@ The desktop IDE signs in with Google through the loopback OAuth flow with PKCE, 
 
 - **Package:** `packages/sunday-ide`, `packages/hosted-gateway`
 - **Tests:** [accountManager.test.ts](../packages/sunday-ide/electron/accountManager.test.ts), [security-fixes.test.ts](../packages/hosted-gateway/src/security-fixes.test.ts)
+- **IDE feature-check:** "signed out with no key, the agent panel offers Sign in itself, with no setup steps"
 - **Gaps:**
   - Up to 2.7.1 every sign-in failed: Google refused the code exchange because no client secret was sent. The fix is tested against a stand-in for Google; a real sign-in has not been completed yet, because the release secret must first be added by the owner.
   - Builds made without SUNDAY_GOOGLE_CLIENT_SECRET (forks, local builds) cannot sign in; they say so before opening the browser.

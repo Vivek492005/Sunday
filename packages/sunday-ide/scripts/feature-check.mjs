@@ -206,6 +206,24 @@ writeFileSync(join(ws, 'late-reveal.txt'), 'one\ntwo\nthree LATE_LINE\nfour\nfiv
 // Run File: a C program (compiled), a Python program that reads input.
 writeFileSync(join(ws, 'hello_run.c'), '#include <stdio.h>\nint main(void) { printf("HELLO_FROM_C %d\\n", 3 + 4); return 0; }\n');
 writeFileSync(join(ws, 'ask.py'), 'n = input("number? ")\nprint("GOT", int(n) * 2)\n');
+// Go Live: a page served on 127.0.0.1 and reloaded on save.
+const LIVE_PAGE_V1 = '<!doctype html>\n<html><head><title>Live Check</title></head><body><h1>LIVE_V1</h1></body></html>\n';
+writeFileSync(join(ws, 'live.html'), LIVE_PAGE_V1);
+// Run Dev Server: a web project whose dev script starts a server. A stand-in
+// dev server (plain Node) prints a Vite-style URL, so no packages are needed;
+// the empty node_modules tells Sunday that nothing needs installing first.
+const DEVWEB = join(ws, 'devweb');
+mkdirSync(join(DEVWEB, 'node_modules'), { recursive: true });
+writeFileSync(join(DEVWEB, 'package.json'), JSON.stringify({ name: 'fc-devweb', private: true, scripts: { dev: 'node dev-server.mjs' }, devDependencies: { vite: '*' } }, null, 2) + '\n');
+writeFileSync(join(DEVWEB, 'index.html'), '<!doctype html>\n<html><head><title>Dev Check</title></head><body><div id="root"></div></body></html>\n');
+writeFileSync(join(DEVWEB, 'dev-server.mjs'), [
+  "import http from 'node:http';",
+  "const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>Dev Check</title><h1>DEV_SERVER_OK</h1>'); });",
+  "server.listen(0, '127.0.0.1', () => { console.log('  ready'); console.log('  Local:   http://127.0.0.1:' + server.address().port + '/'); });",
+  '// Never outlive the check.',
+  'setTimeout(() => process.exit(0), 120000);',
+  '',
+].join('\n'));
 writeFileSync(join(ws, 'CLAUDE.md'), '# Project rules\n\n- Prefer small functions.\n');
 const git = (...args) =>
   execFileSync('git', ['-c', 'user.name=feature-check', '-c', 'user.email=fc@example.invalid', ...args], {
@@ -612,6 +630,29 @@ try {
   const saved = await waitFor(`!document.querySelector('.sunday-tab .dirty-dot')`);
   const onDisk = readFileSync(join(ws, 'src', 'app.ts'), 'utf8');
   record('Ctrl+S saves to disk', saved && onDisk.includes(EDIT), saved ? (onDisk.includes(EDIT) ? '' : 'disk unchanged') : 'still marked unsaved');
+
+  // 5a. VS Code's save settings: with Format On Save, Trim Trailing Whitespace
+  // and Insert Final Newline on, Ctrl+S tidies the file as it saves it (JSON is
+  // formatted by Sunday's built-in JSON server).
+  if (!SMOKE) {
+    const s0 = (await evaluate('window.sunday.settings.get()')) || {};
+    await evaluate('window.sunday.settings.set({ autoSave: false, editorFormatOnSave: true, filesTrimTrailingWhitespace: true, filesInsertFinalNewline: true })');
+    writeFileSync(join(ws, 'fmt.json'), '{"a":1,   "b":[1,2]}   ');
+    await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').trim() === 'fmt.json')`, 8000);
+    await clickText('.sunday-tree-row', 'fmt.json');
+    await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes('fmt.json')`, 8000);
+    await sleep(1500); // the JSON server starts
+    await clickAt('.monaco-editor .view-lines');
+    await key('End', 'End', 35, CTRL);
+    await page.send('Input.insertText', { text: ' ' });
+    await key('s', 'KeyS', 83, CTRL);
+    await waitFor(`!document.querySelector('.sunday-tab.active .dirty-dot')`, 6000);
+    await sleep(800);
+    const fmt = readFileSync(join(ws, 'fmt.json'), 'utf8').replace(/\r\n/g, '\n');
+    await evaluate(`window.sunday.settings.set(${JSON.stringify({ autoSave: !!s0.autoSave, editorFormatOnSave: !!s0.editorFormatOnSave, filesTrimTrailingWhitespace: !!s0.filesTrimTrailingWhitespace, filesInsertFinalNewline: !!s0.filesInsertFinalNewline })})`);
+    record('with the VS Code save settings on, Ctrl+S formats the file, trims trailing spaces and adds one final newline',
+      /\n {2,4}"a": 1/.test(fmt) && !/[ \t]\n/.test(fmt) && fmt.endsWith('}\n') && !fmt.endsWith('\n\n'), JSON.stringify(fmt.slice(0, 80)));
+  }
 
   // 5b. Built-in language servers (tsserver, Pyright): real squiggles, read by hovering
   await clickText('.sunday-tree-row', 'main.ts');
@@ -1144,6 +1185,22 @@ try {
     record('Ctrl+, opens Settings and Esc closes it', open && closed, JSON.stringify({ open, closed }));
   }
 
+  // Ctrl+` as in VS Code: with the panel left on Problems it shows the
+  // terminal (not Problems again); a second Ctrl+` hides the panel.
+  if (!SMOKE) {
+    const panelInfo = `(() => { const p = document.querySelector('.sunday-panel'); const v = document.querySelector('.sunday-panel-view.active');
+      return (p && !p.classList.contains('sunday-panel-closed') ? 'open' : 'closed') + '|' + (v ? v.dataset.view : '-')
+        + '|' + [...document.querySelectorAll('.sunday-panel .xterm')].some((x) => x.offsetWidth > 0); })()`;
+    await key('M', 'KeyM', 77, CTRL | 8);
+    const onProblems = await waitFor(`(${panelInfo}).startsWith('open|problems')`, 5000);
+    await key('`', 'Backquote', 192, CTRL);
+    const toTerminal = await waitFor(`(${panelInfo}) === 'open|terminal|true'`, 8000);
+    await key('`', 'Backquote', 192, CTRL);
+    const hidden = await waitFor(`(${panelInfo}).startsWith('closed|')`, 5000);
+    record('with the panel on Problems, Ctrl+` shows the terminal, and Ctrl+` again hides the panel', onProblems && toTerminal && hidden,
+      JSON.stringify({ onProblems, toTerminal, hidden, now: await evaluate(panelInfo) }));
+  }
+
   const ptyOut = await evaluate(`(async () => {
     const p = window.sunday.pty; let buf = '';
     const off = p.onData((d) => { if (d.id === 'fc') buf += d.data; });
@@ -1528,6 +1585,71 @@ try {
     );
   }
 
+  // 11e. Signed out with no key: the agent panel offers Sign in itself. No
+  // setup steps, no environment variables. (The token is taken away in the
+  // main process only; the running daemon keeps its own copy.)
+  if (!SMOKE) {
+    const mEval = async (expression) => (await main.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
+    await mEval(`(() => { globalThis.__fcToken = process.env.SUNDAY_API_TOKEN; delete process.env.SUNDAY_API_TOKEN; return true; })()`);
+    await evaluate(`window.dispatchEvent(new CustomEvent('sunday:account:changed'))`);
+    const card = `(() => { const c = document.querySelector('.sunday-signin-card'); return c ? (c.textContent || '') : ''; })()`;
+    const shown = await waitFor(`(${card}).includes('Sign in to use Sunday')`, 5000);
+    const text = String(await evaluate(card));
+    await snap('04b-agent-sign-in');
+    await mEval(`(() => { process.env.SUNDAY_API_TOKEN = globalThis.__fcToken; return true; })()`);
+    await evaluate(`window.dispatchEvent(new CustomEvent('sunday:account:changed'))`);
+    const gone = await waitFor(`!document.querySelector('.sunday-signin-card')`, 5000);
+    record('signed out with no key, the agent panel offers Sign in itself, with no setup steps',
+      shown && !/API_KEY|SUNDAY_|pnpm|env/i.test(text) && gone, JSON.stringify({ text: text.slice(0, 160), gone }));
+  }
+
+  // 11f. Sunday Chat: the title-bar Chat button opens a separate window for
+  // plain conversation, built in (no setup). The window cannot reach the IDE,
+  // and the model gets no tools: the FC_AGENT word, which makes the stand-in
+  // gateway ask for write_file whenever that tool is offered, writes nothing.
+  if (!SMOKE) {
+    await key('Escape', 'Escape', 27);
+    const chatBtn = await clickAt('.sunday-chat-open');
+    let chatTarget = null;
+    try {
+      chatTarget = await findTarget(RENDERER_PORT, (t) => t.type === 'page' && /chat\.html/.test(t.url));
+    } catch { /* recorded below */ }
+    let chatInfo = { chatBtn: chatBtn !== false, target: !!chatTarget };
+    let chatOk = false;
+    if (chatTarget) {
+      const ide = page;
+      const chat = await connect(chatTarget.webSocketDebuggerUrl);
+      page = chat; // evaluate, key and snap act on the chat window
+      try {
+        await chat.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+        const ready = await waitFor(`!!document.querySelector('.sunday-chat-input')`, 15000);
+        const iso = await evaluate(`({ ide: typeof window.sunday, chat: typeof window.sundayChat })`);
+        const logLines = () => (existsSync(gatewayLog) ? readFileSync(gatewayLog, 'utf8').trim().split('\n').filter(Boolean) : []);
+        const before = logLines().length;
+        const filesBefore = existsSync(join(ws, 'agent-made.txt')) ? readFileSync(join(ws, 'agent-made.txt'), 'utf8') : null;
+        rmSync(join(ws, 'agent-made.txt'), { force: true });
+        await evaluate(`document.querySelector('.sunday-chat-input').focus()`);
+        await page.send('Input.insertText', { text: 'FC_AGENT hello from Sunday Chat' });
+        await key('Enter', 'Enter', 13, 0, '\r');
+        const answered = await waitFor(`[...document.querySelectorAll('.sunday-chat-msg.assistant')].some((m) => (m.textContent || '').includes('FAKE_AGENT_HELLO'))`, 30000);
+        const call = logLines().slice(before).map((l) => JSON.parse(l)).find((c) => c.lastRole === 'user' && c.lastText.includes('hello from Sunday Chat'));
+        const wrote = existsSync(join(ws, 'agent-made.txt'));
+        if (filesBefore !== null) writeFileSync(join(ws, 'agent-made.txt'), filesBefore);
+        await snap('04c-sunday-chat');
+        const wins = await main.send('Runtime.evaluate', { expression: `JSON.stringify(process.mainModule.require('electron').BrowserWindow.getAllWindows().map((w) => w.getTitle()))`, returnByValue: true });
+        const titles = String(wins.result?.result?.value ?? '');
+        chatOk = ready && iso.ide === 'undefined' && iso.chat === 'object' && /Sunday Chat/.test(titles) && answered && !!call
+          && call.tools.length === 0 && call.chatPrompt === true && !wrote;
+        chatInfo = { ...chatInfo, ready, iso, titles, answered, wrote, tools: call?.tools, chatPrompt: call?.chatPrompt };
+      } finally {
+        page = ide;
+        try { chat.close(); } catch { /* gone */ }
+        await main.send('Runtime.evaluate', { expression: `(() => { for (const w of process.mainModule.require('electron').BrowserWindow.getAllWindows()) if (!w.isDestroyed() && /Sunday Chat/.test(w.getTitle())) w.close(); return true; })()`, returnByValue: true });
+      }
+    }
+    record('the title-bar Chat button opens Sunday Chat, a separate window with no IDE access, whose model gets no tools', chatOk, JSON.stringify(chatInfo));
+  }
+
   rest: {
   if (SMOKE) break rest;
 
@@ -1697,11 +1819,15 @@ try {
       const onPath = (bin) => (process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').some((d) =>
         ['', '.exe', '.cmd'].some((x) => d && existsSync(join(d, bin + x)) && !/WindowsApps/i.test(d)));
       if (onPath('gcc') || onPath('clang')) {
-        await runFile('hello_run.c');
+        // The Run button at the right of the editor tabs, not the shortcut.
+        await clickText('.sunday-tree-row', 'hello_run.c');
+        await waitFor(`(${activeTab}).includes('hello_run.c')`, 8000);
+        const runBtn = await waitFor(`document.querySelector('.sunday-editor-actions')?.dataset.runTarget === 'code' && (document.querySelector('.sunday-run-btn')?.textContent || '').trim() === 'Run'`, 5000);
+        if (runBtn) await clickAt('.sunday-run-btn');
         const ranC = await waitFor(`(() => { const t = [...document.querySelectorAll('.sunday-panel-tab, [role="tab"]')].some((e) => (e.textContent || '').includes('Run: hello_run.c'));
           return t && (${termText}).includes('HELLO_FROM_C 7'); })()`, 60000);
         await snap('05-terminal-run-c');
-        record('Run File compiles and runs a C program in a new terminal', ranC, ranC ? '' : String(await evaluate(termText)).slice(-300));
+        record('the ▶ Run button compiles and runs a C program in a new terminal', runBtn && ranC, runBtn ? String(await evaluate(termText)).slice(-300) : 'no Run button for a C file');
       } else console.log('NOTE  Run File C check skipped: no gcc or clang on PATH');
       if (onPath('python') || onPath('python3') || onPath('py')) {
         await runFile('ask.py');
@@ -1718,6 +1844,102 @@ try {
         await runFile('main.go');
         const hint = await waitFor(`(${termText}).includes('No go found on PATH')`, 15000);
         record('Run File explains how to install a missing toolchain', hint, hint ? '' : String(await evaluate(termText)).slice(-300));
+        // One click installs it: the button types the install command (not clicked here).
+        const wantInstall = process.platform === 'win32' ? 'winget install --exact --id GoLang.Go' : process.platform === 'darwin' ? 'brew install go' : 'sudo apt install golang';
+        const installBtn = `(() => { const b = [...document.querySelectorAll('.sunday-term-notice-action')].pop(); return b ? (b.textContent || '').trim() + '|' + b.title : 'none'; })()`;
+        const offered = await waitFor(`(${installBtn}) === ${JSON.stringify('Install|' + wantInstall)}`, 10000);
+        record('a missing toolchain notice has an Install button with the exact install command', offered, offered ? '' : String(await evaluate(installBtn)));
+      }
+
+      // Go Live: the Run button on an HTML page serves the folder on 127.0.0.1
+      // and shows the page in a sandboxed Sunday Preview window that reloads on save.
+      {
+        const mainEval = async (expression) => (await main.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
+        await clickText('.sunday-tree-row', 'live.html');
+        await waitFor(`(${activeTab}).includes('live.html')`, 8000);
+        const pageBtn = await waitFor(`document.querySelector('.sunday-editor-actions')?.dataset.runTarget === 'page' && (document.querySelector('.sunday-run-btn')?.textContent || '').trim() === 'Go Live'`, 5000);
+        if (pageBtn) await clickAt('.sunday-run-btn');
+        const previewInfo = `(() => { const { BrowserWindow } = process.mainModule.require('electron');
+          const w = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed() && /Sunday Preview/.test(x.getTitle()));
+          if (!w) return ''; const p = w.webContents.getLastWebPreferences();
+          return JSON.stringify({ url: w.webContents.getURL(), title: w.getTitle(), sandbox: p.sandbox === true, node: p.nodeIntegration === true, iso: p.contextIsolation === true }); })()`;
+        let preview = null;
+        for (let i = 0; i < 40 && !preview; i++) {
+          const raw = await mainEval(previewInfo);
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (/LIVE_V1|Live Check/.test(p.title)) preview = p;
+          }
+          if (!preview) await sleep(250);
+        }
+        const served = !!preview && /^http:\/\/127\.0\.0\.1:\d+\/live\.html$/.test(preview.url);
+        record('Go Live opens the HTML page in a sandboxed Sunday Preview window, served on 127.0.0.1',
+          pageBtn && served && preview.sandbox && preview.iso && !preview.node, JSON.stringify({ pageBtn, preview }));
+        await snap('05b-go-live-editor');
+
+        // Saving the page reloads the preview with the new text.
+        const inPreview = (js) => mainEval(`(() => { const { BrowserWindow } = process.mainModule.require('electron');
+          const w = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed() && /Sunday Preview/.test(x.getTitle()));
+          return w ? w.webContents.executeJavaScript(${JSON.stringify(js)}) : null; })()`);
+        let reloaded = false;
+        if (served) {
+          await inPreview('(window.__fcMark = 1)');
+          writeFileSync(join(ws, 'live.html'), LIVE_PAGE_V1.replace('LIVE_V1', 'LIVE_V2'));
+          for (let i = 0; i < 40 && !reloaded; i++) {
+            await sleep(250);
+            const st = await inPreview('JSON.stringify({ mark: window.__fcMark ?? null, text: document.body ? document.body.innerText : "" })');
+            if (st) { const s = JSON.parse(st); reloaded = s.mark === null && s.text.includes('LIVE_V2'); }
+          }
+        }
+        record('saving the page reloads Sunday Preview by itself', reloaded, reloaded ? '' : String(await inPreview('document.body && document.body.innerText')));
+
+        // The status bar says Go Live is on; a click stops the server.
+        const liveItem = `(() => { const b = document.querySelector('.sb-live'); return b ? b.dataset.live + '|' + (b.textContent || '').trim() : 'none'; })()`;
+        const port = served ? new URL(preview.url).port : '';
+        const shownLive = await waitFor(`(${liveItem}) === ${JSON.stringify('running|Live :' + port)}`, 5000);
+        if (shownLive) await clickAt('.sb-live');
+        const hidden = shownLive && (await waitFor(`(${liveItem}) === 'none'`, 5000));
+        const refused = served && (await mainEval(`new Promise((res) => { const r = process.mainModule.require('http').get(${JSON.stringify(preview?.url ?? '')}, () => res(false)); r.on('error', () => res(true)); r.setTimeout(3000, () => { r.destroy(); res(true); }); })`));
+        record('the status bar shows Go Live with its port, and a click stops the server', shownLive && hidden && refused === true, JSON.stringify({ item: await evaluate(liveItem), refused }));
+        await mainEval(`(() => { const { BrowserWindow } = process.mainModule.require('electron');
+          for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && /Sunday Preview/.test(w.getTitle())) w.close(); return true; })()`);
+        writeFileSync(join(ws, 'live.html'), LIVE_PAGE_V1);
+
+        // Run Dev Server: on a page in a web project the Run button starts the
+        // project's dev script in its own terminal and opens the URL it prints
+        // in Sunday Preview.
+        if (onPath('npm')) {
+          const devRow = `[...document.querySelectorAll('.sunday-tree-row')].find((x) => (x.title || '').replace(/\\\\/g, '/').endsWith('devweb/index.html'))`;
+          await clickText('.sunday-tree-row', 'devweb');
+          await waitFor(`!!${devRow}`, 5000);
+          await evaluate(`(() => { const r = ${devRow}; if (r) r.setAttribute('data-fc', 'devweb-index'); return !!r; })()`);
+          await clickAt('[data-fc="devweb-index"]');
+          await waitFor(`(${activeTab}).includes('index.html')`, 8000);
+          const devBtn = await waitFor(`document.querySelector('.sunday-editor-actions')?.dataset.runTarget === 'dev-server' && (document.querySelector('.sunday-run-btn')?.textContent || '').trim() === 'Run Dev Server'`, 8000);
+          const devTitle = String(await evaluate(`(document.querySelector('.sunday-run-btn') || {}).title || ''`));
+          if (devBtn) await clickAt('.sunday-run-btn');
+          let devPreview = null;
+          for (let i = 0; i < 120 && !devPreview; i++) {
+            const raw = await mainEval(previewInfo);
+            if (raw) {
+              const p = JSON.parse(raw);
+              if (/^http:\/\/127\.0\.0\.1:\d+\/$/.test(p.url)) devPreview = p;
+            }
+            if (!devPreview) await sleep(250);
+          }
+          let devText = '';
+          for (let i = 0; i < 40 && devPreview && !devText.includes('DEV_SERVER_OK'); i++) {
+            devText = String((await inPreview('document.body ? document.body.innerText : ""')) ?? '');
+            if (!devText.includes('DEV_SERVER_OK')) await sleep(250);
+          }
+          const devTab = String(await evaluate(`[...document.querySelectorAll('.sunday-panel-tab, .sunday-term-tab, [role="tab"]')].map((t) => (t.textContent || '').trim()).find((t) => t.startsWith('Dev server')) || ''`));
+          await snap('05c-run-dev-server');
+          record('on a page in a web project the Run button is Run Dev Server: it runs the dev script in a terminal and opens the page in Sunday Preview',
+            devBtn && /npm run dev in fc-devweb/.test(devTitle) && !!devPreview && devPreview.sandbox && !devPreview.node && devText.includes('DEV_SERVER_OK') && devTab.startsWith('Dev server: fc-devweb'),
+            JSON.stringify({ devBtn, devTitle: devTitle.slice(0, 90), devPreview, devText: devText.slice(0, 60), devTab }));
+          await mainEval(`(() => { const { BrowserWindow } = process.mainModule.require('electron');
+            for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && /Sunday Preview/.test(w.getTitle())) w.close(); return true; })()`);
+        }
       }
       // C with no clangd installed: the status bar says so, and a click shows how to install it.
       if (!onPath('clangd')) {
@@ -1744,6 +1966,21 @@ try {
     // The updater only downloads what it found itself, from Sunday's releases.
     const evil = await evaluate(`window.sunday.update.download('https://evil.example.net/Sunday-Setup.exe').then(() => 'downloaded', (e) => String(e && e.message))`);
     record('the updater refuses an installer it did not find itself', /not the update Sunday found/.test(evil), evil);
+
+    // Check for updates is a button in the title bar, next to Sign in, and only there.
+    const updPlace = JSON.parse(await evaluate(`JSON.stringify((() => { const a = document.querySelector('.sunday-titlebar-actions');
+      const b = a && a.querySelector('.sunday-update-button'); const acct = a && a.querySelector('.sunday-account');
+      return { inTitle: !!b, beforeAccount: !!(b && acct && (b.compareDocumentPosition(acct) & Node.DOCUMENT_POSITION_FOLLOWING)),
+        copies: document.querySelectorAll('.sunday-update-button, .sunday-update-pill').length, label: b ? b.getAttribute('aria-label') : '' }; })())`));
+    let updDialog = false;
+    if (updPlace.inTitle) {
+      await clickAt('.sunday-titlebar-actions .sunday-update-button');
+      updDialog = await waitFor(`!!document.querySelector('.sunday-update-modal[role="dialog"]')`, 5000);
+      if (updDialog) await clickAt('.sunday-update-close');
+      await waitFor(`!document.querySelector('.sunday-update-modal')`, 3000);
+    }
+    record('the title bar has one Check for updates button, next to Sign in, and it opens the update dialog',
+      updPlace.inTitle && updPlace.beforeAccount && updPlace.copies === 1 && updDialog, JSON.stringify({ ...updPlace, updDialog }));
 
     // Closing with unsaved changes asks first: Cancel keeps the window and the edit.
     await clickText('.sunday-tab', 'saved-as.txt');

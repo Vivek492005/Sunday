@@ -79,6 +79,8 @@ const server = http.createServer((req, res) => {
           lastRole: last.role,
           lastText: contentOf(last).slice(0, 600),
           system: contentOf(messages.find((m) => m.role === 'system')).slice(0, 80),
+          // Sunday Chat's prompt (tools/src/modes.ts), wherever it sits in the system message.
+          chatPrompt: contentOf(messages.find((m) => m.role === 'system')).includes('a helpful assistant in a chat window'),
           tools,
         }) + '\n',
       );

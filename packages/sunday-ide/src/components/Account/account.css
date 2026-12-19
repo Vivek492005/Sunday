@@ -103,11 +103,11 @@
   top: 36px;
   right: 0;
   min-width: 240px;
-  background: var(--sunday-tab-active); /* raised surface of the active theme */
+  background: var(--sunday-popover);
   border: 1px solid var(--sunday-border-strong);
   border-radius: var(--sunday-radius);
   padding: 10px 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 12px 32px var(--sunday-shadow);
   z-index: 1000;
   display: flex;
   flex-direction: column;
@@ -139,3 +139,65 @@
 
 .sunday-account-menu button.signout:hover { background: var(--sunday-hover); }
 .sunday-account-menu button.signout:disabled { opacity: 0.6; cursor: default; }
+
+/* "Sign in to use Sunday's AI" card (agent panel, Sunday Chat). */
+.sunday-signin-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 300px;
+  margin: 12px auto 0;
+  padding: 16px 18px;
+  border: 1px solid var(--sunday-border);
+  border-radius: 10px;
+  background: var(--sunday-bg-deep);
+  text-align: center;
+}
+
+.sunday-signin-card.compact {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  max-width: none;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.sunday-signin-card-title {
+  font-weight: 600;
+  color: var(--sunday-fg);
+}
+
+.sunday-signin-card-text {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--sunday-fg-dim);
+}
+
+.sunday-signin-card.compact .sunday-signin-card-text.optional {
+  display: none;
+}
+
+.sunday-signin-card-btn {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 6px;
+  background: var(--sunday-accent);
+  color: var(--sunday-accent-fg);
+  font: 600 12.5px var(--sunday-font);
+  cursor: pointer;
+}
+
+.sunday-signin-card-btn:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.sunday-signin-card-error {
+  margin: 0;
+  width: 100%;
+  font-size: 12px;
+  color: var(--sunday-danger);
+}

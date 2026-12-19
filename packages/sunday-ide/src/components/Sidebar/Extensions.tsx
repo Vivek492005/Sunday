@@ -9,6 +9,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { extensionsService, type OpenVsxExtension, type InstalledExtension } from '../../services/extensionsService';
 import { SearchIcon, RefreshIcon } from '../icons';
+import { confirmAction } from '../../services/confirmDialog';
 import './extensions.css';
 
 type Tab = 'browse' | 'installed';
@@ -186,7 +187,7 @@ function InstalledTab() {
   };
 
   const uninstall = async (ext: InstalledExtension) => {
-    if (!window.confirm(`Uninstall "${ext.displayName}"?`)) return;
+    if (!(await confirmAction({ message: `Uninstall '${ext.displayName}'?`, confirm: 'Uninstall' }))) return;
     setBusy(ext.id);
     setError(null);
     try {

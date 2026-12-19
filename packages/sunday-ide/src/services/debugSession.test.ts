@@ -36,6 +36,20 @@ describe('reduceDebugState', () => {
     expect(s).toBe(IDLE_DEBUG_STATE);
   });
 
+  it('counts every stop, even when the debugger reuses the frame id', () => {
+    // debugpy keeps the module frame's id across stops; views key their
+    // refresh on this counter so watches are read again after each step.
+    let s = reduceDebugState(IDLE_DEBUG_STATE, { type: 'launched' });
+    s = reduceDebugState(s, stopped);
+    expect(s.stops).toBe(1);
+    s = reduceDebugState(s, { type: 'continued' });
+    expect(s.stops).toBe(1);
+    s = reduceDebugState(s, stopped);
+    expect(s.stops).toBe(2);
+    expect(s.frames[0].id).toBe(stopped.frames[0].id);
+    expect(reduceDebugState(s, { type: 'terminated' }).stops).toBe(0);
+  });
+
   it('ignores output, and a late continued after the session ended', () => {
     const paused = reduceDebugState(IDLE_DEBUG_STATE, stopped);
     expect(reduceDebugState(paused, { type: 'output', category: 'stdout', text: 'x' })).toBe(paused);

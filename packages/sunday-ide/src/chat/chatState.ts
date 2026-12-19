@@ -1,0 +1,106 @@
+/**
+ * The Sunday Chat window's conversation, as a pure reducer (tested).
+ *
+ * A reply streams into the last assistant message as it is written. Stop
+ * keeps what came so far and marks it stopped; an error replaces an empty
+ * reply with its explanation, or follows a partial one.
+ */
+
+export type ChatRole = 'user' | 'assistant';
+export type ChatStatus = 'streaming' | 'done' | 'stopped' | 'error';
+
+export interface ChatMessage {
+  id: number;
+  role: ChatRole;
+  text: string;
+  status: ChatStatus;
+  /** For errors: signin | offline | local | budget | ... */
+  errorKind?: string;
+}
+
+export interface ChatState {
+  messages: ChatMessage[];
+  /** True from Send until the reply ends. */
+  busy: boolean;
+  /** Stop was pressed for the reply being written. */
+  stopping: boolean;
+  nextId: number;
+}
+
+export const INITIAL_CHAT: ChatState = { messages: [], busy: false, stopping: false, nextId: 1 };
+
+export type ChatAction =
+  | { type: 'send'; text: string }
+  | { type: 'delta'; text: string }
+  | { type: 'done'; text: string }
+  | { type: 'error'; text: string; kind?: string }
+  | { type: 'stop' }
+  | { type: 'reset' };
+
+function updateLast(state: ChatState, fn: (m: ChatMessage) => ChatMessage): ChatMessage[] {
+  const last = state.messages[state.messages.length - 1];
+  if (!last || last.role !== 'assistant' || last.status !== 'streaming') return state.messages;
+  return [...state.messages.slice(0, -1), fn(last)];
+}
+
+export function chatReducer(state: ChatState, action: ChatAction): ChatState {
+  switch (action.type) {
+    case 'send': {
+      if (state.busy) return state;
+      const text = action.text.trim();
+      if (!text) return state;
+      const user: ChatMessage = { id: state.nextId, role: 'user', text, status: 'done' };
+      const reply: ChatMessage = { id: state.nextId + 1, role: 'assistant', text: '', status: 'streaming' };
+      return { messages: [...state.messages, user, reply], busy: true, stopping: false, nextId: state.nextId + 2 };
+    }
+    case 'delta':
+      if (!state.busy) return state;
+      return { ...state, messages: updateLast(state, (m) => ({ ...m, text: m.text + action.text })) };
+    case 'done':
+      if (!state.busy) return state;
+      return {
+        ...state,
+        busy: false,
+        stopping: false,
+        // The finished reply is the whole text; streamed pieces are only a preview of it.
+        messages: updateLast(state, (m) => ({
+          ...m,
+          text: action.text || m.text,
+          status: state.stopping ? 'stopped' : 'done',
+        })),
+      };
+    case 'error':
+      if (!state.busy) return state;
+      if (state.stopping) {
+        // Stopped by the user: keep what came, say nothing went wrong.
+        return { ...state, busy: false, stopping: false, messages: updateLast(state, (m) => ({ ...m, status: 'stopped' })) };
+      }
+      return {
+        ...state,
+        busy: false,
+        stopping: false,
+        messages: updateLast(state, (m) =>
+          m.text
+            ? { ...m, text: `${m.text}\n\n${action.text}`, status: 'error', errorKind: action.kind }
+            : { ...m, text: action.text, status: 'error', errorKind: action.kind },
+        ),
+      };
+    case 'stop':
+      return state.busy ? { ...state, stopping: true } : state;
+    case 'reset':
+      return { ...INITIAL_CHAT, nextId: state.nextId };
+    default:
+      return state;
+  }
+}
+
+/** The model choices to offer: local models only when Local-only is on. */
+export function chatModelOptions(
+  models: { cloud: string[]; local: { id: string; label: string }[]; localOnly: boolean },
+  cloudLabels: { id: string; label: string }[],
+): { id: string; label: string }[] {
+  const local = models.local.map((m) => ({ id: m.id, label: `${m.label} (local)` }));
+  if (models.localOnly) return local;
+  const label = (id: string) => cloudLabels.find((c) => c.id === id)?.label ?? id;
+  return [...models.cloud.map((id) => ({ id, label: label(id) })), ...local];
+}

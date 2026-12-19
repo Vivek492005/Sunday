@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { IdeProvider, useIde } from './state/ideStore';
 import { fileService } from './services/fileService';
-import { settingsService, applySettings } from './services/settingsService';
+import { settingsService, applySettings, withDefaults } from './services/settingsService';
 import { registerCommand } from './services/commands';
 import { TitleBar } from './components/TitleBar';
 import { ActivityBar } from './components/ActivityBar';
@@ -24,7 +24,8 @@ import { OpsView } from './components/Ops/OpsView';
 import { OPS_TABS, requestOpsTab } from './components/Ops/opsTabs';
 import { EditorArea } from './components/Editor/EditorArea';
 import { Panel, type PanelView } from './components/Panel/Panel';
-import { requestTerminal } from './components/Panel/terminalRequests';
+import { toggleTerminal } from './components/Panel/panelToggle';
+import { requestTerminal, type TerminalRequest } from './components/Panel/terminalRequests';
 import { taskService, getTaskRuns } from './services/taskService';
 import { defaultBuildTask } from './services/taskPick';
 import { installTaskMarkers } from './services/taskMarkers';
@@ -33,9 +34,13 @@ import { ThemePicker, SHOW_THEME_PICKER_EVENT } from './components/ThemePicker';
 import { StreakPanel, SHOW_STREAK_PANEL_EVENT } from './components/Streak/StreakPanel';
 import { StatusBar } from './components/StatusBar';
 import { QuickPick, openQuickPick } from './components/QuickPick';
+import { Sash } from './components/Sash';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { PANEL, SIDEBAR, readSize } from './services/layoutSizes';
 import { KEYBINDINGS, matchKeybinding } from './services/keybindings';
 import { requestSearchReplace } from './services/searchService';
-import { WORKBENCH_ACTION_EVENT } from './services/workbench';
+import { WORKBENCH_ACTION_EVENT, runAction } from './services/workbench';
+import { LIVE_CHANGED_EVENT, isWebPage, lastDevServerUrl } from './services/liveService';
 import { filesToPicks } from './services/quickOpen';
 import { monaco } from './services/monacoSetup';
 import './theme/sunday.css';
@@ -47,6 +52,14 @@ function Shell() {
   const showPanel = useCallback((view: PanelView) => {
     setPanelView(view);
     setPanelOpen(true);
+  }, []);
+  // Ctrl+`: the terminal, as in VS Code (not whichever panel tab was last open).
+  const panelRef = useRef({ open: panelOpen, view: panelView });
+  panelRef.current = { open: panelOpen, view: panelView };
+  const toggleTerminalPanel = useCallback(() => {
+    const next = toggleTerminal(panelRef.current);
+    setPanelView(next.view);
+    setPanelOpen(next.open);
   }, []);
 
   useEffect(() => installTaskMarkers(), []);
@@ -60,29 +73,82 @@ function Shell() {
     const build = defaultBuildTask(tasks);
     if (build && !getTaskRuns().some((r) => r.taskId === build.id && r.status === 'running')) await taskService.run(root, build);
   }, [showPanel, state.rootFolder]);
+  /** Run > Run Task…: every task (tasks.json, package.json scripts) in a picker, as in VS Code. */
+  const showRunTask = useCallback(() => {
+    const root = state.rootFolder;
+    openQuickPick({
+      placeholder: 'Select the task to run',
+      emptyText: root ? 'No tasks: add scripts to package.json or a .vscode/tasks.json' : 'Open a folder first',
+      load: async () => {
+        if (!root) return [];
+        const { tasks } = await taskService.list(root);
+        return tasks.map((t) => ({
+          id: t.id,
+          label: t.label,
+          detail: t.detail ?? (t.source === 'package.json' ? `npm: ${t.command}` : t.command),
+        }));
+      },
+      onPick: (item) => {
+        if (!root) return;
+        showPanel('tasks');
+        void taskService.run(root, { id: item.id, label: item.label });
+      },
+    });
+  }, [showPanel, state.rootFolder]);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // Drag the sidebar edge and the panel top to resize; the sizes are kept.
+  const [sidebarWidth, setSidebarWidth] = useState(() => readSize(window.localStorage, SIDEBAR.key, SIDEBAR.fallback, SIDEBAR.min));
+  const [panelHeight, setPanelHeight] = useState(() => readSize(window.localStorage, PANEL.key, PANEL.fallback, PANEL.min));
+  useEffect(() => window.localStorage.setItem(SIDEBAR.key, String(sidebarWidth)), [sidebarWidth]);
+  useEffect(() => window.localStorage.setItem(PANEL.key, String(panelHeight)), [panelHeight]);
 
+  const enterFolder = useCallback(
+    async (folder: string) => {
+      dispatch({ type: 'SET_ROOT', folder });
+      dispatch({ type: 'ADD_RECENT', folder });
+      void fileService.watchStart(folder).catch(() => undefined);
+      const branch = await fileService.gitBranch(folder).catch(() => null);
+      dispatch({ type: 'SET_BRANCH', branch });
+    },
+    [dispatch],
+  );
   const openFolder = useCallback(async () => {
     try {
       const folder = await fileService.openFolder();
-      if (folder) {
-        dispatch({ type: 'SET_ROOT', folder });
-        dispatch({ type: 'ADD_RECENT', folder });
-        void fileService.watchStart(folder).catch(() => undefined);
-        const branch = await fileService.gitBranch(folder).catch(() => null);
-        dispatch({ type: 'SET_BRANCH', branch });
-      }
+      if (folder) await enterFolder(folder);
     } catch (err) {
       console.error('open folder failed', err);
     }
-  }, [dispatch]);
+  }, [enterFolder]);
+
+  // The open folder, for checks made after an await.
+  const rootRef = useRef(state.rootFolder);
+  rootRef.current = state.rootFolder;
+  // At start: the last folder used, to reopen it (Settings > Window).
+  const lastFolderAtStart = useRef(state.recentFolders[0] ?? null);
+
+  // A change saved anywhere (another window, a command) is applied here too.
+  useEffect(() => window.sunday?.settings.onChanged?.((s) => applySettings(withDefaults(s))), []);
 
   // Wave 3: load persisted settings once and apply (theme + editor options).
   useEffect(() => {
     void settingsService
       .get()
-      .then(applySettings)
+      .then((s) => {
+        applySettings(s);
+        // Reopen the last folder, as VS Code does, if it is still there and
+        // nothing else was opened meanwhile.
+        const last = lastFolderAtStart.current;
+        if (!s.windowRestoreFolder || !last || rootRef.current) return;
+        void fileService
+          .readDir(last)
+          .then(() => {
+            if (!rootRef.current) void enterFolder(last);
+          })
+          .catch(() => undefined);
+      })
       .catch(() => undefined);
+    // Once, at start.
   }, []);
 
   // Register palette commands once.
@@ -111,9 +177,14 @@ function Shell() {
       run: () => void runBuildTask(),
     });
     registerCommand({
+      id: 'sunday.runDevServer',
+      title: 'Run: Run Dev Server (npm run dev)',
+      run: () => runAction('run.devServer'),
+    });
+    registerCommand({
       id: 'sunday.runTask',
       title: 'Tasks: Run Task…',
-      run: () => showPanel('tasks'),
+      run: () => showRunTask(),
     });
     registerCommand({
       id: 'sunday.showProblems',
@@ -125,7 +196,7 @@ function Shell() {
       id: 'sunday.togglePanel',
       title: 'Toggle Terminal Panel',
       hint: 'Ctrl+`',
-      run: () => setPanelOpen((v) => !v),
+      run: toggleTerminalPanel,
     });
     registerCommand({
       id: 'sunday.viewExplorer',
@@ -155,6 +226,11 @@ function Shell() {
       id: 'sunday.viewMissions',
       title: 'View: Mission Control',
       run: () => dispatch({ type: 'SET_RAIL_VIEW', view: 'missions' }),
+    });
+    registerCommand({
+      id: 'sunday.openChat',
+      title: 'Sunday: Open Chat Window',
+      run: () => void window.sunday?.chat.open(),
     });
     registerCommand({
       id: 'sunday.checkForUpdates',
@@ -223,7 +299,7 @@ function Shell() {
       hint: 'Ctrl+Shift+P',
       run: () => setPaletteOpen(true),
     });
-  }, [dispatch, openFolder, runBuildTask, showPanel]);
+  }, [dispatch, openFolder, runBuildTask, showPanel, showRunTask]);
 
   // Ctrl+K Ctrl+T: colour theme picker. Capture phase, so it also works
   // while the editor has focus (Monaco would otherwise swallow the chord).
@@ -306,15 +382,101 @@ function Shell() {
   const runFile = async () => {
     const filePath = state.activePath;
     const file = state.openFiles.find((f) => f.path === filePath);
-    if (!filePath || !file) return;
+    if (!filePath || !file) {
+      showInTerminal({ title: 'Run File', notice: 'Open a file to run it. Run File (Ctrl+Alt+N) compiles and runs the file in the editor.' });
+      return;
+    }
+    // A web page has no program to run: its project's dev server, or Sunday Preview.
+    if (isWebPage(file.language, file.path)) {
+      const project = await window.sunday?.run.webProject(file.path, state.rootFolder ?? null).catch(() => null);
+      return void (project ? runDevServer() : goLive('preview'));
+    }
     ev('sunday:save-active');
     const plan = await window.sunday?.run.plan(filePath, file.language).catch(() => null);
     if (!plan) return;
-    showInTerminal(plan.ok ? { title: plan.title, command: plan.command } : { title: `Run: ${file.name}`, notice: plan.message });
+    showInTerminal(
+      plan.ok
+        ? { title: plan.title, command: plan.command }
+        : {
+            title: `Run: ${file.name}`,
+            notice: plan.message,
+            ...(plan.installCommand ? { noticeAction: { label: 'Install', command: plan.installCommand } } : {}),
+          },
+    );
   };
 
+  /**
+   * Run Dev Server: the project's own dev script (npm run dev, after npm
+   * install when its packages are missing) in a terminal in the project's
+   * folder, and Sunday Preview once the server prints its address. For
+   * React, Vue, Svelte or TypeScript pages, which show nothing when their
+   * files are served as they are.
+   */
+  const runDevServer = async () => {
+    const file = state.openFiles.find((f) => f.path === state.activePath);
+    const from = file?.path ?? (state.rootFolder ? `${state.rootFolder}/package.json` : null);
+    const project = from ? await window.sunday?.run.webProject(from, state.rootFolder ?? null).catch(() => null) : null;
+    if (!project) {
+      showInTerminal({
+        title: 'Run Dev Server',
+        notice:
+          'No dev server here. Run Dev Server needs a package.json with a dev (or start) script and a dev tool such as Vite, Next.js or Create React App. For a plain HTML page, use Go Live.',
+      });
+      return;
+    }
+    if (file?.dirty) ev('sunday:save-active');
+    showInTerminal({ title: `Dev server: ${project.name}`, command: project.command, cwd: project.dir, previewOnServer: true });
+  };
+
+  /**
+   * Go Live: serve the open folder (or the file's own folder) on 127.0.0.1 and
+   * show the open page in Sunday Preview or the browser. Saving reloads it.
+   */
+  const goLive = async (target: 'preview' | 'browser') => {
+    const file = state.openFiles.find((f) => f.path === state.activePath);
+    const root = state.rootFolder ?? file?.path;
+    if (!root) {
+      showInTerminal({ title: 'Go Live', notice: 'Open a folder or an HTML file first. Go Live serves it on this computer and reloads the page when you save.' });
+      return;
+    }
+    if (file?.dirty) ev('sunday:save-active');
+    const page = file && isWebPage(file.language, file.path) ? file.path : undefined;
+    const r = await window.sunday?.live.start(root, page).catch((e: unknown) => ({ ok: false as const, error: String(e) }));
+    if (!r) return;
+    if (!r.ok) {
+      showInTerminal({ title: 'Go Live', notice: r.error });
+      return;
+    }
+    window.dispatchEvent(new CustomEvent(LIVE_CHANGED_EVENT, { detail: { running: true, url: r.url, root: r.root } }));
+    if (target === 'preview') await window.sunday?.live.openPreview(r.pageUrl);
+    else await window.sunday?.live.openExternal(r.pageUrl);
+  };
+
+  const stopLive = async () => {
+    await window.sunday?.live.stop().catch(() => undefined);
+    window.dispatchEvent(new CustomEvent(LIVE_CHANGED_EVENT, { detail: { running: false } }));
+  };
+
+  /** Run > Open URL in Preview: a dev server's page (default: the last one a terminal printed). */
+  const previewUrl = () =>
+    openQuickPick({
+      placeholder: 'Address to preview, e.g. http://localhost:5173',
+      load: () => {
+        const last = lastDevServerUrl();
+        return last ? [{ id: last, label: last, detail: 'Printed by a terminal' }] : [];
+      },
+      acceptInput: true,
+      emptyText: 'Type an address or a port, then press Enter',
+      onPick: (item) => {
+        let url = item.id.trim();
+        if (/^\d{2,5}$/.test(url)) url = `http://localhost:${url}`;
+        else if (!/^https?:\/\//i.test(url)) url = `http://${url}`;
+        void window.sunday?.live.openPreview(url);
+      },
+    });
+
   /** Open the terminal panel, then a new tab that runs a command or shows a notice. */
-  const showInTerminal = (detail: { title: string; command?: string; notice?: string }) => {
+  const showInTerminal = (detail: TerminalRequest) => {
     setPanelView('terminal');
     setPanelOpen(true);
     // The panel may mount only after this render paints: the request waits for it.
@@ -389,11 +551,12 @@ function Shell() {
     'view.source': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'source' }),
     'view.agent': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'agent' }),
     'view.missions': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'missions' }),
+    'chat.open': () => void window.sunday?.chat.open(),
     'view.extensions': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'extensions' }),
     'view.debug': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'debug' }),
     'view.ops': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }),
     'view.problems': () => showPanel('problems'),
-    'view.terminal': () => setPanelOpen((v) => !v),
+    'view.terminal': toggleTerminalPanel,
     'view.settings': () => dispatch({ type: 'SET_SETTINGS_OPEN', open: true }),
     'view.theme': () => ev(SHOW_THEME_PICKER_EVENT),
     'view.zoomIn': () => zoomBy(1),
@@ -417,8 +580,13 @@ function Shell() {
       else startDebug(true);
     },
     'run.file': () => void runFile(),
+    'live.preview': () => void goLive('preview'),
+    'run.devServer': () => void runDevServer(),
+    'live.browser': () => void goLive('browser'),
+    'live.stop': () => void stopLive(),
+    'preview.url': () => previewUrl(),
     'run.buildTask': () => void runBuildTask(),
-    'run.task': () => showPanel('tasks'),
+    'run.task': () => showRunTask(),
     'terminal.new': () => {
       setPanelView('terminal');
       setPanelOpen(true);
@@ -468,7 +636,7 @@ function Shell() {
     };
     const offs = [
       on('sunday:show-palette', () => setPaletteOpen(true)),
-      on('sunday:toggle-terminal', () => setPanelOpen((v) => !v)),
+      on('sunday:toggle-terminal', toggleTerminalPanel),
       on('sunday:show-settings', () => dispatch({ type: 'SET_SETTINGS_OPEN', open: true })),
       on('sunday:show-import', () => dispatch({ type: 'SET_IMPORT_OPEN', open: true })),
       on('sunday:show-agent', () => dispatch({ type: 'SET_RAIL_VIEW', view: 'agent' })),
@@ -487,21 +655,48 @@ function Shell() {
       <TitleBar />
       <div className="sunday-body">
         <ActivityBar />
-        <div className={`sunday-sidebar${state.sidebarVisible ? '' : ' hidden'}`}>
-          {state.railView === 'explorer' && <Explorer />}
-          {state.railView === 'search' && <Search />}
-          {state.railView === 'source' && <SourceControl />}
-          {state.railView === 'agent' && <AgentPanel />}
-          {state.railView === 'missions' && <MissionControl />}
-          {state.railView === 'extensions' && <Extensions />}
-          {state.railView === 'debug' && <Debug />}
-          {state.railView === 'ops' && <OpsView />}
+        <div
+          className={`sunday-sidebar${state.sidebarVisible ? '' : ' hidden'}`}
+          style={{ width: sidebarWidth, flexBasis: sidebarWidth }}
+        >
+          <ErrorBoundary key={state.railView} area="This view">
+            {state.railView === 'explorer' && <Explorer />}
+            {state.railView === 'search' && <Search />}
+            {state.railView === 'source' && <SourceControl />}
+            {state.railView === 'agent' && <AgentPanel />}
+            {state.railView === 'missions' && <MissionControl />}
+            {state.railView === 'extensions' && <Extensions />}
+            {state.railView === 'debug' && <Debug />}
+            {state.railView === 'ops' && <OpsView />}
+          </ErrorBoundary>
+          <Sash
+            orientation="vertical"
+            label="Resize the side bar"
+            size={sidebarWidth}
+            min={SIDEBAR.min}
+            max={() => window.innerWidth - 360}
+            reset={SIDEBAR.fallback}
+            onSize={setSidebarWidth}
+          />
         </div>
-        <EditorArea />
+        <ErrorBoundary area="The editor">
+          <EditorArea />
+        </ErrorBoundary>
       </div>
       {panelOpen && (
-        <div className="sunday-panel-wrap">
-          <Panel open={panelOpen} onClose={() => setPanelOpen(false)} view={panelView} onView={setPanelView} />
+        <div className="sunday-panel-wrap" style={{ flexBasis: panelHeight }}>
+          <Sash
+            orientation="horizontal"
+            label="Resize the panel"
+            size={panelHeight}
+            min={PANEL.min}
+            max={() => window.innerHeight - 220}
+            reset={PANEL.fallback}
+            onSize={setPanelHeight}
+          />
+          <ErrorBoundary area="The panel">
+            <Panel open={panelOpen} onClose={() => setPanelOpen(false)} view={panelView} onView={setPanelView} />
+          </ErrorBoundary>
         </div>
       )}
       <StatusBar />

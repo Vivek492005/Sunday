@@ -18,6 +18,9 @@ import '@xterm/xterm/css/xterm.css';
 import { ptyService, subscribePty } from '../../services/ptyService';
 import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '../../services/settingsService';
 import { buildTheme, themeById } from '../../theme/themes';
+import { findLocalServerUrl } from '../../services/previewUrls';
+import { DEV_SERVER_EVENT } from '../../services/liveService';
+import { terminalKeyAction, terminalRightClickAction } from './terminalClipboard';
 
 export interface TerminalProps {
   /** pty session id owned by this tab */
@@ -30,6 +33,10 @@ export interface TerminalProps {
   initialCommand?: string;
   /** shown before the shell starts (e.g. why Run File cannot run) */
   notice?: string;
+  /** a button on the notice that types a command into this shell (Install) */
+  noticeAction?: { label: string; command: string };
+  /** open Sunday Preview the first time this shell prints a local server address (Run Dev Server) */
+  previewOnServer?: boolean;
 }
 
 type TermStatus = 'starting' | 'ready' | 'error' | 'exited';
@@ -41,9 +48,27 @@ const RESIZE_DEBOUNCE_MS = 120;
 const SUNDAY_MONO =
   "'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
-export function Terminal({ id, cwd, active, initialCommand, notice }: TerminalProps) {
+export function Terminal({ id, cwd, active, initialCommand, notice, noticeAction, previewOnServer }: TerminalProps) {
   const startedRef = useRef(false);
   const [noticeClosed, setNoticeClosed] = useState(false);
+  const [actionRan, setActionRan] = useState(false);
+  /** The last local server address this shell printed (a dev server), reported once. */
+  const serverUrlRef = useRef<string | null>(null);
+  const outputTailRef = useRef('');
+  /** Run Dev Server: open the preview once, for the first address the server prints. */
+  const previewPendingRef = useRef(!!previewOnServer);
+  // The status bar found this shell's server gone: forget its address (and the
+  // output that held it), so a restart that prints it again is noticed.
+  useEffect(() => {
+    const onDev = (e: Event) => {
+      const d = (e as CustomEvent<{ id: string; url: string | null }>).detail;
+      if (d?.id !== id || d.url !== null) return;
+      serverUrlRef.current = null;
+      outputTailRef.current = '';
+    };
+    window.addEventListener(DEV_SERVER_EVENT, onDev);
+    return () => window.removeEventListener(DEV_SERVER_EVENT, onDev);
+  }, [id]);
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<XTerm | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -154,13 +179,15 @@ export function Terminal({ id, cwd, active, initialCommand, notice }: TerminalPr
     const host = hostRef.current;
     if (!host) return;
 
+    const initial = currentSettings();
     const term = new XTerm({
       allowTransparency: false,
-      cursorBlink: true,
-      cursorStyle: 'bar',
+      cursorBlink: initial.terminalCursorBlink,
+      cursorStyle: initial.terminalCursorStyle,
+      scrollback: initial.terminalScrollback,
       fontFamily: SUNDAY_MONO,
       fontSize: currentSettings().terminalFontSize,
-      lineHeight: 1.3,
+      lineHeight: initial.terminalLineHeight,
       // Follows the IDE theme (it used to stay dark in Sunday Light).
       theme: buildTheme(themeById(currentSettings().theme)).terminal,
     });
@@ -174,12 +201,31 @@ export function Terminal({ id, cwd, active, initialCommand, notice }: TerminalPr
     try {
       unsubscribe = subscribePty({
         onData: (evtId, data) => {
-          if (evtId === id) term.write(data);
+          if (evtId !== id) return;
+          term.write(data);
+          // A dev server printing its address (npm run dev, python -m http.server):
+          // the status bar offers to open it in Sunday Preview. The tail keeps an
+          // address split across two chunks.
+          const tail = (outputTailRef.current + data).slice(-400);
+          outputTailRef.current = tail;
+          const url = findLocalServerUrl(tail);
+          if (url && url !== serverUrlRef.current) {
+            serverUrlRef.current = url;
+            window.dispatchEvent(new CustomEvent(DEV_SERVER_EVENT, { detail: { id, url } }));
+            if (previewPendingRef.current) {
+              previewPendingRef.current = false;
+              void window.sunday?.live.openPreview(url).catch(() => undefined);
+            }
+          }
         },
         onExit: (evtId, code) => {
           if (evtId === id) {
             setExitCode(code);
             setStatus('exited');
+            if (serverUrlRef.current) {
+              serverUrlRef.current = null;
+              window.dispatchEvent(new CustomEvent(DEV_SERVER_EVENT, { detail: { id, url: null } }));
+            }
           }
         },
       });
@@ -187,6 +233,43 @@ export function Terminal({ id, cwd, active, initialCommand, notice }: TerminalPr
       setStatus('error');
       setErrorMsg(err instanceof Error ? err.message : String(err));
     }
+
+    // Copy and paste like VS Code: Ctrl+C copies a selection (else it is ^C),
+    // Ctrl+V / Ctrl+Shift+V paste, right-click copies or pastes.
+    const isMac = /Mac/i.test(navigator.platform);
+    const copySelection = (): void => {
+      const text = term.getSelection();
+      if (!text) return;
+      void navigator.clipboard.writeText(text).catch(() => undefined);
+      term.clearSelection();
+    };
+    const pasteClipboard = (): void => {
+      void navigator.clipboard
+        .readText()
+        .then((text) => {
+          if (text) term.paste(text);
+        })
+        .catch(() => undefined);
+    };
+    term.attachCustomKeyEventHandler((e) => {
+      const action = terminalKeyAction(e, term.hasSelection(), isMac);
+      if (action === 'pass') return true;
+      e.preventDefault();
+      if (action === 'copy') copySelection();
+      else pasteClipboard();
+      return false;
+    });
+    const onContextMenu = (e: MouseEvent): void => {
+      e.preventDefault();
+      if (terminalRightClickAction(term.hasSelection()) === 'copy') copySelection();
+      else pasteClipboard();
+    };
+    host.addEventListener('contextmenu', onContextMenu);
+    // Copy on selection (setting): selecting text copies it.
+    const selectionDisposable = term.onSelectionChange(() => {
+      if (!currentSettings().terminalCopyOnSelection || !term.hasSelection()) return;
+      void navigator.clipboard.writeText(term.getSelection()).catch(() => undefined);
+    });
 
     const dataDisposable = term.onData((data) => {
       try {
@@ -212,6 +295,13 @@ export function Terminal({ id, cwd, active, initialCommand, notice }: TerminalPr
       const next = (e as CustomEvent<SundaySettings>).detail;
       if (!next) return;
       term.options.theme = buildTheme(themeById(next.theme)).terminal;
+      term.options.cursorStyle = next.terminalCursorStyle;
+      term.options.cursorBlink = next.terminalCursorBlink;
+      term.options.scrollback = next.terminalScrollback;
+      if (term.options.lineHeight !== next.terminalLineHeight) {
+        term.options.lineHeight = next.terminalLineHeight;
+        fitAndForward();
+      }
       if (term.options.fontSize !== next.terminalFontSize) {
         term.options.fontSize = next.terminalFontSize;
         fitAndForward();
@@ -221,6 +311,8 @@ export function Terminal({ id, cwd, active, initialCommand, notice }: TerminalPr
 
     return () => {
       window.removeEventListener(SETTINGS_APPLIED_EVENT, onSettings);
+      host.removeEventListener('contextmenu', onContextMenu);
+      selectionDisposable.dispose();
       ro.disconnect();
       if (resizeTimerRef.current !== null) {
         window.clearTimeout(resizeTimerRef.current);
@@ -265,6 +357,21 @@ export function Terminal({ id, cwd, active, initialCommand, notice }: TerminalPr
       {notice && !noticeClosed && (
         <div className="sunday-term-notice" role="status">
           <pre>{notice}</pre>
+          {noticeAction && (
+            <button
+              type="button"
+              className="sunday-btn sunday-term-notice-action"
+              disabled={actionRan || status !== 'ready'}
+              title={noticeAction.command}
+              onClick={() => {
+                setActionRan(true);
+                void ptyService.write(id, `${noticeAction.command}\r`).catch(() => setActionRan(false));
+                termRef.current?.focus();
+              }}
+            >
+              {actionRan ? 'Running…' : noticeAction.label}
+            </button>
+          )}
           <button type="button" className="sunday-term-notice-close" title="Hide" aria-label="Hide notice" onClick={() => setNoticeClosed(true)}>
             ×
           </button>

@@ -11,9 +11,19 @@
  * Only dependency: @sunday/protocol (message parsing — tiny).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseMessage, createRequest } from '@sunday/protocol';
+import { parseMessage, createRequest, DAEMON_BOOT_TOKEN_ENV } from '@sunday/protocol';
+
+/**
+ * This IDE run's secret for the daemon's sensitive calls (approving a tool).
+ * Given to the daemon at spawn; the daemon drops it from what it starts.
+ */
+const BOOT_TOKEN = randomUUID();
+export function daemonBootToken(): string {
+  return BOOT_TOKEN;
+}
 
 interface PendingRpc {
   resolve: (v: unknown) => void;
@@ -207,7 +217,7 @@ function ensureDaemon(): Promise<void> {
     // full IDE, which spawns another, infinitely: the 100+ windows bug.)
     const proc = spawn(process.execPath, [bin, '--sundayd-daemon'], {
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: daemonEnv(process.env),
+      env: { ...daemonEnv(process.env), [DAEMON_BOOT_TOKEN_ENV]: BOOT_TOKEN },
     });
     daemonProc = proc;
     proc.stdout.on('data', onDaemonData);

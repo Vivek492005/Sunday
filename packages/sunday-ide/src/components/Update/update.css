@@ -145,17 +145,25 @@
 .sunday-update-secondary:hover { background: var(--sunday-hover, #2a2318); }
 
 /* Status-bar pill: the status bar colours, inverted, in every theme. */
-.sunday-update-pill {
-  background: var(--sunday-statusbar-fg, #1a1611);
-  color: var(--sunday-statusbar, #f5b942);
-  border: none;
-  border-radius: 999px;
-  padding: 2px 12px;
-  font-size: 12px;
-  font-weight: 700;
+/* Title-bar button beside Sign in. */
+.sunday-update-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  min-width: 28px;
+  justify-content: center;
+  padding: 0 7px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--sunday-fg-dim, var(--sunday-fg));
   cursor: pointer;
   font-family: var(--sunday-font, sans-serif);
+  font-size: 12px;
+  font-weight: 700;
   white-space: nowrap;
+  -webkit-app-region: no-drag;
 }
-
-.sunday-update-pill:hover { filter: brightness(1.35); }
+.sunday-update-button:hover { background: var(--sunday-hover); border-color: var(--sunday-border); color: var(--sunday-fg); }
+.sunday-update-button.has-update { color: var(--sunday-accent); border-color: var(--sunday-accent); padding: 0 10px 0 8px; }

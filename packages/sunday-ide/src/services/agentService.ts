@@ -29,6 +29,7 @@ import type {
   LocalProbeResult,
   OrgPolicySummary,
   OrgAuditEvent,
+  AgentAccess,
 } from '../../electron/preload';
 
 declare global {
@@ -109,6 +110,13 @@ export const agentService = {
   /** Activity trace: real per-tool-call timings from daemon chat events. */
   trace(): Promise<AgentTraceOut> {
     return bridge().agent.trace();
+  },
+  /** Signed in or own key: whether the agent can answer now. */
+  access(): Promise<AgentAccess> {
+    return bridge().agent.access();
+  },
+  approveTool(tool: string): Promise<{ ok: boolean; error?: string }> {
+    return bridge().agent.approveTool(tool);
   },
   // F2
   loopGuardStatus(): Promise<LoopGuardStatus> {

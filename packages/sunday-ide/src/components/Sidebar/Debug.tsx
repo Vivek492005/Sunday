@@ -136,8 +136,8 @@ export function Debug() {
 
   useEffect(() => onDebugSessionChanged(setSession), []);
 
-  // WATCH: re-evaluate every expression each time the program pauses or a
-  // different stack frame is picked.
+  // WATCH: re-evaluate every expression each time the program pauses (stops
+  // counts every pause, even with the same frame id) or a frame is picked.
   const pausedFrameId = paused ? session.frames[session.selectedFrame]?.id : undefined;
   useEffect(() => {
     if (!paused) {
@@ -151,7 +151,7 @@ export function Debug() {
     return () => {
       live = false;
     };
-  }, [paused, pausedFrameId, watches]);
+  }, [paused, pausedFrameId, session.stops, watches]);
 
   const updateWatches = (next: string[]) => {
     setWatches(next);
@@ -304,7 +304,7 @@ export function Debug() {
             Program
             <input
               className="sunday-input sunday-debug-input"
-              placeholder={launchConfigs.length ? 'empty: use the configuration above' : 'empty: debug the open .js or .py file'}
+              placeholder={launchConfigs.length ? 'Empty: the configuration above' : 'Empty: the open file'}
               value={config.program}
               spellCheck={false}
               disabled={running}
@@ -479,7 +479,8 @@ export function Debug() {
                       >
                         <input
                           className="sunday-input sunday-debug-bpcond"
-                          placeholder="Condition: pause only when true (e.g. i === 3)"
+                          placeholder="Condition, e.g. i === 3"
+                          title="Pause here only when this expression is true"
                           value={editingBp.condition}
                           spellCheck={false}
                           autoFocus
@@ -487,7 +488,8 @@ export function Debug() {
                         />
                         <input
                           className="sunday-input sunday-debug-bplog"
-                          placeholder="Log message: print instead of pausing, {expr} is replaced"
+                          placeholder="Log message, e.g. i is {i}"
+                          title="Print this instead of pausing; {expression} is replaced by its value"
                           value={editingBp.logMessage}
                           spellCheck={false}
                           onChange={(e) => setEditingBp({ ...editingBp, logMessage: e.target.value })}
@@ -521,7 +523,7 @@ export function Debug() {
           </div>
           <input
             className="sunday-input sunday-debug-repl"
-            placeholder={running ? (paused ? 'Evaluate in the paused frame (Enter)' : 'Evaluate (Enter)') : 'Start debugging to evaluate expressions'}
+            placeholder={running ? (paused ? 'Evaluate in this frame' : 'Evaluate') : 'Debug to evaluate'}
             value={replDraft}
             disabled={!running}
             spellCheck={false}

@@ -28,6 +28,9 @@ interface TermTab {
   label: string;
   initialCommand?: string;
   notice?: string;
+  noticeAction?: { label: string; command: string };
+  cwd?: string;
+  previewOnServer?: boolean;
 }
 
 interface PanelState {
@@ -95,7 +98,7 @@ export function Panel({ open, onClose, view = 'terminal', onView }: PanelProps) 
     () =>
       takeTerminalRequests((d) => {
         setPanel((p) => {
-          const tab = { ...makeTab(p.seq + 1), label: d.title, initialCommand: d.command, notice: d.notice };
+          const tab = { ...makeTab(p.seq + 1), label: d.title, initialCommand: d.command, notice: d.notice, noticeAction: d.noticeAction, cwd: d.cwd, previewOnServer: d.previewOnServer };
           return { tabs: [...p.tabs, tab], activeId: tab.id, seq: p.seq + 1 };
         });
       }),
@@ -233,10 +236,12 @@ export function Panel({ open, onClose, view = 'terminal', onView }: PanelProps) 
             >
               <Terminal
                 id={t.id}
-                cwd={cwd}
+                cwd={t.cwd ?? cwd}
                 active={t.id === panel.activeId && open && view === 'terminal'}
                 initialCommand={t.initialCommand}
                 notice={t.notice}
+                noticeAction={t.noticeAction}
+                previewOnServer={t.previewOnServer}
               />
             </div>
           ))

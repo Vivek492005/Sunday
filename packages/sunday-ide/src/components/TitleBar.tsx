@@ -6,8 +6,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useIde } from '../state/ideStore';
 import { windowControls } from '../services/fileService';
 import { baseName } from '../services/languageMap';
-import { SunLogo, MinIcon, MaxIcon, RestoreIcon, XIcon } from './icons';
+import { SunLogo, MinIcon, MaxIcon, RestoreIcon, XIcon, ChatIcon } from './icons';
 import { AccountChip } from './Account/AccountChip';
+import { UpdateButton } from './Update/UpdateDialog';
 import { keysFor } from '../services/keybindings';
 import { runAction } from '../services/workbench';
 import { currentSettings } from '../services/settingsService';
@@ -97,6 +98,7 @@ export function TitleBar() {
       act('Run and Debug', 'view.debug'),
       act('Extensions', 'view.extensions'),
       act('Agent', 'view.agent'),
+      act('Sunday Chat', 'chat.open'),
       act('Mission Control', 'view.missions'),
       act('Sunday Ops', 'view.ops'),
       sep,
@@ -123,6 +125,10 @@ export function TitleBar() {
       act('Start Debugging', 'run.debug'),
       act('Run Without Debugging', 'run.noDebug'),
       act('Run File', 'run.file'),
+      act('Run Dev Server', 'run.devServer'),
+      act('Go Live (Preview Page)', 'live.preview'),
+      act('Open Page in Browser', 'live.browser'),
+      act('Open URL in Preview…', 'preview.url'),
       sep,
       act('Run Build Task', 'run.buildTask'),
       act('Run Task…', 'run.task'),
@@ -195,7 +201,20 @@ export function TitleBar() {
         ))}
       </div>
 
-      <AccountChip />
+      <div className="sunday-titlebar-actions">
+        <button
+          type="button"
+          className="sunday-chat-open"
+          title={`Sunday Chat${keysFor('chat.open') ? ` (${keysFor('chat.open')})` : ''}: a separate window for questions and writing`}
+          aria-label="Open Sunday Chat"
+          onClick={() => runAction('chat.open')}
+        >
+          <ChatIcon size={15} />
+          <span>Chat</span>
+        </button>
+        <UpdateButton />
+        <AccountChip />
+      </div>
 
       <div className="sunday-window-controls">
         <button aria-label="Minimize" onClick={() => void windowControls.minimize()}>

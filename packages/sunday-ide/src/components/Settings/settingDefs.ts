@@ -1,0 +1,106 @@
+/**
+ * Every setting the Settings screen shows: label, help text, section and
+ * control. `vscode` is the matching VS Code setting id, so searching for
+ * "editor.fontSize" finds it too.
+ */
+import type { SundaySettings } from '../../services/settingsService';
+
+export const SECTIONS = [
+  'Appearance',
+  'Editor',
+  'Formatting',
+  'Suggestions',
+  'Files',
+  'Language',
+  'Terminal',
+  'Window',
+  'Personal',
+  'Privacy',
+] as const;
+export type SettingSection = (typeof SECTIONS)[number];
+
+export interface SettingDef {
+  key: keyof SundaySettings;
+  label: string;
+  hint: string;
+  section: SettingSection;
+  control: 'theme' | 'number' | 'text' | 'toggle' | 'select';
+  options?: { value: string; label: string }[];
+  min?: number;
+  max?: number;
+  step?: number;
+  vscode?: string;
+}
+
+const opts = (...pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }));
+
+export const SETTINGS_DEFS: SettingDef[] = [
+  { key: 'theme', label: 'Color theme', hint: 'Seven built-in themes. Ctrl+K Ctrl+T opens the picker with live preview.', section: 'Appearance', control: 'theme', vscode: 'workbench.colorTheme' },
+
+  { key: 'editorFontSize', label: 'Font size', hint: 'In pixels. Ctrl+mouse wheel changes it too when Mouse wheel zoom is on.', section: 'Editor', control: 'number', min: 8, max: 32, step: 0.5, vscode: 'editor.fontSize' },
+  { key: 'editorFontFamily', label: 'Font family', hint: 'A CSS font list, first installed font wins.', section: 'Editor', control: 'text', vscode: 'editor.fontFamily' },
+  { key: 'editorFontLigatures', label: 'Font ligatures', hint: 'Join characters like => and != into one symbol (fonts that have them, such as JetBrains Mono).', section: 'Editor', control: 'toggle', vscode: 'editor.fontLigatures' },
+  { key: 'editorLineHeight', label: 'Line height', hint: 'In pixels. 0 picks it from the font size.', section: 'Editor', control: 'number', min: 0, max: 60, step: 1, vscode: 'editor.lineHeight' },
+  { key: 'editorLineNumbers', label: 'Line numbers', hint: 'Relative numbers count from the cursor line, handy for jumping.', section: 'Editor', control: 'select', options: opts(['on', 'On'], ['relative', 'Relative'], ['off', 'Off']), vscode: 'editor.lineNumbers' },
+  { key: 'editorRenderWhitespace', label: 'Render whitespace', hint: 'Show spaces and tabs as faint dots and arrows.', section: 'Editor', control: 'select', options: opts(['selection', 'In selection'], ['boundary', 'Between words only'], ['trailing', 'Trailing only'], ['all', 'All'], ['none', 'None']), vscode: 'editor.renderWhitespace' },
+  { key: 'editorCursorStyle', label: 'Cursor style', hint: 'Shape of the text cursor.', section: 'Editor', control: 'select', options: opts(['line', 'Line'], ['block', 'Block'], ['underline', 'Underline']), vscode: 'editor.cursorStyle' },
+  { key: 'editorCursorBlinking', label: 'Cursor blinking', hint: 'How the text cursor blinks.', section: 'Editor', control: 'select', options: opts(['smooth', 'Smooth'], ['blink', 'Blink'], ['phase', 'Phase'], ['expand', 'Expand'], ['solid', 'Solid']), vscode: 'editor.cursorBlinking' },
+  { key: 'editorWordWrap', label: 'Word wrap', hint: 'Wrap long lines at the edge of the editor. Alt+Z switches it.', section: 'Editor', control: 'toggle', vscode: 'editor.wordWrap' },
+  { key: 'editorMinimap', label: 'Minimap', hint: 'Code overview strip on the right of the editor.', section: 'Editor', control: 'toggle', vscode: 'editor.minimap.enabled' },
+  { key: 'editorRulers', label: 'Rulers', hint: 'Vertical lines at these columns, for example: 80, 120.', section: 'Editor', control: 'text', vscode: 'editor.rulers' },
+  { key: 'editorBracketPairColorization', label: 'Bracket pair colors', hint: 'Matching brackets get the same color.', section: 'Editor', control: 'toggle', vscode: 'editor.bracketPairColorization.enabled' },
+  { key: 'editorStickyScroll', label: 'Sticky scroll', hint: 'Keep the current function or class header at the top while scrolling.', section: 'Editor', control: 'toggle', vscode: 'editor.stickyScroll.enabled' },
+  { key: 'editorSmoothScrolling', label: 'Smooth scrolling', hint: 'Animate scrolling.', section: 'Editor', control: 'toggle', vscode: 'editor.smoothScrolling' },
+  { key: 'editorScrollBeyondLastLine', label: 'Scroll beyond last line', hint: 'Let the last line scroll up to the top of the editor.', section: 'Editor', control: 'toggle', vscode: 'editor.scrollBeyondLastLine' },
+  { key: 'editorMouseWheelZoom', label: 'Mouse wheel zoom', hint: 'Ctrl+mouse wheel changes the font size.', section: 'Editor', control: 'toggle', vscode: 'editor.mouseWheelZoom' },
+  { key: 'editorMultiCursorModifier', label: 'Multi-cursor modifier', hint: 'The key to hold while clicking to add a cursor. Ctrl+click then opens links instead.', section: 'Editor', control: 'select', options: opts(['alt', 'Alt'], ['ctrlCmd', 'Ctrl (Cmd on macOS)']), vscode: 'editor.multiCursorModifier' },
+
+  { key: 'editorTabSize', label: 'Tab size', hint: 'Spaces per indent level, for files without their own indentation.', section: 'Formatting', control: 'number', min: 1, max: 8, step: 1, vscode: 'editor.tabSize' },
+  { key: 'editorInsertSpaces', label: 'Insert spaces', hint: 'Tab inserts spaces instead of a tab character.', section: 'Formatting', control: 'toggle', vscode: 'editor.insertSpaces' },
+  { key: 'editorDetectIndentation', label: 'Detect indentation', hint: 'Use the indentation each file already has, instead of the two settings above.', section: 'Formatting', control: 'toggle', vscode: 'editor.detectIndentation' },
+  { key: 'editorAutoClosingBrackets', label: 'Auto close brackets', hint: 'Type ( [ or { and the closing one is added.', section: 'Formatting', control: 'select', options: opts(['languageDefined', 'As the language says'], ['always', 'Always'], ['beforeWhitespace', 'Before a space only'], ['never', 'Never']), vscode: 'editor.autoClosingBrackets' },
+  { key: 'editorFormatOnSave', label: 'Format on save', hint: 'Format the file with its language server when you save (not on Auto Save).', section: 'Formatting', control: 'toggle', vscode: 'editor.formatOnSave' },
+  { key: 'editorFormatOnPaste', label: 'Format on paste', hint: 'Format pasted code to fit where it lands.', section: 'Formatting', control: 'toggle', vscode: 'editor.formatOnPaste' },
+  { key: 'filesTrimTrailingWhitespace', label: 'Trim trailing whitespace', hint: 'Remove spaces at the ends of lines when saving. Markdown is left alone (two spaces are a line break there).', section: 'Formatting', control: 'toggle', vscode: 'files.trimTrailingWhitespace' },
+  { key: 'filesInsertFinalNewline', label: 'Insert final newline', hint: 'End the file with a newline when saving.', section: 'Formatting', control: 'toggle', vscode: 'files.insertFinalNewline' },
+
+  { key: 'editorQuickSuggestions', label: 'Suggestions while typing', hint: 'Show completions as you type. Ctrl+Space always shows them.', section: 'Suggestions', control: 'toggle', vscode: 'editor.quickSuggestions' },
+  { key: 'editorAcceptSuggestionOnEnter', label: 'Accept suggestion on Enter', hint: 'Smart accepts on Enter only when it changes the text. Tab always accepts.', section: 'Suggestions', control: 'select', options: opts(['on', 'On'], ['smart', 'Smart'], ['off', 'Off (Tab only)']), vscode: 'editor.acceptSuggestionOnEnter' },
+
+  { key: 'autoSave', label: 'Auto save', hint: 'Save files after you stop typing.', section: 'Files', control: 'toggle', vscode: 'files.autoSave' },
+  { key: 'autoSaveDelay', label: 'Auto save delay', hint: 'Milliseconds after typing stops.', section: 'Files', control: 'number', min: 100, max: 60000, step: 100, vscode: 'files.autoSaveDelay' },
+  { key: 'filesExclude', label: 'Hidden files', hint: 'Globs hidden in the Explorer, separated by commas. Example: **/node_modules, **/*.log', section: 'Files', control: 'text', vscode: 'files.exclude' },
+  { key: 'explorerConfirmDelete', label: 'Confirm delete', hint: 'Ask before Delete moves a file to the Recycle Bin / Trash.', section: 'Files', control: 'toggle', vscode: 'explorer.confirmDelete' },
+
+  { key: 'builtinLanguageServers', label: 'Built-in language servers', hint: 'TypeScript/JavaScript, Python, HTML, CSS and JSON servers that ship with Sunday. Takes effect after a restart.', section: 'Language', control: 'toggle' },
+  { key: 'detectLanguageServers', label: 'Language servers on PATH', hint: 'Start rust-analyzer, gopls, clangd, jdtls and other known servers when they are installed. Takes effect for the next file you open.', section: 'Language', control: 'toggle' },
+
+  { key: 'terminalFontSize', label: 'Terminal font size', hint: 'In pixels.', section: 'Terminal', control: 'number', min: 8, max: 28, step: 0.5, vscode: 'terminal.integrated.fontSize' },
+  { key: 'terminalLineHeight', label: 'Terminal line height', hint: 'A multiple of the font size.', section: 'Terminal', control: 'number', min: 1, max: 2, step: 0.1, vscode: 'terminal.integrated.lineHeight' },
+  { key: 'terminalCursorStyle', label: 'Terminal cursor style', hint: 'Shape of the terminal cursor.', section: 'Terminal', control: 'select', options: opts(['bar', 'Bar'], ['block', 'Block'], ['underline', 'Underline']), vscode: 'terminal.integrated.cursorStyle' },
+  { key: 'terminalCursorBlink', label: 'Terminal cursor blinking', hint: 'Blink the terminal cursor.', section: 'Terminal', control: 'toggle', vscode: 'terminal.integrated.cursorBlinking' },
+  { key: 'terminalScrollback', label: 'Scrollback', hint: 'Lines kept above the screen.', section: 'Terminal', control: 'number', min: 100, max: 100000, step: 100, vscode: 'terminal.integrated.scrollback' },
+  { key: 'terminalCopyOnSelection', label: 'Copy on selection', hint: 'Selecting text in the terminal copies it.', section: 'Terminal', control: 'toggle', vscode: 'terminal.integrated.copyOnSelection' },
+
+  { key: 'windowRestoreFolder', label: 'Reopen last folder', hint: 'Open the folder you last used when Sunday starts.', section: 'Window', control: 'toggle', vscode: 'window.restoreWindows' },
+
+  { key: 'showStreak', label: 'Show streak', hint: 'The streak flame in the status bar. Your activity is still counted when hidden.', section: 'Personal', control: 'toggle' },
+  { key: 'streakReminders', label: 'Streak reminders', hint: 'At most one reminder a day, only when today would break your streak.', section: 'Personal', control: 'toggle' },
+  { key: 'progressNotices', label: 'Quest and badge notices', hint: 'A short notice when you finish a daily quest or earn a badge. Only after you have used the agent this session, so plain editing is never interrupted.', section: 'Personal', control: 'toggle' },
+
+  { key: 'checkForUpdatesOnStartup', label: 'Check for updates on startup', hint: 'Once, 30 seconds after launch. Sends only your platform and version. Off means no automatic network request.', section: 'Privacy', control: 'toggle', vscode: 'update.mode' },
+];
+
+/** Settings matching a search: label, help text, section, Sunday key or VS Code id. */
+export function searchSettings(defs: SettingDef[], query: string): SettingDef[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return defs;
+  return defs.filter((d) =>
+    [d.label, d.hint, d.section, String(d.key), d.vscode ?? ''].some((t) => t.toLowerCase().includes(q)),
+  );
+}
+
+/** True when a setting differs from its default (the row offers Reset). */
+export function isModified(value: unknown, fallback: unknown): boolean {
+  return JSON.stringify(value) !== JSON.stringify(fallback);
+}

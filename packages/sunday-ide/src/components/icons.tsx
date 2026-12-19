@@ -134,6 +134,35 @@ export const RefreshIcon = (p: IconProps) => (
   </svg>
 );
 
+/** Check for updates: two turning arrows. */
+export const UpdateIcon = (p: IconProps) => (
+  <svg {...base({ ...p, size: p.size ?? 16 })}>
+    <path d="M19.5 10A7.5 7.5 0 0 0 6.2 7.2L4.5 9M4.5 4.5V9H9M4.5 14a7.5 7.5 0 0 0 13.3 2.8l1.7-1.8M19.5 19.5V15H15" />
+  </svg>
+);
+
+/** Sunday Chat: a speech bubble. */
+export const ChatIcon = (p: IconProps) => (
+  <svg {...base({ ...p, size: p.size ?? 16 })}>
+    <path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-7.5L7 20.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" />
+  </svg>
+);
+
+/** Run: a play triangle. */
+export const PlayIcon = (p: IconProps) => (
+  <svg {...base({ ...p, size: p.size ?? 16 })}>
+    <path d="M8 5.5v13l10.5-6.5z" />
+  </svg>
+);
+
+/** Go Live: a window with a play mark, for previewing a page. */
+export const PreviewIcon = (p: IconProps) => (
+  <svg {...base({ ...p, size: p.size ?? 16 })}>
+    <rect x="3" y="4.5" width="18" height="15" rx="2" />
+    <path d="M3 8.5h18M10.5 11.5v5l4-2.5z" />
+  </svg>
+);
+
 /** Replace: a line of text swapped for another (Search > Replace). */
 export const ReplaceIcon = (p: IconProps) => (
   <svg {...base({ ...p, size: p.size ?? 16 })}>

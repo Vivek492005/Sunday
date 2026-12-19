@@ -40,8 +40,8 @@ export const fileService = {
   createDir(dirPath: string): Promise<void> {
     return bridge().fs.createDir(dirPath);
   },
-  deletePath(targetPath: string): Promise<void> {
-    return bridge().fs.deletePath(targetPath);
+  deletePath(targetPath: string, opts?: { permanent?: boolean }): Promise<{ ok: boolean; trashed: boolean; error?: string }> {
+    return bridge().fs.deletePath(targetPath, opts);
   },
   renamePath(oldPath: string, newPath: string): Promise<void> {
     return bridge().fs.renamePath(oldPath, newPath);

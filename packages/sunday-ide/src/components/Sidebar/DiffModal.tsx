@@ -42,6 +42,8 @@ export function DiffModal({
       automaticLayout: true,
       readOnly: true,
       renderSideBySide: true,
+      // Two columns even in the 900px modal (Monaco goes inline below 900px).
+      useInlineViewWhenSpaceIsLimited: false,
       fontSize: 12.5,
       fontFamily: "'JetBrains Mono', 'Cascadia Code', ui-monospace, Menlo, Consolas, monospace",
       scrollBeyondLastLine: false,
@@ -65,9 +67,12 @@ export function DiffModal({
 
     return () => {
       cancelled = true;
-      diff.getModel()?.original.dispose();
-      diff.getModel()?.modified.dispose();
+      // Dispose the editor before its models: the other order makes Monaco
+      // throw "TextModel got disposed before DiffEditorWidget model got reset".
+      const models = diff.getModel();
       diff.dispose();
+      models?.original.dispose();
+      models?.modified.dispose();
       diffRef.current = null;
     };
   }, [rootFolder, filePath, staged]);

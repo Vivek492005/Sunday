@@ -99,6 +99,21 @@
 
 .sunday-input:focus { border-color: var(--sunday-accent); }
 .sunday-input-num { width: 90px; font-family: var(--sunday-mono); }
+/* Dropdowns read as text, not code. */
+.sunday-select { width: 200px; font-family: inherit; cursor: pointer; }
+.sunday-select option { background: var(--sunday-popover); color: var(--sunday-fg); }
+/* Shown only on a changed setting: one quiet word next to its name. */
+.sunday-setting-reset {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sunday-accent);
+  font-size: 11px;
+  cursor: pointer;
+}
+.sunday-setting-reset:hover { background: color-mix(in srgb, var(--sunday-accent) 14%, transparent); }
 
 .sunday-theme-pick { display: flex; gap: 8px; flex-wrap: wrap; max-width: 440px; justify-content: flex-end; }
 

@@ -178,6 +178,11 @@
   user-select: text;
 }
 
+.sunday-term-notice-action {
+  align-self: center;
+  white-space: nowrap;
+}
+
 .sunday-term-notice-close {
   background: none;
   border: 0;

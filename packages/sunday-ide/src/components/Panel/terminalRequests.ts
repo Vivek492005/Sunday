@@ -8,6 +8,12 @@ export interface TerminalRequest {
   title: string;
   command?: string;
   notice?: string;
+  /** A button on the notice that types a command into this tab (e.g. Install). */
+  noticeAction?: { label: string; command: string };
+  /** The folder the shell starts in (Run Dev Server: the project's folder); default: the open folder. */
+  cwd?: string;
+  /** Open Sunday Preview when this shell prints a local server address (Run Dev Server). */
+  previewOnServer?: boolean;
 }
 
 type Sink = (r: TerminalRequest) => void;

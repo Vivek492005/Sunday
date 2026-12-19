@@ -22,6 +22,7 @@
  * every target file as a model. An edited one then shows up as an unsaved tab.
  */
 import { monaco, setMonacoBuiltinDiagnostics } from './monacoSetup';
+import { waitReady } from './waitReady';
 import {
   chooseServer,
   CLIENT_CAPABILITIES,
@@ -237,6 +238,21 @@ export async function lspSyncDocument(languageId: string, model: monaco.editor.I
   await client.syncDocument(model);
 }
 
+/**
+ * HTML: the closing tag (or attribute quotes) the HTML server would add at a
+ * position, as a snippet such as "$0</div>", or null. The edit is synced
+ * first so the server sees the character just typed.
+ */
+export async function lspHtmlAutoInsert(
+  model: monaco.editor.ITextModel,
+  position: monaco.IPosition,
+  kind: 'autoClose' | 'autoQuote',
+): Promise<string | null> {
+  const choice = lspServerFor(model.getLanguageId());
+  const client = choice ? clients.get(choice.key) : undefined;
+  return client ? client.htmlAutoInsert(model, position, kind) : null;
+}
+
 /** Tell servers a document closed (its tab was closed). */
 export function lspCloseDocument(uri: string): void {
   for (const client of clients.values()) client.closeDocument(uri);
@@ -328,6 +344,7 @@ class LspClient {
   addLanguage(languageId: string): void {
     if (this.languages.has(languageId)) return;
     this.languages.add(languageId);
+    this.registerCompletion(languageId);
     if (this.initialized) this.registerProviders(languageId);
   }
 
@@ -437,6 +454,25 @@ class LspClient {
     void bridge()?.send(this.key, JSON.stringify({ jsonrpc: '2.0', method, params }));
   }
 
+  async htmlAutoInsert(
+    model: monaco.editor.ITextModel,
+    position: monaco.IPosition,
+    kind: 'autoClose' | 'autoQuote',
+  ): Promise<string | null> {
+    await this.syncDocument(model);
+    if (!this.initialized || this.disposed || model.isDisposed()) return null;
+    try {
+      const r = await this.request('html/autoInsert', {
+        kind,
+        textDocument: { uri: model.uri.toString() },
+        position: { line: position.lineNumber - 1, character: position.column - 1 },
+      });
+      return typeof r === 'string' && r ? r : null;
+    } catch {
+      return null; // a server without html/autoInsert: nothing to add
+    }
+  }
+
   /** Call from EditorArea when a model of this language opens/changes. */
   async syncDocument(model: monaco.editor.ITextModel): Promise<void> {
     await this.ready;
@@ -522,10 +558,26 @@ class LspClient {
           }
         },
       }),
+    );
+    this.registerEditingProviders(lang);
+  }
+
+  /**
+   * Completion is registered as soon as a language is added, before the
+   * server has answered initialize. A "<" or "." typed while it starts then
+   * waits for it (VS Code queues such requests too); registered later, that
+   * first trigger found no provider and no list opened until the next one.
+   */
+  private registerCompletion(lang: string): void {
+    this.registrations.push(
       monaco.languages.registerCompletionItemProvider(lang, {
         triggerCharacters: ['.', ':', '"', "'", '/', '@', '<'],
-        provideCompletionItems: async (model, position) => {
+        provideCompletionItems: async (model, position, _context, token) => {
           try {
+            // Registered before the server is up: wait for it (bounded).
+            if (!this.initialized && (await waitReady(this.ready, 10_000, token)) !== 'ready') return { suggestions: [] };
+            if (!this.initialized || this.disposed || model.isDisposed()) return { suggestions: [] };
+            await this.syncDocument(model);
             this.flushSync(model);
             const res = (await this.request('textDocument/completion', {
               textDocument: { uri: model.uri.toString() },
@@ -565,7 +617,6 @@ class LspClient {
         },
       }),
     );
-    this.registerEditingProviders(lang);
   }
 
   /** Rename, references, signature help, quick fixes, formatting: only what the server offers. */

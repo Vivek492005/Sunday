@@ -5,6 +5,7 @@
  */
 import React, { createContext, useContext, useMemo, useReducer } from 'react';
 import { baseName, languageForFile } from '../services/languageMap';
+import { samePath } from '../services/externalChange';
 
 export interface OpenFile {
   path: string;
@@ -82,31 +83,38 @@ function reducer(state: IdeState, action: Action): IdeState {
     case 'SET_ROOT':
       return { ...state, rootFolder: action.folder, branch: null };
     case 'OPEN_FILE': {
-      const exists = state.openFiles.some((f) => f.path === action.path);
-      const files = exists
+      // One tab per file: `C:\p\a.ts`, `c:/p/a.ts` and `C:\p/a.ts` (the
+      // Explorer, the debugger and the language server spell paths
+      // differently) are the same file. Two tabs would share one text model,
+      // and closing either would break the other.
+      const existing = state.openFiles.find((f) => samePath(f.path, action.path));
+      const path = existing?.path ?? action.path;
+      const files = existing
         ? state.openFiles
         : [
             ...state.openFiles,
             {
-              path: action.path,
-              name: baseName(action.path),
-              language: languageForFile(action.path),
+              path,
+              name: baseName(path),
+              language: languageForFile(path),
               dirty: false,
             },
           ];
-      const activePath = action.background && state.activePath ? state.activePath : action.path;
+      const activePath = action.background && state.activePath ? state.activePath : path;
       return { ...state, openFiles: files, activePath };
     }
     case 'CLOSE_FILE': {
-      const files = state.openFiles.filter((f) => f.path !== action.path);
+      const files = state.openFiles.filter((f) => !samePath(f.path, action.path));
       const activePath =
-        state.activePath === action.path
+        state.activePath && samePath(state.activePath, action.path)
           ? (files[files.length - 1]?.path ?? null)
           : state.activePath;
       return { ...state, openFiles: files, activePath };
     }
-    case 'SET_ACTIVE':
-      return { ...state, activePath: action.path };
+    case 'SET_ACTIVE': {
+      const open = action.path ? state.openFiles.find((f) => samePath(f.path, action.path!)) : undefined;
+      return { ...state, activePath: open?.path ?? action.path };
+    }
     case 'SET_LANGUAGE':
       return {
         ...state,

@@ -15,6 +15,13 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     chunkSizeWarningLimit: 3000,
+    rollupOptions: {
+      // The IDE, and the Sunday Chat window's own page.
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        chat: path.resolve(__dirname, 'chat.html'),
+      },
+    },
   },
   worker: {
     format: 'es',

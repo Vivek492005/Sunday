@@ -94,10 +94,12 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 
 | Feature | Status | Test files | Known gaps |
 |---|---|---|---|
-| Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 2 |
+| Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 1 |
 | Built-in language servers (TypeScript, Python, HTML, CSS, JSON) | Beta | 6 | 5 |
 | Language servers found on PATH (Rust, Go, C/C++, Java and more) | Beta | 2 | 3 |
 | Run File (Ctrl+Alt+N) for ~22 languages | Beta | 2 | 3 |
+| Go Live and Run Dev Server (Sunday Preview) | Beta | 8 | 3 |
+| VS Code's everyday settings | Beta | 2 | 2 |
 | Colour themes and theme picker | Beta | 1 | 3 |
 | Menus, shortcuts and file commands | Beta | 3 | 3 |
 | Debugging: JavaScript (js-debug) and Python (debugpy) | Beta | 11 | 4 |
@@ -112,6 +114,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Autonomous agent and orchestration | Tested | 5 | 1 |
 | Checkpoints | Tested | 4 | — |
 | Agent chat in the desktop IDE | Beta | 3 | 3 |
+| Sunday Chat window | Beta | 5 | 2 |
 | Agent modes | Tested | 4 | 2 |
 | Coding streaks | Beta | 6 | 5 |
 | Best-of-N attempts | Tested | 3 | — |

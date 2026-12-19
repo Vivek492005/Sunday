@@ -9,83 +9,9 @@ import { settingsService, DEFAULT_SETTINGS, type SundaySettings } from '../../se
 import { agentService, type OrgPolicySummary } from '../../services/agentService';
 import { CloseIcon, SearchIcon } from '../icons';
 import { THEMES } from '../../theme/themes';
+import { SECTIONS, SETTINGS_DEFS, isModified, searchSettings } from './settingDefs';
 import './settings.css';
 
-interface SettingDef {
-  key: keyof SundaySettings;
-  label: string;
-  hint: string;
-  section: 'Appearance' | 'Editor' | 'Files' | 'Language' | 'Terminal' | 'Personal' | 'Privacy';
-  control: 'theme' | 'number' | 'text' | 'toggle';
-  min?: number;
-  max?: number;
-  step?: number;
-}
-
-const SETTINGS_DEFS: SettingDef[] = [
-  {
-    key: 'theme', label: 'Color theme', hint: 'Seven built-in themes. Ctrl+K Ctrl+T opens the picker with live preview.',
-    section: 'Appearance', control: 'theme',
-  },
-  {
-    key: 'editorFontSize', label: 'Editor font size', hint: 'In pixels',
-    section: 'Editor', control: 'number', min: 8, max: 32, step: 0.5,
-  },
-  {
-    key: 'editorFontFamily', label: 'Editor font family', hint: 'CSS font stack',
-    section: 'Editor', control: 'text',
-  },
-  {
-    key: 'editorTabSize', label: 'Tab size', hint: 'Spaces per indent level',
-    section: 'Editor', control: 'number', min: 1, max: 8, step: 1,
-  },
-  {
-    key: 'editorWordWrap', label: 'Word wrap', hint: 'Wrap long lines in the editor',
-    section: 'Editor', control: 'toggle',
-  },
-  {
-    key: 'editorMinimap', label: 'Minimap', hint: 'Code overview strip on the right of the editor',
-    section: 'Editor', control: 'toggle',
-  },
-  {
-    key: 'autoSave', label: 'Auto save', hint: 'Save files a second after you stop typing',
-    section: 'Files', control: 'toggle',
-  },
-  {
-    key: 'builtinLanguageServers', label: 'Built-in language servers',
-    hint: 'TypeScript/JavaScript (tsserver) and Python (Pyright) that ship with Sunday. Takes effect after a restart.',
-    section: 'Language', control: 'toggle',
-  },
-  {
-    key: 'detectLanguageServers', label: 'Language servers on PATH',
-    hint: 'Start rust-analyzer, gopls, clangd, jdtls and other known servers when they are installed. Takes effect for the next file you open.',
-    section: 'Language', control: 'toggle',
-  },
-  {
-    key: 'terminalFontSize', label: 'Terminal font size', hint: 'In pixels',
-    section: 'Terminal', control: 'number', min: 8, max: 28, step: 0.5,
-  },
-  {
-    key: 'showStreak', label: 'Show streak', hint: 'The streak flame in the status bar. Your activity is still counted when hidden.',
-    section: 'Personal', control: 'toggle',
-  },
-  {
-    key: 'streakReminders', label: 'Streak reminders', hint: 'At most one reminder a day, only when today would break your streak.',
-    section: 'Personal', control: 'toggle',
-  },
-  {
-    key: 'progressNotices', label: 'Quest and badge notices',
-    hint: 'A short notice when you finish a daily quest or earn a badge. Only after you have used the agent this session, so plain editing is never interrupted.',
-    section: 'Personal', control: 'toggle',
-  },
-  {
-    key: 'checkForUpdatesOnStartup', label: 'Check for updates on startup',
-    hint: 'Once, 30 seconds after launch. Sends only your platform and version. Off means no automatic network request.',
-    section: 'Privacy', control: 'toggle',
-  },
-];
-
-const SECTIONS = ['Appearance', 'Editor', 'Files', 'Language', 'Terminal', 'Personal', 'Privacy'] as const;
 
 export function SettingsModal() {
   const { state, dispatch } = useIde();
@@ -129,13 +55,7 @@ export function SettingsModal() {
     });
   };
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return SETTINGS_DEFS;
-    return SETTINGS_DEFS.filter(
-      (d) => d.label.toLowerCase().includes(q) || d.hint.toLowerCase().includes(q) || d.section.toLowerCase().includes(q),
-    );
-  }, [query]);
+  const filtered = useMemo(() => searchSettings(SETTINGS_DEFS, query), [query]);
 
   if (!state.settingsOpen) return null;
 
@@ -178,12 +98,38 @@ export function SettingsModal() {
               <div key={section} className="sunday-settings-section">
                 <div className="sunday-settings-section-title">{section.toUpperCase()}</div>
                 {defs.map((def) => (
-                  <div key={def.key} className="sunday-setting-row">
+                  <div key={def.key} className="sunday-setting-row" data-setting={def.key}>
                     <div className="sunday-setting-meta">
-                      <div className="sunday-setting-label">{def.label}</div>
+                      <div className="sunday-setting-label">
+                        {def.label}
+                        {def.control !== 'theme' && isModified(settings[def.key], DEFAULT_SETTINGS[def.key]) && (
+                          <button
+                            type="button"
+                            className="sunday-setting-reset"
+                            title="Back to the default"
+                            onClick={() => update(def.key, DEFAULT_SETTINGS[def.key] as string | number | boolean)}
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
                       <div className="sunday-setting-hint">{def.hint}</div>
                     </div>
                     <div className="sunday-setting-control">
+                      {def.control === 'select' && (
+                        <select
+                          className="sunday-input sunday-select"
+                          value={String(settings[def.key])}
+                          aria-label={def.label}
+                          onChange={(e) => update(def.key, e.target.value)}
+                        >
+                          {def.options?.map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       {def.control === 'theme' && (
                         <div className="sunday-theme-pick">
                           {THEMES.map((t) => (
@@ -212,6 +158,7 @@ export function SettingsModal() {
                           max={def.max}
                           step={def.step}
                           value={Number(settings[def.key])}
+                          aria-label={def.label}
                           onChange={(e) => update(def.key, Number(e.target.value))}
                         />
                       )}
@@ -220,6 +167,7 @@ export function SettingsModal() {
                           type="text"
                           className="sunday-input"
                           value={String(settings[def.key])}
+                          aria-label={def.label}
                           onChange={(e) => update(def.key, e.target.value)}
                           spellCheck={false}
                         />
@@ -227,6 +175,7 @@ export function SettingsModal() {
                       {def.control === 'toggle' && (
                         <button
                           role="switch"
+                          aria-label={def.label}
                           aria-checked={Boolean(settings[def.key])}
                           className={`sunday-toggle${settings[def.key] ? ' on' : ''}`}
                           onClick={() => update(def.key, !settings[def.key])}

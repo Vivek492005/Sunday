@@ -12,12 +12,13 @@
  * has been launched so the app shell can quit and let the installer
  * finish the upgrade.
  *
- * UpdatePill: status-bar helper. Checks on mount, listens for
+ * UpdateButton: title-bar button. Checks on mount, listens for
  * 'sunday:update:status' (broadcast by updateService.check) and for
  * 'sunday:update:open-dialog' (the palette command), and opens the
  * dialog on click.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { UpdateIcon } from '../icons';
 import {
   updateService,
   type UpdateCheckResult,
@@ -282,7 +283,7 @@ export function UpdateDialog({ open, onClose }: UpdateDialogProps) {
   );
 }
 
-export interface UpdatePillProps {
+export interface UpdateButtonProps {
   /**
    * Optional: when the parent owns the UpdateDialog instance, pass a
    * callback that opens it. Without one, the pill opens its own dialog.
@@ -291,12 +292,12 @@ export interface UpdatePillProps {
 }
 
 /**
- * Status-bar pill: 'Update available: vX.Y.Z'. Invisible until a check
- * finds an update. Triggers a check on mount and stays in sync via the
- * 'sunday:update:status' event; the palette command's
- * 'sunday:update:open-dialog' event opens its dialog directly.
+ * Title-bar button beside Sign in: always there as "Check for updates", and
+ * labelled with the new version once a check finds one. Triggers a check on
+ * mount and stays in sync via the 'sunday:update:status' event; the palette
+ * command's 'sunday:update:open-dialog' event opens its dialog directly.
  */
-export function UpdatePill({ onOpen }: UpdatePillProps = {}) {
+export function UpdateButton({ onOpen }: UpdateButtonProps = {}) {
   const [result, setResult] = useState<UpdateCheckResult | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -330,17 +331,19 @@ export function UpdatePill({ onOpen }: UpdatePillProps = {}) {
     else setDialogOpen(true);
   };
 
+  const available = !!(result?.available && result.latest);
   return (
     <>
-      {result?.available && result.latest && (
-        <button
-          className="sunday-update-pill"
-          title="A new Sunday version is available — click to update"
-          onClick={handleClick}
-        >
-          Update available: v{result.latest}
-        </button>
-      )}
+      <button
+        className={`sunday-update-button${available ? ' has-update' : ''}`}
+        title={available ? `Sunday v${result?.latest} is available` : 'Check for updates'}
+        aria-label={available ? `Update to Sunday v${result?.latest}` : 'Check for updates'}
+        data-update-available={available ? 'true' : 'false'}
+        onClick={handleClick}
+      >
+        <UpdateIcon size={15} />
+        {available && <span>v{result?.latest}</span>}
+      </button>
       {!onOpen && (
         <UpdateDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />
       )}

@@ -10,6 +10,7 @@
  * http/https/mailto (`javascript:` etc. degrade to plain text).
  */
 import React, { useState } from 'react';
+import './markdown.css';
 
 /* ------------------------------------------------------------------ types */
 

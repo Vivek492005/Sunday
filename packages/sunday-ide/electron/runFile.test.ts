@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planRun, quoteForShell, runnableLanguages, type RunEnv } from './runFile.js';
+import { installCommandFrom, planRun, quoteForShell, runnableLanguages, type RunEnv } from './runFile.js';
 
 function winEnv(tools: string[], extra: Partial<RunEnv> = {}): RunEnv {
   const files = new Set(tools.map((t) => `C:\\tools\\${t}`.toLowerCase()));
@@ -76,12 +76,34 @@ describe('planRun', () => {
     expect(plan.ok && plan.tool).toBe('py');
   });
 
-  it('gives an install hint for the platform when no compiler is found', () => {
+  it('gives an install hint and command for the platform when no compiler is found', () => {
     const win = planRun('C:\\w\\a.cpp', 'cpp', winEnv([]));
-    expect(win).toMatchObject({ ok: false, reason: 'missing-tool' });
-    expect(!win.ok && win.message).toMatch(/g\+\+ \/ clang\+\+ \/ c\+\+.*winget install LLVM\.LLVM/);
+    expect(win).toMatchObject({
+      ok: false,
+      reason: 'missing-tool',
+      installCommand: 'winget install --exact --id BrechtSanders.WinLibs.POSIX.UCRT',
+    });
+    // Windows reads the saved PATH on each run: no restart needed.
+    expect(!win.ok && win.message).toMatch(/g\+\+ \/ clang\+\+ \/ c\+\+.*WinLibs.*Then run the file again\.$/);
     const mac = planRun('/w/a.c', 'c', posixEnv([], 'darwin'));
     expect(!mac.ok && mac.message).toContain('xcode-select --install');
+    expect(mac).toMatchObject({ installCommand: 'xcode-select --install' });
+    expect(!mac.ok && mac.message).toMatch(/Then restart Sunday\.$/);
+  });
+
+  it('finds the install command in each kind of hint, or none for a web page', () => {
+    expect(installCommandFrom('Install Go: winget install GoLang.Go')).toBe('winget install --exact --id GoLang.Go');
+    expect(installCommandFrom('Install Go: brew install go')).toBe('brew install go');
+    expect(installCommandFrom("Install gcc: sudo apt install build-essential (or your distro's gcc package)")).toBe('sudo apt install build-essential');
+    expect(installCommandFrom('Install Kotlin: sudo snap install kotlin --classic')).toBe('sudo snap install kotlin --classic');
+    expect(installCommandFrom('Install Rust from https://rustup.rs')).toBeNull();
+    // Every Windows winget hint becomes a command.
+    for (const lang of runnableLanguages()) {
+      const plan = planRun('C:\\w\\a.x', lang, winEnv([]));
+      if (!plan.ok && plan.reason === 'missing-tool' && /winget install/.test(plan.message)) {
+        expect(plan.installCommand, lang).toMatch(/^winget install --exact --id [\w.+-]+$/);
+      }
+    }
   });
 
   it('ignores relative PATH entries (an opened project cannot supply the compiler)', () => {

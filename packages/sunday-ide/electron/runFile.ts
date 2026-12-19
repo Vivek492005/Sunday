@@ -14,7 +14,14 @@ export interface RunEnv extends PathEnv {
 
 export type RunPlan =
   | { ok: true; language: string; title: string; command: string; tool: string }
-  | { ok: false; language: string; reason: 'unsupported' | 'unsafe-path' | 'missing-tool'; message: string };
+  | {
+      ok: false;
+      language: string;
+      reason: 'unsupported' | 'unsafe-path' | 'missing-tool';
+      message: string;
+      /** For a missing tool: the command that installs it, run only when the user clicks Install. */
+      installCommand?: string;
+    };
 
 interface Toolchain {
   /** Programs to try, first found wins. */
@@ -34,7 +41,7 @@ const TOOLCHAINS: Record<string, Toolchain> = {
     compiles: true,
     build: ({ tool, file, out, q }) => `${tool} ${q(file)} -o ${q(out)} && ${q(out)}`,
     install: {
-      win32: 'Install a C compiler: MSYS2 (gcc) from https://www.msys2.org or LLVM: winget install LLVM.LLVM',
+      win32: 'Install a C compiler (GCC): winget install BrechtSanders.WinLibs.POSIX.UCRT',
       darwin: 'Install the Xcode command line tools: xcode-select --install',
       linux: 'Install gcc: sudo apt install build-essential (or your distro\'s gcc package)',
     },
@@ -44,7 +51,7 @@ const TOOLCHAINS: Record<string, Toolchain> = {
     compiles: true,
     build: ({ tool, file, out, q }) => `${tool} ${q(file)} -o ${q(out)} && ${q(out)}`,
     install: {
-      win32: 'Install a C++ compiler: MSYS2 (g++) from https://www.msys2.org or LLVM: winget install LLVM.LLVM',
+      win32: 'Install a C++ compiler (GCC): winget install BrechtSanders.WinLibs.POSIX.UCRT',
       darwin: 'Install the Xcode command line tools: xcode-select --install',
       linux: 'Install g++: sudo apt install build-essential (or your distro\'s g++ package)',
     },
@@ -202,6 +209,18 @@ export function quoteForShell(value: string, win: boolean): string | null {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
+/**
+ * The install command inside a hint, ready to type into a terminal: winget
+ * (by exact id), Homebrew, apt or snap, or the Xcode tools. Null when the
+ * hint only names a web page.
+ */
+export function installCommandFrom(hint: string): string | null {
+  const winget = hint.match(/winget install ([\w.+-]+)/);
+  if (winget) return `winget install --exact --id ${winget[1]}`;
+  const other = hint.match(/(brew install [\w@.+-]+|sudo (?:apt|snap) install(?: --?[\w-]+| [\w.+-]+)+|xcode-select --install)/);
+  return other ? other[1] : null;
+}
+
 /** Windows' "python.exe" in WindowsApps is a Store shortcut, not Python. */
 function isStoreAlias(p: string): boolean {
   return /[\\/]WindowsApps[\\/]/i.test(p);
@@ -243,11 +262,15 @@ export function planRun(filePath: string, language: string, env: RunEnv): RunPla
   }
   if (!tool || !toolPath) {
     const hint = env.platform === 'darwin' ? chain.install.darwin : win ? chain.install.win32 : chain.install.linux;
+    const installCommand = installCommandFrom(hint);
     return {
       ok: false,
       language,
       reason: 'missing-tool',
-      message: `No ${chain.tools.join(' / ')} found on PATH. ${hint}. Then restart Sunday.`,
+      // Windows: Run File reads the saved PATH each time (windowsPath.ts), so
+      // a tool installed now is found without restarting Sunday.
+      message: `No ${chain.tools.join(' / ')} found on PATH. ${hint}. Then ${win ? 'run the file again' : 'restart Sunday'}.`,
+      ...(installCommand ? { installCommand } : {}),
     };
   }
   const q = (s: string) => quoteForShell(s, win) as string;

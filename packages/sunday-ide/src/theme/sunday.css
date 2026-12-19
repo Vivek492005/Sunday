@@ -129,11 +129,11 @@ body {
   top: 38px;
   left: 0;
   min-width: 230px;
-  background: #262016;
+  background: var(--sunday-popover);
   border: 1px solid var(--sunday-border-strong);
   border-radius: var(--sunday-radius);
   padding: 6px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 12px 32px var(--sunday-shadow);
   z-index: 1000;
 }
 
@@ -156,6 +156,34 @@ body {
 .sunday-menu-dropdown button:hover { background: var(--sunday-active); }
 .sunday-menu-dropdown button .kbd { color: var(--sunday-fg-faint); font-size: 11px; font-family: var(--sunday-mono); }
 .sunday-menu-dropdown hr { border: none; border-top: 1px solid var(--sunday-border); margin: 5px 4px; }
+
+/* Update button and account chip, right-aligned before the window controls. */
+.sunday-titlebar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 12px;
+  -webkit-app-region: no-drag;
+}
+.sunday-titlebar-actions .sunday-account { margin-left: 0; padding-left: 0; }
+
+/* Opens the Sunday Chat window. */
+.sunday-chat-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px 0 7px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--sunday-fg-dim);
+  font-family: var(--sunday-font);
+  font-size: 12px;
+  cursor: pointer;
+}
+.sunday-chat-open:hover { background: var(--sunday-hover); border-color: var(--sunday-border); color: var(--sunday-fg); }
 
 .sunday-window-controls {
   margin-left: auto;
@@ -284,6 +312,7 @@ body {
 .sunday-icon-btn:hover { background: var(--sunday-hover); color: var(--sunday-fg); }
 
 .sunday-explorer-body { flex: 1; overflow: auto; padding: 0 6px 12px; }
+.sunday-explorer-body:focus { outline: none; }
 
 .sunday-tree-row {
   display: flex;
@@ -304,7 +333,7 @@ body {
 .sunday-tree-row .file-badge {
   width: 30px; flex: 0 0 30px;
   font-size: 9px; font-weight: 700;
-  color: var(--sunday-accent);
+  color: var(--sunday-accent-text, var(--sunday-accent));
   font-family: var(--sunday-mono);
   text-align: center;
 }
@@ -350,6 +379,15 @@ body {
 
 .sunday-btn:hover { filter: brightness(1.08); }
 
+.sunday-crash {
+  margin: 24px auto; max-width: 420px; padding: 16px 18px;
+  border: 1px solid var(--sunday-border); border-radius: 8px;
+  background: var(--sunday-popover, var(--sunday-sidebar)); color: var(--sunday-fg);
+}
+.sunday-crash-title { font-weight: 600; margin-bottom: 6px; }
+.sunday-crash-detail { color: var(--sunday-fg-dim); font-family: var(--sunday-mono); font-size: 12px; word-break: break-word; margin-bottom: 12px; }
+.sunday-crash-actions { display: flex; gap: 8px; }
+
 .sunday-btn.ghost {
   background: transparent;
   color: var(--sunday-accent);
@@ -368,15 +406,103 @@ body {
   background: var(--sunday-bg);
 }
 
+/* Tabs on the left, the Run button on the right. */
+.sunday-tabbar {
+  display: flex;
+  align-items: stretch;
+  background: var(--sunday-rail);
+  border-bottom: 1px solid var(--sunday-border);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
 .sunday-tabs {
   display: flex;
   align-items: flex-end;
-  background: var(--sunday-rail);
-  border-bottom: 1px solid var(--sunday-border);
   padding: 6px 8px 0;
   gap: 4px;
   overflow-x: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sunday-editor-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
   flex: 0 0 auto;
+  padding: 0 8px 0 10px;
+  margin: 6px 0;
+  border-left: 1px solid var(--sunday-border);
+}
+
+.sunday-run-btn,
+.sunday-run-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  border: 1px solid var(--sunday-border);
+  background: var(--sunday-bg);
+  color: var(--sunday-fg);
+  font: 600 12px var(--sunday-font);
+  cursor: pointer;
+}
+
+.sunday-run-btn {
+  padding: 0 10px 0 8px;
+  border-radius: 6px 0 0 6px;
+  color: var(--sunday-accent);
+}
+
+.sunday-run-more {
+  padding: 0 4px;
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+  color: var(--sunday-fg-dim, var(--sunday-fg));
+}
+
+.sunday-run-btn:hover,
+.sunday-run-more:hover {
+  background: var(--sunday-hover);
+}
+
+.sunday-run-menu {
+  position: absolute;
+  top: calc(100% - 2px);
+  right: 8px;
+  z-index: 50;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--sunday-bg);
+  border: 1px solid var(--sunday-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.sunday-run-menu button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: var(--sunday-fg);
+  font: 13px var(--sunday-font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sunday-run-menu button:hover {
+  background: var(--sunday-hover);
+}
+
+.sunday-run-menu .kbd {
+  color: var(--sunday-fg-faint);
+  font-size: 11px;
+  font-family: var(--sunday-mono);
 }
 
 .sunday-tab {
@@ -527,6 +653,9 @@ body {
 }
 
 .sunday-statusbar .sb-item { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.sunday-statusbar .sb-live-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: sunday-live-pulse 1.6s ease-in-out infinite; }
+@keyframes sunday-live-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .sunday-statusbar .sb-live-dot { animation: none; } }
 .sunday-statusbar .sb-right { margin-left: auto; display: flex; gap: 16px; }
 .sunday-statusbar .sb-btn {
   height: 22px;
@@ -547,11 +676,11 @@ body {
 .sunday-ctx {
   position: fixed;
   min-width: 210px;
-  background: #262016;
+  background: var(--sunday-popover);
   border: 1px solid var(--sunday-border-strong);
   border-radius: var(--sunday-radius);
   padding: 6px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 12px 32px var(--sunday-shadow);
   z-index: 2000;
 }
 
@@ -610,3 +739,18 @@ body {
 
 .sunday-menu-check { display: inline-block; width: 16px; color: var(--sunday-accent); }
 .sunday-menu-dropdown { max-height: calc(100vh - 60px); overflow-y: auto; }
+
+/* ---------------- sashes: drag the sidebar edge and the panel top to resize ---------------- */
+
+.sunday-sidebar, .sunday-panel-wrap { position: relative; }
+.sunday-sash { position: absolute; z-index: 30; }
+.sunday-sash.vertical { top: 0; bottom: 0; right: -3px; width: 6px; cursor: col-resize; }
+.sunday-sash.horizontal { left: 0; right: 0; top: -3px; height: 6px; cursor: row-resize; }
+.sunday-sash::after { content: ''; position: absolute; background: transparent; transition: background 0.12s ease 0.2s; }
+.sunday-sash.vertical::after { top: 0; bottom: 0; left: 2px; width: 2px; }
+.sunday-sash.horizontal::after { left: 0; right: 0; top: 2px; height: 2px; }
+.sunday-sash:hover::after,
+body.sunday-resizing-x .sunday-sash.vertical::after,
+body.sunday-resizing-y .sunday-sash.horizontal::after { background: var(--sunday-accent); }
+body.sunday-resizing-x, body.sunday-resizing-x * { cursor: col-resize !important; user-select: none; }
+body.sunday-resizing-y, body.sunday-resizing-y * { cursor: row-resize !important; user-select: none; }

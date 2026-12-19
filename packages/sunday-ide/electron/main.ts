@@ -11,6 +11,9 @@
 import { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { CHAT_PAGE, chatMessage, chatPageMatcher } from './chatWindow.js';
+import { findWebProject, type WebProject } from './webProject.js';
+import { devServerUp } from './devServerProbe.js';
 import {
   appPageMatcher,
   guardIpc,
@@ -22,7 +25,7 @@ import {
 } from './windowSecurity.js';
 import fs from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
-import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, renameSync, statSync } from 'node:fs';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 
 // --- Daemon mode: run sundayd instead of the IDE ---
@@ -269,6 +272,10 @@ function createWindow(): void {
   mainWindow.on('closed', () => {
     mainWindow = null;
     void stopWatcher();
+    // The preview shows this window's Go Live or dev server: it goes with it.
+    // (Sunday Chat is a window of its own and stays open.)
+    previews.close();
+    void stopLive();
   });
   // Unsaved files: the renderer blocks the unload, and we ask, like VS Code.
   // Save All saves in the renderer and then closes; Don't Save closes now.
@@ -419,6 +426,7 @@ import {
   signOut as accountSignOut,
   getAccountStatus,
   getQuota as getAccountQuota,
+  googleClientSecret,
   configureDaemonWithSession,
   type AccountManagerDeps,
 } from './accountManager.js';
@@ -437,11 +445,37 @@ const accountDeps: AccountManagerDeps = {
 };
 
 ipc.handle('sunday:account:status', async () => getAccountStatus(accountDeps));
-ipc.handle('sunday:account:sign-in', async () => accountSignIn(accountDeps));
+/** Every window refreshes its account state (the IDE and the Chat window). */
+function notifyAccountChanged(): void {
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed()) w.webContents.send('sunday:account-changed');
+  }
+}
+ipc.handle('sunday:account:sign-in', async () => {
+  const s = await accountSignIn(accountDeps);
+  notifyAccountChanged();
+  return s;
+});
 ipc.handle('sunday:account:sign-out', async () => {
   await accountSignOut(accountDeps);
+  notifyAccountChanged();
 });
 ipc.handle('sunday:account:quota', async () => getAccountQuota(accountDeps));
+
+/** Can the built-in agent answer? Signed in, or the user's own provider key. */
+ipc.handle('sunday:agent:access', async (): Promise<AgentAccess> => agentAccess());
+async function agentAccess(): Promise<AgentAccess> {
+  const status = await getAccountStatus(accountDeps).catch(() => ({ signedIn: false }));
+  return {
+    signedIn: status.signedIn,
+    // Credentials the daemon reads from the environment: the user's own
+    // provider key, or a Sunday token (CI, self-hosted gateways).
+    ownKey: ['OPENROUTER_API_KEY', 'GROQ_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'SUNDAY_API_TOKEN'].some(
+      (k) => !!process.env[k]?.trim(),
+    ),
+    signInAvailable: !!googleClientSecret(),
+  };
+}
 
 /** Notify the renderer that mission state changed (preload relays this
  *  to the 'sunday:missions:changed' DOM event MissionControl listens to;
@@ -674,11 +708,24 @@ ipc.handle('sunday:fs:createDir', async (_e, dirPath: string) => {
   await fs.mkdir(dirPath, { recursive: true });
 });
 
-ipc.handle('sunday:fs:deletePath', async (_e, targetPath: string) => {
-  const st = await fs.stat(targetPath);
-  if (st.isDirectory()) await fs.rm(targetPath, { recursive: true, force: true });
-  else await fs.unlink(targetPath);
-});
+// Delete moves to the Recycle Bin / Trash, as in VS Code; permanent only when asked.
+ipc.handle(
+  'sunday:fs:deletePath',
+  async (_e, targetPath: string, opts?: { permanent?: boolean }): Promise<{ ok: boolean; trashed: boolean; error?: string }> => {
+    if (opts?.permanent !== true) {
+      try {
+        await shell.trashItem(targetPath);
+        return { ok: true, trashed: true };
+      } catch (err) {
+        return { ok: false, trashed: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    const st = await fs.stat(targetPath);
+    if (st.isDirectory()) await fs.rm(targetPath, { recursive: true, force: true });
+    else await fs.unlink(targetPath);
+    return { ok: true, trashed: false };
+  },
+);
 
 ipc.handle('sunday:fs:renamePath', async (_e, oldPath: string, newPath: string) => {
   if (await pathExists(newPath)) throw new Error('A file with that name already exists');
@@ -982,6 +1029,9 @@ import {
   getRealEstimate,
   getRealUsage,
   realAgentSend,
+  resetChatSession,
+  cancelChatTurn,
+  approveAgentTool,
   agentWorkdir,
   continueBudget,
   getLoopGuardStatus,
@@ -1027,6 +1077,15 @@ ipc.handle('sunday:agent:usage', async () => {
 // from the daemon's chat/event stream (see agentBackend.ts).
 ipc.handle('sunday:agent:trace', async () => getAgentTrace());
 
+// The user clicked Allow on a tool the agent was refused (only a refused one).
+ipc.handle('sunday:agent:approveTool', async (_e, tool: unknown) => {
+  try {
+    return await approveAgentTool(tool);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+});
+
 // REAL agent send: F1 budget gate → sundayd daemon (AgentLoop with
 // F2/F7/F8 inside) → collect turn. Throws real errors when unavailable.
 ipc.handle(
@@ -1041,12 +1100,15 @@ ipc.handle(
       cwd?: string;
     },
   ) => {
-    const model = AGENT_MODELS.includes(req.model) ? req.model : 'auto';
+    // A local model never leaves the machine; Local-only refuses cloud models.
+    const choice = chooseAgentModel(req.model, { cloudModels: AGENT_MODELS, localOnly: getLocalOnlyMode() });
+    if (!choice.ok) return { content: choice.message, budgetPaused: false, requestsUsed: 0, errorKind: 'local' as const };
     try {
       const r = await realAgentSend({
         message: req.message,
         mode: req.mode ?? 'auto',
-        model,
+        model: choice.model,
+        ...(choice.privacy ? { privacy: choice.privacy } : {}),
         // The open folder (checked), else a scratch folder: never the IDE's own cwd.
         cwd: agentWorkdir(req.cwd),
       });
@@ -1057,20 +1119,133 @@ ipc.handle(
         content: r.content,
         budgetPaused: r.budgetPaused,
         requestsUsed: r.requestsUsed,
+        ...(r.approval ? { approval: r.approval } : {}),
       };
     } catch (err) {
-      // Honest error — never a mock. The UI renders this as a failure
-      // with the real reason (daemon down, budget paused, network, …).
+      // Honest error — never a mock — said as one plain next step: Sign in,
+      // check the connection, restart. No environment variables.
       const msg = err instanceof Error ? err.message : String(err);
+      const view = agentErrorView(msg, { packaged: app.isPackaged, local: choice.privacy === 'local-only' });
       return {
-        content: `⚠️ Agent unavailable: ${msg}\n\nThe Sunday daemon (sundayd) could not be reached. Make sure it is built (\`pnpm --filter @sunday/sundayd build\`) and that you are signed in.`,
-        budgetPaused: msg.includes('budget paused'),
+        content: view.text,
+        budgetPaused: view.kind === 'budget',
         requestsUsed: 0,
         error: msg,
+        errorKind: view.kind,
       };
     }
   },
 );
+
+// ---------------------------------------------------------------- Sunday Chat window
+//
+// A plain conversation with Sunday's AI in its own window (like a chat app),
+// beside the IDE. Its page (chat.html) has its own small bridge
+// (chatPreload.ts) and its own IPC guard: the chat channels answer that
+// window only, and it cannot use any IDE channel (those answer the IDE
+// window only). Its daemon session is kind 'chat': no tools at all.
+
+let chatWindow: BrowserWindow | null = null;
+const CHAT_INDEX_FILE = path.join(__dirname, '../dist', CHAT_PAGE);
+const isChatPage = chatPageMatcher({ isDev, devOrigin: DEV_ORIGIN, chatFileUrl: pathToFileURL(CHAT_INDEX_FILE).href });
+const chatContents = () => (chatWindow && !chatWindow.isDestroyed() ? chatWindow.webContents : null);
+const chatIpc = guardIpc<IpcMainInvokeEvent, IpcMainEvent>(
+  ipcMain,
+  (event) => isTrustedIpcSender(event, chatContents(), isChatPage),
+  (channel, event) => logMainProcessError('ipc-refused', `${channel} from ${event.senderFrame?.url ?? 'a closed frame'}`),
+);
+
+function openChatWindow(): void {
+  if (chatWindow && !chatWindow.isDestroyed()) {
+    if (chatWindow.isMinimized()) chatWindow.restore();
+    chatWindow.focus();
+    return;
+  }
+  const win = new BrowserWindow({
+    width: 780,
+    height: 860,
+    minWidth: 420,
+    minHeight: 480,
+    title: 'Sunday Chat',
+    backgroundColor: savedThemeBackground(),
+    show: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'chatPreload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  chatWindow = win;
+  win.removeMenu();
+  if (isDev) void win.loadURL(`${DEV_ORIGIN}/${CHAT_PAGE}`);
+  else void win.loadFile(CHAT_INDEX_FILE);
+  // The window never leaves its page: a web link opens in the system browser.
+  win.webContents.on('will-navigate', (event, url) => {
+    if (isChatPage(url)) return;
+    event.preventDefault();
+    openWebLink(url);
+  });
+  win.webContents.on('will-redirect', (details) => {
+    if (details.isMainFrame && !isChatPage(details.url)) details.preventDefault();
+  });
+  win.once('ready-to-show', () => win.show());
+  win.on('closed', () => {
+    if (chatWindow === win) chatWindow = null;
+    // Closing the window ends the conversation; the next one starts fresh.
+    void cancelChatTurn();
+    resetChatSession();
+  });
+}
+
+ipc.handle('sunday:chat:open', async () => openChatWindow());
+
+chatIpc.handle('sunday:chat:send', async (e, req: unknown) => {
+  const r = (req ?? {}) as { message?: unknown; model?: unknown };
+  const msg = chatMessage(r.message);
+  if (!msg.ok) return { content: msg.error, errorKind: 'input' };
+  const requested = typeof r.model === 'string' ? r.model : 'auto';
+  // Settings > Local-only holds here too: never a cloud model when it is on.
+  const choice = chooseAgentModel(requested, { cloudModels: AGENT_MODELS, localOnly: getLocalOnlyMode() });
+  if (!choice.ok) return { content: choice.message, errorKind: 'local' };
+  try {
+    const reply = await realAgentSend({
+      message: msg.text,
+      mode: 'auto',
+      model: choice.model,
+      ...(choice.privacy ? { privacy: choice.privacy } : {}),
+      // No folder: a chat has no tools, and its session starts in Sunday's scratch folder.
+      cwd: agentWorkdir(undefined),
+      kind: 'chat',
+      onDelta: (text) => {
+        if (!e.sender.isDestroyed()) e.sender.send('sunday:chat-delta', text);
+      },
+    });
+    return { content: reply.content, budgetPaused: reply.budgetPaused };
+  } catch (err) {
+    const raw = err instanceof Error ? err.message : String(err);
+    const view = agentErrorView(raw, { packaged: app.isPackaged, local: choice.privacy === 'local-only' });
+    return { content: view.text, error: raw, errorKind: view.kind, budgetPaused: view.kind === 'budget' };
+  }
+});
+chatIpc.handle('sunday:chat:cancel', async () => cancelChatTurn());
+chatIpc.handle('sunday:chat:new', async () => {
+  await cancelChatTurn();
+  resetChatSession();
+});
+chatIpc.handle('sunday:chat:models', async () => ({
+  cloud: AGENT_MODELS,
+  local: (await listLocalModels().catch(() => [])).map((m) => ({ id: m.id, label: m.label })),
+  localOnly: getLocalOnlyMode(),
+}));
+chatIpc.handle('sunday:chat:access', async () => agentAccess());
+chatIpc.handle('sunday:chat:sign-in', async () => {
+  const s = await accountSignIn(accountDeps);
+  notifyAccountChanged();
+  return s;
+});
+chatIpc.handle('sunday:chat:settings', async () => readSettings());
 
 // F1: one-click "continue +N" budget resume (real).
 ipc.handle(
@@ -1310,6 +1485,11 @@ ipc.handle(
     const next: SundaySettings = { ...current, ...withoutProgramSettings(patch) };
     await fs.mkdir(SUNDAY_HOME, { recursive: true });
     await fs.writeFile(SETTINGS_FILE, JSON.stringify(next, null, 2), 'utf-8');
+    // Every open window applies the change (the IDE and the Chat window), not
+    // only the one that saved it.
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send('sunday:settings-changed', next);
+    }
     return next;
   },
 );
@@ -1867,6 +2047,15 @@ ipc.handle('sunday:debug:setBreakpoints', async (_e, file: string, breakpoints: 
   await debugSession?.setBreakpoints(String(file), normalizeBreakpoints(breakpoints)).catch(() => undefined);
 });
 
+// Run Dev Server: the web project (package.json with a dev tool and a dev script) a file belongs to.
+ipc.handle('sunday:run:webProject', (_e, filePath: unknown, root: unknown): WebProject | null => {
+  if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) return null;
+  return findWebProject(filePath, typeof root === 'string' && path.isAbsolute(root) ? root : null, {
+    readFile: (p) => { try { return statSync(p).size < 1_000_000 ? readFileSync(p, 'utf8') : null; } catch { return null; } },
+    list: (d) => { try { return readdirSync(d); } catch { return []; } },
+  });
+});
+
 // Run File: plan the compile-and-run command for the open file (PATH only, no downloads).
 ipc.handle('sunday:run:plan', async (_e, filePath: unknown, language: unknown): Promise<RunPlan> => {
   if (typeof filePath !== 'string' || typeof language !== 'string' || !path.isAbsolute(filePath)) {
@@ -1876,16 +2065,98 @@ ipc.handle('sunday:run:plan', async (_e, filePath: unknown, language: unknown): 
   try { mkdirSync(outDir, { recursive: true }); } catch { /* the compiler reports it */ }
   return planRun(filePath, language, {
     platform: process.platform,
-    path: process.env.PATH ?? process.env.Path ?? '',
+    // Windows: the saved PATH, so a compiler installed while Sunday is open counts.
+    path: process.platform === 'win32' ? freshWindowsPath() : (process.env.PATH ?? process.env.Path ?? ''),
     pathext: process.env.PATHEXT,
     isFile: (p) => { try { return statSync(p).isFile(); } catch { return false; } },
     outDir,
   });
 });
 
+// ---------------------------------------------------------------- Go Live
+//
+// A static server for the open folder (electron/liveServer.ts) and one
+// Sunday Preview window (electron/previewWindow.ts). Saved files reload the
+// page; the server stops with the app or when the user stops it.
+
+let liveServer: LiveServer | null = null;
+let liveWatch: FolderWatcher | null = null;
+const previews = new PreviewWindows({
+  BrowserWindow,
+  Menu,
+  openExternal: (url) => openWebLink(url),
+});
+
+async function stopLive(): Promise<void> {
+  const s = liveServer;
+  const w = liveWatch;
+  liveServer = null;
+  liveWatch = null;
+  await w?.close().catch(() => undefined);
+  await s?.stop().catch(() => undefined);
+}
+
+ipc.handle('sunday:live:start', async (_e, root: unknown, file: unknown): Promise<LiveStartResult> => {
+  const isDir = (p: string) => {
+    try {
+      return statSync(p).isDirectory();
+    } catch {
+      return false;
+    }
+  };
+  const dir = liveRootFor(typeof root === 'string' ? root : null, typeof file === 'string' ? file : null, isDir);
+  if (!dir) return { ok: false, error: 'Open a folder or a saved file first.' };
+  try {
+    if (!liveServer || path.resolve(liveServer.root) !== dir) {
+      await stopLive();
+      const server = await startLiveServer({ root: dir });
+      liveServer = server;
+      liveWatch = await watchFolder(
+        dir,
+        ({ paths }) => {
+          if (liveServer !== server) return;
+          for (const p of paths) server.notifyChange(p);
+        },
+        (e) => logMainProcessError('Go Live watcher error', e),
+        { appPackageJson: path.join(app.getAppPath(), 'package.json') },
+      ).catch((e: unknown) => {
+        // Live reload is a nicety: serving still works without it.
+        logMainProcessError('Go Live watcher could not start', e);
+        return null;
+      });
+    }
+    const page = typeof file === 'string' && path.isAbsolute(file) ? liveServer.urlFor(file) : liveServer.url;
+    return { ok: true, url: liveServer.url, pageUrl: page, root: liveServer.root };
+  } catch (e) {
+    return { ok: false, error: `Go Live could not start: ${(e as Error)?.message ?? e}` };
+  }
+});
+
+ipc.handle('sunday:live:stop', async () => {
+  await stopLive();
+});
+
+ipc.handle('sunday:live:status', (): LiveStatus => (liveServer ? { running: true, url: liveServer.url, root: liveServer.root } : { running: false }));
+
+ipc.handle('sunday:live:openPreview', (_e, url: unknown): boolean => (typeof url === 'string' ? previews.open(url) : false));
+
+// Is a dev server a terminal printed still up? (Local addresses only; a TCP connect, nothing sent.)
+ipc.handle('sunday:live:devServerUp', (_e, url: unknown): Promise<boolean> => (typeof url === 'string' ? devServerUp(url) : Promise.resolve(false)));
+
+ipc.handle('sunday:live:openExternal', (_e, url: unknown): boolean => {
+  if (typeof url !== 'string' || !isWebLink(url)) return false;
+  void shell.openExternal(url);
+  return true;
+});
+
+app.on('before-quit', () => {
+  previews.close();
+  void stopLive();
+});
+
 ipc.handle('sunday:debug:evaluate', async (_e, expression: unknown, context: unknown, frameId: unknown): Promise<EvaluateResult> => {
   if (!debugSession) return { ok: false, error: 'No debug session is running' };
-  const ctx = context === 'watch' ? 'watch' : 'repl';
+  const ctx = context === 'watch' || context === 'hover' ? context : 'repl';
   const frame = Number.isInteger(frameId) ? Number(frameId) : undefined;
   return debugSession.evaluate(String(expression ?? '').slice(0, 10_000), ctx, frame);
 });
@@ -1983,7 +2254,7 @@ async function runSmokeCheck(win: BrowserWindow): Promise<void> {
         const dir = await window.sunday.fs.readDir('/tmp');
         await window.sunday.fs.writeFile('/tmp/__sunday_smoke__.txt', 'smoke-ok');
         const back = await window.sunday.fs.readFile('/tmp/__sunday_smoke__.txt');
-        await window.sunday.fs.deletePath('/tmp/__sunday_smoke__.txt');
+        await window.sunday.fs.deletePath('/tmp/__sunday_smoke__.txt', { permanent: true });
         return {
           readDirOk: Array.isArray(dir),
           roundTripOk: back.content === 'smoke-ok' && back.isBinary === false,
@@ -2222,6 +2493,12 @@ import {
   type DetectResult,
 } from './detectedLanguageServers.js';
 import { planRun, type RunPlan } from './runFile.js';
+import { freshWindowsPath } from './windowsPath.js';
+import { agentErrorView } from './agentErrors.js';
+import { chooseAgentModel } from './agentModelChoice.js';
+import { liveRootFor, startLiveServer, type LiveServer } from './liveServer.js';
+import { PreviewWindows } from './previewWindow.js';
+import type { AgentAccess, LiveStartResult, LiveStatus } from './preload.js';
 
 /** Servers found on PATH, by key. Only hits are kept: a server installed later is found on the next file. */
 const detectedServers = new Map<string, DetectResult & { found: true }>();

@@ -161,6 +161,12 @@ export interface DebugSessionState {
   selectedFrame: number;
   scope: string;
   variables: DebugVariable[];
+  /**
+   * Counts the stops in this session. Some debuggers (debugpy) keep the same
+   * frame id for a frame across stops, so this is what tells the views that
+   * the program stopped again and values must be read again.
+   */
+  stops: number;
 }
 
 export const IDLE_DEBUG_STATE: DebugSessionState = {
@@ -170,6 +176,7 @@ export const IDLE_DEBUG_STATE: DebugSessionState = {
   selectedFrame: 0,
   scope: '',
   variables: [],
+  stops: 0,
 };
 
 /** Session state after one event from the debugger. Output does not change it. */
@@ -185,9 +192,10 @@ export function reduceDebugState(state: DebugSessionState, ev: DebugEvent | { ty
         selectedFrame: 0,
         scope: ev.scope,
         variables: ev.variables,
+        stops: state.stops + 1,
       };
     case 'continued':
-      return state.status === 'idle' ? state : { ...IDLE_DEBUG_STATE, status: 'running' };
+      return state.status === 'idle' ? state : { ...IDLE_DEBUG_STATE, status: 'running', stops: state.stops };
     case 'terminated':
       return IDLE_DEBUG_STATE;
     default:
@@ -271,8 +279,8 @@ export const debugService = {
   variables(ref: number): Promise<DebugVariable[]> {
     return bridge().debug.variables(ref);
   },
-  /** Watch / Debug Console: evaluates in the selected stack frame when paused. */
-  async evaluate(expression: string, context: 'watch' | 'repl'): Promise<EvaluateResult> {
+  /** Watch / Debug Console / hover: evaluates in the selected stack frame when paused. */
+  async evaluate(expression: string, context: 'watch' | 'repl' | 'hover'): Promise<EvaluateResult> {
     if (session.status === 'idle') return { ok: false, error: 'No debug session is running' };
     const frame = session.status === 'paused' ? session.frames[session.selectedFrame] : undefined;
     try {

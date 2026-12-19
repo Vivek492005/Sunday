@@ -12,6 +12,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
+// Each test reloads the whole agent backend (vi.resetModules): about a
+// second alone, several when the full suite runs in parallel. The default 5 s
+// limit then fails the test on load, not on logic, and a timed-out test keeps
+// using the next test's daemon stand-in. Give the reload room.
+vi.setConfig({ testTimeout: 30_000 });
+
 type ChatEvent = { type: string; [k: string]: unknown };
 type ChatHandler = (ev: ChatEvent) => void;
 type RpcImpl = (method: string, params: unknown) => Promise<unknown>;

@@ -7,12 +7,22 @@ import { parseLspOwnsArg } from '../src/services/lspProtocol.js';
 import type { BreakpointSet, BreakpointSpec, DebugControl, DebugEvent, DebugVariable, EvaluateResult } from './debugManager.js';
 import type { TaskEvent, TaskList } from './taskRunner.js';
 import type { ReplaceResult, ReplaceScope } from './replaceEngine.js';
+import type { AgentErrorKind } from './agentErrors.js';
 import type { SearchOptions } from '../src/services/searchQuery.js';
 
-/** Run File plan (electron/runFile.ts). */
-export type RunPlan =
-  | { ok: true; language: string; title: string; command: string; tool: string }
-  | { ok: false; language: string; reason: 'unsupported' | 'unsafe-path' | 'missing-tool'; message: string };
+/** Go Live (electron/main.ts). */
+export type LiveStartResult = { ok: true; url: string; pageUrl: string; root: string } | { ok: false; error: string };
+export interface LiveStatus {
+  running: boolean;
+  url?: string;
+  root?: string;
+}
+
+/** Run File plan: one type, defined next to the code that makes it. */
+export type { RunPlan } from './runFile.js';
+import type { RunPlan } from './runFile.js';
+export type { WebProject } from './webProject.js';
+import type { WebProject } from './webProject.js';
 
 export interface FsEntry {
   name: string;
@@ -87,7 +97,8 @@ export interface SundayAPI {
     writeFile(filePath: string, content: string): Promise<void>;
     createFile(filePath: string): Promise<void>;
     createDir(dirPath: string): Promise<void>;
-    deletePath(targetPath: string): Promise<void>;
+    /** Moves to the Recycle Bin / Trash; { permanent: true } deletes for good. */
+    deletePath(targetPath: string, opts?: { permanent?: boolean }): Promise<{ ok: boolean; trashed: boolean; error?: string }>;
     renamePath(oldPath: string, newPath: string): Promise<void>;
   };
   watch: {
@@ -128,6 +139,8 @@ export interface SundayAPI {
   settings: {
     get(): Promise<SundaySettings>;
     set(patch: Partial<SundaySettings>): Promise<SundaySettings>;
+    /** Called with the saved settings whenever any window saves a change. */
+    onChanged(cb: (settings: SundaySettings) => void): () => void;
   };
   importer: {
     detect(workspaceDir: string): Promise<ImportDetectedSource[]>;
@@ -149,6 +162,18 @@ export interface SundayAPI {
   /** Run File: the command that compiles and runs a file with the installed toolchain. */
   run: {
     plan(filePath: string, language: string): Promise<RunPlan>;
+    /** The web project (package.json with a dev tool) a file belongs to, for Run Dev Server. */
+    webProject(filePath: string, root: string | null): Promise<WebProject | null>;
+  };
+  /** Go Live: a local server for the open folder, and the Sunday Preview window. */
+  live: {
+    start(root: string, file?: string): Promise<LiveStartResult>;
+    stop(): Promise<void>;
+    status(): Promise<LiveStatus>;
+    openPreview(url: string): Promise<boolean>;
+    openExternal(url: string): Promise<boolean>;
+    /** Whether a local dev server address still accepts connections. */
+    devServerUp(url: string): Promise<boolean>;
   };
   debug: {
     launch(
@@ -162,7 +187,7 @@ export interface SundayAPI {
     frameVariables(frameId: number): Promise<{ scope: string; variables: DebugVariable[] }>;
     setBreakpoints(file: string, breakpoints: Array<number | BreakpointSpec>): Promise<void>;
     /** Watch / Debug Console evaluation in the paused frame (or global while running, console only). */
-    evaluate(expression: string, context: 'watch' | 'repl', frameId?: number): Promise<EvaluateResult>;
+    evaluate(expression: string, context: 'watch' | 'repl' | 'hover', frameId?: number): Promise<EvaluateResult>;
     onEvent(cb: (ev: DebugEvent) => void): () => void;
     stop(): Promise<void>;
     onOutput(cb: (info: { stream: 'stdout' | 'stderr'; text: string }) => void): () => void;
@@ -198,6 +223,10 @@ export interface SundayAPI {
     budgetContinue(scope: string, n: number): Promise<AgentUsage>;
     /** Activity trace: real per-tool-call timings from daemon chat events. */
     trace(): Promise<AgentTraceOut>;
+    /** Whether the agent can answer now (signed in or own key). */
+    access(): Promise<AgentAccess>;
+    /** Allow a tool the agent was refused, for this session. */
+    approveTool(tool: string): Promise<{ ok: boolean; error?: string }>;
   };
   loopguard: {
     status(): Promise<LoopGuardStatus>;
@@ -265,6 +294,10 @@ export interface SundayAPI {
     refresh(id: string): Promise<MissionOut>;
     stop(id: string): Promise<MissionOut>;
   };
+  /** The Sunday Chat window: a plain conversation beside the IDE. */
+  chat: {
+    open(): Promise<void>;
+  };
   account: {
     status(): Promise<AccountStatusOut>;
     signIn(): Promise<AccountStatusOut>;
@@ -329,6 +362,44 @@ export interface SundaySettings {
   streakReminders: boolean;
   /** A notice when a daily quest is done or a badge is earned (after agent use). */
   progressNotices: boolean;
+  // ---- VS Code's essential settings (applied live; see Settings) ----
+  editorLineNumbers: 'on' | 'off' | 'relative';
+  editorRenderWhitespace: 'none' | 'boundary' | 'selection' | 'trailing' | 'all';
+  editorCursorStyle: 'line' | 'block' | 'underline';
+  editorCursorBlinking: 'blink' | 'smooth' | 'phase' | 'expand' | 'solid';
+  editorFontLigatures: boolean;
+  /** Line height in pixels; 0 picks it from the font size. */
+  editorLineHeight: number;
+  editorInsertSpaces: boolean;
+  /** Use the indentation a file already has instead of the tab size. */
+  editorDetectIndentation: boolean;
+  editorBracketPairColorization: boolean;
+  editorStickyScroll: boolean;
+  /** Vertical rulers, as columns: "80, 120". */
+  editorRulers: string;
+  editorMultiCursorModifier: 'alt' | 'ctrlCmd';
+  editorAutoClosingBrackets: 'always' | 'languageDefined' | 'beforeWhitespace' | 'never';
+  editorFormatOnSave: boolean;
+  editorFormatOnPaste: boolean;
+  editorMouseWheelZoom: boolean;
+  editorSmoothScrolling: boolean;
+  editorQuickSuggestions: boolean;
+  editorAcceptSuggestionOnEnter: 'on' | 'smart' | 'off';
+  editorScrollBeyondLastLine: boolean;
+  /** Milliseconds after typing stops before Auto Save writes. */
+  autoSaveDelay: number;
+  filesTrimTrailingWhitespace: boolean;
+  filesInsertFinalNewline: boolean;
+  /** Globs hidden in the Explorer, comma separated. */
+  filesExclude: string;
+  explorerConfirmDelete: boolean;
+  terminalCursorStyle: 'block' | 'underline' | 'bar';
+  terminalCursorBlink: boolean;
+  terminalScrollback: number;
+  terminalLineHeight: number;
+  terminalCopyOnSelection: boolean;
+  /** Reopen the last folder when Sunday starts. */
+  windowRestoreFolder: boolean;
 }
 
 export interface GitFileChange {
@@ -382,8 +453,22 @@ export interface AgentReply {
   content: string;
   /** When true, the hard budget was hit and the agent paused. */
   budgetPaused: boolean;
-  /** Requests consumed by this turn (mock). */
+  /** Requests consumed by this turn. */
   requestsUsed: number;
+  /** Set when the turn failed: the raw reason, and what kind of failure it was. */
+  error?: string;
+  errorKind?: AgentErrorKind;
+  /** A tool the agent needed but the user has not allowed yet. */
+  approval?: { tool: string; what: string; detail?: string };
+}
+
+/** Whether the built-in agent can answer: signed in, or the user's own provider key. */
+export interface AgentAccess {
+  signedIn: boolean;
+  /** A provider key or Sunday token in the environment. */
+  ownKey: boolean;
+  /** False in a build made without Sunday's Google sign-in settings. */
+  signInAvailable: boolean;
 }
 
 export interface AgentEstimate {
@@ -879,7 +964,7 @@ const api: SundayAPI = {
     writeFile: (filePath, content) => ipcRenderer.invoke('sunday:fs:writeFile', filePath, content),
     createFile: (filePath) => ipcRenderer.invoke('sunday:fs:createFile', filePath),
     createDir: (dirPath) => ipcRenderer.invoke('sunday:fs:createDir', dirPath),
-    deletePath: (targetPath) => ipcRenderer.invoke('sunday:fs:deletePath', targetPath),
+    deletePath: (targetPath, opts) => ipcRenderer.invoke('sunday:fs:deletePath', targetPath, opts),
     renamePath: (oldPath, newPath) => ipcRenderer.invoke('sunday:fs:renamePath', oldPath, newPath),
   },
   watch: {
@@ -919,6 +1004,11 @@ const api: SundayAPI = {
   settings: {
     get: () => ipcRenderer.invoke('sunday:settings:get'),
     set: (patch) => ipcRenderer.invoke('sunday:settings:set', patch),
+    onChanged: (cb) => {
+      const listener = (_e: unknown, s: SundaySettings): void => cb(s);
+      ipcRenderer.on('sunday:settings-changed', listener);
+      return () => ipcRenderer.removeListener('sunday:settings-changed', listener);
+    },
   },
   importer: {
     detect: (workspaceDir) => ipcRenderer.invoke('sunday:import:detect', workspaceDir),
@@ -947,6 +1037,15 @@ const api: SundayAPI = {
   },
   run: {
     plan: (filePath, language) => ipcRenderer.invoke('sunday:run:plan', filePath, language),
+    webProject: (filePath, root) => ipcRenderer.invoke('sunday:run:webProject', filePath, root),
+  },
+  live: {
+    start: (root, file) => ipcRenderer.invoke('sunday:live:start', root, file),
+    stop: () => ipcRenderer.invoke('sunday:live:stop'),
+    status: () => ipcRenderer.invoke('sunday:live:status'),
+    openPreview: (url) => ipcRenderer.invoke('sunday:live:openPreview', url),
+    openExternal: (url) => ipcRenderer.invoke('sunday:live:openExternal', url),
+    devServerUp: (url) => ipcRenderer.invoke('sunday:live:devServerUp', url),
   },
   debug: {
     launch: (cwd, program, args, opts) => ipcRenderer.invoke('sunday:debug:launch', cwd, program, args, opts),
@@ -1011,6 +1110,8 @@ const api: SundayAPI = {
     usage: () => ipcRenderer.invoke('sunday:agent:usage'),
     budgetContinue: (scope, n) => ipcRenderer.invoke('sunday:budget:continue', scope, n),
     trace: () => ipcRenderer.invoke('sunday:agent:trace'),
+    access: () => ipcRenderer.invoke('sunday:agent:access'),
+    approveTool: (tool) => ipcRenderer.invoke('sunday:agent:approveTool', tool),
   },
   loopguard: {
     status: () => ipcRenderer.invoke('sunday:loopguard:status'),
@@ -1097,6 +1198,9 @@ const api: SundayAPI = {
     refresh: (id: string) => ipcRenderer.invoke('sunday:missions:refresh', id),
     stop: (id: string) => ipcRenderer.invoke('sunday:missions:stop', id),
   },
+  chat: {
+    open: () => ipcRenderer.invoke('sunday:chat:open'),
+  },
   account: {
     status: () => ipcRenderer.invoke('sunday:account:status'),
     signIn: () => ipcRenderer.invoke('sunday:account:sign-in'),
@@ -1106,6 +1210,22 @@ const api: SundayAPI = {
 };
 
 contextBridge.exposeInMainWorld('sunday', api);
+
+// A sign-in or sign-out in any window (the Chat window too) refreshes the
+// IDE's account chip and agent panel through the DOM event they listen for.
+ipcRenderer.on('sunday:account-changed', () => {
+  try {
+    const g = globalThis as unknown as {
+      dispatchEvent?: (event: unknown) => boolean;
+      CustomEvent?: new (type: string, init?: { detail?: unknown }) => unknown;
+    };
+    if (typeof g.dispatchEvent === 'function' && typeof g.CustomEvent === 'function') {
+      g.dispatchEvent(new g.CustomEvent('sunday:account:changed'));
+    }
+  } catch {
+    // No DOM: nothing to refresh.
+  }
+});
 
 // Mission mutations in the main process push 'sunday:missions:changed';
 // relay it as the DOM event MissionControl listens for.
