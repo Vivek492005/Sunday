@@ -788,3 +788,41 @@ describe('automatic checkpoints through the daemon', () => {
     h.close();
   });
 });
+
+describe('Local-only turns (privacy)', () => {
+  /** Counts the model calls that reach this (cloud) provider. */
+  class CountingProvider extends MockProvider {
+    calls = 0;
+    override async *chat(req: ChatRequest): AsyncIterable<ChatChunk> {
+      this.calls++;
+      yield* super.chat(req);
+    }
+  }
+  async function send(h: Harness, sessionId: string, extra: Record<string, unknown>): Promise<any[]> {
+    const id = h.call('chat/send', { sessionId, message: 'hello', ...extra });
+    await waitFor(() => !!response(h, id));
+    const turnId = response(h, id)!.result.turnId as string;
+    // A turn ends with turn-end, or with turn-error when it fails.
+    await waitFor(() => events(h, turnId).some((e) => e.type === 'turn-end' || e.type === 'turn-error'));
+    return events(h, turnId);
+  }
+
+  it('never sends a local-only turn to a cloud provider', async () => {
+    const provider = new CountingProvider();
+    const h = await makeHarness(provider);
+    const sid = await createSession(h, { cwd: h.dir });
+    const evts = await send(h, sid, { privacy: 'local-only' });
+    expect(provider.calls).toBe(0);
+    expect(evts.find((e) => e.type === 'turn-error')?.message).toMatch(/local-only/);
+    h.close();
+  });
+
+  it('sends an ordinary turn to the provider as before', async () => {
+    const provider = new CountingProvider();
+    const h = await makeHarness(provider);
+    const sid = await createSession(h, { cwd: h.dir });
+    await send(h, sid, {});
+    expect(provider.calls).toBeGreaterThan(0);
+    h.close();
+  });
+});

@@ -133,6 +133,8 @@ export interface RunTurnOptions {
    * daemon-wide mode; undefined keeps it.
    */
   agentMode?: AgentMode;
+  /** 'local-only': route to local (Ollama) models only; the router never falls back to the cloud. */
+  privacy?: 'local-only' | 'any';
 }
 
 interface PendingCall {
@@ -289,6 +291,7 @@ export class AgentLoop {
         throwIfAborted(opts.signal);
         const routed = await this.router.chat({
           model: modelRef,
+          ...(opts.privacy ? { privacy: opts.privacy } : {}),
           messages: session.messages,
           // A restricted mode only offers the tools it allows, so the model
           // does not plan around tools it cannot use.
@@ -382,6 +385,7 @@ export class AgentLoop {
               modelRef,
               beforeWrite,
               turnMode,
+              opts.privacy,
             );
             emit({ type: 'tool-result', result });
             session.messages.push({ role: 'tool', toolCallId: call.id, content: result.content });
@@ -466,9 +470,15 @@ export class AgentLoop {
    * for tools such as generate_command. Text deltas are joined; tool calls
    * are ignored because none are offered.
    */
-  private async completeOnce(model: string, prompt: string, signal: AbortSignal | undefined): Promise<string> {
+  private async completeOnce(
+    model: string,
+    prompt: string,
+    signal: AbortSignal | undefined,
+    privacy?: 'local-only' | 'any',
+  ): Promise<string> {
     const routed = await this.router.chat({
       model,
+      ...(privacy ? { privacy } : {}),
       messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
       tools: [],
       signal,
@@ -491,6 +501,7 @@ export class AgentLoop {
     modelRef?: string,
     beforeWrite?: () => Promise<void>,
     mode: AgentMode | undefined = this.agentMode,
+    privacy?: 'local-only' | 'any',
   ): Promise<{ toolCallId: string; content: ContentPart[]; isError: boolean }> {
     // F8 User Hooks: pre_tool (+ pre_edit/pre_commit) run before anything
     // else. Args are deep-cloned so modify_input actions can't corrupt the
@@ -631,7 +642,7 @@ export class AgentLoop {
       sandbox: this.sandbox,
       // generate_command (and any tool that needs one plain model reply)
       // uses the turn's own model through the same router, with no tools.
-      ...(modelRef ? { complete: (prompt: string) => this.completeOnce(modelRef, prompt, signal) } : {}),
+      ...(modelRef ? { complete: (prompt: string) => this.completeOnce(modelRef, prompt, signal, privacy) } : {}),
     });
     // F8: post_tool (+ post_edit) — annotations appended to the result so
     // the model sees them; a post block can't un-execute, so it's surfaced

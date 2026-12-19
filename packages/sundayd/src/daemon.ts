@@ -1065,7 +1065,13 @@ export class SundayDaemon {
     const ctrl = new AbortController();
     this.turns.set(turnId, ctrl);
     void this.loop
-      .runTurn(turnId, session, p.message, { model: p.model, signal: ctrl.signal, agentMode: p.mode })
+      .runTurn(turnId, session, p.message, {
+        model: p.model,
+        signal: ctrl.signal,
+        agentMode: p.mode,
+        // A local model is a promise that nothing leaves the machine: no cloud fallback.
+        privacy: p.privacy ?? (p.model?.startsWith('ollama:') ? 'local-only' : undefined),
+      })
       .catch(() => undefined) // runTurn reports failures as turn-error events
       .finally(() => {
         this.turns.delete(turnId);
