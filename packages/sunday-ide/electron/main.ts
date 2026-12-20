@@ -2070,7 +2070,7 @@ ipc.handle('sunday:run:plan', async (_e, filePath: unknown, language: unknown): 
   return planRun(filePath, language, {
     platform: process.platform,
     // Windows: the saved PATH, so a compiler installed while Sunday is open counts.
-    path: process.platform === 'win32' ? freshWindowsPath() : (process.env.PATH ?? process.env.Path ?? ''),
+    path: process.platform === 'win32' ? await freshWindowsPath() : (process.env.PATH ?? process.env.Path ?? ''),
     pathext: process.env.PATHEXT,
     isFile: (p) => { try { return statSync(p).isFile(); } catch { return false; } },
     outDir,

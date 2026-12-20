@@ -25,9 +25,9 @@ describe('fresh Windows PATH', () => {
     expect(mergePaths(['C:\\A;C:\\B\\', 'C:\\C'], 'c:\\b;C:\\Sunday\\bin;C:\\A')).toBe('C:\\A;C:\\B\\;C:\\C;C:\\Sunday\\bin');
   });
 
-  it('finds a tool installed after Sunday started', () => {
+  it('finds a tool installed after Sunday started', async () => {
     const env = { PATH: 'C:\\Windows\\system32', SystemRoot: 'C:\\Windows', USERPROFILE: 'C:\\Users\\me' };
-    const fresh = freshWindowsPath(env, (key) => (key.startsWith('HKLM') ? machine : user));
+    const fresh = await freshWindowsPath(env, async (key) => (key.startsWith('HKLM') ? machine : user));
     expect(fresh.split(';')).toEqual([
       'C:\\Windows\\system32',
       'C:\\Program Files\\nodejs\\',
@@ -36,7 +36,33 @@ describe('fresh Windows PATH', () => {
     ]);
   });
 
-  it('keeps the process PATH when the registry cannot be read', () => {
-    expect(freshWindowsPath({ Path: 'C:\\only' }, () => { throw new Error('no reg'); })).toBe('C:\\only');
+  it('keeps the process PATH when the registry cannot be read', async () => {
+    expect(await freshWindowsPath({ Path: 'C:\\only' }, async () => { throw new Error('no reg'); })).toBe('C:\\only');
+    // A query that throws before returning a promise counts the same.
+    expect(await freshWindowsPath({ Path: 'C:\\only' }, () => { throw new Error('no reg.exe'); })).toBe('C:\\only');
+  });
+
+  it('uses the key it could read when the other one fails', async () => {
+    const env = { PATH: 'C:\\Windows\\system32', USERPROFILE: 'C:\\Users\\me' };
+    const fresh = await freshWindowsPath(env, async (key) => {
+      if (key.startsWith('HKLM')) throw new Error('access denied');
+      return user;
+    });
+    expect(fresh.split(';')).toEqual(['C:\\MinGW\\bin', 'C:\\Users\\me\\AppData\\Local\\Programs\\Python\\Python313\\', 'C:\\Windows\\system32']);
+  });
+
+  it('reads both keys at the same time', async () => {
+    const started: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const fresh = freshWindowsPath({ PATH: 'C:\\x' }, async (key) => {
+      started.push(key);
+      await gate;
+      return key.startsWith('HKLM') ? machine : user;
+    });
+    await new Promise((r) => setImmediate(r));
+    expect(started).toHaveLength(2);
+    release();
+    expect((await fresh).split(';')).toContain('C:\\MinGW\\bin');
   });
 });

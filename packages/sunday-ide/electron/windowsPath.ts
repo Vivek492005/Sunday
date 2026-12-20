@@ -5,8 +5,12 @@
  * Sunday's own environment is fixed when it starts, so a compiler installed
  * while Sunday is open (say with winget) is not on its PATH. Run File reads
  * the saved PATH again, so the new tool is found without restarting Sunday.
+ *
+ * Reading it starts reg.exe twice, which can take most of a second each on a
+ * machine whose antivirus checks every new process. It runs asynchronously, so
+ * the app's main process (every window's IPC) keeps answering meanwhile.
  */
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 
 const MACHINE_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment';
 const USER_KEY = 'HKCU\\Environment';
@@ -45,22 +49,26 @@ export function mergePaths(saved: string[], current: string): string {
   return out.join(';');
 }
 
-export type RegQuery = (key: string) => string;
+export type RegQuery = (key: string) => Promise<string>;
 
 const defaultQuery: RegQuery = (key) =>
-  execFileSync('reg.exe', ['query', key, '/v', 'Path'], { encoding: 'utf8', timeout: 3000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  new Promise((resolve, reject) => {
+    execFile('reg.exe', ['query', key, '/v', 'Path'], { encoding: 'utf8', timeout: 3000, windowsHide: true }, (err, stdout) =>
+      err ? reject(err) : resolve(stdout),
+    );
+  });
 
-/** PATH for running tools now. Falls back to the process's own PATH on any error. */
-export function freshWindowsPath(env: NodeJS.ProcessEnv = process.env, query: RegQuery = defaultQuery): string {
+/**
+ * PATH for running tools now. Both keys are read at the same time; a key that
+ * cannot be read (missing, or reg.exe unavailable) is skipped, and with
+ * neither the process's own PATH is returned.
+ */
+export async function freshWindowsPath(env: NodeJS.ProcessEnv = process.env, query: RegQuery = defaultQuery): Promise<string> {
   const current = env.PATH ?? env.Path ?? '';
-  const saved: string[] = [];
-  for (const key of [MACHINE_KEY, USER_KEY]) {
-    try {
-      const raw = parseRegPath(query(key));
-      if (raw) saved.push(expandWindowsVars(raw, env));
-    } catch {
-      /* key missing or reg unavailable: keep what we have */
-    }
-  }
+  const read = (key: string): Promise<string> =>
+    Promise.resolve()
+      .then(() => query(key))
+      .then(parseRegPath, () => '');
+  const saved = (await Promise.all([MACHINE_KEY, USER_KEY].map(read))).filter(Boolean).map((raw) => expandWindowsVars(raw, env));
   return saved.length ? mergePaths(saved, current) : current;
 }
