@@ -2077,6 +2077,26 @@ ipc.handle('sunday:run:plan', async (_e, filePath: unknown, language: unknown): 
   });
 });
 
+// Format Document for Python: Ruff, shipped in resources/ruff (scripts/fetch-ruff.mjs),
+// else a ruff on PATH. electron/ruffFormat.ts runs it on stdin and never rejects.
+function bundledRuffDir(): string {
+  return app.isPackaged ? path.join(process.resourcesPath, 'ruff') : path.join(app.getAppPath(), 'vendor', 'ruff');
+}
+ipc.handle('sunday:format:python', async (_e, filePath: unknown, text: unknown): Promise<RuffFormatResult> => {
+  if (typeof text !== 'string') return { ok: false, error: 'nothing to format' };
+  // The saved PATH is read only when no Ruff is bundled (it starts reg.exe twice on Windows).
+  const ruff = await findRuff(
+    bundledRuffDir(),
+    {
+      platform: process.platform,
+      pathext: process.env.PATHEXT,
+      isFile: (p) => { try { return statSync(p).isFile(); } catch { return false; } },
+    },
+    async () => (process.platform === 'win32' ? freshWindowsPath() : (process.env.PATH ?? process.env.Path ?? '')),
+  );
+  return ruffFormat(text, typeof filePath === 'string' ? filePath : '', { ruff });
+});
+
 // ---------------------------------------------------------------- Go Live
 //
 // A static server for the open folder (electron/liveServer.ts) and one
@@ -2539,6 +2559,7 @@ import {
   type EvaluateResult,
 } from './debugManager.js';
 import { findPythonForDebug } from './pythonDebug.js';
+import { findRuff, ruffFormat, type RuffFormatResult } from './ruffFormat.js';
 import { cmdUnsafeArg, ensureNodeShim } from './builtinNodeShim.js';
 import { themeById } from '../src/theme/themes.js';
 

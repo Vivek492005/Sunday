@@ -8,6 +8,7 @@ import { useIde } from '../../state/ideStore';
 import { fileService } from '../../services/fileService';
 import { ensureSundayTheme, ensureLanguageServices, monaco } from '../../services/monacoSetup';
 import { registerDebugHover } from '../../services/debugHover';
+import { registerPythonFormatter } from '../../services/pythonFormat';
 import { applyIndentation, editorOptionsFor } from '../../services/editorOptions';
 import { FORMAT_ON_SAVE_WAIT_MS, formatWithin, saveEdits } from '../../services/saveParticipants';
 import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '../../services/settingsService';
@@ -435,6 +436,7 @@ export function EditorArea() {
     ensureSundayTheme();
     ensureLanguageServices();
     registerDebugHover(monaco);
+    registerPythonFormatter(monaco);
     const editor = monaco.editor.create(hostRef.current, {
       theme: themeById(currentSettings().theme).id,
       automaticLayout: true,

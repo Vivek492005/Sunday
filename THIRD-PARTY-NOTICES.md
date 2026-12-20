@@ -42,6 +42,17 @@ archive as `resources/lang-servers`. They run on the TypeScript Sunday ships.
 | `prettier`, `prettier-plugin-svelte` | per lockfile | MIT | Formatting `.svelte` files |
 | Their other dependencies (126 packages in all) | per lockfile | 119 MIT, 3 ISC (`@emmetio/html-matcher`, `minimatch`, `semver`), 2 Apache-2.0 (`aria-query`, `axobject-query`), 1 BSD-2-Clause (`entities`), 1 BSD-3-Clause (`source-map-js`) | Used inside those servers |
 
+## Ruff (Python formatter)
+
+Downloaded by `packages/sunday-ide/scripts/fetch-ruff.mjs` from Ruff's
+GitHub release for the platform being built, checked against a pinned
+SHA-256, and shipped outside the app archive as `resources/ruff` with
+Ruff's own `LICENSE` file next to the binary.
+
+| Component | Version | License | Use |
+|---|---|---|---|
+| `ruff` (Astral) | 0.17.6 | MIT, Copyright (c) 2022 Charles Marsh. Its LICENSE file also carries the MIT notices of the 16 projects Ruff derives code from (autoflake, autotyping, Flake8, flake8-eradicate, flake8-pyi, flake8-simplify, isort, pygrep-hooks, pycodestyle, pydocstyle, Pyflakes, Pyright, pyupgrade, rome/tools, RustPython, rust-analyzer/text-size) | Format Document and format on save for Python files |
+
 ## Local embedding model for memory search
 
 The desktop IDE ships a sentence-embedding model and its runtime in

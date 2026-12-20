@@ -58,6 +58,7 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   editorAutoClosingBrackets: 'languageDefined',
   editorFormatOnSave: false,
   editorFormatOnPaste: true,
+  pythonFormatWithRuff: true,
   editorMouseWheelZoom: false,
   editorSmoothScrolling: true,
   editorQuickSuggestions: true,

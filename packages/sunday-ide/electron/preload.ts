@@ -21,6 +21,9 @@ export interface LiveStatus {
 /** Run File plan: one type, defined next to the code that makes it. */
 export type { RunPlan } from './runFile.js';
 import type { RunPlan } from './runFile.js';
+/** Python formatting result: one type, defined next to the code that makes it. */
+export type { RuffFormatResult } from './ruffFormat.js';
+import type { RuffFormatResult } from './ruffFormat.js';
 export type { WebProject } from './webProject.js';
 import type { WebProject } from './webProject.js';
 
@@ -207,6 +210,10 @@ export interface SundayAPI {
     onData(cb: (info: { id: string; data: string }) => void): () => void;
     onExit(cb: (info: { id: string; exitCode: number }) => void): () => void;
   };
+  format: {
+    /** Format Python source with Ruff (bundled, else on PATH); the path finds the project's Ruff config. */
+    python(filePath: string, text: string): Promise<RuffFormatResult>;
+  };
   search: {
     /** Text search; options add regex, case, whole word and include/exclude globs. */
     text(query: string, dirPath: string, options?: SearchOptions): Promise<SearchResult[]>;
@@ -381,6 +388,8 @@ export interface SundaySettings {
   editorAutoClosingBrackets: 'always' | 'languageDefined' | 'beforeWhitespace' | 'never';
   editorFormatOnSave: boolean;
   editorFormatOnPaste: boolean;
+  /** Format Document and format-on-save use Ruff for Python files. */
+  pythonFormatWithRuff: boolean;
   editorMouseWheelZoom: boolean;
   editorSmoothScrolling: boolean;
   editorQuickSuggestions: boolean;
@@ -1096,6 +1105,9 @@ const api: SundayAPI = {
       ipcRenderer.on('sunday:pty-exit', listener);
       return () => ipcRenderer.removeListener('sunday:pty-exit', listener);
     },
+  },
+  format: {
+    python: (filePath, text) => ipcRenderer.invoke('sunday:format:python', filePath, text),
   },
   search: {
     text: (query, dirPath, options) => ipcRenderer.invoke('sunday:search:text', query, dirPath, options ?? {}),

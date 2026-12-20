@@ -11,6 +11,7 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 ## Unreleased
 
 ### Added (desktop IDE)
+- **Python formatting with Ruff, built in.** Shift+Alt+F (and Ctrl+S with Format on save) formats `.py` files with Ruff 0.17.6, shipped with Sunday and checked against a pinned SHA-256. It follows the project's `pyproject.toml` or `ruff.toml`. A file Ruff cannot parse is left as it is, with Ruff's message next to the cursor. Turn it off with Settings > Formatting > Format Python with Ruff.
 - **Vue and Svelte, built in.** `.vue` and `.svelte` files get errors (including TypeScript in the component's script), hover and completion with no setup: Sunday ships @vue/language-server 2.2 and svelte-language-server 0.19 (MIT), installed from a pinned lockfile and run on Sunday's own TypeScript. The status bar no longer says a Vue or Svelte server is missing.
 
 ### Fixed (desktop IDE)

@@ -39,13 +39,13 @@
   "name": "@sunday/ide",
   "private": true,
   "scripts": {
-    "build": "node scripts/fetch-js-debug.mjs && node scripts/fetch-embed-model.mjs && node scripts/fetch-lang-servers.mjs && vite build && node scripts/build-electron.mjs",
+    "build": "node scripts/fetch-js-debug.mjs && node scripts/fetch-embed-model.mjs && node scripts/fetch-lang-servers.mjs && node scripts/fetch-ruff.mjs && vite build && node scripts/build-electron.mjs",
     "build:electron": "node scripts/build-electron.mjs",
     "build:renderer": "vite build",
     "dev": "concurrently -k -n RENDERER,ELECTRON \"vite --port 5173 --strictPort\" \"node scripts/dev-electron.mjs\"",
     "lint": "eslint src electron scripts",
     "start": "electron .",
-    "test": "node scripts/fetch-js-debug.mjs && node scripts/fetch-embed-model.mjs && node scripts/fetch-lang-servers.mjs && vitest run",
+    "test": "node scripts/fetch-js-debug.mjs && node scripts/fetch-embed-model.mjs && node scripts/fetch-lang-servers.mjs && node scripts/fetch-ruff.mjs && vitest run",
     "feature-check": "node scripts/feature-check.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
     "package:win": "electron-builder --win --config electron-builder.yml",
@@ -53,7 +53,8 @@
     "package:linux": "electron-builder --linux --config electron-builder.yml",
     "fetch:js-debug": "node scripts/fetch-js-debug.mjs",
     "fetch:embed-model": "node scripts/fetch-embed-model.mjs",
-    "fetch:lang-servers": "node scripts/fetch-lang-servers.mjs"
+    "fetch:lang-servers": "node scripts/fetch-lang-servers.mjs",
+    "fetch:ruff": "node scripts/fetch-ruff.mjs"
   },
   "type": "module",
   "version": "2.8.0"

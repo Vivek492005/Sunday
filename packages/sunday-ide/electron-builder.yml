@@ -63,6 +63,11 @@ extraResources:
     to: .
     filter:
       - lang-servers/**/*
+  # Ruff (MIT), the Python formatter behind Format Document for .py files,
+  # fetched pinned and SHA-256 checked by scripts/fetch-ruff.mjs for the
+  # platform being built. Found from electron/main.ts (bundledRuffDir).
+  - from: vendor/ruff
+    to: ruff
   # all-MiniLM-L6-v2 (Apache-2.0, int8 ONNX) and the onnxruntime-web WASM
   # runtime (MIT) for meaning-based memory search, fetched pinned and SHA-256
   # checked by scripts/fetch-embed-model.mjs. Found through

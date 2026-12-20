@@ -36,7 +36,7 @@
       "id": "language-intelligence",
       "name": "Built-in language servers (TypeScript, Python, HTML, CSS, JSON, Vue, Svelte)",
       "status": "beta",
-      "summary": "Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server), Pyright, and VS Code's HTML, CSS (also SCSS and Less) and JSON servers (from vscode-langservers-extracted 4.10.0, bundled with esbuild), and the Vue and Svelte servers (@vue/language-server 2.2, svelte-language-server 0.19, installed from a pinned lockfile) and starts them with no setup: whole-project errors, completion, hover, go-to-definition, find references, rename across files (including files that are not open), signature help and quick fixes for TypeScript/JavaScript and Python, plus TypeScript/JavaScript formatting. A server set in lspServers takes precedence. For HTML/CSS/JSON the servers give errors, completion, hover and formatting; for .vue and .svelte files, errors (including TypeScript in the component's script), completion and hover; Monaco keeps colours, folding and symbols.",
+      "summary": "Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server), Pyright, and VS Code's HTML, CSS (also SCSS and Less) and JSON servers (from vscode-langservers-extracted 4.10.0, bundled with esbuild), and the Vue and Svelte servers (@vue/language-server 2.2, svelte-language-server 0.19, installed from a pinned lockfile) and starts them with no setup: whole-project errors, completion, hover, go-to-definition, find references, rename across files (including files that are not open), signature help and quick fixes for TypeScript/JavaScript and Python, plus TypeScript/JavaScript formatting, and Python formatting with Ruff 0.17 (shipped pinned and SHA-256 checked; it reads the project's pyproject.toml or ruff.toml) on Shift+Alt+F and, with Format on save, on Ctrl+S. A server set in lspServers takes precedence. For HTML/CSS/JSON the servers give errors, completion, hover and formatting; for .vue and .svelte files, errors (including TypeScript in the component's script), completion and hover; Monaco keeps colours, folding and symbols.",
       "packages": [
         "packages/sunday-ide"
       ],
@@ -47,7 +47,11 @@
           "packages/sunday-ide/electron/builtinLanguageServers.live.test.ts",
           "packages/sunday-ide/scripts/after-pack.test.ts",
           "packages/sunday-ide/src/services/lspConvert.test.ts",
-          "packages/sunday-ide/src/state/ideStore.test.ts"
+          "packages/sunday-ide/src/state/ideStore.test.ts",
+          "packages/sunday-ide/electron/ruffFormat.test.ts",
+          "packages/sunday-ide/electron/ruffFormat.live.test.ts",
+          "packages/sunday-ide/scripts/fetch-ruff.test.ts",
+          "packages/sunday-ide/src/services/pythonFormat.test.ts"
         ],
         "checks": [
           "TypeScript errors come from the whole project (built-in tsserver)",
@@ -64,11 +68,14 @@
           "Save All writes every renamed file",
           "CSS errors come from VS Code's CSS server, shown once",
           "Vue: a type error in a component's script is underlined, and hover says why (built-in server)",
-          "Svelte: a type error in a component's script is underlined, and hover says why (built-in server)"
+          "Svelte: a type error in a component's script is underlined, and hover says why (built-in server)",
+          "Python: Shift+Alt+F formats the file with Ruff (built in)",
+          "Python: with Format on save on, Ctrl+S formats the file with Ruff",
+          "Python: a file Ruff cannot parse is left alone, with Ruff's message next to the cursor"
         ]
       },
       "gaps": [
-        "Python has no formatter: Pyright does not format code, and Sunday does not ship Black or Ruff. Pyright offers few quick fixes.",
+        "Ruff only formats Python: its lint rules are not shown as errors and give no quick fixes, and Pyright offers few quick fixes. Ruff ships for the release builds (Windows x64, macOS Apple silicon, Linux x64); on other machines Sunday uses a ruff found on PATH.",
         "A rename that creates, moves or deletes files (for example renaming a module) is refused with a message; only text edits are applied.",
         "Monaco reads which languages a server owns once at startup, so switching builtinLanguageServers off brings back Monaco's own single-file features only after a restart.",
         "Adds about 107 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, the Vue and Svelte servers 53 MB in resources/lang-servers, HTML/CSS/JSON server bundles 3.7 MB, typescript-language-server under 1 MB).",

@@ -657,6 +657,50 @@ try {
       /\n {2,4}"a": 1/.test(fmt) && !/[ \t]\n/.test(fmt) && fmt.endsWith('}\n') && !fmt.endsWith('\n\n'), JSON.stringify(fmt.slice(0, 80)));
   }
 
+  // 5a-2. Python formatting with Ruff (built in): Shift+Alt+F formats, Format
+  // on Save formats on Ctrl+S, and a file Ruff cannot parse is left alone with
+  // Ruff's message next to the cursor. (Config discovery from pyproject.toml is
+  // covered by electron/ruffFormat.live.test.ts on the same code path.)
+  if (!SMOKE) {
+    const PY_ALT = 1;
+    const PY_SHIFT = 8;
+    const viewText = `[...document.querySelectorAll('.monaco-editor .view-line')].map((l) => (l.textContent || '').replace(/\\u00a0/g, ' ')).join('\\n')`;
+    const openRoot = async (name) => {
+      await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').trim() === ${JSON.stringify(name)})`, 8000);
+      await clickText('.sunday-tree-row', name);
+      await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes(${JSON.stringify(name)})`, 8000);
+      await sleep(600);
+      await clickAt('.monaco-editor .view-lines');
+    };
+    writeFileSync(join(ws, 'fmt_ruff.py'), "def  f( a,b ):\n  return {'x':a,'y':b}\n");
+    await openRoot('fmt_ruff.py');
+    await key('F', 'KeyF', 70, PY_SHIFT | PY_ALT);
+    const pyFormatted = await waitFor(`${viewText}.includes('def f(a, b):') && ${viewText}.includes('    return {"x": a, "y": b}')`, 10000);
+    record('Python: Shift+Alt+F formats the file with Ruff (built in)', pyFormatted, pyFormatted ? '' : String(await evaluate(viewText)).slice(0, 200));
+
+    const s0 = (await evaluate('window.sunday.settings.get()')) || {};
+    await evaluate('window.sunday.settings.set({ autoSave: false, editorFormatOnSave: true })');
+    writeFileSync(join(ws, 'save_ruff.py'), 'items=[1,2,3]\nprint( items )\n');
+    await openRoot('save_ruff.py');
+    await key('End', 'End', 35, CTRL);
+    await page.send('Input.insertText', { text: ' ' });
+    await key('s', 'KeyS', 83, CTRL);
+    await waitFor(`!document.querySelector('.sunday-tab.active .dirty-dot')`, 8000);
+    await sleep(800);
+    const savedPy = readFileSync(join(ws, 'save_ruff.py'), 'utf8').replace(/\r\n/g, '\n');
+    await evaluate(`window.sunday.settings.set(${JSON.stringify({ autoSave: !!s0.autoSave, editorFormatOnSave: !!s0.editorFormatOnSave })})`);
+    record('Python: with Format on save on, Ctrl+S formats the file with Ruff', savedPy === 'items = [1, 2, 3]\nprint(items)\n', JSON.stringify(savedPy));
+
+    writeFileSync(join(ws, 'broken_ruff.py'), 'def f(:\n    pass\n');
+    await openRoot('broken_ruff.py');
+    await key('F', 'KeyF', 70, PY_SHIFT | PY_ALT);
+    const msgShown = await waitFor(`((document.querySelector('.monaco-editor-overlaymessage') || {}).textContent || '').includes('Ruff could not format this file: Failed to parse')`, 10000);
+    await snap('05a-ruff-parse-error');
+    const untouched = String(await evaluate(viewText)).startsWith('def f(:');
+    record("Python: a file Ruff cannot parse is left alone, with Ruff's message next to the cursor", msgShown && untouched,
+      msgShown ? (untouched ? '' : 'the text changed') : String(await evaluate(`(document.querySelector('.monaco-editor-overlaymessage') || {}).textContent || 'no message'`)));
+  }
+
   // 5b. Built-in language servers (tsserver, Pyright): real squiggles, read by hovering
   await clickText('.sunday-tree-row', 'main.ts');
   await waitFor(`(() => { const l = document.querySelector('.monaco-editor .view-lines'); return !!l && l.textContent.includes("greet('x')"); })()`, 12000);
