@@ -116,6 +116,18 @@ export interface SundayAPI {
     stop(): Promise<void>;
     /** filename: changed names relative to dirPath, one per line; paths: absolute. */
     onChanged(cb: (info: { dirPath: string; filename: string; paths?: string[] }) => void): () => void;
+    /** Watch another folder of a multi-root workspace (start() stops them all). */
+    add(dirPath: string): Promise<{ backend: 'parcel' | 'fs.watch' } | undefined>;
+    remove(dirPath: string): Promise<void>;
+  };
+  workspace: {
+    /** Choose a .code-workspace file; its text, or null when cancelled. */
+    pick(): Promise<{ file: string; text: string } | null>;
+    read(file: string): Promise<{ file: string; text: string } | null>;
+    /** Save As: writes the folders (paths relative to the chosen file); the file, or null when cancelled. */
+    saveAs(folders: string[], names: Record<string, string>, suggested?: string): Promise<string | null>;
+    /** Rewrites an open workspace file with these folders. */
+    write(file: string, folders: string[], names: Record<string, string>): Promise<boolean>;
   };
   lsp: {
     /** Start the server settings.json `lspServers` names for a language. */
@@ -1001,6 +1013,8 @@ const api: SundayAPI = {
   watch: {
     start: (dirPath) => ipcRenderer.invoke('sunday:watch:start', dirPath),
     stop: () => ipcRenderer.invoke('sunday:watch:stop'),
+    add: (dirPath) => ipcRenderer.invoke('sunday:watch:add', dirPath),
+    remove: (dirPath) => ipcRenderer.invoke('sunday:watch:remove', dirPath),
     onChanged: (cb) => {
       const listener = (
         _e: unknown,
@@ -1133,6 +1147,12 @@ const api: SundayAPI = {
   },
   format: {
     python: (filePath, text) => ipcRenderer.invoke('sunday:format:python', filePath, text),
+  },
+  workspace: {
+    pick: () => ipcRenderer.invoke('sunday:workspace:pick'),
+    read: (file) => ipcRenderer.invoke('sunday:workspace:read', file),
+    saveAs: (folders, names, suggested) => ipcRenderer.invoke('sunday:workspace:saveAs', folders, names, suggested),
+    write: (file, folders, names) => ipcRenderer.invoke('sunday:workspace:write', file, folders, names),
   },
   tests: {
     discover: (root) => ipcRenderer.invoke('sunday:tests:discover', root),

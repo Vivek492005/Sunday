@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 18 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 19 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -115,7 +115,7 @@ VS Code-style title bar menus (File, Edit, Selection, View, Go, Run, Terminal, H
 - **IDE feature-check:** "Ctrl+P goes to a file by part of its name", "Ctrl+W closes the editor tab and keeps the window", "Ctrl+R does not reload the IDE", "Ctrl+= zooms in one step and Ctrl+0 resets", "File > Open File… opens the chosen file", "the status bar changes the language mode", "File > Save As… writes a new file and leaves the original unchanged", "Help > Keyboard Shortcuts lists the shortcuts", "File > Auto Save saves after typing, and the menu shows it is on", "Ctrl+N starts a new file in the Explorer", "closing with unsaved changes asks; Cancel keeps the window and the edit", "closing with "Save" writes the unsaved file and then quits", "Ctrl+, opens Settings and Esc closes it", "the status bar says each thing once, with the language display name", "the welcome screen offers each action once, with no encoding shown before a file is open", "the Ops palette command opens its own tab, and tab names carry no fake shortcuts"
 - **Gaps:**
   - Keyboard shortcuts cannot be changed by the user yet (no keybindings.json).
-  - No multi-root workspaces, split editor groups or editor tab pinning.
+  - No split editor groups or editor tab pinning.
   - Native dialogs (open, save, unsaved changes) are answered by a test hook in the real-app check; their look on macOS and Linux was not checked by hand.
 
 ### Debugging: JavaScript (js-debug), Python (debugpy), and C, C++, Rust and Go (the installed debugger)
@@ -142,6 +142,18 @@ The Testing view finds the open folder's tests with its own runners (nothing is 
 - **Gaps:**
   - Vitest and pytest were checked against real runs (Vitest 5.1, pytest 7.4); Go is checked live where go is installed (GitHub’s Windows and Linux machines, not this project’s PC); Jest is read from its documented JSON and has not been run by a test.
   - Tests are found in the open folder itself, not in its sub-projects; no run buttons in the editor gutter, no coverage, no watch mode, and no debugging a test from the view.
+
+### Multi-root workspaces (.code-workspace)
+
+Several folders in one window, as in VS Code: File > Add Folder to Workspace, Open Workspace from File and Save Workspace As read and write .code-workspace files (JSON with comments, paths relative to the file, folder names). The Explorer shows each folder as a root with Remove Folder from Workspace in its menu, every folder is watched for changes, and the window is titled by the workspace. Adding or removing a folder updates an open workspace file and keeps its other settings. The last workspace reopens at the next start, without folders that are gone.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [workspaceFile.test.ts](../packages/sunday-ide/src/services/workspaceFile.test.ts), [workspaceActions.test.ts](../packages/sunday-ide/src/services/workspaceActions.test.ts), [ideStore.test.ts](../packages/sunday-ide/src/state/ideStore.test.ts)
+- **IDE feature-check:** "File > Add Folder to Workspace shows both folders as roots in the Explorer", "Save Workspace As writes both folders, relative to the file, and titles the window by it", "Remove Folder from Workspace (Explorer menu on a folder root, no Delete there) leaves one folder and updates the file, keeping its settings", "Open Workspace from File opens its folders with their names, and is remembered for the next start", "Open Folder afterwards is one folder again and forgets the workspace"
+- **Gaps:**
+  - Search, Quick Open, language servers, Source Control and the Testing view still use the first folder only.
+  - Reopening the last workspace at start is covered by unit tests; the real-app check does not restart the app to see it.
+  - Only the folders are read from the file: its settings, launch, tasks and extensions are kept when Sunday writes it but not applied, and the file's comments are not kept.
 
 ### Tasks and the Problems panel
 

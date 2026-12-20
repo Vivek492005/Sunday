@@ -11,6 +11,7 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 ## Unreleased
 
 ### Added (desktop IDE)
+- **Several folders in one window.** File > Add Folder to Workspace, Open Workspace from File and Save Workspace As work with VS Code's `.code-workspace` files (comments, paths relative to the file, folder names). The Explorer shows each folder as its own root, with Remove Folder from Workspace in its menu; every folder is watched for changes, the window is titled by the workspace, and the last workspace reopens at the next start. Changing the folders of a team's file keeps its other settings. Search, Quick Open, language servers, Source Control and Testing still look at the first folder only.
 - **Testing view.** A flask in the activity bar lists the folder's Vitest, pytest and Go tests (Jest's after a run) with the project's own runners; run all, a file or one test, see failures with their message under the test, and open a test from its name.
 - **Merge conflicts.** A file with conflict markers shows Accept Current Change, Accept Incoming Change and Accept Both Changes above each block, as VS Code does, with the two sides coloured; Ctrl+Z undoes an accept.
 - **Timeline.** Explorer > TIMELINE lists the commits that changed the open file, newest first and across renames; click one to see the whole file before and after it.

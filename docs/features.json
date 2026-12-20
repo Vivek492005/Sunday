@@ -247,7 +247,7 @@
       },
       "gaps": [
         "Keyboard shortcuts cannot be changed by the user yet (no keybindings.json).",
-        "No multi-root workspaces, split editor groups or editor tab pinning.",
+        "No split editor groups or editor tab pinning.",
         "Native dialogs (open, save, unsaved changes) are answered by a test hook in the real-app check; their look on macOS and Linux was not checked by hand."
       ]
     },
@@ -323,6 +323,34 @@
       "gaps": [
         "Vitest and pytest were checked against real runs (Vitest 5.1, pytest 7.4); Go is checked live where go is installed (GitHub’s Windows and Linux machines, not this project’s PC); Jest is read from its documented JSON and has not been run by a test.",
         "Tests are found in the open folder itself, not in its sub-projects; no run buttons in the editor gutter, no coverage, no watch mode, and no debugging a test from the view."
+      ]
+    },
+    {
+      "id": "multi-root-workspace",
+      "name": "Multi-root workspaces (.code-workspace)",
+      "status": "beta",
+      "summary": "Several folders in one window, as in VS Code: File > Add Folder to Workspace, Open Workspace from File and Save Workspace As read and write .code-workspace files (JSON with comments, paths relative to the file, folder names). The Explorer shows each folder as a root with Remove Folder from Workspace in its menu, every folder is watched for changes, and the window is titled by the workspace. Adding or removing a folder updates an open workspace file and keeps its other settings. The last workspace reopens at the next start, without folders that are gone.",
+      "packages": [
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-ide/src/services/workspaceFile.test.ts",
+          "packages/sunday-ide/src/services/workspaceActions.test.ts",
+          "packages/sunday-ide/src/state/ideStore.test.ts"
+        ],
+        "checks": [
+          "File > Add Folder to Workspace shows both folders as roots in the Explorer",
+          "Save Workspace As writes both folders, relative to the file, and titles the window by it",
+          "Remove Folder from Workspace (Explorer menu on a folder root, no Delete there) leaves one folder and updates the file, keeping its settings",
+          "Open Workspace from File opens its folders with their names, and is remembered for the next start",
+          "Open Folder afterwards is one folder again and forgets the workspace"
+        ]
+      },
+      "gaps": [
+        "Search, Quick Open, language servers, Source Control and the Testing view still use the first folder only.",
+        "Reopening the last workspace at start is covered by unit tests; the real-app check does not restart the app to see it.",
+        "Only the folders are read from the file: its settings, launch, tasks and extensions are kept when Sunday writes it but not applied, and the file's comments are not kept."
       ]
     },
     {

@@ -764,12 +764,91 @@ ipc.handle('sunday:watch:start', async (_e, dirPath: string) => {
 
 ipc.handle('sunday:watch:stop', () => stopWatcher());
 
+// The other folders of a multi-root workspace, watched the same way. Starting
+// a new primary folder (watch:start) stops them all.
+const extraWatchers = new Map<string, FolderWatcher>();
+/** One key per folder; Windows paths differ only in case for the same folder. */
+const watcherKey = (dirPath: string): string => {
+  const p = path.resolve(dirPath);
+  return process.platform === 'win32' ? p.toLowerCase() : p;
+};
+ipc.handle('sunday:watch:add', async (_e, dirPath: unknown) => {
+  if (typeof dirPath !== 'string' || !path.isAbsolute(dirPath)) return undefined;
+  const key = watcherKey(dirPath);
+  if (extraWatchers.has(key)) return { backend: extraWatchers.get(key)!.backend };
+  const token = watcherToken;
+  const w = await watchFolder(
+    dirPath,
+    ({ paths }) => {
+      const rel = paths.map((p) => path.relative(dirPath, p));
+      mainWindow?.webContents.send('sunday:fs-changed', { dirPath, filename: rel.join('\n'), paths });
+    },
+    (e) => logMainProcessError('fs watcher error', e),
+    { appPackageJson: path.join(app.getAppPath(), 'package.json') },
+  );
+  // The workspace changed (watch:start or stop) while this one was subscribing.
+  if (token !== watcherToken || extraWatchers.has(key)) return void w.close();
+  extraWatchers.set(key, w);
+  return { backend: w.backend };
+});
+ipc.handle('sunday:watch:remove', async (_e, dirPath: unknown) => {
+  if (typeof dirPath !== 'string') return;
+  const key = watcherKey(dirPath);
+  const w = extraWatchers.get(key);
+  extraWatchers.delete(key);
+  await w?.close().catch(() => undefined);
+});
+
 async function stopWatcher(): Promise<void> {
   watcherToken++;
   const w = folderWatcher;
   folderWatcher = null;
-  await w?.close().catch(() => undefined);
+  const extras = [...extraWatchers.values()];
+  extraWatchers.clear();
+  await Promise.all([w, ...extras].map((x) => x?.close().catch(() => undefined)));
 }
+
+// ---------------------------------------------------------------- workspace files (.code-workspace)
+const WORKSPACE_FILTER = [{ name: 'Code Workspace', extensions: ['code-workspace'] }];
+const isWorkspaceFile = (f: unknown): f is string => typeof f === 'string' && path.isAbsolute(f) && /\.code-workspace$/i.test(f);
+ipc.handle('sunday:workspace:pick', async () => {
+  if (!mainWindow) return null;
+  const res = await dialog.showOpenDialog(mainWindow, { title: 'Open Workspace from File', properties: ['openFile'], filters: WORKSPACE_FILTER });
+  const file = res.canceled ? undefined : res.filePaths[0];
+  if (!file) return null;
+  return { file, text: await fs.readFile(file, 'utf-8') };
+});
+ipc.handle('sunday:workspace:read', async (_e, file: unknown) => {
+  if (!isWorkspaceFile(file)) return null;
+  try { return { file, text: await fs.readFile(file, 'utf-8') }; } catch { return null; }
+});
+const folderList = (x: unknown): string[] | null => (Array.isArray(x) && x.length && x.every((f) => typeof f === 'string' && path.isAbsolute(f)) ? (x as string[]) : null);
+const nameMap = (x: unknown): Record<string, string> =>
+  x && typeof x === 'object' ? Object.fromEntries(Object.entries(x as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string')) : {};
+// The file's text is written here, for the path actually chosen: folder paths are relative to it.
+ipc.handle('sunday:workspace:saveAs', async (_e, folders: unknown, names: unknown, suggested: unknown) => {
+  const list = folderList(folders);
+  if (!mainWindow || !list) return null;
+  const res = await dialog.showSaveDialog(mainWindow, {
+    title: 'Save Workspace As',
+    defaultPath: typeof suggested === 'string' ? suggested : undefined,
+    filters: WORKSPACE_FILTER,
+  });
+  if (res.canceled || !res.filePath) return null;
+  const file = /\.code-workspace$/i.test(res.filePath) ? res.filePath : `${res.filePath}.code-workspace`;
+  // Saving an open workspace file elsewhere carries its settings along.
+  const previous = isWorkspaceFile(suggested) ? await fs.readFile(suggested, 'utf-8').catch(() => undefined) : undefined;
+  await fs.writeFile(file, serializeWorkspace(list, file, nameMap(names), previous), 'utf-8');
+  return file;
+});
+// Keeps an open workspace file in step when folders are added or removed, as VS Code does.
+ipc.handle('sunday:workspace:write', async (_e, file: unknown, folders: unknown, names: unknown) => {
+  const list = folderList(folders);
+  if (!isWorkspaceFile(file) || !list) return false;
+  const previous = await fs.readFile(file, 'utf-8').catch(() => undefined);
+  await fs.writeFile(file, serializeWorkspace(list, file, nameMap(names), previous), 'utf-8');
+  return true;
+});
 
 // ---------------------------------------------------------------- git IPC
 
@@ -1505,6 +1584,7 @@ ipc.handle(
 
 import { parseGitPorcelain, type GitFileChange } from '../src/services/gitParse.js';
 import { blameFile, fileLog, fileVersions, gitRunner, type Revision } from './gitHistory.js';
+import { serializeWorkspace } from '../src/services/workspaceFile.js';
 import { discoverTests, runTests, type TestServiceDeps } from './testService.js';
 import type { TestFramework } from './testRunners.js';
 import { findOnPath as findOnPathIn } from './detectedLanguageServers.js';

@@ -52,6 +52,17 @@ export const fileService = {
   watchStop(): Promise<void> {
     return bridge().watch.stop();
   },
+  /** Watch one more workspace folder (after watchStart for the primary one). */
+  watchAdd(dirPath: string): Promise<unknown> {
+    return bridge().watch.add(dirPath);
+  },
+  watchRemove(dirPath: string): Promise<void> {
+    return bridge().watch.remove(dirPath);
+  },
+  /** .code-workspace files: pick, read, save as, write. */
+  workspace(): SundayAPI['workspace'] {
+    return bridge().workspace;
+  },
   onFsChanged(cb: (info: { dirPath: string; filename: string; paths?: string[] }) => void): () => void {
     return bridge().watch.onChanged(cb);
   },

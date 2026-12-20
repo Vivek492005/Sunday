@@ -17,7 +17,13 @@ export interface OpenFile {
 export type RailView = 'explorer' | 'search' | 'source' | 'agent' | 'missions' | 'extensions' | 'debug' | 'testing' | 'ops';
 
 interface IdeState {
+  /** The primary folder: features that work on one folder use this one. */
   rootFolder: string | null;
+  /**
+   * A multi-root workspace: more folders after the primary one, the
+   * .code-workspace file they came from (or were saved to), display names.
+   */
+  workspace: { file: string | null; extraFolders: string[]; names: Record<string, string> };
   openFiles: OpenFile[];
   activePath: string | null;
   railView: RailView;
@@ -31,6 +37,11 @@ interface IdeState {
 
 type Action =
   | { type: 'SET_ROOT'; folder: string | null }
+  /** Open a workspace: folders[0] becomes the primary folder. */
+  | { type: 'SET_WORKSPACE'; file: string | null; folders: string[]; names?: Record<string, string> }
+  | { type: 'ADD_FOLDER'; folder: string }
+  | { type: 'REMOVE_FOLDER'; folder: string }
+  | { type: 'SET_WORKSPACE_FILE'; file: string | null }
   /** background: add the tab without switching to it (an edit landed in that file). */
   | { type: 'OPEN_FILE'; path: string; background?: boolean }
   | { type: 'CLOSE_FILE'; path: string }
@@ -47,8 +58,11 @@ type Action =
   | { type: 'SET_SETTINGS_OPEN'; open: boolean }
   | { type: 'SET_IMPORT_OPEN'; open: boolean };
 
+const NO_WORKSPACE: IdeState['workspace'] = { file: null, extraFolders: [], names: {} };
+
 const initialState: IdeState = {
   rootFolder: null,
+  workspace: NO_WORKSPACE,
   openFiles: [],
   activePath: null,
   railView: 'explorer',
@@ -81,7 +95,31 @@ function persistRecent(folders: string[]): void {
 function reducer(state: IdeState, action: Action): IdeState {
   switch (action.type) {
     case 'SET_ROOT':
-      return { ...state, rootFolder: action.folder, branch: null };
+      return { ...state, rootFolder: action.folder, workspace: NO_WORKSPACE, branch: null };
+    case 'SET_WORKSPACE': {
+      const folders = action.folders.filter((f, i) => action.folders.findIndex((g) => samePath(g, f)) === i);
+      return {
+        ...state,
+        rootFolder: folders[0] ?? null,
+        workspace: { file: action.file, extraFolders: folders.slice(1), names: action.names ?? {} },
+        branch: samePath(folders[0] ?? '', state.rootFolder ?? '') ? state.branch : null,
+      };
+    }
+    case 'ADD_FOLDER': {
+      if (!state.rootFolder) return { ...state, rootFolder: action.folder, workspace: NO_WORKSPACE, branch: null };
+      if ([state.rootFolder, ...state.workspace.extraFolders].some((f) => samePath(f, action.folder))) return state;
+      return { ...state, workspace: { ...state.workspace, extraFolders: [...state.workspace.extraFolders, action.folder] } };
+    }
+    case 'REMOVE_FOLDER': {
+      const extra = state.workspace.extraFolders;
+      if (state.rootFolder && samePath(state.rootFolder, action.folder)) {
+        // The next folder becomes the primary one.
+        return { ...state, rootFolder: extra[0] ?? null, workspace: { ...state.workspace, extraFolders: extra.slice(1) }, branch: null };
+      }
+      return { ...state, workspace: { ...state.workspace, extraFolders: extra.filter((f) => !samePath(f, action.folder)) } };
+    }
+    case 'SET_WORKSPACE_FILE':
+      return { ...state, workspace: { ...state.workspace, file: action.file } };
     case 'OPEN_FILE': {
       // One tab per file: `C:\p\a.ts`, `c:/p/a.ts` and `C:\p/a.ts` (the
       // Explorer, the debugger and the language server spell paths

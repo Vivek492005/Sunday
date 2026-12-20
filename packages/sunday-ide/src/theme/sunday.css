@@ -345,6 +345,8 @@ body {
 
 .sunday-tree-row:hover { background: var(--sunday-hover); }
 .sunday-tree-row.selected { background: var(--sunday-active); color: var(--sunday-fg); }
+/* A workspace folder's own row when more than one folder is open. */
+.sunday-tree-row.root .name { font-weight: 600; color: var(--sunday-fg); }
 
 .sunday-tree-row .chevron { width: 14px; flex: 0 0 14px; color: var(--sunday-fg-faint); display: flex; }
 .sunday-tree-row .file-badge {

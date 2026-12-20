@@ -4,9 +4,10 @@
  * Command palette overlays everything. No VS Code workbench, no VS Code
  * CSS, no VS Code icons.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IdeProvider, useIde } from './state/ideStore';
 import { fileService } from './services/fileService';
+import { createWorkspaceActions, LAST_WORKSPACE_KEY } from './services/workspaceActions';
 import { settingsService, applySettings, withDefaults } from './services/settingsService';
 import { registerCommand } from './services/commands';
 import { TitleBar } from './components/TitleBar';
@@ -107,6 +108,8 @@ function Shell() {
     async (folder: string) => {
       dispatch({ type: 'SET_ROOT', folder });
       dispatch({ type: 'ADD_RECENT', folder });
+      // One folder on its own ends any workspace, also at the next start.
+      window.localStorage.removeItem(LAST_WORKSPACE_KEY);
       void fileService.watchStart(folder).catch(() => undefined);
       const branch = await fileService.gitBranch(folder).catch(() => null);
       dispatch({ type: 'SET_BRANCH', branch });
@@ -127,6 +130,51 @@ function Shell() {
   rootRef.current = state.rootFolder;
   // At start: the last folder used, to reopen it (Settings > Window).
   const lastFolderAtStart = useRef(state.recentFolders[0] ?? null);
+  const workspaceRef = useRef(state.workspace);
+  workspaceRef.current = state.workspace;
+  // Multi-root: add or remove folders, open or save a .code-workspace file.
+  const workspaceActions = useMemo(
+    () =>
+      createWorkspaceActions({
+        dispatch,
+        state: () => ({ root: rootRef.current, workspace: workspaceRef.current }),
+        pickFolder: () => fileService.openFolder(),
+        enterFolder,
+        gitBranch: (folder) => fileService.gitBranch(folder),
+        api: {
+          workspace: {
+            pick: () => fileService.workspace().pick(),
+            read: (file) => fileService.workspace().read(file),
+            saveAs: (folders, names, suggested) => fileService.workspace().saveAs(folders, names, suggested),
+            write: (file, folders, names) => fileService.workspace().write(file, folders, names),
+          },
+          watch: {
+            start: (dir) => fileService.watchStart(dir),
+            stop: () => fileService.watchStop(),
+            add: (dir) => fileService.watchAdd(dir),
+            remove: (dir) => fileService.watchRemove(dir),
+          },
+        },
+        storage: window.localStorage,
+        showError: (message) =>
+          void window.sunday?.dialog.ask({ message, buttons: ['OK'] }).catch(() => undefined),
+        exists: (folder) => fileService.readDir(folder).then(
+          () => true,
+          () => false,
+        ),
+      }),
+    [dispatch, enterFolder],
+  );
+
+  // Explorer: Remove Folder from Workspace.
+  useEffect(() => {
+    const onRemove = (e: Event) => {
+      const folder = (e as CustomEvent<unknown>).detail;
+      if (typeof folder === 'string') void workspaceActions.removeFolder(folder);
+    };
+    window.addEventListener('sunday:workspace-remove-folder', onRemove);
+    return () => window.removeEventListener('sunday:workspace-remove-folder', onRemove);
+  }, [workspaceActions]);
 
   // A change saved anywhere (another window, a command) is applied here too.
   useEffect(() => window.sunday?.settings.onChanged?.((s) => applySettings(withDefaults(s))), []);
@@ -137,14 +185,18 @@ function Shell() {
       .get()
       .then((s) => {
         applySettings(s);
-        // Reopen the last folder, as VS Code does, if it is still there and
-        // nothing else was opened meanwhile.
+        // Reopen the last workspace or folder, as VS Code does, if it is
+        // still there and nothing else was opened meanwhile.
         const last = lastFolderAtStart.current;
-        if (!s.windowRestoreFolder || !last || rootRef.current) return;
-        void fileService
-          .readDir(last)
-          .then(() => {
-            if (!rootRef.current) void enterFolder(last);
+        if (!s.windowRestoreFolder || rootRef.current) return;
+        void workspaceActions
+          .restore()
+          .catch(() => false)
+          .then((restored) => {
+            if (restored || !last || rootRef.current) return;
+            return fileService.readDir(last).then(() => {
+              if (!rootRef.current) void enterFolder(last);
+            });
           })
           .catch(() => undefined);
       })
@@ -159,6 +211,21 @@ function Shell() {
       title: 'Open Folder…',
       hint: 'Ctrl+O',
       run: () => void openFolder(),
+    });
+    registerCommand({
+      id: 'sunday.addFolderToWorkspace',
+      title: 'Workspaces: Add Folder to Workspace…',
+      run: () => void workspaceActions.addFolder(),
+    });
+    registerCommand({
+      id: 'sunday.openWorkspace',
+      title: 'Workspaces: Open Workspace from File…',
+      run: () => void workspaceActions.openWorkspace(),
+    });
+    registerCommand({
+      id: 'sunday.saveWorkspaceAs',
+      title: 'Workspaces: Save Workspace As…',
+      run: () => void workspaceActions.saveWorkspaceAs(),
     });
     registerCommand({
       id: 'sunday.saveAll',
@@ -300,7 +367,7 @@ function Shell() {
       hint: 'Ctrl+Shift+P',
       run: () => setPaletteOpen(true),
     });
-  }, [dispatch, openFolder, runBuildTask, showPanel, showRunTask]);
+  }, [dispatch, openFolder, runBuildTask, showPanel, showRunTask, workspaceActions]);
 
   // Ctrl+K Ctrl+T: colour theme picker. Capture phase, so it also works
   // while the editor has focus (Monaco would otherwise swallow the chord).
@@ -521,6 +588,9 @@ function Shell() {
     'file.newFile': () => void newFile(),
     'file.openFile': () => void openFiles(),
     'file.openFolder': () => void openFolder(),
+    'file.addFolder': () => void workspaceActions.addFolder(),
+    'file.openWorkspace': () => void workspaceActions.openWorkspace(),
+    'file.saveWorkspaceAs': () => void workspaceActions.saveWorkspaceAs(),
     'file.save': () => ev('sunday:save-active'),
     'file.saveAs': () => ev('sunday:save-as'),
     'file.saveAll': () => ev('sunday:save-all'),

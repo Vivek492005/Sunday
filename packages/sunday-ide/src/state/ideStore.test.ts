@@ -45,3 +45,31 @@ describe('OPEN_FILE', () => {
     expect(s.openFiles).toHaveLength(2);
   });
 });
+
+describe('multi-root workspaces', () => {
+  const open = ideReducer(initialIdeState, { type: 'SET_ROOT', folder: 'C:\\w\\app' });
+
+  it('adds folders after the primary one, once each', () => {
+    const a = ideReducer(open, { type: 'ADD_FOLDER', folder: 'C:\\w\\lib' });
+    const b = ideReducer(a, { type: 'ADD_FOLDER', folder: 'c:/w/LIB' });
+    expect(b.rootFolder).toBe('C:\\w\\app');
+    expect(b.workspace.extraFolders).toEqual(['C:\\w\\lib']);
+    expect(ideReducer(initialIdeState, { type: 'ADD_FOLDER', folder: '/x' }).rootFolder).toBe('/x');
+  });
+
+  it('removing the primary folder promotes the next one', () => {
+    const two = ideReducer(ideReducer(open, { type: 'ADD_FOLDER', folder: 'C:\\w\\lib' }), { type: 'ADD_FOLDER', folder: 'C:\\w\\docs' });
+    const r = ideReducer(two, { type: 'REMOVE_FOLDER', folder: 'C:\\w\\app' });
+    expect([r.rootFolder, ...r.workspace.extraFolders]).toEqual(['C:\\w\\lib', 'C:\\w\\docs']);
+    const r2 = ideReducer(r, { type: 'REMOVE_FOLDER', folder: 'c:/w/docs' });
+    expect([r2.rootFolder, ...r2.workspace.extraFolders]).toEqual(['C:\\w\\lib']);
+  });
+
+  it('opening a workspace sets every folder; opening one folder ends the workspace', () => {
+    const ws = ideReducer(open, { type: 'SET_WORKSPACE', file: 'C:\\w\\t.code-workspace', folders: ['C:\\w\\a', 'C:\\w\\b', 'c:/w/a'], names: { 'C:\\w\\b': 'B' } });
+    expect(ws.rootFolder).toBe('C:\\w\\a');
+    expect(ws.workspace).toEqual({ file: 'C:\\w\\t.code-workspace', extraFolders: ['C:\\w\\b'], names: { 'C:\\w\\b': 'B' } });
+    const single = ideReducer(ws, { type: 'SET_ROOT', folder: 'C:\\other' });
+    expect(single.workspace).toEqual({ file: null, extraFolders: [], names: {} });
+  });
+});

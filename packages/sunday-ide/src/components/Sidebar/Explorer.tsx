@@ -25,10 +25,24 @@ interface TreeNode {
   path: string;
   name: string;
   isDirectory: boolean;
+  /** A workspace folder's own row (multi-root only). */
+  root?: boolean;
 }
 
 function joinPath(dir: string, name: string): string {
   return dir.replace(/[/\\]$/, '') + '/' + name;
+}
+
+/** The workspace folder that holds a path (the longest that contains it). */
+export function rootOf(roots: string[], p: string): string | null {
+  const norm = (s: string) => s.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const target = norm(p);
+  let best: string | null = null;
+  for (const r of roots) {
+    const nr = norm(r);
+    if ((target === nr || target.startsWith(`${nr}/`)) && (!best || nr.length > norm(best).length)) best = r;
+  }
+  return best;
 }
 
 function parentDir(p: string): string {
@@ -46,8 +60,14 @@ export function Explorer() {
   const [ctx, setCtx] = useState<{ x: number; y: number; node: TreeNode | null } | null>(null);
   // files.exclude: globs hidden from the tree (Settings > Files).
   const excludeText = useSetting('filesExclude');
-  const excludeRef = useRef({ root: '', globs: parseExcludes(excludeText) });
-  excludeRef.current = { root: state.rootFolder ?? '', globs: parseExcludes(excludeText) };
+  // Every workspace folder: the primary one first (multi-root when more).
+  const roots = state.rootFolder ? [state.rootFolder, ...state.workspace.extraFolders] : [];
+  const rootsKey = roots.join('\n');
+  const multiRoot = roots.length > 1;
+  const rootsRef = useRef(roots);
+  rootsRef.current = roots;
+  const excludeRef = useRef({ roots, globs: parseExcludes(excludeText) });
+  excludeRef.current = { roots, globs: parseExcludes(excludeText) };
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadDir = useCallback(async (dirPath: string) => {
@@ -58,7 +78,7 @@ export function Explorer() {
         next.set(
           dirPath,
           entries
-            .filter((e) => !isExcluded(excludeRef.current.root, e.path, excludeRef.current.globs))
+            .filter((e) => !isExcluded(rootOf(excludeRef.current.roots, e.path) ?? '', e.path, excludeRef.current.globs))
             .map((e) => ({ path: e.path, name: e.name, isDirectory: e.isDirectory })),
         );
         return next;
@@ -72,8 +92,7 @@ export function Explorer() {
   const expandedRef = useRef(expanded);
   expandedRef.current = expanded;
   useEffect(() => {
-    if (!state.rootFolder) return;
-    void loadDir(state.rootFolder);
+    rootsRef.current.forEach((r) => void loadDir(r));
     expandedRef.current.forEach((p) => void loadDir(p));
   }, [excludeText]);
 
@@ -85,6 +104,18 @@ export function Explorer() {
     if (state.rootFolder) void loadDir(state.rootFolder);
   }, [state.rootFolder, loadDir]);
 
+  // Multi-root: every folder is loaded and starts open, as in VS Code.
+  useEffect(() => {
+    const list = rootsRef.current;
+    if (list.length < 2) return;
+    list.forEach((r) => void loadDir(r));
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      list.forEach((r) => next.add(r));
+      return next;
+    });
+  }, [rootsKey, loadDir]);
+
   // live refresh on fs changes (debounced)
   useEffect(() => {
     if (!state.rootFolder) return;
@@ -93,7 +124,7 @@ export function Explorer() {
         return fileService.onFsChanged(() => {
           if (refreshTimer.current) clearTimeout(refreshTimer.current);
           refreshTimer.current = setTimeout(() => {
-            void loadDir(state.rootFolder as string);
+            rootsRef.current.forEach((r) => void loadDir(r));
             setExpanded((prev) => {
               prev.forEach((p) => void loadDir(p));
               return new Set(prev);
@@ -126,7 +157,7 @@ export function Explorer() {
   }, [selected, children, state.rootFolder, loadDir]);
 
   const isDirPath = (p: string): boolean => {
-    if (p === state.rootFolder) return true;
+    if (roots.includes(p)) return true;
     for (const nodes of children.values()) {
       const n = nodes.find((x) => x.path === p);
       if (n) return n.isDirectory;
@@ -279,7 +310,16 @@ export function Explorer() {
     );
   }
 
-  const rootNodes = children.get(state.rootFolder) ?? [];
+  const rootNodes: TreeNode[] = multiRoot
+    ? roots.map((r) => ({ path: r, name: state.workspace.names[r] ?? r.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? r, isDirectory: true, root: true }))
+    : (children.get(state.rootFolder) ?? []);
+  // Where the header's New File / New Folder go.
+  const newTarget = (): string => {
+    const primary = state.rootFolder as string;
+    if (!multiRoot) return primary;
+    if (selected && isDirPath(selected)) return selected;
+    return (selected && rootOf(roots, selected)) ?? primary;
+  };
 
   return (
     <>
@@ -290,8 +330,9 @@ export function Explorer() {
             className="sunday-icon-btn"
             title="New file"
             onClick={() => {
-              setExpanded((p) => new Set(p).add(state.rootFolder as string));
-              setCreating({ dir: state.rootFolder as string, kind: 'file' });
+              const dir = newTarget();
+              setExpanded((p) => new Set(p).add(dir));
+              setCreating({ dir, kind: 'file' });
             }}
           >
             <PlusIcon />
@@ -300,8 +341,9 @@ export function Explorer() {
             className="sunday-icon-btn"
             title="New folder"
             onClick={() => {
-              setExpanded((p) => new Set(p).add(state.rootFolder as string));
-              setCreating({ dir: state.rootFolder as string, kind: 'dir' });
+              const dir = newTarget();
+              setExpanded((p) => new Set(p).add(dir));
+              setCreating({ dir, kind: 'dir' });
             }}
           >
             <FolderPlusIcon />
@@ -310,7 +352,7 @@ export function Explorer() {
             className="sunday-icon-btn"
             title="Refresh"
             onClick={() => {
-              void loadDir(state.rootFolder as string);
+              roots.forEach((r) => void loadDir(r));
               expanded.forEach((p) => void loadDir(p));
             }}
           >
@@ -338,7 +380,7 @@ export function Explorer() {
       >
         {/* The root folder has no row of its own: a new file or folder at the
             top level gets its name box here. */}
-        {creating && creating.dir === state.rootFolder && (
+        {!multiRoot && creating && creating.dir === state.rootFolder && (
           <div style={{ paddingLeft: 8, paddingRight: 8, paddingBottom: 4 }}>
             <InlineInput
               initial=""
@@ -401,7 +443,21 @@ export function Explorer() {
           >
             New Folder
           </button>
-          {ctx.node && (
+          {ctx.node?.root && (
+            <>
+              <hr />
+              <button
+                onClick={() => {
+                  const folder = ctx.node!.path;
+                  setCtx(null);
+                  window.dispatchEvent(new CustomEvent('sunday:workspace-remove-folder', { detail: folder }));
+                }}
+              >
+                Remove Folder from Workspace
+              </button>
+            </>
+          )}
+          {ctx.node && !ctx.node.root && (
             <>
               <hr />
               <button onClick={() => { setCtx(null); setRenaming(ctx.node!.path); }}>Rename</button>
@@ -484,7 +540,7 @@ function TreeRow({
   return (
     <div>
       <div
-        className={`sunday-tree-row${selected === node.path ? ' selected' : ''}`}
+        className={`sunday-tree-row${node.root ? ' root' : ''}${selected === node.path ? ' selected' : ''}`}
         style={{ paddingLeft: 8 + depth * 16 }}
         onClick={() => onOpen(node)}
         onContextMenu={(e) => onContext(e, node)}

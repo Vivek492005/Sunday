@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useIde } from '../state/ideStore';
 import { windowControls } from '../services/fileService';
-import { baseName } from '../services/languageMap';
+import { workspaceTitle } from '../services/workspaceFile';
 import { SunLogo, MinIcon, MaxIcon, RestoreIcon, XIcon, ChatIcon } from './icons';
 import { AccountChip } from './Account/AccountChip';
 import { UpdateButton } from './Update/UpdateDialog';
@@ -56,6 +56,10 @@ export function TitleBar() {
       sep,
       act('Open File…', 'file.openFile'),
       act('Open Folder…', 'file.openFolder'),
+      act('Open Workspace from File…', 'file.openWorkspace'),
+      sep,
+      act('Add Folder to Workspace…', 'file.addFolder'),
+      act('Save Workspace As…', 'file.saveWorkspaceAs'),
       sep,
       act('Save', 'file.save'),
       act('Save As…', 'file.saveAs'),
@@ -158,7 +162,11 @@ export function TitleBar() {
           Sun<span>day</span>
         </div>
       </div>
-      {state.rootFolder && <div className="folder-name">{baseName(state.rootFolder)}</div>}
+      {state.rootFolder && (
+        <div className="folder-name">
+          {workspaceTitle(state.workspace.file, [state.rootFolder, ...state.workspace.extraFolders])}
+        </div>
+      )}
 
       <div className="sunday-menus">
         {Object.keys(menus).map((name) => (

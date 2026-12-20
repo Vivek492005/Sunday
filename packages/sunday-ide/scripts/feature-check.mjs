@@ -22,7 +22,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -94,6 +94,8 @@ const snap = async (name) => {
 // ---------------------------------------------------------------- fixtures
 const ws = mkdtempSync(join(tmpdir(), 'sunday-fc-ws-'));
 const home = mkdtempSync(join(tmpdir(), 'sunday-fc-home-'));
+// More temporary folders made by single checks; removed with the others.
+const extraTemp = [];
 mkdirSync(join(ws, 'src'));
 writeFileSync(join(ws, 'src', 'app.ts'), `export const greeting = 'hello';\n// ${TOKEN}\n`);
 writeFileSync(join(ws, 'README.md'), '# Feature check workspace\n');
@@ -2388,6 +2390,104 @@ try {
     record('a word match in Memory search carries no meaning mark', byWords, JSON.stringify(await rows()));
   }
 
+  // 12d. Multi-root workspace, driven like a user: File > Add Folder to
+  // Workspace shows both folders as roots; Save Workspace As writes a
+  // .code-workspace file with paths relative to it; the Explorer's context
+  // menu on a folder root offers Remove Folder from Workspace (and no Delete),
+  // which leaves one folder and updates the file; Open Workspace from File
+  // reads a hand-written file (comments, trailing commas, a relative path, a
+  // name). Open Folder then makes it one folder again.
+  {
+    const ws2 = mkdtempSync(join(tmpdir(), 'sunday-fc-ws2-'));
+    const wsDir = mkdtempSync(join(tmpdir(), 'sunday-fc-wsfile-'));
+    extraTemp.push(ws2, wsDir);
+    writeFileSync(join(ws2, 'lib-only.txt'), 'only in the second folder\n');
+    const wsFile = join(wsDir, 'team.code-workspace');
+    const eqPath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+    const stub = (expr) => main.send('Runtime.evaluate', {
+      expression: `(() => { const { dialog } = process.mainModule.require('electron'); ${expr}; return true; })()`,
+      returnByValue: true,
+    });
+    const stubOpen = (p) => stub(`dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [${JSON.stringify(p)}] })`);
+    const stubSave = (p) => stub(`dialog.showSaveDialog = async () => ({ canceled: false, filePath: ${JSON.stringify(p)} })`);
+    const menuItem = (item) => `document.querySelector('[data-menu-label=${JSON.stringify(JSON.stringify(item)).slice(1, -1)}]')`;
+    const fileMenu = async (item) => {
+      await evaluate(`[...document.querySelectorAll('.sunday-menu-item > button')].find((b) => b.textContent === 'File')?.click()`);
+      await waitFor(`!!${menuItem(item)}`, 3000);
+      return evaluate(`(() => { const b = ${menuItem(item)}; if (!b) return false; b.click(); return true; })()`);
+    };
+    const readWs = () => { try { return JSON.parse(readFileSync(wsFile, 'utf8')); } catch { return null; } };
+    const name1 = basename(ws);
+    const name2 = basename(ws2);
+    const roots = `[...document.querySelectorAll('.sunday-tree-row.root .name')].map((e) => e.textContent)`;
+    const rowNames = `[...document.querySelectorAll('.sunday-tree-row .name')].map((e) => e.textContent)`;
+    const title = `(document.querySelector('.sunday-titlebar .folder-name') || {}).textContent || ''`;
+    const state = async () => JSON.stringify({ roots: await evaluate(roots), title: await evaluate(title) });
+    await clickRail('Explorer');
+
+    await stubOpen(ws2);
+    await fileMenu('Add Folder to Workspace…');
+    const added = await waitFor(`(() => { const r = ${roots}; return r.length === 2 && r[0] === ${JSON.stringify(name1)} && r[1] === ${JSON.stringify(name2)}
+      && (${rowNames}).includes('lib-only.txt') && (${title}) === 'Untitled (Workspace)'; })()`, 10000);
+    await snap('workspace-two-folders');
+    record('File > Add Folder to Workspace shows both folders as roots in the Explorer', added, await state());
+
+    await stubSave(wsFile);
+    await fileMenu('Save Workspace As…');
+    let saved = null;
+    for (let i = 0; i < 40 && !saved; i++) { saved = readWs(); if (!saved) await sleep(150); }
+    const savedPaths = (saved?.folders ?? []).map((x) => resolve(wsDir, x.path));
+    const titled = await waitFor(`(${title}) === 'team (Workspace)'`, 5000);
+    record(
+      'Save Workspace As writes both folders, relative to the file, and titles the window by it',
+      savedPaths.length === 2 && eqPath(savedPaths[0], ws) && eqPath(savedPaths[1], ws2) && titled,
+      JSON.stringify({ saved, titled: await evaluate(title) }),
+    );
+
+    // A team's settings in the file must survive Sunday changing its folders.
+    if (saved) writeFileSync(wsFile, JSON.stringify({ ...saved, settings: { 'editor.tabSize': 3 } }, null, '\t'));
+    // Right-click the second folder's root row, as a user would: the first
+    // folder's files fill the Explorer, so scroll down to it first.
+    const at = await evaluate(`(() => { const r = [...document.querySelectorAll('.sunday-tree-row.root')].find((e) => e.querySelector('.name')?.textContent === ${JSON.stringify(name2)});
+      if (!r) return null; r.scrollIntoView({ block: 'center' }); const b = r.getBoundingClientRect(); const x = b.x + b.width / 2; const y = b.y + b.height / 2;
+      const hit = document.elementFromPoint(x, y); return hit && r.contains(hit) ? { x, y } : null; })()`);
+    if (!at) console.log('NOTE  workspace: the second root row is not under its own click point');
+    if (at) for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'right', clickCount: 1 });
+    const ctxItems = `[...document.querySelectorAll('.sunday-ctx button')].map((b) => (b.textContent || '').trim())`;
+    const menuOk = await waitFor(`(() => { const m = ${ctxItems}; return m.includes('Remove Folder from Workspace') && !m.includes('Delete') && !m.includes('Rename'); })()`, 3000);
+    await snap('workspace-root-menu');
+    const menuSeen = await evaluate(ctxItems);
+    await clickText('.sunday-ctx button', 'Remove Folder from Workspace');
+    const one = await waitFor(`(() => { const n = ${rowNames}; return (${roots}).length === 0 && n.includes('README.md') && !n.includes('lib-only.txt'); })()`, 8000);
+    let after = null;
+    for (let i = 0; i < 40; i++) { const j = readWs(); if (j?.folders?.length === 1) { after = j; break; } await sleep(150); }
+    record(
+      'Remove Folder from Workspace (Explorer menu on a folder root, no Delete there) leaves one folder and updates the file, keeping its settings',
+      menuOk && one && !!after && eqPath(resolve(wsDir, after.folders[0].path), ws) && after.settings?.['editor.tabSize'] === 3,
+      JSON.stringify({ menuSeen, after, ...JSON.parse(await state()) }),
+    );
+
+    // A file written by hand, as people share them.
+    const rel = relative(wsDir, ws).split(sep).join('/');
+    writeFileSync(wsFile, `{\n\t// shared with the team\n\t"folders": [\n\t\t{ "path": ${JSON.stringify(rel)} },\n\t\t{ "path": ${JSON.stringify(ws2)}, "name": "Library" },\n\t],\n}\n`);
+    await stubOpen(wsFile);
+    await fileMenu('Open Workspace from File…');
+    const opened = await waitFor(`(() => { const r = ${roots}; return r.length === 2 && r[0] === ${JSON.stringify(name1)} && r[1] === 'Library'
+      && (${title}) === 'team (Workspace)' && (${rowNames}).includes('lib-only.txt'); })()`, 10000);
+    const remembered = await evaluate(`localStorage.getItem('sunday.lastWorkspace') || ''`);
+    await snap('workspace-opened-from-file');
+    record(
+      'Open Workspace from File opens its folders with their names, and is remembered for the next start',
+      opened && remembered.includes('team.code-workspace'),
+      JSON.stringify({ remembered, ...JSON.parse(await state()) }),
+    );
+
+    await stubOpen(ws);
+    await fileMenu('Open Folder…');
+    const single = await waitFor(`(${roots}).length === 0 && (${title}) === ${JSON.stringify(name1)} && localStorage.getItem('sunday.lastWorkspace') === null`, 8000);
+    record('Open Folder afterwards is one folder again and forgets the workspace', single, await state());
+  }
+
   // 11–12 need the app; the last check closes it: "Save" saves and quits.
   {
     // The harness's inspector link to the main process would hold the app
@@ -2422,7 +2522,7 @@ try {
   }
   await sleep(800);
   if (!KEEP) {
-    for (const d of [ws, home]) {
+    for (const d of [ws, home, ...extraTemp]) {
       try {
         rmSync(d, { recursive: true, force: true });
       } catch {
