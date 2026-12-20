@@ -40,7 +40,9 @@ const files = (dir: string, o: SearchOptions, q = 'foo') => () => matchingFiles(
 const read = (dir: string, f: string) => readFileSync(path.join(dir, f), 'utf8');
 const names = (dir: string, list: string[]) => list.map((p) => path.relative(dir, p).replace(/\\/g, '/')).sort();
 
-describe('search options (live, bundled ripgrep)', () => {
+// Each test starts ripgrep several times: well under a second alone, but seconds
+// when the whole suite runs at once, so these get the budget other live tests have.
+describe('search options (live, bundled ripgrep)', { timeout: 30_000 }, () => {
   const dir = fixture();
 
   it('Match Case and Match Whole Word narrow the results', async () => {
@@ -78,7 +80,7 @@ describe('search options (live, bundled ripgrep)', () => {
   });
 });
 
-describe('Replace All on disk (live)', () => {
+describe('Replace All on disk (live)', { timeout: 30_000 }, () => {
   it('changes matching files, skips ignored, binary and open ones, and keeps CRLF', async () => {
     const dir = fixture();
     const open = path.join(dir, 'open.ts');
