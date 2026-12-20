@@ -18,6 +18,10 @@
  * that behaves like js-debug's child session (initialized → breakpoints →
  * configurationDone; then stopped / output / exited / terminated).
  *
+ * C, C++, Rust and Go run through the debugger already installed (gdb 14+,
+ * lldb-dap or Delve, chosen in nativeDebug.ts): one DAP connection over its
+ * stdin/stdout (Delve: a TCP port it prints), handled like debugpy's.
+ *
  * No Electron imports: main.ts passes in paths and a sink for events, so the
  * live test drives this class against the real js-debug without Electron.
  */
@@ -28,6 +32,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { Duplex } from 'node:stream';
 import { DapConnection, DapError, type DapMessage } from './dapConnection.js';
+import { nativeStartFailure, type NativeDebugger } from './nativeDebug.js';
 
 export interface DebugFrame {
   id: number;
@@ -126,8 +131,10 @@ export type EvaluateResult =
   | { ok: false; error: string };
 
 export interface DebugLaunchOptions {
-  /** Which debugger runs the program: js-debug (default) or debugpy for Python. */
-  adapter?: 'js-debug' | 'debugpy';
+  /** Which debugger runs the program: js-debug (default), debugpy for Python, or an installed native debugger. */
+  adapter?: 'js-debug' | 'debugpy' | 'native';
+  /** adapter 'native': the debugger found and its launch arguments (nativeDebug.ts). */
+  native?: { debugger: NativeDebugger; launch: Record<string, unknown> };
   /** Python interpreter with debugpy installed (adapter 'debugpy'). */
   python?: string;
   /** js-debug's src/dapDebugServer.js. */
@@ -243,6 +250,28 @@ function startServer(runtime: string, entry: string): Promise<{ proc: ChildProce
   });
 }
 
+/** Delve prints "DAP server listening at: 127.0.0.1:PORT" once it is ready. */
+export const DELVE_LISTENING = /listening at:?\s*\[?[\d.:a-f]*\]?:(\d+)/i;
+
+function portFromOutput(proc: ChildProcess, kind: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    let out = '';
+    const timer = setTimeout(() => reject(new Error(`${kind} did not start listening within 30 s`)), 30_000);
+    proc.stdout?.on('data', (d: Buffer) => {
+      out = (out + d.toString('utf8')).slice(-4000);
+      const m = DELVE_LISTENING.exec(out);
+      if (m) {
+        clearTimeout(timer);
+        resolve(Number(m[1]));
+      }
+    });
+    proc.once('exit', () => {
+      clearTimeout(timer);
+      reject(new Error(`${kind} exited before listening: ${out.trim().slice(0, 300)}`));
+    });
+  });
+}
+
 function connect(port: number): Promise<DapConnection> {
   return new Promise((resolve, reject) => {
     const sock = net.connect({ host: '127.0.0.1', port });
@@ -279,6 +308,8 @@ export class DebugSession extends EventEmitter {
   private stopping = false;
   private draining: ReturnType<typeof setTimeout> | null = null;
   private serverStderr = '';
+  /** Breakpoints wait for this on 'initialized': until 'launch' has been sent. */
+  private configureGate: Promise<void> = Promise.resolve();
   private readonly openedRoot: string;
   private readonly realRoot: string;
 
@@ -302,6 +333,7 @@ export class DebugSession extends EventEmitter {
   async start(): Promise<void> {
     const { opts } = this;
     if (opts.adapter === 'debugpy') return this.startDebugpy();
+    if (opts.adapter === 'native') return this.startNative();
     if (!existsSync(opts.serverEntry)) throw new Error(`js-debug is not installed (${opts.serverEntry} missing)`);
     const { proc, port } = await startServer(opts.serverRuntime, opts.serverEntry);
     this.server = proc;
@@ -391,6 +423,70 @@ export class DebugSession extends EventEmitter {
     conn.request('launch', config, 60_000).catch((err: Error) => this.finishUnexpected(err.message));
   }
 
+  /**
+   * gdb, lldb-dap or Delve: one connection, like debugpy's. gdb sends
+   * 'initialized' before it answers 'initialize', and answers 'launch' only
+   * after configurationDone: breakpoints and configurationDone wait until
+   * 'launch' has been sent, never for its answer (that would deadlock).
+   */
+  private async startNative(): Promise<void> {
+    const native = this.opts.native;
+    if (!native) throw new Error('No debugger to run the program with');
+    const dbg = native.debugger;
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    for (const [k, v] of Object.entries(this.opts.runtimeEnv ?? {})) {
+      if (v === null) delete env[k];
+      else env[k] = v;
+    }
+    const proc = spawn(dbg.command, dbg.args, {
+      env,
+      cwd: typeof native.launch.cwd === 'string' ? native.launch.cwd : undefined,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    this.server = proc;
+    let exitCode: number | null | undefined;
+    const exited = new Promise<void>((resolve) => proc.once('exit', (code) => {
+      exitCode = code;
+      resolve();
+    }));
+    const failure = async (err: unknown): Promise<Error> => {
+      // An adapter that dies at once (a missing DLL, an old gdb) closes its
+      // pipes first; wait briefly for its exit code to say why.
+      await Promise.race([exited, new Promise((r) => setTimeout(r, 1_000))]);
+      return exitCode === undefined ? (err instanceof Error ? err : new Error(String(err))) : new Error(nativeStartFailure(dbg.kind, exitCode, this.serverStderr));
+    };
+    proc.stderr?.on('data', (d: Buffer) => {
+      this.serverStderr = (this.serverStderr + d.toString('utf8')).slice(-4000);
+    });
+    proc.on('error', (err) => this.finishUnexpected(err.message));
+    proc.on('exit', () => this.finishUnexpected());
+    let conn: DapConnection;
+    try {
+      conn = dbg.transport === 'tcp' ? await connect(await portFromOutput(proc, dbg.kind)) : new DapConnection(Duplex.from({ readable: proc.stdout!, writable: proc.stdin! }));
+    } catch (err) {
+      throw await failure(err);
+    }
+    this.child = conn;
+    let release!: () => void;
+    this.configureGate = new Promise<void>((resolve) => (release = resolve));
+    let configured = false;
+    conn.on('event', (e: DapMessage) => void this.onChildEvent(conn, e, () => {
+      if (configured) return false;
+      configured = true;
+      return true;
+    }));
+    conn.on('close', () => this.finishUnexpected());
+    try {
+      await conn.request('initialize', { ...INITIALIZE_ARGS, adapterID: dbg.kind, supportsStartDebuggingRequest: false });
+    } catch (err) {
+      throw await failure(err);
+    }
+    const launched = conn.request('launch', native.launch, 120_000);
+    release();
+    launched.catch((err: Error) => this.finishUnexpected(err.message));
+  }
+
   private async openChild(port: number, configuration: Record<string, unknown>): Promise<void> {
     const child = await connect(port);
     this.child = child;
@@ -411,6 +507,7 @@ export class DebugSession extends EventEmitter {
       case 'initialized':
         // js-debug sends this twice; configure once.
         if (!firstInit()) return;
+        await this.configureGate;
         for (const [file, specs] of this.breakpoints) await this.sendBreakpoints(child, file, specs);
         await child.request('configurationDone').catch(() => undefined);
         return;
@@ -473,6 +570,15 @@ export class DebugSession extends EventEmitter {
     if (!this.child || this.finished) return { scope: '', variables: [] };
     const sc = await this.child.request<{ scopes?: Array<Record<string, unknown>> }>('scopes', { frameId });
     const all = sc.scopes ?? [];
+    if (this.opts.adapter === 'native') {
+      // gdb and lldb mark Registers (and lldb Globals) as cheap: show locals, then arguments.
+      const rank = (s: Record<string, unknown>): number => (s.presentationHint === 'locals' ? 0 : s.presentationHint === 'arguments' ? 1 : 2);
+      const mine = all.filter((s) => rank(s) < 2).sort((a, b) => rank(a) - rank(b));
+      const lists = await Promise.all(
+        mine.map(async (s) => ({ name: String(s.name ?? ''), variables: await this.variables(Number(s.variablesReference)) })),
+      );
+      return mergeScopes(lists);
+    }
     // debugpy marks Globals as cheap too; like VS Code, show Locals only.
     const locals = this.opts.adapter === 'debugpy' ? all.filter((s) => s.presentationHint === 'locals') : [];
     if (locals.length) {

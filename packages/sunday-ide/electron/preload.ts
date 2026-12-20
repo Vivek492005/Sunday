@@ -183,7 +183,7 @@ export interface SundayAPI {
       cwd: string,
       program: string,
       args: string[],
-      opts?: { breakpoints?: BreakpointSet[]; noDebug?: boolean; kind?: 'node' | 'python' },
+      opts?: { breakpoints?: BreakpointSet[]; noDebug?: boolean; kind?: 'node' | 'python' | 'native' },
     ): Promise<{ ok: boolean; error?: string; runtime?: string }>;
     control(cmd: DebugControl): Promise<void>;
     variables(ref: number): Promise<DebugVariable[]>;

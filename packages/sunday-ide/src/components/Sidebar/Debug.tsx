@@ -246,7 +246,9 @@ export function Debug() {
             ? 'Python from PATH (debugpy)'
             : r.runtime === 'node'
               ? 'Node.js from PATH'
-              : "Sunday's built-in Node.js (no node on PATH)";
+              : r.runtime === 'electron'
+                ? "Sunday's built-in Node.js (no node on PATH)"
+                : `${r.runtime} from this computer`;
         setOutput((prev) => [...prev, { stream: 'stdout', text: `— using ${which}\n` }]);
       }
     } catch (err) {
@@ -282,7 +284,7 @@ export function Debug() {
 
       <div className="sunday-debug-body">
         <div className="sunday-debug-section">
-          <div className="sunday-debug-section-title">LAUNCH · NODE.JS · PYTHON</div>
+          <div className="sunday-debug-section-title">LAUNCH</div>
           {launchConfigs.length > 0 && (
             <label className="sunday-debug-label">
               Configuration (.vscode/launch.json)

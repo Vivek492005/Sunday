@@ -1480,6 +1480,52 @@ try {
     }
   } else console.log('NOTE  Python debugging check skipped: no python with debugpy on PATH');
 
+  // 10d4. C with the debugger installed on this machine (gdb 14+ or lldb-dap).
+  // Where none can debug C, Debug must say which one to install, and how.
+  if (!SMOKE) {
+    const gdbMajorHere = (() => {
+      try {
+        const first = execFileSync('gdb', ['--version'], { encoding: 'utf8', timeout: 10000, env }).split(/\r?\n/)[0];
+        const m = /(\d+)\.\d+/.exec(first.replace(/\([^)]*\)/g, ' '));
+        return m ? Number(m[1]) : 0;
+      } catch { return null; }
+    })();
+    const lldbDapHere = (() => {
+      try { execFileSync(process.platform === 'darwin' ? 'xcrun' : 'lldb-dap', process.platform === 'darwin' ? ['-f', 'lldb-dap'] : ['--help'], { stdio: 'ignore', timeout: 10000, env }); return true; } catch { return false; }
+    })();
+    const canDebugC = (gdbMajorHere ?? 0) >= 14 || lldbDapHere;
+    const dbgText = () => evaluate(`(document.querySelector('.sunday-debug-root') || {}).textContent || ''`);
+    await clickRail('Run & Debug');
+    await waitFor(`!!document.querySelector('.sunday-debug-input')`);
+    await clickAt('.sunday-debug-input');
+    await key('a', 'KeyA', 65, CTRL);
+    await key('Backspace', 'Backspace', 8);
+    await page.send('Input.insertText', { text: 'hello_run.c' });
+    await clickAt('.sunday-debug-run');
+    if (canDebugC) {
+      const ran = await waitFor(`((document.querySelector('.sunday-debug-console') || {}).textContent || '').includes('HELLO_FROM_C 7')
+        && ((document.querySelector('.sunday-debug-console') || {}).textContent || '').includes('from this computer')
+        && (document.querySelector('.sunday-debug-status') || {}).textContent === 'Idle'`, 90000);
+      record('C: Debug compiles the file with debug info and runs it under the installed debugger', ran, ran ? '' : (await dbgText()).slice(-400));
+    } else {
+      const hint = process.platform === 'win32' ? 'winget install' : process.platform === 'darwin' ? 'xcode-select' : 'apt install';
+      const said = await waitFor(`((document.querySelector('.sunday-debug-error') || {}).textContent || '').includes('Debugging C needs gdb 14 or newer, or lldb-dap')
+        && ((document.querySelector('.sunday-debug-error') || {}).textContent || '').includes(${JSON.stringify(hint)})`, 30000);
+      const msg = String(await evaluate(`(document.querySelector('.sunday-debug-error') || {}).textContent || ''`));
+      const namesOld = gdbMajorHere === null || msg.includes(`gdb ${gdbMajorHere} was found`);
+      await snap('10i-debug-c-needs-debugger');
+      record(
+        'C: without a debugger that can debug C, Debug says which one to install and how',
+        said && namesOld,
+        said ? (namesOld ? '' : `does not name gdb ${gdbMajorHere}: ${msg}`) : (await dbgText()).slice(-400),
+      );
+    }
+    if (await evaluate(`!!document.querySelector('.sunday-debug-toolbar .dbg-tool.stop')`)) {
+      await clickAt('.sunday-debug-toolbar .dbg-tool.stop');
+      await waitFor(`(document.querySelector('.sunday-debug-status') || {}).textContent === 'Idle'`, 10000);
+    }
+  }
+
   // 10e–g. Tasks: Ctrl+Shift+B runs the default build task (real tsc with
   // the $tsc matcher); its errors show in Problems, and a click opens the file.
   const SHIFT = 8;

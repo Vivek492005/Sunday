@@ -263,7 +263,7 @@ export const debugService = {
     cwd: string,
     program: string,
     args: string[],
-    opts?: { noDebug?: boolean; kind?: 'node' | 'python' },
+    opts?: { noDebug?: boolean; kind?: 'node' | 'python' | 'native' },
   ): Promise<{ ok: boolean; error?: string; runtime?: string }> {
     hookBridge();
     const bps = getAllBreakpoints().map((b) => ({ path: b.filePath, lines: b.lines, specs: b.specs }));

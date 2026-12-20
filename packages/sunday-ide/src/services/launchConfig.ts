@@ -1,21 +1,25 @@
 /**
  * Launch configurations for Run & Debug (pure; no Electron, no DOM).
  *
- * Reads the Node.js "launch" entries of a VS Code `.vscode/launch.json`
+ * Reads the Node.js, Python and C/C++/Rust/Go "launch" entries of a VS Code `.vscode/launch.json`
  * (JSON with comments and trailing commas), substitutes the common
  * variables, and decides what F5 should start:
  *   1. the program typed in the Run & Debug panel, else
  *   2. the selected (or first) launch.json configuration, else
- *   3. the JavaScript file in the active editor tab.
+ *   3. the JavaScript, Python, C, C++, Rust or Go file in the active editor tab.
  */
 
-/** Which debugger runs a program: js-debug for JavaScript, debugpy for Python. */
-export type DebugKind = 'node' | 'python';
+/**
+ * Which debugger runs a program: js-debug for JavaScript, debugpy for Python,
+ * and for C, C++, Rust and Go the installed gdb, lldb-dap or Delve.
+ */
+export type DebugKind = 'node' | 'python' | 'native';
 
 /** The debugger for a file by its extension, or null when Sunday cannot debug it. */
 export function debugKindOf(file: string): DebugKind | null {
   if (/\.(c|m)?js$/i.test(file)) return 'node';
   if (/\.pyw?$/i.test(file)) return 'python';
+  if (/\.(c|cc|cpp|cxx|c\+\+|rs|go)$/i.test(file)) return 'native';
   return null;
 }
 
@@ -90,9 +94,20 @@ export function stripJsonc(text: string): string {
 }
 
 /** launch.json "type" values Sunday can run, as VS Code names them. */
-const LAUNCH_TYPES: Record<string, DebugKind> = { node: 'node', 'pwa-node': 'node', python: 'python', debugpy: 'python' };
+const LAUNCH_TYPES: Record<string, DebugKind> = {
+  node: 'node',
+  'pwa-node': 'node',
+  python: 'python',
+  debugpy: 'python',
+  // C/C++ (Microsoft and CodeLLDB extensions), lldb-dap, gdb's own adapter, Go.
+  cppdbg: 'native',
+  lldb: 'native',
+  'lldb-dap': 'native',
+  gdb: 'native',
+  go: 'native',
+};
 
-/** The Node.js and Python launch configurations in a launch.json text (bad JSON → []). */
+/** The launch configurations Sunday can run in a launch.json text (bad JSON → []). */
 export function parseLaunchJson(text: string): LaunchConfig[] {
   let doc: unknown;
   try {
@@ -184,6 +199,6 @@ export function chooseLaunch(opts: {
   }
   return {
     ok: false,
-    error: 'Nothing to debug: type a program above, add .vscode/launch.json, or open a JavaScript or Python file.',
+    error: 'Nothing to debug: type a program above, add .vscode/launch.json, or open a JavaScript, Python, C, C++, Rust or Go file.',
   };
 }

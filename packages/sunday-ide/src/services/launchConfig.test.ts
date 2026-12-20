@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseLaunch, parseLaunchJson, stripJsonc, substitute } from './launchConfig';
+import { chooseLaunch, parseLaunchJson, stripJsonc, substitute, debugKindOf } from './launchConfig';
 
 const LAUNCH = `{
   // VS Code writes comments and trailing commas here
@@ -89,6 +89,31 @@ describe('what F5 starts', () => {
     for (const f of ['/w/a.py', '/w/gui.pyw']) {
       expect(chooseLaunch({ panelProgram: '', panelArgs: '', launchConfigs: [], ctx: { workspaceFolder: '/w', file: f } })).toMatchObject({ ok: true, kind: 'python', program: f });
     }
+  });
+
+  it('then the active C, C++, Rust or Go file, with the installed native debugger', () => {
+    for (const f of ['/w/a.c', '/w/a.cpp', '/w/a.cc', '/w/a.cxx', '/w/A.C++', '/w/main.rs', '/w/main.go']) {
+      expect(chooseLaunch({ panelProgram: '', panelArgs: '', launchConfigs: [], ctx: { workspaceFolder: '/w', file: f } })).toMatchObject({ ok: true, kind: 'native', program: f });
+    }
+    expect(debugKindOf('/w/a.h')).toBeNull(); // a header is not a program
+  });
+
+  it("runs VS Code's C/C++, LLDB, gdb and Go configurations with the native debugger", () => {
+    const native = parseLaunchJson(
+      JSON.stringify({
+        configurations: [
+          { name: 'C++ (gdb)', type: 'cppdbg', request: 'launch', program: '${workspaceFolder}/build/app', args: ['-v'] },
+          { name: 'CodeLLDB', type: 'lldb', request: 'launch', program: '${workspaceFolder}/target/debug/tool' },
+          { name: 'lldb-dap', type: 'lldb-dap', request: 'launch', program: '${workspaceFolder}/a.out' },
+          { name: 'gdb', type: 'gdb', request: 'launch', program: '${workspaceFolder}/a.out' },
+          { name: 'Go', type: 'go', request: 'launch', program: '${workspaceFolder}' },
+          { name: 'Windows (MSVC)', type: 'cppvsdbg', request: 'launch', program: '${workspaceFolder}/app.exe' },
+        ],
+      }),
+    );
+    expect(native.map((c) => `${c.name}:${c.kind}`)).toEqual(['C++ (gdb):native', 'CodeLLDB:native', 'lldb-dap:native', 'gdb:native', 'Go:native']);
+    const r = chooseLaunch({ panelProgram: '', panelArgs: '', launchConfigs: native, selected: 'C++ (gdb)', ctx });
+    expect(r).toMatchObject({ ok: true, kind: 'native', program: '/w/build/app', args: ['-v'], source: 'launch.json' });
   });
 
   it('explains why a TypeScript or other file cannot start', () => {

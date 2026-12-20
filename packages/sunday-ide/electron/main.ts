@@ -1937,6 +1937,83 @@ function needsNodeMessage(reason: string): string {
   return `${reason} Install Node.js from https://nodejs.org and restart Sunday to debug it. "Run" works without it.`;
 }
 
+/** First line of `command --version`, or null when it cannot run (5 s limit). */
+function versionLine(command: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(command, ['--version'], { timeout: 5_000, windowsHide: true }, (err, stdout) => resolve(err ? null : String(stdout).split(/\r?\n/)[0] ?? null));
+  });
+}
+
+/** C, C++, Rust and Go with the debugger already installed (electron/nativeDebug.ts). */
+async function launchNative(
+  cwd: string,
+  program: string,
+  args: string[],
+  opts: { breakpoints?: BreakpointSet[]; noDebug?: boolean },
+): Promise<{ ok: boolean; error?: string; runtime?: string }> {
+  const target = path.resolve(cwd || '.', program);
+  // Windows: the saved PATH, so a debugger or compiler installed while Sunday is open counts.
+  const pathValue = process.platform === 'win32' ? await freshWindowsPath() : (process.env.PATH ?? process.env.Path ?? '');
+  const isFile = (p: string): boolean => { try { return statSync(p).isFile(); } catch { return false; } };
+  const base = { platform: process.platform, path: pathValue, pathext: process.env.PATHEXT, isFile };
+  let isDir = false;
+  try { isDir = statSync(target).isDirectory(); } catch { /* a missing file is reported by the build or the debugger */ }
+  const source = nativeLanguageOf(target);
+  // A folder is a Go package; any other non-source program is a built binary.
+  const language = source ?? (isDir ? 'go' : 'cpp');
+  const found = await findNativeDebugger(language, {
+    ...base,
+    gdbVersion: versionLine,
+    xcrunFind: (tool) => new Promise((resolve) => {
+      execFile('xcrun', ['-f', tool], { timeout: 10_000 }, (err, stdout) => resolve(err ? null : String(stdout).trim() || null));
+    }),
+    goBinDirs: [...(process.env.GOPATH ?? '').split(path.delimiter).filter(Boolean).map((d) => path.join(d, 'bin')), path.join(os.homedir(), 'go', 'bin')],
+  });
+  if (!found.ok) return { ok: false, error: found.error };
+  const childEnv = pathOverride(process.env, pathValue);
+  let runProgram = target;
+  let runCwd = isDir ? target : cwd || path.dirname(target);
+  if (source) {
+    const outDir = path.join(os.tmpdir(), 'sunday-run');
+    try { mkdirSync(outDir, { recursive: true }); } catch { /* the compiler reports it */ }
+    const plan = planDebugBuild(target, source, found.debugger.kind, {
+      ...base,
+      outDir,
+      readFile: (p) => { try { return readFileSync(p, 'utf8'); } catch { return null; } },
+      // Compiled by its real path: the one DebugSession sends breakpoints with.
+      realpath: (p) => realpathSync.native(p),
+    });
+    if (!plan.ok) return { ok: false, error: plan.error };
+    if (plan.build) {
+      const built = await runBuildStep(plan.build, withEnv(process.env, { ...childEnv, ELECTRON_RUN_AS_NODE: null }), (text, category) =>
+        sendDebugEvent({ type: 'output', category, text }),
+      );
+      if (built.code !== 0) {
+        return { ok: false, error: `The build failed${built.error ? `: ${built.error}` : built.code === null ? '' : ` (exit code ${built.code})`}. The compiler's output is in the Debug Console.` };
+      }
+    }
+    runProgram = plan.program;
+    runCwd = plan.cwd;
+  }
+  // The folder the user opened, for mapping the debugger's real paths back to open tabs.
+  const sessionCwd = isDir ? target : cwd || path.dirname(target);
+  return startDebugSession(
+    new DebugSession({
+      adapter: 'native',
+      native: { debugger: found.debugger, launch: nativeLaunchArgs(found.debugger.kind, runProgram, runCwd, args) },
+      serverEntry: '',
+      serverRuntime: '',
+      program: runProgram,
+      cwd: sessionCwd,
+      args,
+      breakpoints: opts.noDebug ? [] : opts.breakpoints ?? [],
+      noDebug: !!opts.noDebug,
+      runtimeEnv: { ...childEnv, ELECTRON_RUN_AS_NODE: null },
+    }),
+    found.debugger.kind,
+  );
+}
+
 ipc.handle(
   'sunday:debug:launch',
   async (
@@ -1944,10 +2021,11 @@ ipc.handle(
     cwd: string,
     program: string,
     args: string[],
-    opts?: { breakpoints?: BreakpointSet[]; noDebug?: boolean; kind?: 'node' | 'python' },
+    opts?: { breakpoints?: BreakpointSet[]; noDebug?: boolean; kind?: 'node' | 'python' | 'native' },
   ): Promise<{ ok: boolean; error?: string; runtime?: string }> => {
     if (!program) return { ok: false, error: 'No program to launch' };
     stopDebugSession();
+    if (opts?.kind === 'native') return launchNative(cwd, program, args ?? [], opts);
     if (opts?.kind === 'python') {
       // debugpy from the user's own Python; nothing is downloaded.
       const py = await findPythonForDebug();
@@ -2018,7 +2096,7 @@ ipc.handle(
 
 async function startDebugSession(
   session: DebugSession,
-  runtime: 'node' | 'electron' | 'python',
+  runtime: 'node' | 'electron' | 'python' | NativeDebuggerKind,
 ): Promise<{ ok: boolean; error?: string; runtime?: string }> {
   debugSession = session;
   session.on('event', (ev: DebugEvent) => {
@@ -2507,7 +2585,7 @@ import {
   setLspMessageListener,
 } from './lspManager.js';
 import { createRequire } from 'node:module';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
 import {
   detectServer,
@@ -2559,6 +2637,16 @@ import {
   type EvaluateResult,
 } from './debugManager.js';
 import { findPythonForDebug } from './pythonDebug.js';
+import {
+  findNativeDebugger,
+  nativeLanguageOf,
+  nativeLaunchArgs,
+  pathOverride,
+  planDebugBuild,
+  runBuildStep,
+  withEnv,
+  type NativeDebuggerKind,
+} from './nativeDebug.js';
 import { findRuff, ruffFormat, type RuffFormatResult } from './ruffFormat.js';
 import { cmdUnsafeArg, ensureNodeShim } from './builtinNodeShim.js';
 import { themeById } from '../src/theme/themes.js';
