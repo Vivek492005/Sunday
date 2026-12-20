@@ -53,6 +53,16 @@ asarUnpack:
 extraResources:
   - from: vendor/js-debug
     to: js-debug
+  # Vue and Svelte language servers (MIT), installed by
+  # scripts/fetch-lang-servers.mjs from a pinned lockfile. Outside asar, so
+  # each server resolves its own dependencies like a normal npm install.
+  # Copied from vendor/ with a filter: electron-builder always skips a
+  # node_modules folder at the top of an extraResources "from", so copying
+  # from vendor/lang-servers would ship the lockfile and no servers.
+  - from: vendor
+    to: .
+    filter:
+      - lang-servers/**/*
   # all-MiniLM-L6-v2 (Apache-2.0, int8 ONNX) and the onnxruntime-web WASM
   # runtime (MIT) for meaning-based memory search, fetched pinned and SHA-256
   # checked by scripts/fetch-embed-model.mjs. Found through

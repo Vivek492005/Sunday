@@ -1,8 +1,8 @@
 /**
  * Highlighting for languages Monaco does not ship: Vue and Svelte (their
  * templates are HTML, so they reuse Monaco's HTML tokenizer), TOML and
- * Makefiles (small tokenizers here). Smarts still come from a language
- * server when one is found (vue-language-server, svelteserver, taplo).
+ * Makefiles (small tokenizers here). Errors and completion come from a
+ * language server: Vue and Svelte ship built in, TOML uses taplo when found.
  */
 import type * as Monaco from 'monaco-editor';
 

@@ -59,8 +59,6 @@ export const DETECTABLE_SERVERS: readonly DetectableServerSpec[] = [
   { key: 'toml', name: 'Taplo', languages: ['toml'], bins: ['taplo'], args: ['lsp', 'stdio'], install: NPM('@taplo/cli') },
   { key: 'dockerfile', name: 'Dockerfile Language Server', languages: ['dockerfile'], bins: ['docker-langserver'], args: ['--stdio'],
     install: NPM('dockerfile-language-server-nodejs') },
-  { key: 'vue', name: 'Vue Language Server', languages: ['vue'], bins: ['vue-language-server'], args: ['--stdio'], install: NPM('@vue/language-server') },
-  { key: 'svelte', name: 'Svelte Language Server', languages: ['svelte'], bins: ['svelteserver'], args: ['--stdio'], install: NPM('svelte-language-server') },
   { key: 'lua', name: 'Lua Language Server', languages: ['lua'], bins: ['lua-language-server'], args: [],
     install: { darwin: 'brew install lua-language-server', any: 'download it from github.com/LuaLS/lua-language-server/releases and put its bin folder on PATH' } },
   { key: 'dart', name: 'Dart Analysis Server', languages: ['dart'], bins: ['dart'], args: ['language-server'],

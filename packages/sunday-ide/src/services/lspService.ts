@@ -157,6 +157,8 @@ const BUILTIN_NAMES: Record<string, string> = {
   html: 'HTML server',
   css: 'CSS server',
   json: 'JSON server',
+  vue: 'Vue Language Server',
+  svelte: 'Svelte Language Server',
 };
 
 /** Which language server answers for a language, for the status bar. */

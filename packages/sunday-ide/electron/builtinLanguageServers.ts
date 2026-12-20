@@ -17,7 +17,7 @@
  */
 import path from 'node:path';
 
-export type BuiltinServerKey = 'typescript' | 'python' | 'html' | 'css' | 'json';
+export type BuiltinServerKey = 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte';
 
 export interface BuiltinServerSpec {
   /** Stable key; also the LSP process key (prefixed with "builtin:"). */
@@ -34,6 +34,11 @@ export interface BuiltinServerSpec {
    * resolve a server's own dependencies from outside app.asar.
    */
   bundle?: string;
+  /**
+   * Entry script inside vendor/lang-servers (scripts/fetch-lang-servers.mjs),
+   * shipped outside app.asar so the server finds its own dependencies.
+   */
+  vendor?: string;
   args: string[];
 }
 
@@ -74,6 +79,25 @@ export const BUILTIN_SERVERS: readonly BuiltinServerSpec[] = [
     pkg: 'vscode-langservers-extracted',
     entry: 'bin/vscode-json-language-server',
     bundle: 'lsp/json-server.cjs',
+    args: ['--stdio'],
+  },
+  {
+    // @vue/language-server 2.2 (MIT) with hybridMode off: it answers for the
+    // whole .vue file itself, on Sunday's TypeScript (tsdk).
+    key: 'vue',
+    languages: ['vue'],
+    pkg: '@vue/language-server',
+    entry: 'bin/vue-language-server.js',
+    vendor: 'node_modules/@vue/language-server/bin/vue-language-server.js',
+    args: ['--stdio'],
+  },
+  {
+    // svelte-language-server (MIT) with svelte 5; TypeScript through NODE_PATH.
+    key: 'svelte',
+    languages: ['svelte'],
+    pkg: 'svelte-language-server',
+    entry: 'bin/server.js',
+    vendor: 'node_modules/svelte-language-server/bin/server.js',
     args: ['--stdio'],
   },
 ];
@@ -128,6 +152,8 @@ export interface ResolveDeps {
   exists: (p: string) => boolean;
   /** Folder of the built main process (dist-electron), where bundles live. */
   bundleDir?: string;
+  /** vendor/lang-servers in development, resources/lang-servers when packaged. */
+  langServersDir?: string;
 }
 
 /**
@@ -140,7 +166,12 @@ export function resolveBuiltinLaunch(
 ): { ok: true; launch: BuiltinLaunch } | { ok: false; error: string } {
   const bundled = spec.bundle && deps.bundleDir ? unpackedPath(path.join(deps.bundleDir, spec.bundle)) : null;
   let script: string;
-  if (bundled && deps.exists(bundled)) {
+  if (spec.vendor) {
+    script = deps.langServersDir ? path.join(deps.langServersDir, spec.vendor) : '';
+    if (!script || !deps.exists(script)) {
+      return { ok: false, error: `built-in ${spec.key} server is not installed (${spec.pkg}; scripts/fetch-lang-servers.mjs)` };
+    }
+  } else if (bundled && deps.exists(bundled)) {
     script = bundled;
   } else {
     let dir: string;
@@ -154,9 +185,10 @@ export function resolveBuiltinLaunch(
   }
 
   const initializationOptions: Record<string, unknown> = {};
-  if (spec.key === 'typescript') {
-    // Always the TypeScript that ships with Sunday, like VS Code's default.
-    let tsLib: string;
+  const env: Record<string, string> = { ELECTRON_RUN_AS_NODE: '1' };
+  // TypeScript, Vue and Svelte all use the TypeScript that ships with Sunday.
+  let tsLib = '';
+  if (spec.key === 'typescript' || spec.key === 'vue' || spec.key === 'svelte') {
     try {
       tsLib = path.join(unpackedPath(deps.packageDir('typescript')), 'lib');
     } catch {
@@ -165,6 +197,14 @@ export function resolveBuiltinLaunch(
     if (!deps.exists(path.join(tsLib, 'tsserver.js'))) {
       return { ok: false, error: `built-in tsserver missing in ${tsLib}` };
     }
+  }
+  if (spec.key === 'vue') initializationOptions.typescript = { tsdk: tsLib };
+  if (spec.key === 'vue') initializationOptions.vue = { hybridMode: false };
+  // The Svelte server requires 'typescript' itself: point Node at the folder
+  // that holds Sunday's (the packaged lang-servers folder has none of its own).
+  if (spec.key === 'svelte') env.NODE_PATH = path.dirname(path.dirname(tsLib));
+  if (spec.key === 'typescript') {
+    // Always the TypeScript that ships with Sunday, like VS Code's default.
     initializationOptions.tsserver = { path: tsLib };
     // Rename renames the symbol in every file. tsserver's default renames an
     // imported name only in this file, by writing `import { old as new }`.
@@ -179,7 +219,7 @@ export function resolveBuiltinLaunch(
     launch: {
       command: deps.execPath,
       args: [script, ...spec.args],
-      env: { ELECTRON_RUN_AS_NODE: '1' },
+      env,
       initializationOptions,
     },
   };

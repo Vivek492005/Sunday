@@ -119,6 +119,9 @@ writeFileSync(
 writeFileSync(join(ws, 'src', 'other.ts'), "import { shout } from './lib';\nexport const quiet = shout('x', 1);\n");
 writeFileSync(join(ws, 'main.go'), 'package main\n\nfunc main() {}\n');
 writeFileSync(join(ws, 'site.css'), 'body {\n  margin: 0;\n}\n.card {\n  color red;\n}\n');
+// Vue and Svelte components with a type error in their script (built-in servers, vendor/lang-servers).
+writeFileSync(join(ws, 'Widget.vue'), "<script setup lang=\"ts\">\nconst count: number = 'x'\nconst name = 'Sunday'\n</script>\n<template>\n  <div>{{ name }} {{ count }}</div>\n</template>\n");
+writeFileSync(join(ws, 'Counter.svelte'), "<script lang=\"ts\">\n  let count: number = 'x';\n  const label = 'Sunday';\n</script>\n<button onclick={() => count++}>{label} {count}</button>\n");
 writeFileSync(join(ws, 'calc.py'), 'def add(a: int, b: int) -> int:\n    return a + b\n\nlabel: str = add(1, 2)\n');
 writeFileSync(join(ws, 'debug_me.py'), "def add(a, b):\n    total = a + b\n    return total\n\nprint('FC_PY_' + str(add(40, 2)))\n");
 writeFileSync(
@@ -865,12 +868,26 @@ try {
   await snap('02-editor-css-hover');
   record("CSS errors come from VS Code's CSS server, shown once", cssStatus && cssOnce, JSON.stringify({ status: await evaluate(lspItem), hover: cssHover.last.slice(0, 200) }));
 
+
   // The status bar says each thing once: the language by its display name, the server as { }
   // (named in its tooltip); the folder name stays in the title bar only.
   const sb = await evaluate(`(() => ({ items: [...document.querySelectorAll('.sunday-statusbar .sb-item')].map((e) => (e.textContent || '').trim()).filter(Boolean),
     lang: ((document.querySelector('.sb-lang') || {}).textContent || '').trim() }))()`);
   const sbOnce = sb.lang === 'CSS' && new Set(sb.items).size === sb.items.length && !sb.items.includes(basename(ws)) && !sb.items.some((t) => /☀|\bcss\b/.test(t));
   record('the status bar says each thing once, with the language display name', sbOnce, JSON.stringify(sb));
+
+  // 5e. Vue and Svelte: their servers ship with Sunday. A type error in a component's
+  // script is underlined, and hovering it says why.
+  for (const [file, label, server] of [['Widget.vue', 'Vue', 'Vue Language Server'], ['Counter.svelte', 'Svelte', 'Svelte Language Server']]) {
+    await clickText('.sunday-tree-row', file);
+    await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes(${JSON.stringify(file)})`, 8000);
+    const status = await waitFor(`(${lspItem}).startsWith(${JSON.stringify('server|{ }|Language server: ' + server)})`, 20000);
+    const hover = await hoverErrorUntil("Type 'string' is not assignable to type 'number'", 60000);
+    if (label === 'Vue') await snap('02b-editor-vue-hover');
+    const detail = JSON.stringify({ status: await evaluate(lspItem), hover: hover.last.slice(0, 200) });
+    if (label === 'Vue') record("Vue: a type error in a component's script is underlined, and hover says why (built-in server)", status && hover.ok, detail);
+    else record("Svelte: a type error in a component's script is underlined, and hover says why (built-in server)", status && hover.ok, detail);
+  }
 
   // 6. Search across files
   await clickRail('Search');

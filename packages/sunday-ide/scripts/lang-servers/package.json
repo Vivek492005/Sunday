@@ -1,0 +1,15 @@
+{
+  "name": "sunday-lang-servers",
+  "private": true,
+  "description": "Language servers Sunday ships outside app.asar, installed by scripts/fetch-lang-servers.mjs with npm ci (pinned by package-lock.json). TypeScript is not installed here: the servers use the one Sunday ships.",
+  "license": "MIT",
+  "dependencies": {
+    "@vue/language-server": "2.2.12",
+    "svelte": "5.62.0",
+    "svelte-language-server": "0.19.2"
+  },
+  "overrides": {
+    "@emmetio/css-parser": "0.4.0"
+  },
+  "//": "overrides: @vscode/emmet-helper asks for a GitHub fork of @emmetio/css-parser by git+ssh, which has no integrity hash and needs SSH on CI; the registry release is used instead."
+}

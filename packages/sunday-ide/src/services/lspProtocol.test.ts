@@ -22,6 +22,9 @@ describe('chooseServer', () => {
     // JS shares the TypeScript server (one tsserver for both).
     expect(chooseServer('javascript', {}, true)).toMatchObject({ key: 'builtin:typescript' });
     expect(chooseServer('python', {}, true)).toMatchObject({ key: 'builtin:python' });
+    // Vue and Svelte files have built-in servers too (vendor/lang-servers).
+    expect(chooseServer('vue', {}, true)).toMatchObject({ key: 'builtin:vue', builtinKey: 'vue' });
+    expect(chooseServer('svelte', {}, true)).toMatchObject({ key: 'builtin:svelte', builtinKey: 'svelte' });
   });
 
   it('lets a user-configured server win over the built-in one', () => {

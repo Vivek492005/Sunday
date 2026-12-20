@@ -164,6 +164,7 @@ function resolveBuiltin(key: string): ReturnType<typeof resolveBuiltinLaunch> {
     execPath: process.execPath,
     exists: existsSync,
     bundleDir: __dirname,
+    langServersDir: app.isPackaged ? path.join(process.resourcesPath, 'lang-servers') : path.join(app.getAppPath(), 'vendor', 'lang-servers'),
   });
 }
 

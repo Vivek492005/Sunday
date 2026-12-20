@@ -131,11 +131,13 @@ class TestClient {
   }
 }
 
-function start(key: 'typescript' | 'python' | 'html' | 'css' | 'json', root: string): { client: TestClient; init: Record<string, unknown> } {
+function start(key: 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte', root: string): { client: TestClient; init: Record<string, unknown> } {
   const res = resolveBuiltinLaunch(builtinServerByKey(key)!, {
     packageDir: (pkg) => findPackageDir(pkg, (p) => req.resolve.paths(p) ?? [], existsSync),
     execPath: process.execPath,
     exists: existsSync,
+    // Vue and Svelte: the copy scripts/fetch-lang-servers.mjs installs (npm test runs it first).
+    langServersDir: fileURLToPath(new URL('../vendor/lang-servers', import.meta.url)),
     // SUNDAY_TEST_LSP_BUNDLES=1: the single-file builds the app ships (after a build).
     bundleDir: process.env.SUNDAY_TEST_LSP_BUNDLES === '1' ? fileURLToPath(new URL('../dist-electron', import.meta.url)) : undefined,
   });
@@ -387,4 +389,34 @@ describe("VS Code's HTML, CSS and JSON servers (vscode-langservers-extracted)", 
     expect(await labels(4, 3)).toContain('div');
     expect(await labels(2, 24)).toContain('margin');
   }, 60_000);
+});
+
+describe('Vue and Svelte servers (vendor/lang-servers)', () => {
+  const hoverText = (r: { result?: unknown }) => JSON.stringify((r.result as { contents?: unknown } | null)?.contents ?? '');
+
+  it('Vue: a type error in <script setup lang="ts"> is reported, and hover shows types', async () => {
+    const vue = '<script setup lang="ts">\nconst count: number = \'x\'\nconst name = \'Sunday\'\n</script>\n<template>\n  <div>{{ name }} {{ count }}</div>\n</template>\n';
+    const root = project({ 'App.vue': vue, 'tsconfig.json': '{"compilerOptions":{"strict":true}}' });
+    const { client, init } = start('vue', root);
+    const caps = (await initialize(client, root, init)).capabilities;
+    expect(caps.hoverProvider).toBeTruthy();
+    const uri = await client.open(path.join(root, 'App.vue'), 'vue', vue);
+    const diags = await client.diagnosticsMatching(uri, (d) => d.some((x) => /not assignable to type 'number'/.test(x.message)));
+    expect(diags.find((x) => /not assignable/.test(x.message))?.range.start.line).toBe(1);
+    const hover = await client.request('textDocument/hover', { textDocument: { uri }, position: { line: 2, character: 7 } });
+    expect(hoverText(hover)).toContain('const name: \\"Sunday\\"');
+  }, 90_000);
+
+  it('Svelte: a type error is reported, and hover shows types', async () => {
+    const svelte = '<script lang="ts">\n  let count: number = \'x\';\n  const label = \'Sunday\';\n</script>\n<button onclick={() => count++}>{label} {count}</button>\n';
+    const root = project({ 'Counter.svelte': svelte, 'tsconfig.json': '{"compilerOptions":{"strict":true}}' });
+    const { client, init } = start('svelte', root);
+    const caps = (await initialize(client, root, init)).capabilities;
+    expect(caps.hoverProvider).toBeTruthy();
+    const uri = await client.open(path.join(root, 'Counter.svelte'), 'svelte', svelte);
+    const diags = await client.diagnosticsMatching(uri, (d) => d.some((x) => /not assignable to type 'number'/.test(x.message)));
+    expect(diags.find((x) => /not assignable/.test(x.message))?.range.start.line).toBe(1);
+    const hover = await client.request('textDocument/hover', { textDocument: { uri }, position: { line: 2, character: 9 } });
+    expect(hoverText(hover)).toContain('const label: \\"Sunday\\"');
+  }, 90_000);
 });

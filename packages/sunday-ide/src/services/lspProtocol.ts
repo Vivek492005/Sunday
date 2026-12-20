@@ -7,7 +7,7 @@
  * Monaco language id → built-in server key. Must match BUILTIN_SERVERS in
  * electron/builtinLanguageServers.ts (a test checks they agree).
  */
-export type BuiltinKey = 'typescript' | 'python' | 'html' | 'css' | 'json';
+export type BuiltinKey = 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte';
 
 export const BUILTIN_SERVER_FOR_LANGUAGE: Readonly<Record<string, BuiltinKey>> = {
   typescript: 'typescript',
@@ -18,6 +18,8 @@ export const BUILTIN_SERVER_FOR_LANGUAGE: Readonly<Record<string, BuiltinKey>> =
   scss: 'css',
   less: 'css',
   json: 'json',
+  vue: 'vue',
+  svelte: 'svelte',
 };
 
 export type ServerChoice =

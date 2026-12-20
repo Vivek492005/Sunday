@@ -27,6 +27,21 @@ toolchain. Each keeps its own license; none of them is modified.
 The full license texts ship inside each package (`LICENSE` in its folder
 under `node_modules`, or under `vendor/js-debug/` for js-debug).
 
+## Vue and Svelte language servers
+
+Installed by `packages/sunday-ide/scripts/fetch-lang-servers.mjs` with
+`npm ci` from a pinned lockfile (`scripts/lang-servers/package-lock.json`,
+every package checked by its integrity hash) and shipped outside the app
+archive as `resources/lang-servers`. They run on the TypeScript Sunday ships.
+
+| Component | Version | License | Use |
+|---|---|---|---|
+| `@vue/language-server` (with `@vue/language-core`, `@vue/language-service`, `@volar/*`) | 2.2.12 | MIT, Vue.js team | Errors, hover and completion in `.vue` files |
+| `svelte-language-server` (with `svelte2tsx`) | 0.19.2 | MIT, Svelte team | Errors, hover and completion in `.svelte` files |
+| `svelte` | 5.62.0 | MIT | The Svelte compiler the server uses when a project has none |
+| `prettier`, `prettier-plugin-svelte` | per lockfile | MIT | Formatting `.svelte` files |
+| Their other dependencies (126 packages in all) | per lockfile | 119 MIT, 3 ISC (`@emmetio/html-matcher`, `minimatch`, `semver`), 2 Apache-2.0 (`aria-query`, `axobject-query`), 1 BSD-2-Clause (`entities`), 1 BSD-3-Clause (`source-map-js`) | Used inside those servers |
+
 ## Local embedding model for memory search
 
 The desktop IDE ships a sentence-embedding model and its runtime in

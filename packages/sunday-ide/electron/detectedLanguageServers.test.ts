@@ -96,7 +96,7 @@ describe('the table', () => {
   });
 
   it('has a server for each major language without a built-in one', () => {
-    for (const lang of ['c', 'cpp', 'java', 'csharp', 'go', 'rust', 'kotlin', 'php', 'ruby', 'swift', 'vue', 'svelte', 'dart', 'lua', 'scala']) {
+    for (const lang of ['c', 'cpp', 'java', 'csharp', 'go', 'rust', 'kotlin', 'php', 'ruby', 'swift', 'dart', 'lua', 'scala']) {
       expect(detectableServerForLanguage(lang), lang).toBeDefined();
     }
   });

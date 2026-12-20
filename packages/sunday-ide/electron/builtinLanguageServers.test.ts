@@ -82,6 +82,45 @@ describe('resolveBuiltinLaunch', () => {
   });
 });
 
+describe('Vue and Svelte servers (vendor/lang-servers)', () => {
+  const vendorDir = path.join(path.sep === '\\' ? 'C:\\' : '/', 'res', 'lang-servers');
+  const vueEntry = path.join(vendorDir, 'node_modules', '@vue', 'language-server', 'bin', 'vue-language-server.js');
+  const svelteEntry = path.join(vendorDir, 'node_modules', 'svelte-language-server', 'bin', 'server.js');
+  const withVendor = (extra: string[] = [vueEntry, svelteEntry]) =>
+    deps({ langServersDir: vendorDir, exists: (p) => files.has(p) || extra.includes(p) });
+
+  it('answers for .vue and .svelte files', () => {
+    expect(builtinServerForLanguage('vue')?.key).toBe('vue');
+    expect(builtinServerForLanguage('svelte')?.key).toBe('svelte');
+  });
+
+  it('runs Vue with hybrid mode off, on the TypeScript Sunday ships', () => {
+    const res = resolveBuiltinLaunch(builtinServerByKey('vue')!, withVendor());
+    expect(res).toEqual({
+      ok: true,
+      launch: {
+        command: '/electron',
+        args: [vueEntry, '--stdio'],
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+        initializationOptions: { typescript: { tsdk: path.join(pkgs.typescript, 'lib') }, vue: { hybridMode: false } },
+      },
+    });
+  });
+
+  it('runs Svelte with NODE_PATH at the folder that holds Sunday\'s TypeScript', () => {
+    const res = resolveBuiltinLaunch(builtinServerByKey('svelte')!, withVendor());
+    expect(res.ok && res.launch.args).toEqual([svelteEntry, '--stdio']);
+    expect(res.ok && res.launch.env).toEqual({ ELECTRON_RUN_AS_NODE: '1', NODE_PATH: root });
+  });
+
+  it('says how to install them when the vendor folder is missing', () => {
+    const res = resolveBuiltinLaunch(builtinServerByKey('vue')!, withVendor([]));
+    expect(res).toEqual({ ok: false, error: 'built-in vue server is not installed (@vue/language-server; scripts/fetch-lang-servers.mjs)' });
+    const noDir = resolveBuiltinLaunch(builtinServerByKey('svelte')!, deps());
+    expect(noDir.ok).toBe(false);
+  });
+});
+
 describe('packaged paths', () => {
   it('points into app.asar.unpacked', () => {
     expect(unpackedPath('C:\\Sunday\\resources\\app.asar\\node_modules\\pyright')).toBe(

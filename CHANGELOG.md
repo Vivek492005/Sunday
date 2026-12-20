@@ -8,6 +8,11 @@ Full release notes: [2.8.0](docs/releases/2.8.0.md) · [2.7.1](docs/releases/2.7
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
+## Unreleased
+
+### Added (desktop IDE)
+- **Vue and Svelte, built in.** `.vue` and `.svelte` files get errors (including TypeScript in the component's script), hover and completion with no setup: Sunday ships @vue/language-server 2.2 and svelte-language-server 0.19 (MIT), installed from a pinned lockfile and run on Sunday's own TypeScript. The status bar no longer says a Vue or Svelte server is missing.
+
 ## 2.8.0 — 2026-12-19
 
 Sunday Chat, a Run button with Go Live and Run Dev Server, VS Code's everyday settings, memory search by meaning, daily quests, and Google sign-in that works. [Release notes](docs/releases/2.8.0.md).
