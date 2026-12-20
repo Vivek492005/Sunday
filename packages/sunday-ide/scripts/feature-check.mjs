@@ -535,6 +535,16 @@ try {
     returnByValue: true,
   });
   if (!(drawing.result?.result?.value > 0)) throw new Error('could not keep the app window drawing');
+  // A long unattended run outlasts the display's sleep timer. With the display
+  // off no frames are drawn: typed text and parameter hints never arrive, and
+  // screenshots time out. Keep the display on while the checks run, as a video
+  // player does; it ends with the app.
+  const awake = await main.send('Runtime.evaluate', {
+    expression: `(() => { const { powerSaveBlocker } = process.mainModule.require('electron');
+      const id = powerSaveBlocker.start('prevent-display-sleep'); return powerSaveBlocker.isStarted(id); })()`,
+    returnByValue: true,
+  });
+  if (awake.result?.result?.value !== true) console.log('NOTE  could not keep the display awake; checks may fail if it sleeps');
   // Likewise, the page must behave as the focused window: a user pressing F2
   // or Ctrl+Shift+Space is typing into it. Without this, using another app
   // while the checks run leaves the rename box unfocused and parameter hints
