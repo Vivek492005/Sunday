@@ -22,6 +22,31 @@ export interface SaveOptions {
   skipLines?: number[];
 }
 
+/**
+ * How long a save waits for the file's formatter (Format on save). VS Code
+ * waits for it too. Longer than Ruff's own limit (electron/ruffFormat.ts), so
+ * a slow Ruff run lands before the file is written, not after it, where it
+ * would leave the file unsaved again.
+ */
+export const FORMAT_ON_SAVE_WAIT_MS = 11_000;
+
+/**
+ * Runs a formatter for at most `ms`: 'done' when it finished (or failed),
+ * 'timeout' when it was still running. Never rejects.
+ */
+export function formatWithin(run: () => Promise<unknown>, ms: number): Promise<'done' | 'timeout'> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve('timeout'), ms);
+    Promise.resolve()
+      .then(run)
+      .catch(() => undefined)
+      .then(() => {
+        clearTimeout(timer);
+        resolve('done');
+      });
+  });
+}
+
 export function saveEdits(lines: string[], opts: SaveOptions): SaveEdit[] {
   const edits: SaveEdit[] = [];
   if (opts.trimTrailingWhitespace && opts.languageId !== 'markdown') {

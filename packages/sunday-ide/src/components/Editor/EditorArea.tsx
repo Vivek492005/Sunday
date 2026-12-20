@@ -9,7 +9,7 @@ import { fileService } from '../../services/fileService';
 import { ensureSundayTheme, ensureLanguageServices, monaco } from '../../services/monacoSetup';
 import { registerDebugHover } from '../../services/debugHover';
 import { applyIndentation, editorOptionsFor } from '../../services/editorOptions';
-import { saveEdits } from '../../services/saveParticipants';
+import { FORMAT_ON_SAVE_WAIT_MS, formatWithin, saveEdits } from '../../services/saveParticipants';
 import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '../../services/settingsService';
 import { themeById } from '../../theme/themes';
 import { isEditableElement, sameFilePath, shouldFocusAfterReveal } from './revealFocus';
@@ -191,7 +191,7 @@ export function EditorArea() {
     if (s.editorFormatOnSave && !auto && active) {
       const format = ed.getAction('editor.action.formatDocument');
       if (format?.isSupported()) {
-        await Promise.race([format.run(), new Promise((r) => window.setTimeout(r, 1500))]).catch(() => undefined);
+        await formatWithin(() => format.run(), FORMAT_ON_SAVE_WAIT_MS);
       }
     }
     if (model.isDisposed()) return;

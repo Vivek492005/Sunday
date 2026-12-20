@@ -14,6 +14,7 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 - **Vue and Svelte, built in.** `.vue` and `.svelte` files get errors (including TypeScript in the component's script), hover and completion with no setup: Sunday ships @vue/language-server 2.2 and svelte-language-server 0.19 (MIT), installed from a pinned lockfile and run on Sunday's own TypeScript. The status bar no longer says a Vue or Svelte server is missing.
 
 ### Fixed (desktop IDE)
+- **Format on save waits for a slower formatter.** A formatter that needed more than 1.5 seconds was skipped, and its changes then arrived after the save, leaving the file unsaved. A save now waits for it, up to 11 seconds.
 - **Run File no longer stalls Sunday on Windows.** To find a compiler installed while Sunday is open, Run File reads the saved PATH, which starts `reg.exe` twice; that read held up the whole app (often about a second on a machine whose antivirus checks each new process). It now runs in the background.
 
 ## 2.8.0 — 2026-12-19
