@@ -172,6 +172,24 @@ export async function blameFile(file: string, contents: string, run: GitRun): Pr
   return r.code === 0 ? { ok: true, lines: parseBlamePorcelain(r.stdout) } : failure(r);
 }
 
+/**
+ * The file's own history: up to the commit that created it. git log --follow
+ * looks for where a new file came from among all the files of the commit
+ * before, so a small new file can be taken for a copy ("C") of another file
+ * with similar text, and that file's older commits follow. A copy starts a
+ * file just as an add does, so the list stops there and the commit reads as
+ * an add. Renames ("R") are the same file moving and are kept.
+ */
+export function endAtCreation(commits: FileCommit[]): FileCommit[] {
+  const i = commits.findIndex((c) => c.status === 'A' || c.status === 'C');
+  if (i < 0) return commits;
+  const created = commits[i]!;
+  if (created.status !== 'C') return commits.slice(0, i + 1);
+  const asAdd: FileCommit = { ...created, status: 'A' };
+  delete asAdd.oldPath;
+  return [...commits.slice(0, i), asAdd];
+}
+
 /** The commits that changed `file`, newest first (renames followed), at most `limit`. */
 export async function fileLog(file: string, run: GitRun, limit = 200): Promise<{ ok: true; commits: FileCommit[] } | HistoryFailure> {
   const r = await run(path.dirname(file), [
@@ -183,7 +201,7 @@ export async function fileLog(file: string, run: GitRun, limit = 200): Promise<{
     '--',
     path.basename(file),
   ]);
-  return r.code === 0 ? { ok: true, commits: parseFileLog(r.stdout) } : failure(r);
+  return r.code === 0 ? { ok: true, commits: endAtCreation(parseFileLog(r.stdout)) } : failure(r);
 }
 
 /** A file at a commit: `sha` (hex, optionally followed by ^) and its path from the repository root. */

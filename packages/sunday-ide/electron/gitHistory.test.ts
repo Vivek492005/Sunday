@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   blameFile,
+  endAtCreation,
   FILE_LOG_FORMAT,
   fileLog,
   fileVersions,
@@ -66,6 +67,19 @@ describe('parseFileLog', () => {
       { sha: B, author: 'Bob', authorMail: 'bob@x.org', authorTime: 20, summary: 'Move it', status: 'R', path: 'src/new.ts', oldPath: 'src/old.ts' },
       { sha: A, author: 'Alice', authorMail: 'alice@x.org', authorTime: 10, summary: 'Add it', status: 'A', path: 'src/old.ts' },
     ]);
+  });
+});
+
+describe('endAtCreation', () => {
+  it('stops at the commit that created the file; a copy reads as an add', () => {
+    const c = (status: string, sha: string, extra: Record<string, string> = {}) => ({ sha: sha.repeat(40), author: 'a', authorMail: '', authorTime: 1, summary: sha, status, path: 'b.txt', ...extra });
+    expect(endAtCreation([c('R', '1', { oldPath: 'a.txt' }), c('M', '2'), c('C', '3', { oldPath: 'other.txt' }), c('A', '4')])).toEqual([
+      c('R', '1', { oldPath: 'a.txt' }),
+      c('M', '2'),
+      c('A', '3'),
+    ]);
+    expect(endAtCreation([c('M', '2'), c('A', '4'), c('M', '5')])).toEqual([c('M', '2'), c('A', '4')]);
+    expect(endAtCreation([c('M', '2')])).toEqual([c('M', '2')]);
   });
 });
 
@@ -135,6 +149,17 @@ describe('file history with real git', { timeout: 60_000 }, () => {
     expect(bob).toEqual({ ok: true, before: 'one\ntwo\n', after: 'one\ntwo by bob\n' });
     const first = await fileVersions(path.join(dir, 'b.txt'), null, { sha: shas[2]!, path: 'a.txt' }, run);
     expect(first).toEqual({ ok: true, before: '', after: 'one\ntwo\n' });
+  });
+
+  it("does not take another file's history for a copied file", async () => {
+    writeFileSync(path.join(dir, 'source.txt'), 'shared text\nthat is long enough to be a copy\n');
+    git(['add', 'source.txt'], 'Dave', 1);
+    git(['commit', '-q', '-m', 'Add source'], 'Dave', 1730000000);
+    writeFileSync(path.join(dir, 'copy.txt'), 'shared text\nthat is long enough to be a copy\n');
+    git(['add', 'copy.txt'], 'Erin', 1);
+    git(['commit', '-q', '-m', 'Copy it'], 'Erin', 1740000000);
+    const r = await fileLog(path.join(dir, 'copy.txt'), run);
+    expect(r.ok && r.commits.map((c) => `${c.author}:${c.status}:${c.oldPath ?? ''}`)).toEqual(['Erin:A:']);
   });
 
   it('refuses a revision that is not a plain commit name', async () => {

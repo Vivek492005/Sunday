@@ -312,6 +312,23 @@ body {
 .sunday-icon-btn:hover { background: var(--sunday-hover); color: var(--sunday-fg); }
 
 .sunday-explorer-body { flex: 1; overflow: auto; padding: 0 6px 12px; }
+
+/* Explorer > TIMELINE: the open file's commits, collapsed by default. */
+.sunday-timeline { flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--sunday-border); }
+.sunday-timeline.open { flex: 0 1 40%; }
+.sunday-timeline-header { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 12px; background: none; border: none; color: var(--sunday-fg-dim); cursor: pointer; text-align: left; }
+.sunday-timeline-header:hover { color: var(--sunday-fg); }
+.sunday-timeline-header .title { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; }
+.sunday-timeline-body { overflow: auto; min-height: 0; padding: 0 6px 10px; }
+.sunday-timeline-row { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding: 5px 8px; border: none; border-radius: 7px; background: none; color: var(--sunday-fg); font: inherit; text-align: left; cursor: pointer; }
+.sunday-timeline-row:hover { background: var(--sunday-hover); }
+/* A focus ring for the keyboard only (a click must not leave a box around the header or row). */
+.sunday-timeline-header:focus, .sunday-timeline-row:focus { outline: none; }
+.sunday-timeline-header:focus-visible, .sunday-timeline-row:focus-visible { outline: 1px solid var(--sunday-accent); outline-offset: -1px; }
+.sunday-timeline-row .t-title, .sunday-timeline-row .t-detail { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sunday-timeline-row .t-title { font-size: 12.5px; }
+.sunday-timeline-row .t-detail { font-size: 11px; color: var(--sunday-fg-dim); }
+.sunday-timeline-hint { padding: 6px 10px; font-size: 12px; color: var(--sunday-fg-dim); }
 .sunday-explorer-body:focus { outline: none; }
 
 .sunday-tree-row {

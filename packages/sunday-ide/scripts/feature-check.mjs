@@ -242,6 +242,14 @@ git('config', 'user.name', 'feature-check');
 git('config', 'user.email', 'fc@example.invalid');
 git('add', '-A');
 git('commit', '-q', '-m', 'fixture');
+// A file with its own history for the Timeline checks (8c): added, edited, renamed.
+writeFileSync(join(ws, 'tl_old.txt'), 'first version\n');
+git('add', 'tl_old.txt');
+git('commit', '-q', '-m', 'Start the timeline file');
+writeFileSync(join(ws, 'tl_old.txt'), 'second version\n');
+git('commit', '-q', '-am', 'Edit the timeline file');
+git('mv', 'tl_old.txt', 'timeline_me.txt');
+git('commit', '-q', '-m', 'Rename to timeline_me.txt');
 
 // ---------------------------------------------------------------- launch
 // The electron package exports its binary path (Electron.app on macOS).
@@ -1206,6 +1214,41 @@ try {
       `off by default: ${inlineOffByDefault}, shown: ${JSON.stringify(inlineSeen)}, cleared: ${inlineCleared}`,
     );
     await key('z', 'KeyZ', 90, CTRL);
+  }
+
+  // 8c. Explorer > TIMELINE: the open file's commits, newest first and across
+  // its rename; a row opens the file before and after that commit.
+  if (!SMOKE) {
+    await clickRail('Explorer');
+    await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').trim() === 'timeline_me.txt')`, 8000);
+    await clickText('.sunday-tree-row', 'timeline_me.txt');
+    await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes('timeline_me.txt')`, 8000);
+    const tlCollapsed = await evaluate(`(document.querySelector('.sunday-timeline-header') || {}).getAttribute?.('aria-expanded') === 'false' && !document.querySelector('.sunday-timeline-row')`);
+    await clickAt('.sunday-timeline-header');
+    const tlRows = `[...document.querySelectorAll('.sunday-timeline-row')].map((r) => r.querySelector('.t-title').textContent + ' | ' + r.querySelector('.t-detail').textContent)`;
+    const tlListed = await waitFor(`(() => { const r = ${tlRows}; return r.length === 3
+      && r[0].startsWith('Rename to timeline_me.txt | feature-check · ') && r[0].endsWith(' · renamed from tl_old.txt')
+      && r[1].startsWith('Edit the timeline file | feature-check · ')
+      && r[2].startsWith('Start the timeline file | ') && r[2].endsWith(' · added'); })()`, 10000);
+    record(
+      "Timeline (Explorer) lists the open file's commits, newest first, across a rename (collapsed until opened)",
+      tlCollapsed && tlListed,
+      `collapsed first: ${tlCollapsed}; rows: ${JSON.stringify(await evaluate(tlRows))}`,
+    );
+    await clickText('.sunday-timeline-row .t-title', 'Edit the timeline file');
+    const sideText = (side) => `[...document.querySelectorAll('.sunday-diff-modal .${side} .view-line')].map((l) => (l.textContent || '').replace(/\\u00a0/g, ' ')).join('|')`;
+    const tlDiff = await waitFor(`((document.querySelector('.sunday-diff-modal .sunday-diff-title') || {}).textContent || '').endsWith(' · Edit the timeline file · timeline_me.txt')
+      && ${sideText('original')}.includes('first version') && ${sideText('modified')}.includes('second version')`, 10000);
+    await snap('08c-timeline-diff');
+    record(
+      'Timeline: a commit opens the file before and after it',
+      tlDiff,
+      tlDiff ? '' : String(await evaluate(`(document.querySelector('.sunday-diff-modal') || {}).textContent || 'no diff'`)).slice(0, 200),
+    );
+    await key('Escape', 'Escape', 27);
+    await waitFor(`!document.querySelector('.sunday-diff-modal')`, 3000);
+    await snap('08c-timeline');
+    await clickAt('.sunday-timeline-header');
   }
 
   // 9. Command palette opens, lists commands, closes

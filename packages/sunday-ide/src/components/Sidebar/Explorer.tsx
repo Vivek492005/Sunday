@@ -5,6 +5,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useIde } from '../../state/ideStore';
+import { TimelineSection } from './TimelineSection';
 import { fileService, FsEntry } from '../../services/fileService';
 import { currentSettings } from '../../services/settingsService';
 import { binName, confirmAction } from '../../services/confirmDialog';
@@ -411,6 +412,8 @@ export function Explorer() {
           )}
         </div>
       )}
+      {/* Commits that changed the open file (saved files only). */}
+      <TimelineSection filePath={state.activePath && /^([A-Za-z]:[\\/]|\/)/.test(state.activePath) ? state.activePath : null} />
     </>
   );
 }
