@@ -793,12 +793,19 @@ try {
       return [...document.querySelectorAll('.monaco-editor .squiggly-error')].some((e) => Math.abs(Math.round(e.getBoundingClientRect().top) - top) < 4); })()`, 45000);
 
     // Signature help (Ctrl+Shift+Space) inside shout('hey', 2): 2nd parameter active.
-    await clickWord("shout('hey', 2)", '2'); // Monaco puts '2' and ')' in separate spans
+    // The click must leave the keyboard in the editor, or the shortcut goes to the page.
+    const sigFocus = `(() => { const a = document.activeElement; const ed = window.monaco?.editor?.getEditors?.().find((e) => e.hasTextFocus());
+      return { inEditor: !!a && !!a.closest('.monaco-editor'), active: a ? a.tagName + '.' + String(a.className).slice(0, 40) : null, pos: ed ? ed.getPosition() : null }; })()`;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await clickWord("shout('hey', 2)", '2'); // Monaco puts '2' and ')' in separate spans
+      if (await waitFor(`(${sigFocus}).inEditor`, 1500)) break;
+      console.log(`NOTE  signature help: click ${attempt} left focus on ${JSON.stringify(await evaluate(sigFocus))}`);
+    }
     await key(' ', 'Space', 32, CTRL | FC_SHIFT);
     const sigShown = await waitFor(`(() => { const w = document.querySelector('.parameter-hints-widget');
       return !!w && (w.textContent || '').includes('shout(word: string, times: number): string')
         && ((w.querySelector('.parameter.active') || {}).textContent || '') === 'times: number'; })()`, 15000);
-    record('signature help shows the active parameter', sigShown, sigShown ? '' : String(await evaluate(`(document.querySelector('.parameter-hints-widget') || {}).textContent || 'no widget'`)).slice(0, 200));
+    record('signature help shows the active parameter', sigShown, sigShown ? '' : `${String(await evaluate(`(document.querySelector('.parameter-hints-widget') || {}).textContent || 'no widget'`)).slice(0, 200)}; focus ${JSON.stringify(await evaluate(sigFocus))}`);
     await key('Escape', 'Escape', 27);
 
     // Quick fix (Ctrl+.) on 'consol': choose "Change spelling to 'console'".
