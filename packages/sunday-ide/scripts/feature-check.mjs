@@ -230,6 +230,8 @@ writeFileSync(join(DEVWEB, 'dev-server.mjs'), [
 writeFileSync(join(ws, 'CLAUDE.md'), '# Project rules\n\n- Prefer small functions.\n');
 // Committed with the fixture, for the git blame checks (8b).
 writeFileSync(join(ws, 'blame_me.txt'), 'blamed line one\nblamed line two\n');
+// A file with merge conflict markers, as git leaves them, for the checks in 8d.
+writeFileSync(join(ws, 'conflict_me.txt'), 'before\n<<<<<<< HEAD\nours line\n=======\ntheirs line\n>>>>>>> feature\nafter\n');
 const git = (...args) =>
   execFileSync('git', ['-c', 'user.name=feature-check', '-c', 'user.email=fc@example.invalid', ...args], {
     cwd: ws,
@@ -1259,6 +1261,48 @@ try {
     await waitFor(`!document.querySelector('.sunday-diff-modal')`, 3000);
     await snap('08c-timeline');
     await clickAt('.sunday-timeline-header');
+  }
+
+  // 8d. Merge conflicts: above a block, Accept Current / Incoming / Both
+  // (CodeLens, as VS Code); the two sides coloured; accepting leaves the chosen
+  // side and no markers, and Ctrl+Z puts the block back.
+  if (!SMOKE) {
+    await clickRail('Explorer');
+    await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').trim() === 'conflict_me.txt')`, 8000);
+    await clickText('.sunday-tree-row', 'conflict_me.txt');
+    await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes('conflict_me.txt')`, 8000);
+    const lensText = `[...document.querySelectorAll('.monaco-editor .codelens-decoration a')].map((a) => (a.textContent || '').replace(/\\u00a0/g, ' ').trim())`;
+    const lensesShown = await waitFor(`JSON.stringify(${lensText}) === JSON.stringify(['Accept Current Change', 'Accept Incoming Change', 'Accept Both Changes'])`, 10000);
+    const coloured = await waitFor(`!!document.querySelector('.monaco-editor .sunday-merge-current-header') && !!document.querySelector('.monaco-editor .sunday-merge-incoming')
+      && !!document.querySelector('.monaco-editor .sunday-merge-incoming-header')
+      && (() => { const t = [...document.querySelectorAll('.monaco-editor .sunday-merge-label')].map((e) => (e.textContent || '').replace(/\u00a0/g, ' ').trim()).sort().join('|'); return t === '(Current Change)|(Incoming Change)'; })()`, 5000);
+    await snap('08d-merge-conflict');
+    record(
+      'merge conflicts: Accept Current / Incoming / Both above the block, and both sides coloured',
+      lensesShown && coloured,
+      `lenses: ${JSON.stringify(await evaluate(lensText))}, coloured: ${coloured}`,
+    );
+    const viewText = `[...document.querySelectorAll('.monaco-editor .view-line')].map((l) => ({ top: parseFloat(l.style.top) || 0, t: (l.textContent || '').replace(/\\u00a0/g, ' ') })).sort((a, b) => a.top - b.top).map((l) => l.t).join('|')`;
+    // A real mouse click: Monaco runs a CodeLens command from its own mouse
+    // handling, not from a DOM click event.
+    const lensAt = await evaluate(`(() => { const a = [...document.querySelectorAll('.monaco-editor .codelens-decoration a')].find((x) => (x.textContent || '').includes('Accept Incoming Change'));
+      if (!a) return null; const r = a.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    if (lensAt) {
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await page.send('Input.dispatchMouseEvent', { type, x: lensAt.x, y: lensAt.y, button: 'left', clickCount: 1 });
+      }
+    }
+    const resolved = await waitFor(`${viewText}.startsWith('before|theirs line|after') && !document.querySelector('.monaco-editor .sunday-merge-current-header')
+      && !document.querySelector('.monaco-editor .codelens-decoration a')`, 8000);
+    const afterAccept = String(await evaluate(viewText));
+    await clickAt('.monaco-editor .view-lines');
+    await key('z', 'KeyZ', 90, CTRL);
+    const undone = await waitFor(`${viewText}.includes('<<<<<<< HEAD') && ${viewText}.includes('>>>>>>> feature')`, 5000);
+    record(
+      'merge conflicts: Accept Incoming Change keeps their side with no markers, and Ctrl+Z puts the block back',
+      resolved && undone,
+      `after accept: ${JSON.stringify(afterAccept)}, undone: ${undone}`,
+    );
   }
 
   // 9. Command palette opens, lists commands, closes

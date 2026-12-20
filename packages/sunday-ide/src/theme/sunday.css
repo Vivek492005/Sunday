@@ -691,6 +691,14 @@ body {
 .sunday-statusbar .sb-blame { display: inline-block; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
 .sunday-statusbar .sb-blame:disabled { cursor: default; color: inherit; }
 .sunday-statusbar .sb-blame:disabled:hover { background: none; }
+/* Merge conflicts: current change green, incoming blue (as VS Code). */
+.monaco-editor .sunday-merge-current-header { background: rgba(64, 200, 174, 0.5); }
+.monaco-editor .sunday-merge-current { background: rgba(64, 200, 174, 0.2); }
+.monaco-editor .sunday-merge-base { background: rgba(127, 127, 127, 0.15); }
+.monaco-editor .sunday-merge-separator { background: rgba(127, 127, 127, 0.25); }
+.monaco-editor .sunday-merge-incoming { background: rgba(64, 166, 255, 0.2); }
+.monaco-editor .sunday-merge-incoming-header { background: rgba(64, 166, 255, 0.5); }
+.monaco-editor .sunday-merge-label { opacity: 0.75; font-style: italic; }
 /* The optional blame after the cursor's line in the editor. */
 .monaco-editor .sunday-blame-inline { margin-left: 3em; opacity: 0.55; font-style: italic; color: var(--sunday-fg-dim); pointer-events: none; }
 

@@ -142,7 +142,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | PR automation | Tested | 1 | — |
 | Terminal integration | Beta | 3 | 1 |
 | Terminal command generation | Tested | 2 | 1 |
-| Git integration | Beta | 7 | 2 |
+| Git integration | Beta | 8 | 2 |
 | MCP support | Tested | 7 | 1 |
 | Skills | Tested | 3 | — |
 | Agent browser | Experimental | 7 | 5 |

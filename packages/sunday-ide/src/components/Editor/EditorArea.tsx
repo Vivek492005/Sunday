@@ -10,6 +10,7 @@ import { ensureSundayTheme, ensureLanguageServices, monaco } from '../../service
 import { registerDebugHover } from '../../services/debugHover';
 import { registerPythonFormatter } from '../../services/pythonFormat';
 import { attachBlameDecoration } from '../../services/blameDecoration';
+import { attachMergeDecorations, registerMergeConflicts } from '../../services/mergeConflictUi';
 import { applyIndentation, editorOptionsFor } from '../../services/editorOptions';
 import { FORMAT_ON_SAVE_WAIT_MS, formatWithin, saveEdits } from '../../services/saveParticipants';
 import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '../../services/settingsService';
@@ -438,6 +439,7 @@ export function EditorArea() {
     ensureLanguageServices();
     registerDebugHover(monaco);
     registerPythonFormatter(monaco);
+    registerMergeConflicts();
     const editor = monaco.editor.create(hostRef.current, {
       theme: themeById(currentSettings().theme).id,
       automaticLayout: true,
@@ -469,7 +471,8 @@ export function EditorArea() {
       showFoldingControls: 'mouseover',
       occurrencesHighlight: 'singleFile',
       selectionHighlight: true,
-      codeLens: false,
+      // Merge conflict actions (Accept Current / Incoming / Both) are CodeLens, as in VS Code.
+      codeLens: true,
       inlayHints: { enabled: 'on' },
       stickyScroll: { enabled: true },
       multiCursorModifier: 'alt',
@@ -511,6 +514,8 @@ export function EditorArea() {
     });
     // Settings > Source Control: who changed the cursor's line, after its end.
     attachBlameDecoration(editor);
+    // Merge conflict blocks: the two sides coloured.
+    attachMergeDecorations(editor);
 
     // Menu-driven find/replace (Edit menu → triggers Monaco's built-in widget).
     const onFind = () => editor.getAction('actions.find')?.run();

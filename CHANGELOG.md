@@ -11,6 +11,7 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 ## Unreleased
 
 ### Added (desktop IDE)
+- **Merge conflicts.** A file with conflict markers shows Accept Current Change, Accept Incoming Change and Accept Both Changes above each block, as VS Code does, with the two sides coloured; Ctrl+Z undoes an accept.
 - **Timeline.** Explorer > TIMELINE lists the commits that changed the open file, newest first and across renames; click one to see the whole file before and after it.
 - **Git blame.** The status bar shows who last changed the cursor's line and when (lines you have typed show as not committed yet); hover for the commit, click to see the whole file before and after it. Settings > Source Control can also show it faded after the line, as VS Code's blame decoration does.
 - **Debug C, C++, Rust and Go with the debugger you already have.** Debug (F5) on a `.c`, `.cpp`, `.rs` or `.go` file compiles it with debug info and runs it under gdb 14 or newer, lldb-dap or Delve from your computer (nothing is downloaded); breakpoints, stepping, the call stack and the locals and arguments work as they do for JavaScript and Python, and the compiler's output shows in the Debug Console. VS Code's `cppdbg`, `lldb`, `lldb-dap`, `gdb` and `go` launch configurations work too. Without a suitable debugger, Sunday names the one to install and the command.

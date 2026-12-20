@@ -1156,7 +1156,7 @@
       "id": "git-integration",
       "name": "Git integration",
       "status": "beta",
-      "summary": "Status, diff and log tools for the agent; stage, unstage, commit and diff in the IDE. Git blame for the cursor's line (author and when, from the text being edited, so unsaved lines show as not committed yet) in the status bar, with the commit on hover and a click that shows the whole file before and after that commit; an optional faded decoration after the line (Settings > Source Control). Explorer > TIMELINE lists the commits that changed the open file, newest first and across renames, back to the commit that created it (not into the history of a file git thinks it was copied from); a commit opens the file before and after it.",
+      "summary": "Status, diff and log tools for the agent; stage, unstage, commit and diff in the IDE. Git blame for the cursor's line (author and when, from the text being edited, so unsaved lines show as not committed yet) in the status bar, with the commit on hover and a click that shows the whole file before and after that commit; an optional faded decoration after the line (Settings > Source Control). Explorer > TIMELINE lists the commits that changed the open file, newest first and across renames, back to the commit that created it (not into the history of a file git thinks it was copied from); a commit opens the file before and after it. Merge conflicts in a file show Accept Current Change / Accept Incoming Change / Accept Both Changes above each block, as in VS Code, with the two sides coloured; accepting is one edit that Ctrl+Z undoes.",
       "packages": [
         "packages/tools",
         "packages/ext-agent",
@@ -1170,7 +1170,8 @@
           "packages/sunday-ide/electron/gitHistory.test.ts",
           "packages/sunday-ide/src/services/gitBlame.test.ts",
           "packages/sunday-ide/src/services/gitBlameDecoration.test.ts",
-          "packages/sunday-ide/src/services/gitTimeline.test.ts"
+          "packages/sunday-ide/src/services/gitTimeline.test.ts",
+          "packages/sunday-ide/src/services/mergeConflicts.test.ts"
         ],
         "checks": [
           "source control lists the modified file",
@@ -1180,14 +1181,16 @@
           "git blame: a click shows what that commit changed in the file",
           "git blame: the editor decoration is off by default; turned on, it shows the line's author and commit after the line",
           "Timeline (Explorer) lists the open file's commits, newest first, across a rename (collapsed until opened)",
-          "Timeline: a commit opens the file before and after it"
+          "Timeline: a commit opens the file before and after it",
+          "merge conflicts: Accept Current / Incoming / Both above the block, and both sides coloured",
+          "merge conflicts: Accept Incoming Change keeps their side with no markers, and Ctrl+Z puts the block back"
         ],
         "evalTasks": [
           "git-status"
         ]
       },
       "gaps": [
-        "No push, pull, fetch, branch switching or stash in the IDE; use the terminal.",
+        "No push, pull, fetch, branch switching or stash in the IDE; use the terminal. Merge conflicts are resolved inline only: there is no three-way merge editor, and Source Control does not list conflicted files separately.",
         "Blame shows the line under the cursor only (no gutter of every line), and works on files git tracks."
       ]
     },
