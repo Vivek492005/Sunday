@@ -1,9 +1,10 @@
 /**
  * Sunday diff viewer — Monaco diff editor in a modal.
- * Shows working-tree or staged diff for one file. Sunday chrome throughout.
+ * Shows working-tree or staged diff for one file, or (with `revisions`) the
+ * whole file before and after one commit. Sunday chrome throughout.
  */
 import React, { useEffect, useRef } from 'react';
-import { gitService } from '../../services/gitService';
+import { gitService, type Revision } from '../../services/gitService';
 import { ensureSundayTheme, monaco } from '../../services/monacoSetup';
 import { themeById } from '../../theme/themes';
 import { languageForFile } from '../../services/languageMap';
@@ -13,11 +14,15 @@ export function DiffModal({
   rootFolder,
   filePath,
   staged,
+  revisions,
   onClose,
 }: {
   rootFolder: string;
+  /** Relative to rootFolder; absolute when `revisions` is given. */
   filePath: string;
   staged: boolean;
+  /** The file before and after a commit, instead of the working tree. */
+  revisions?: { before: Revision | null; after: Revision | null; label: string };
   onClose: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -51,6 +56,34 @@ export function DiffModal({
     diffRef.current = diff;
 
     let cancelled = false;
+    if (revisions) {
+      void gitService
+        .fileVersions(filePath, revisions.before, revisions.after)
+        .then((r) => {
+          if (cancelled) return;
+          setLoading(false);
+          if (!r.ok || (!r.before && !r.after)) {
+            setEmpty(true);
+            return;
+          }
+          const lang = languageForFile(filePath);
+          diff.setModel({ original: monaco.editor.createModel(r.before, lang), modified: monaco.editor.createModel(r.after, lang) });
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setLoading(false);
+            setEmpty(true);
+          }
+        });
+      return () => {
+        cancelled = true;
+        const models = diff.getModel();
+        diff.dispose();
+        models?.original.dispose();
+        models?.modified.dispose();
+        diffRef.current = null;
+      };
+    }
     void gitService.diff(rootFolder, filePath, staged).then((text) => {
       if (cancelled) return;
       setLoading(false);
@@ -75,19 +108,22 @@ export function DiffModal({
       models?.modified.dispose();
       diffRef.current = null;
     };
-  }, [rootFolder, filePath, staged]);
+    // revisions is compared by its commits, so a new object for the same change does not reload.
+  }, [rootFolder, filePath, staged, revisions?.before?.sha, revisions?.before?.path, revisions?.after?.sha, revisions?.after?.path]);
 
   return (
     <div className="sunday-modal-backdrop" onClick={onClose} role="presentation">
       <div
         className="sunday-modal sunday-diff-modal"
         role="dialog"
-        aria-label={`Diff: ${filePath}`}
+        aria-label={revisions ? `Changes in ${revisions.label}: ${filePath}` : `Diff: ${filePath}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sunday-modal-header">
           <span className="title sunday-diff-title" title={filePath}>
-            DIFF · {staged ? 'STAGED' : 'WORKING TREE'} · {filePath}
+            {revisions
+              ? `${revisions.label} · ${filePath.split(/[\\/]/).pop()}`
+              : `DIFF · ${staged ? 'STAGED' : 'WORKING TREE'} · ${filePath}`}
           </span>
           <button className="sunday-icon-btn" onClick={onClose} aria-label="Close diff">
             <CloseIcon size={14} />

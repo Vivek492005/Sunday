@@ -670,6 +670,12 @@ body {
 }
 .sunday-statusbar .sb-btn:hover { background: rgba(0, 0, 0, 0.12); }
 .sunday-statusbar .sb-btn:focus-visible { outline: 1px solid currentColor; outline-offset: -1px; }
+/* Git blame of the cursor's line: long names end in an ellipsis; an uncommitted line has no commit to open. */
+.sunday-statusbar .sb-blame { display: inline-block; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.sunday-statusbar .sb-blame:disabled { cursor: default; color: inherit; }
+.sunday-statusbar .sb-blame:disabled:hover { background: none; }
+/* The optional blame after the cursor's line in the editor. */
+.monaco-editor .sunday-blame-inline { margin-left: 3em; opacity: 0.55; font-style: italic; color: var(--sunday-fg-dim); pointer-events: none; }
 
 /* ---------------- context menu ---------------- */
 

@@ -9,6 +9,7 @@ import { fileService } from '../../services/fileService';
 import { ensureSundayTheme, ensureLanguageServices, monaco } from '../../services/monacoSetup';
 import { registerDebugHover } from '../../services/debugHover';
 import { registerPythonFormatter } from '../../services/pythonFormat';
+import { attachBlameDecoration } from '../../services/blameDecoration';
 import { applyIndentation, editorOptionsFor } from '../../services/editorOptions';
 import { FORMAT_ON_SAVE_WAIT_MS, formatWithin, saveEdits } from '../../services/saveParticipants';
 import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '../../services/settingsService';
@@ -508,6 +509,8 @@ export function EditorArea() {
     editor.onDidChangeCursorPosition((ev) => {
       dispatch({ type: 'SET_CURSOR', line: ev.position.lineNumber, column: ev.position.column });
     });
+    // Settings > Source Control: who changed the cursor's line, after its end.
+    attachBlameDecoration(editor);
 
     // Menu-driven find/replace (Edit menu → triggers Monaco's built-in widget).
     const onFind = () => editor.getAction('actions.find')?.run();

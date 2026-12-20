@@ -1504,6 +1504,7 @@ ipc.handle(
 // src/services/gitParse.ts so it stays unit-testable.
 
 import { parseGitPorcelain, type GitFileChange } from '../src/services/gitParse.js';
+import { blameFile, fileLog, fileVersions, gitRunner, type Revision } from './gitHistory.js';
 
 function gitRun(
   dirPath: string,
@@ -1592,6 +1593,28 @@ ipc.handle(
     return '';
   },
 );
+
+// File history for the editor (electron/gitHistory.ts): blame of the text being
+// edited, the commits that changed a file, and the file around one commit.
+const gitHistoryRun = gitRunner();
+ipc.handle('sunday:git:blame', async (_e, filePath: unknown, contents: unknown) => {
+  if (typeof filePath !== 'string' || !path.isAbsolute(filePath) || typeof contents !== 'string') {
+    return { ok: false, reason: 'error', error: 'Open a saved file to see who changed it.' };
+  }
+  return blameFile(filePath, contents, gitHistoryRun);
+});
+ipc.handle('sunday:git:fileLog', async (_e, filePath: unknown) => {
+  if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) return { ok: false, reason: 'error', error: 'Open a saved file to see its history.' };
+  return fileLog(filePath, gitHistoryRun);
+});
+ipc.handle('sunday:git:fileVersions', async (_e, filePath: unknown, before: unknown, after: unknown) => {
+  const rev = (r: unknown): Revision | null =>
+    r && typeof r === 'object' && typeof (r as Revision).sha === 'string' && typeof (r as Revision).path === 'string'
+      ? { sha: (r as Revision).sha, path: (r as Revision).path }
+      : null;
+  if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) return { ok: false, reason: 'error', error: 'No file' };
+  return fileVersions(filePath, rev(before), rev(after), gitHistoryRun);
+});
 
 // ---------------------------------------------------------------- extensions IPC (Wave 3)
 //

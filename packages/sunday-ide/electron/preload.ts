@@ -21,6 +21,8 @@ export interface LiveStatus {
 /** Run File plan: one type, defined next to the code that makes it. */
 export type { RunPlan } from './runFile.js';
 import type { RunPlan } from './runFile.js';
+export type { BlameLine, FileCommit, HistoryFailure as GitHistoryFailure, Revision } from './gitHistory.js';
+import type { BlameLine, FileCommit, HistoryFailure as GitHistoryFailure, Revision } from './gitHistory.js';
 /** Python formatting result: one type, defined next to the code that makes it. */
 export type { RuffFormatResult } from './ruffFormat.js';
 import type { RuffFormatResult } from './ruffFormat.js';
@@ -138,6 +140,12 @@ export interface SundayAPI {
     unstage(dirPath: string, paths: string[]): Promise<{ ok: boolean; error?: string }>;
     commit(dirPath: string, message: string): Promise<{ ok: boolean; error?: string }>;
     diff(dirPath: string, filePath: string, staged: boolean): Promise<string>;
+    /** Who last changed each line of the text being edited (index 0 = line 1). */
+    blame(filePath: string, contents: string): Promise<{ ok: true; lines: BlameLine[] } | GitHistoryFailure>;
+    /** The commits that changed a file, newest first, renames followed. */
+    fileLog(filePath: string): Promise<{ ok: true; commits: FileCommit[] } | GitHistoryFailure>;
+    /** A file's text at two revisions; a missing side is ''. */
+    fileVersions(filePath: string, before: Revision | null, after: Revision | null): Promise<{ ok: true; before: string; after: string } | GitHistoryFailure>;
   };
   settings: {
     get(): Promise<SundaySettings>;
@@ -390,6 +398,10 @@ export interface SundaySettings {
   editorFormatOnPaste: boolean;
   /** Format Document and format-on-save use Ruff for Python files. */
   pythonFormatWithRuff: boolean;
+  /** Status bar: who last changed the cursor's line (git blame). */
+  gitBlameStatusBar: boolean;
+  /** Editor: the same, faded after the cursor's line. */
+  gitBlameEditorDecoration: boolean;
   editorMouseWheelZoom: boolean;
   editorSmoothScrolling: boolean;
   editorQuickSuggestions: boolean;
@@ -1009,6 +1021,9 @@ const api: SundayAPI = {
     unstage: (dirPath, paths) => ipcRenderer.invoke('sunday:git:unstage', dirPath, paths),
     commit: (dirPath, message) => ipcRenderer.invoke('sunday:git:commit', dirPath, message),
     diff: (dirPath, filePath, staged) => ipcRenderer.invoke('sunday:git:diff', dirPath, filePath, staged),
+    blame: (filePath, contents) => ipcRenderer.invoke('sunday:git:blame', filePath, contents),
+    fileLog: (filePath) => ipcRenderer.invoke('sunday:git:fileLog', filePath),
+    fileVersions: (filePath, before, after) => ipcRenderer.invoke('sunday:git:fileVersions', filePath, before, after),
   },
   settings: {
     get: () => ipcRenderer.invoke('sunday:settings:get'),

@@ -228,6 +228,8 @@ writeFileSync(join(DEVWEB, 'dev-server.mjs'), [
   '',
 ].join('\n'));
 writeFileSync(join(ws, 'CLAUDE.md'), '# Project rules\n\n- Prefer small functions.\n');
+// Committed with the fixture, for the git blame checks (8b).
+writeFileSync(join(ws, 'blame_me.txt'), 'blamed line one\nblamed line two\n');
 const git = (...args) =>
   execFileSync('git', ['-c', 'user.name=feature-check', '-c', 'user.email=fc@example.invalid', ...args], {
     cwd: ws,
@@ -1150,6 +1152,60 @@ try {
   if (!SMOKE) {
     const noisy = await waitFor(`!!document.querySelector('[data-progress-notice]')`, 3000);
     record('before the agent is used, a commit earns a badge without any notice', !noisy);
+  }
+
+  // 8b. Git blame: the status bar names who last changed the cursor's line,
+  // a line typed in the editor is "not committed yet", a click shows what the
+  // commit changed in the file, and the optional editor decoration (off by
+  // default) shows the same after the line.
+  if (!SMOKE) {
+    await clickRail('Explorer');
+    await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').trim() === 'blame_me.txt')`, 8000);
+    await clickText('.sunday-tree-row', 'blame_me.txt');
+    await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes('blame_me.txt')`, 8000);
+    await sleep(400);
+    await clickAt('.monaco-editor .view-lines');
+    await key('Home', 'Home', 36, CTRL);
+    const blameText = `((document.querySelector('.sunday-statusbar .sb-blame') || {}).textContent || '')`;
+    const blameShown = await waitFor(`${blameText}.startsWith('feature-check, ')`, 10000);
+    const blameTip = String(await evaluate(`(document.querySelector('.sunday-statusbar .sb-blame') || {}).title || ''`));
+    record(
+      'git blame: the status bar names who last changed the line, with the commit on hover',
+      blameShown && blameTip.startsWith('fixture\n'),
+      blameShown ? JSON.stringify(blameTip.slice(0, 160)) : String(await evaluate(blameText)) || 'no blame item',
+    );
+    await page.send('Input.insertText', { text: 'fresh line\n' });
+    await key('ArrowUp', 'ArrowUp', 38);
+    const freshLine = await waitFor(`${blameText} === 'You, not committed yet'`, 10000);
+    record('git blame: a line typed in the editor is not committed yet', freshLine, String(await evaluate(blameText)));
+    await key('ArrowDown', 'ArrowDown', 40);
+    await waitFor(`${blameText}.startsWith('feature-check, ')`, 10000);
+    await clickAt('.sunday-statusbar .sb-blame');
+    const commitDiff = await waitFor(`((document.querySelector('.sunday-diff-modal .sunday-diff-title') || {}).textContent || '').endsWith(' · fixture · blame_me.txt')
+      && [...document.querySelectorAll('.sunday-diff-modal .modified .view-line')].some((l) => (l.textContent || '').replace(/\u00a0/g, ' ').includes('blamed line one'))`, 10000);
+    await snap('08b-blame-commit-diff');
+    record(
+      'git blame: a click shows what that commit changed in the file',
+      commitDiff,
+      commitDiff ? '' : String(await evaluate(`(document.querySelector('.sunday-diff-modal') || {}).textContent || 'no diff'`)).slice(0, 200),
+    );
+    await key('Escape', 'Escape', 27);
+    await waitFor(`!document.querySelector('.sunday-diff-modal')`, 3000);
+    // Monaco draws the spaces of injected text as no-break spaces.
+    const inlineText = `((document.querySelector('.monaco-editor .sunday-blame-inline') || {}).textContent || '').replace(/\u00a0/g, ' ')`;
+    const inlineOffByDefault = !(await evaluate(`!!document.querySelector('.monaco-editor .sunday-blame-inline')`));
+    await evaluate('window.sunday.settings.set({ gitBlameEditorDecoration: true })');
+    const inlineShown = await waitFor(`${inlineText}.startsWith('feature-check, ') && ${inlineText}.endsWith(' • fixture')`, 10000);
+    await snap('08b-blame-inline');
+    const inlineSeen = String(await evaluate(inlineText));
+    await evaluate('window.sunday.settings.set({ gitBlameEditorDecoration: false })');
+    const inlineCleared = await waitFor(`!document.querySelector('.monaco-editor .sunday-blame-inline')`, 5000);
+    record(
+      "git blame: the editor decoration is off by default; turned on, it shows the line's author and commit after the line",
+      inlineOffByDefault && inlineShown && inlineCleared,
+      `off by default: ${inlineOffByDefault}, shown: ${JSON.stringify(inlineSeen)}, cleared: ${inlineCleared}`,
+    );
+    await key('z', 'KeyZ', 90, CTRL);
   }
 
   // 9. Command palette opens, lists commands, closes

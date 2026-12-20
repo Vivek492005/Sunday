@@ -1,7 +1,8 @@
 /**
  * Sunday status bar — signature yellow bar per the Sunday Dark theme.
- * Each item says one thing once: branch → source control, cursor → go to
- * line, language server status, language → change language mode. The folder
+ * Each item says one thing once: branch → source control, who changed the
+ * cursor's line (git blame), cursor → go to line, language server status,
+ * language → change language mode. The folder
  * name lives in the title bar, so it is not repeated here.
  */
 import React from 'react';
@@ -16,6 +17,7 @@ import { LSP_STATUS_EVENT, lspStatusFor } from '../services/lspService';
 import { languageLabel, lspStatusView, missingServerNotice } from '../services/lspStatusText';
 import { monaco } from '../services/monacoSetup';
 import { LiveStatus } from './LiveStatus';
+import { BlameStatus } from './BlameStatus';
 
 /** Re-reads the language-server status whenever it may have changed. */
 function useLspStatus(language: string | undefined) {
@@ -51,6 +53,7 @@ export function StatusBar() {
           {state.branch}
         </button>
       )}
+      {state.branch && activeFile && <BlameStatus filePath={activeFile.path} line={state.cursor.line} />}
       <div className="sb-right">
         {showStreak !== false && <StreakPill info={streakInfo} />}
         <div className="sunday-toast-stack">

@@ -11,6 +11,7 @@ export const SECTIONS = [
   'Formatting',
   'Suggestions',
   'Files',
+  'Source Control',
   'Language',
   'Terminal',
   'Window',
@@ -68,6 +69,8 @@ export const SETTINGS_DEFS: SettingDef[] = [
   { key: 'editorQuickSuggestions', label: 'Suggestions while typing', hint: 'Show completions as you type. Ctrl+Space always shows them.', section: 'Suggestions', control: 'toggle', vscode: 'editor.quickSuggestions' },
   { key: 'editorAcceptSuggestionOnEnter', label: 'Accept suggestion on Enter', hint: 'Smart accepts on Enter only when it changes the text. Tab always accepts.', section: 'Suggestions', control: 'select', options: opts(['on', 'On'], ['smart', 'Smart'], ['off', 'Off (Tab only)']), vscode: 'editor.acceptSuggestionOnEnter' },
 
+  { key: 'gitBlameStatusBar', label: 'Show who changed the line in the status bar', hint: 'Git blame for the cursor\'s line: author and when, with the commit on hover. Click to see what that commit changed in the file.', section: 'Source Control', control: 'toggle', vscode: 'git.blame.statusBarItem.enabled' },
+  { key: 'gitBlameEditorDecoration', label: 'Show who changed the line in the editor', hint: 'The same, faded after the end of the cursor\'s line.', section: 'Source Control', control: 'toggle', vscode: 'git.blame.editorDecoration.enabled' },
   { key: 'autoSave', label: 'Auto save', hint: 'Save files after you stop typing.', section: 'Files', control: 'toggle', vscode: 'files.autoSave' },
   { key: 'autoSaveDelay', label: 'Auto save delay', hint: 'Milliseconds after typing stops.', section: 'Files', control: 'number', min: 100, max: 60000, step: 100, vscode: 'files.autoSaveDelay' },
   { key: 'filesExclude', label: 'Hidden files', hint: 'Globs hidden in the Explorer, separated by commas. Example: **/node_modules, **/*.log', section: 'Files', control: 'text', vscode: 'files.exclude' },
