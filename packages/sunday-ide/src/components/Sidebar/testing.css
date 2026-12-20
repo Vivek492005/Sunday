@@ -1,0 +1,28 @@
+/* Testing view: a tree of files and tests with a run button on each. */
+.sunday-testing-root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.sunday-testing-status { padding: 0 14px 8px; font-size: 12px; color: var(--sunday-fg-dim); }
+.sunday-testing-body { flex: 1; overflow: auto; min-height: 0; padding: 0 6px 12px; }
+.sunday-testing-hint { padding: 6px 10px; font-size: 12px; color: var(--sunday-fg-dim); line-height: 1.5; }
+.sunday-testing-problem { margin: 4px 6px 8px; padding: 6px 8px; border-radius: 6px; font-size: 12px; line-height: 1.45; color: var(--sunday-fg); background: rgba(232, 88, 74, 0.14); white-space: pre-wrap; }
+.sunday-test-row { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 7px; font-size: 12.5px; color: var(--sunday-fg-dim); }
+.sunday-test-row:hover { background: var(--sunday-hover); }
+.sunday-test-case .sunday-test-row { padding-left: 30px; }
+.sunday-test-twisty { display: flex; width: 14px; flex: 0 0 14px; padding: 0; border: none; background: none; color: var(--sunday-fg-faint); cursor: pointer; }
+.sunday-test-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: none; background: none; color: var(--sunday-fg); font: inherit; text-align: left; cursor: pointer; }
+.file-row .sunday-test-name { color: var(--sunday-fg-dim); }
+.sunday-test-time { font-size: 11px; color: var(--sunday-fg-faint); white-space: nowrap; }
+.sunday-test-run { display: flex; padding: 2px; border: none; border-radius: 5px; background: none; color: var(--sunday-fg-dim); cursor: pointer; visibility: hidden; }
+.sunday-test-row:hover .sunday-test-run, .sunday-test-run:focus-visible { visibility: visible; }
+.sunday-test-run:hover { background: var(--sunday-hover); color: var(--sunday-fg); }
+.sunday-test-run:disabled { cursor: default; opacity: 0.5; }
+.sunday-test-dot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; border: 1.5px solid var(--sunday-fg-faint); box-sizing: border-box; }
+.sunday-test-dot.st-passed { background: #3fb950; border-color: #3fb950; }
+.sunday-test-dot.st-failed { background: #e5534b; border-color: #e5534b; }
+.sunday-test-dot.st-skipped { background: none; border-style: dashed; }
+.sunday-test-failure { margin: 2px 6px 6px 30px; padding: 6px 8px; border-left: 2px solid #e5534b; border-radius: 0 6px 6px 0; background: rgba(229, 83, 75, 0.08); font-family: var(--sunday-mono); font-size: 11.5px; line-height: 1.45; color: var(--sunday-fg); white-space: pre-wrap; word-break: break-word; }
+.sunday-testing-output { flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--sunday-border); }
+.sunday-testing-output.open { flex: 0 1 40%; }
+.sunday-testing-output-toggle { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: none; background: none; color: var(--sunday-fg-dim); font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-align: left; cursor: pointer; }
+.sunday-testing-output-text { flex: 1; overflow: auto; margin: 0; padding: 0 12px 10px; font-family: var(--sunday-mono); font-size: 11.5px; line-height: 1.45; color: var(--sunday-fg-dim); white-space: pre-wrap; word-break: break-word; }
+.sunday-test-twisty:focus, .sunday-test-name:focus, .sunday-test-run:focus, .sunday-testing-output-toggle:focus { outline: none; }
+.sunday-test-twisty:focus-visible, .sunday-test-name:focus-visible, .sunday-test-run:focus-visible, .sunday-testing-output-toggle:focus-visible { outline: 1px solid var(--sunday-accent); outline-offset: -1px; }

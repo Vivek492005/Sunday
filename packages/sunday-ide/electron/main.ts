@@ -1505,6 +1505,9 @@ ipc.handle(
 
 import { parseGitPorcelain, type GitFileChange } from '../src/services/gitParse.js';
 import { blameFile, fileLog, fileVersions, gitRunner, type Revision } from './gitHistory.js';
+import { discoverTests, runTests, type TestServiceDeps } from './testService.js';
+import type { TestFramework } from './testRunners.js';
+import { findOnPath as findOnPathIn } from './detectedLanguageServers.js';
 
 function gitRun(
   dirPath: string,
@@ -1614,6 +1617,43 @@ ipc.handle('sunday:git:fileVersions', async (_e, filePath: unknown, before: unkn
       : null;
   if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) return { ok: false, reason: 'error', error: 'No file' };
   return fileVersions(filePath, rev(before), rev(after), gitHistoryRun);
+});
+
+// Test Explorer (electron/testService.ts): list and run the folder's tests with
+// its own runners. The saved PATH is used, so a runner installed while Sunday
+// is open counts; vitest/jest run on the Node.js on PATH, else Sunday's runtime.
+async function testDeps(): Promise<TestServiceDeps> {
+  const pathValue = process.platform === 'win32' ? await freshWindowsPath() : (process.env.PATH ?? process.env.Path ?? '');
+  const isFile = (p: string): boolean => { try { return statSync(p).isFile(); } catch { return false; } };
+  const which = (name: string): string | null =>
+    findOnPathIn(name, { path: pathValue, pathext: process.env.PATHEXT, platform: process.platform, isFile });
+  const node = which('node');
+  return {
+    fs: {
+      read: (f) => { try { return statSync(f).size < 20_000_000 ? readFileSync(f, 'utf8') : null; } catch { return null; } },
+      list: (d) => { try { return readdirSync(d); } catch { return []; } },
+      isFile,
+    },
+    which,
+    node: node ? { command: node, env: {} } : { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } },
+    env: withEnv(process.env, pathOverride(process.env, pathValue)),
+    platform: process.platform,
+  };
+}
+ipc.handle('sunday:tests:discover', async (_e, root: unknown) => {
+  if (typeof root !== 'string' || !path.isAbsolute(root)) return { frameworks: [], tests: [], problems: [] };
+  return discoverTests(root, await testDeps());
+});
+ipc.handle('sunday:tests:run', async (_e, root: unknown, framework: unknown, only: unknown) => {
+  const frameworks: TestFramework[] = ['vitest', 'jest', 'pytest', 'go'];
+  if (typeof root !== 'string' || !path.isAbsolute(root) || !frameworks.includes(framework as TestFramework)) {
+    return { tests: [], output: '', exitCode: null, error: 'Nothing to run' };
+  }
+  const sel =
+    only && typeof only === 'object' && typeof (only as { file?: unknown }).file === 'string' && path.isAbsolute((only as { file: string }).file)
+      ? { file: (only as { file: string }).file, name: typeof (only as { name?: unknown }).name === 'string' ? (only as { name: string }).name : undefined }
+      : undefined;
+  return runTests(root, framework as TestFramework, await testDeps(), sel);
 });
 
 // ---------------------------------------------------------------- extensions IPC (Wave 3)

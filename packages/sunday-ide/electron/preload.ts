@@ -22,6 +22,10 @@ export interface LiveStatus {
 export type { RunPlan } from './runFile.js';
 import type { RunPlan } from './runFile.js';
 export type { BlameLine, FileCommit, HistoryFailure as GitHistoryFailure, Revision } from './gitHistory.js';
+export type { TestCase, TestFramework, TestStatus } from './testRunners.js';
+import type { TestFramework } from './testRunners.js';
+export type { Discovered as TestDiscovery, RunResult as TestRunResult } from './testService.js';
+import type { Discovered as TestDiscovery, RunResult as TestRunResult } from './testService.js';
 import type { BlameLine, FileCommit, HistoryFailure as GitHistoryFailure, Revision } from './gitHistory.js';
 /** Python formatting result: one type, defined next to the code that makes it. */
 export type { RuffFormatResult } from './ruffFormat.js';
@@ -221,6 +225,12 @@ export interface SundayAPI {
   format: {
     /** Format Python source with Ruff (bundled, else on PATH); the path finds the project's Ruff config. */
     python(filePath: string, text: string): Promise<RuffFormatResult>;
+  };
+  tests: {
+    /** The folder's test frameworks and the tests they list (jest's appear after a run). */
+    discover(root: string): Promise<TestDiscovery>;
+    /** Runs one framework's tests: all, one file, or one test (file and name). */
+    run(root: string, framework: TestFramework, only?: { file: string; name?: string }): Promise<TestRunResult>;
   };
   search: {
     /** Text search; options add regex, case, whole word and include/exclude globs. */
@@ -1123,6 +1133,10 @@ const api: SundayAPI = {
   },
   format: {
     python: (filePath, text) => ipcRenderer.invoke('sunday:format:python', filePath, text),
+  },
+  tests: {
+    discover: (root) => ipcRenderer.invoke('sunday:tests:discover', root),
+    run: (root, framework, only) => ipcRenderer.invoke('sunday:tests:run', root, framework, only),
   },
   search: {
     text: (query, dirPath, options) => ipcRenderer.invoke('sunday:search:text', query, dirPath, options ?? {}),

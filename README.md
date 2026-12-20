@@ -103,6 +103,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Colour themes and theme picker | Beta | 1 | 3 |
 | Menus, shortcuts and file commands | Beta | 3 | 3 |
 | Debugging: JavaScript (js-debug), Python (debugpy), and C, C++, Rust and Go (the installed debugger) | Beta | 13 | 5 |
+| Testing: run Vitest, Jest, pytest and Go tests | Beta | 3 | 2 |
 | Tasks and the Problems panel | Beta | 6 | 4 |
 | Search, Replace and the file watcher | Beta | 8 | 5 |
 | VS Code extension | Tested | 8 | 2 |

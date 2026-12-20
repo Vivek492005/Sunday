@@ -11,6 +11,7 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 ## Unreleased
 
 ### Added (desktop IDE)
+- **Testing view.** A flask in the activity bar lists the folder's Vitest, pytest and Go tests (Jest's after a run) with the project's own runners; run all, a file or one test, see failures with their message under the test, and open a test from its name.
 - **Merge conflicts.** A file with conflict markers shows Accept Current Change, Accept Incoming Change and Accept Both Changes above each block, as VS Code does, with the two sides coloured; Ctrl+Z undoes an accept.
 - **Timeline.** Explorer > TIMELINE lists the commits that changed the open file, newest first and across renames; click one to see the whole file before and after it.
 - **Git blame.** The status bar shows who last changed the cursor's line and when (lines you have typed show as not committed yet); hover for the commit, click to see the whole file before and after it. Settings > Source Control can also show it faded after the line, as VS Code's blame decoration does.

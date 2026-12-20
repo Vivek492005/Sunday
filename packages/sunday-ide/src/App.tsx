@@ -16,6 +16,7 @@ import { Search } from './components/Sidebar/Search';
 import { SourceControl } from './components/Sidebar/SourceControl';
 import { Extensions } from './components/Sidebar/Extensions';
 import { Debug } from './components/Sidebar/Debug';
+import { Testing } from './components/Sidebar/Testing';
 import { SettingsModal } from './components/Settings/SettingsModal';
 import { ImportModal } from './components/Import/ImportModal';
 import { AgentPanel } from './components/Agent/AgentPanel';
@@ -667,6 +668,7 @@ function Shell() {
             {state.railView === 'missions' && <MissionControl />}
             {state.railView === 'extensions' && <Extensions />}
             {state.railView === 'debug' && <Debug />}
+            {state.railView === 'testing' && <Testing />}
             {state.railView === 'ops' && <OpsView />}
           </ErrorBoundary>
           <Sash

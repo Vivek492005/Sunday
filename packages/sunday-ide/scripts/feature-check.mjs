@@ -230,6 +230,21 @@ writeFileSync(join(DEVWEB, 'dev-server.mjs'), [
 writeFileSync(join(ws, 'CLAUDE.md'), '# Project rules\n\n- Prefer small functions.\n');
 // Committed with the fixture, for the git blame checks (8b).
 writeFileSync(join(ws, 'blame_me.txt'), 'blamed line one\nblamed line two\n');
+// pytest tests for the Testing view (8e): two pass, one fails.
+writeFileSync(join(ws, 'test_shop.py'), [
+  'def total(prices):',
+  '    return sum(prices)',
+  '',
+  'def test_total():',
+  '    assert total([1, 2]) == 3',
+  '',
+  'def test_empty():',
+  '    assert total([]) == 0',
+  '',
+  'def test_discount_on_purpose():',
+  '    assert total([10]) == 9',
+  '',
+].join('\n'));
 // A file with merge conflict markers, as git leaves them, for the checks in 8d.
 writeFileSync(join(ws, 'conflict_me.txt'), 'before\n<<<<<<< HEAD\nours line\n=======\ntheirs line\n>>>>>>> feature\nafter\n');
 const git = (...args) =>
@@ -1303,6 +1318,34 @@ try {
       resolved && undone,
       `after accept: ${JSON.stringify(afterAccept)}, undone: ${undone}`,
     );
+  }
+
+  // 8e. Testing: the folder's pytest tests are found, Run All shows two passed
+  // and one failed with its message, and a test's name opens it at its line.
+  const pytestHere = (process.platform === 'win32' ? ['python'] : ['python3', 'python']).some((exe) => {
+    try { execFileSync(exe, ['-m', 'pytest', '--version'], { stdio: 'ignore', timeout: 30000, env }); return true; } catch { return false; }
+  });
+  if (!SMOKE && pytestHere) {
+    await clickRail('Testing');
+    const tStatus = `((document.querySelector('.sunday-testing-status') || {}).textContent || '')`;
+    const found = await waitFor(`${tStatus} === 'pytest · 3 tests'`, 30000);
+    await clickAt('.sunday-testing-root button[aria-label="Run All Tests"]');
+    const ranAll = await waitFor(`${tStatus} === 'pytest · 2 passed · 1 failed'
+      && (document.querySelector('.sunday-test-case[data-name="test_discount_on_purpose"]') || {}).dataset?.status === 'failed'
+      && ((document.querySelector('.sunday-test-case[data-name="test_discount_on_purpose"] .sunday-test-failure') || {}).textContent || '').includes('assert 10 == 9')
+      && !/#x1B|\u001b/.test((document.querySelector('.sunday-test-failure') || {}).textContent || '')`, 60000);
+    await snap('08e-testing');
+    record(
+      "Testing: finds the folder's pytest tests; Run All shows two passed and one failed, with its message",
+      found && ranAll,
+      `found: ${found}; status: ${JSON.stringify(await evaluate(tStatus))}; failure: ${JSON.stringify(String(await evaluate(`(document.querySelector('.sunday-test-failure') || {}).textContent || ''`)).slice(0, 120))}`,
+    );
+    await clickText('.sunday-test-case[data-name="test_discount_on_purpose"] .sunday-test-name', 'test_discount_on_purpose');
+    const opened = await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes('test_shop.py')
+      && [...document.querySelectorAll('.sunday-statusbar .sb-item')].some((e) => (e.textContent || '').trim().startsWith('Ln 10,'))`, 8000);
+    record("Testing: a test's name opens its file at the test", opened, String(await evaluate(`[...document.querySelectorAll('.sunday-statusbar .sb-item')].map((e) => e.textContent).join(' | ')`)));
+  } else if (!SMOKE) {
+    console.log('NOTE  Testing check skipped: no Python with pytest on PATH');
   }
 
   // 9. Command palette opens, lists commands, closes

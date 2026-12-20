@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 17 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 18 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -131,6 +131,17 @@ Run & Debug drives Microsoft's js-debug (the debugger VS Code uses) over the Deb
   - No browser or Java debugging, and no hit-count, exception or data breakpoints. launch.json supports launch configurations only (node, python, cppdbg, lldb, lldb-dap, gdb, go; no attach, preLaunchTask or env).
   - C, C++, Rust and Go use the debugger installed on the machine. The whole session (build, breakpoint, arguments, output, exit) is tested live on GitHub's Windows machine (gdb 17 with gcc) and macOS machine (Xcode's lldb-dap with clang); Go with Delve, gdb on Linux and Rust have not been run by a test, as no test machine has them. On this project's own Windows PC only the "which debugger to install" path is checked (its gdb is 7.6, too old for gdb's debug adapter). Windows' lldb-dap from LLVM may fail to start without the Python it was built against; Sunday says so.
   - js-debug 1.151.0 is downloaded at build time (pinned, SHA-256 checked, 2.7 MB), so building needs network access to github.com.
+
+### Testing: run Vitest, Jest, pytest and Go tests
+
+The Testing view finds the open folder's tests with its own runners (nothing is downloaded): Vitest (vitest list), pytest (--collect-only) and Go (go test -list); Jest's appear after a run. Run all, one file or one test; each test shows passed, failed, skipped or not run, a failure shows its message under the test, a name opens the test at its line, and the runner's output is one click away. Vitest and Jest run on the Node.js on PATH, or on Sunday's own runtime without one; pytest with the Python on PATH; Go with the go on PATH.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [testRunners.test.ts](../packages/sunday-ide/electron/testRunners.test.ts), [testService.live.test.ts](../packages/sunday-ide/electron/testService.live.test.ts), [testExplorer.test.ts](../packages/sunday-ide/src/services/testExplorer.test.ts)
+- **IDE feature-check:** "Testing: finds the folder's pytest tests; Run All shows two passed and one failed, with its message", "Testing: a test's name opens its file at the test"
+- **Gaps:**
+  - Vitest and pytest were checked against real runs (Vitest 5.1, pytest 7.4); Go is checked live where go is installed (GitHub’s Windows and Linux machines, not this project’s PC); Jest is read from its documented JSON and has not been run by a test.
+  - Tests are found in the open folder itself, not in its sub-projects; no run buttons in the editor gutter, no coverage, no watch mode, and no debugging a test from the view.
 
 ### Tasks and the Problems panel
 

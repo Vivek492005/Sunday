@@ -302,6 +302,30 @@
       ]
     },
     {
+      "id": "test-explorer",
+      "name": "Testing: run Vitest, Jest, pytest and Go tests",
+      "status": "beta",
+      "summary": "The Testing view finds the open folder's tests with its own runners (nothing is downloaded): Vitest (vitest list), pytest (--collect-only) and Go (go test -list); Jest's appear after a run. Run all, one file or one test; each test shows passed, failed, skipped or not run, a failure shows its message under the test, a name opens the test at its line, and the runner's output is one click away. Vitest and Jest run on the Node.js on PATH, or on Sunday's own runtime without one; pytest with the Python on PATH; Go with the go on PATH.",
+      "packages": [
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-ide/electron/testRunners.test.ts",
+          "packages/sunday-ide/electron/testService.live.test.ts",
+          "packages/sunday-ide/src/services/testExplorer.test.ts"
+        ],
+        "checks": [
+          "Testing: finds the folder's pytest tests; Run All shows two passed and one failed, with its message",
+          "Testing: a test's name opens its file at the test"
+        ]
+      },
+      "gaps": [
+        "Vitest and pytest were checked against real runs (Vitest 5.1, pytest 7.4); Go is checked live where go is installed (GitHub’s Windows and Linux machines, not this project’s PC); Jest is read from its documented JSON and has not been run by a test.",
+        "Tests are found in the open folder itself, not in its sub-projects; no run buttons in the editor gutter, no coverage, no watch mode, and no debugging a test from the view."
+      ]
+    },
+    {
       "id": "tasks-and-problems",
       "name": "Tasks and the Problems panel",
       "status": "beta",
