@@ -10,7 +10,21 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createMissionService, LOG_TAIL_CAP, type DaemonRpcFn } from './missionService.js';
+import {
+  createMissionService as makeMissionService,
+  EVENT_SAVE_DELAY_MS,
+  LOG_TAIL_CAP,
+  type DaemonRpcFn,
+  type MissionService,
+} from './missionService.js';
+
+// Every service made here writes its batched events before the temp dir goes.
+const made: MissionService[] = [];
+const createMissionService: typeof makeMissionService = (deps) => {
+  const svc = makeMissionService(deps);
+  made.push(svc);
+  return svc;
+};
 
 const PLAN = {
   units: [
@@ -29,8 +43,12 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const svc of made.splice(0)) svc.flushMissions();
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+const onDisk = (): { id: string; runId?: string; logTail: { detail?: string }[] }[] =>
+  (JSON.parse(fs.readFileSync(filePath, 'utf8')) as { missions: { id: string; runId?: string; logTail: { detail?: string }[] }[] }).missions;
 
 function makeRpc(overrides: Partial<Record<string, (params: unknown) => unknown>> = {}): DaemonRpcFn {
   return async (method: string, params: unknown) => {
@@ -246,6 +264,49 @@ describe('missionService events', () => {
     // the newest entry survives.
     expect(mine.logTail[mine.logTail.length - 1].detail).toBe('e204');
     releaseRun?.({ units: [] });
+  });
+
+  it('a burst of events is saved once, after the batch window; flushMissions saves it at once', async () => {
+    const rpc = makeRpc({ 'orchestrate/run': () => new Promise(() => {}) });
+    const svc = createMissionService({ rpc, filePath });
+    const m = await svc.createMission({ goal: 'burst', workspaceRoot: '/tmp/ws' });
+    await svc.startMission(m.id);
+    const t0 = Date.now();
+    for (let i = 0; i < 205; i++) svc.handleOrchestrateEvent({ runId: 'run-burst', unitId: 'auth-fix', phase: 'started', detail: `e${i}` });
+    // One read + write + rename per event made this take seconds on Windows.
+    expect(Date.now() - t0).toBeLessThan(1000);
+    // The disk still has the mission as startMission left it …
+    expect(onDisk().find((x) => x.id === m.id)?.runId).toBeUndefined();
+    // … while every read already sees the events.
+    expect((await svc.listMissions()).find((x) => x.id === m.id)?.runId).toBe('run-burst');
+    svc.flushMissions();
+    const saved = onDisk().find((x) => x.id === m.id)!;
+    expect(saved.runId).toBe('run-burst');
+    expect(saved.logTail[saved.logTail.length - 1].detail).toBe('e204');
+  });
+
+  it('batched events reach the disk by themselves after the window', async () => {
+    const rpc = makeRpc({ 'orchestrate/run': () => new Promise(() => {}) });
+    const svc = createMissionService({ rpc, filePath, eventSaveDelayMs: 20 });
+    const m = await svc.createMission({ goal: 'timer', workspaceRoot: '/tmp/ws' });
+    await svc.startMission(m.id);
+    svc.handleOrchestrateEvent({ runId: 'run-timer', unitId: 'auth-fix', phase: 'started', detail: 'only' });
+    expect(onDisk().find((x) => x.id === m.id)?.runId).toBeUndefined();
+    await new Promise((r) => setTimeout(r, 120));
+    expect(onDisk().find((x) => x.id === m.id)?.runId).toBe('run-timer');
+    expect(EVENT_SAVE_DELAY_MS).toBeLessThanOrEqual(1000); // a crash loses at most this window
+  });
+
+  it('a direct save (stop) also writes events still waiting in the batch', async () => {
+    const rpc = makeRpc({ 'orchestrate/run': () => new Promise(() => {}), 'orchestrate/stop': () => ({ stopped: true }) });
+    const svc = createMissionService({ rpc, filePath, eventSaveDelayMs: 60_000 });
+    const m = await svc.createMission({ goal: 'mixed', workspaceRoot: '/tmp/ws' });
+    await svc.startMission(m.id);
+    svc.handleOrchestrateEvent({ runId: 'run-mixed', unitId: 'auth-fix', phase: 'started', detail: 'kept' });
+    await svc.stopMission(m.id);
+    const saved = onDisk().find((x) => x.id === m.id)!;
+    expect(saved.runId).toBe('run-mixed');
+    expect(saved.logTail.some((e) => e.detail === 'kept')).toBe(true);
   });
 });
 

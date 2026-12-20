@@ -110,6 +110,12 @@ export interface MissionsFile {
 // ---------------------------------------------------------------------------
 
 export const LOG_TAIL_CAP = 200;
+/**
+ * Daemon events are saved in batches: a busy run sends hundreds, and one
+ * synchronous read + write + rename each (about 6 ms on Windows) would block
+ * the main process. Within this window they share one save; quit flushes.
+ */
+export const EVENT_SAVE_DELAY_MS = 250;
 export const MAX_MISSIONS = 100;
 
 const TERMINAL_STATUSES: MissionStatus[] = ['done', 'failed', 'stopped', 'error'];
@@ -138,6 +144,8 @@ export interface MissionServiceDeps {
   /** Home dir override — state file becomes `<homeDir>/.sunday-ide/missions.json`. */
   homeDir?: string;
   now?: () => Date;
+  /** How long daemon events are batched before one save (default EVENT_SAVE_DELAY_MS). */
+  eventSaveDelayMs?: number;
 }
 
 export interface MissionService {
@@ -153,6 +161,8 @@ export interface MissionService {
    *  save succeeded. Saves never throw (see saveStore) — this is how the
    *  failure is surfaced instead. */
   lastSaveError(): string | null;
+  /** Writes batched daemon events now (app quit). Never throws. */
+  flushMissions(): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -216,6 +226,11 @@ export function createMissionService(deps: MissionServiceDeps = {}): MissionServ
   // -- persistence (sync IO: the event handler is a sync callback, and
   //    sync load/save keeps concurrent mutations race-free) -------------
 
+  // Batched event saves: handleOrchestrateEvent stores its result in
+  // unsavedStore (so loadStore serves it) and one timer writes it. Every
+  // other mutation saves at once, which also writes any pending events.
+  let pendingSave: ReturnType<typeof setTimeout> | null = null;
+
   // Save-failure fallback (audit H2): saveStore is called synchronously
   // from handleOrchestrateEvent, which runs inside a daemon stdout 'data'
   // callback — a throw there (missions.json momentarily locked by an AV
@@ -234,7 +249,7 @@ export function createMissionService(deps: MissionServiceDeps = {}): MissionServ
 
   function loadStore(): MissionsFile {
     if (unsavedStore) {
-      // A previous save failed — the disk copy is stale. Serve the
+      // A save is batched or failed — the disk copy is stale. Serve the
       // in-memory store (deep copy: callers mutate what they are given).
       return JSON.parse(JSON.stringify(unsavedStore)) as MissionsFile;
     }
@@ -294,6 +309,19 @@ export function createMissionService(deps: MissionServiceDeps = {}): MissionServ
       saveError = errMessage(e);
       console.error('[sunday] missions.json save failed — state kept in memory:', e);
     }
+  }
+
+  function queueSave(store: MissionsFile): void {
+    unsavedStore = { missions: pruneMissions(store.missions) };
+    if (pendingSave) return;
+    pendingSave = setTimeout(flushMissions, deps.eventSaveDelayMs ?? EVENT_SAVE_DELAY_MS);
+    pendingSave.unref?.();
+  }
+
+  function flushMissions(): void {
+    if (pendingSave) clearTimeout(pendingSave);
+    pendingSave = null;
+    if (unsavedStore) saveStore(unsavedStore);
   }
 
   function appendLog(mission: Mission, entry: MissionLogEntry): void {
@@ -584,7 +612,7 @@ export function createMissionService(deps: MissionServiceDeps = {}): MissionServ
     }
 
     mission.updatedAt = nowIso();
-    saveStore(store);
+    queueSave(store);
   }
 
   // -- init --------------------------------------------------------------------
@@ -605,6 +633,7 @@ export function createMissionService(deps: MissionServiceDeps = {}): MissionServ
     initMissionService,
     missionsFilePath,
     lastSaveError,
+    flushMissions,
   };
 }
 
@@ -648,4 +677,8 @@ export function initMissionService(): void {
 
 export function lastSaveError(): string | null {
   return defaultService.lastSaveError();
+}
+
+export function flushMissions(): void {
+  defaultService.flushMissions();
 }

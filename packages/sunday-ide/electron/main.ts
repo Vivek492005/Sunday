@@ -411,10 +411,13 @@ import {
   refreshMission,
   stopMission,
   initMissionService,
+  flushMissions,
   type CreateMissionInput,
 } from './missionService.js';
 
 initMissionService();
+// Daemon events are saved in batches; write the last batch before quitting.
+app.on('before-quit', () => flushMissions());
 
 // ---------------------------------------------------------------- account
 // Google OAuth loopback -> hosted-gateway session (~/.sunday-ide/session.json,
