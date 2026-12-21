@@ -36,6 +36,7 @@ import {
   lspServerFor,
   lspSyncDocument,
   setWorkspaceModelHost,
+  type LspWorkspace,
 } from '../../services/lspService';
 import { languageForFile } from '../../services/languageMap';
 import { streakService } from '../../services/streakService';
@@ -406,6 +407,8 @@ export function EditorArea() {
   const saveHandlerRef = useRef<() => void>(() => undefined);
   const activePathRef = useRef<string | null>(null);
   const rootFolderRef = useRef<string | null>(null);
+  /** The workspace folders after the primary one, for language servers. */
+  const lspWorkspaceRef = useRef<LspWorkspace>({ extraFolders: [], names: {} });
   const tabsRef = useRef<HTMLDivElement>(null);
   // With more tabs than fit, the strip scrolls: keep the active tab in view (as VS Code does).
   useEffect(() => {
@@ -585,7 +588,7 @@ export function EditorArea() {
         detect: s.detectLanguageServers !== false,
       };
       const l = lspSettingsRef.current;
-      configureLsp(l.servers, rootFolderRef.current ?? '', l.builtin, l.detect);
+      configureLsp(l.servers, rootFolderRef.current ?? '', l.builtin, l.detect, lspWorkspaceRef.current);
     };
     window.addEventListener(SETTINGS_APPLIED_EVENT, onSettings);
 
@@ -804,16 +807,21 @@ export function EditorArea() {
 
   // Track the root folder for LSP rootUri.
   useEffect(() => {
+    const rootChanged = rootFolderRef.current !== state.rootFolder;
     rootFolderRef.current = state.rootFolder;
-    for (const p of previewsRef.current.values()) {
-      p.listener.dispose();
-      p.model.dispose();
+    lspWorkspaceRef.current = { extraFolders: state.workspace.extraFolders, names: state.workspace.names };
+    if (rootChanged) {
+      for (const p of previewsRef.current.values()) {
+        p.listener.dispose();
+        p.model.dispose();
+      }
+      previewsRef.current.clear();
     }
-    previewsRef.current.clear();
-    // A different folder is a different project: restart the servers there.
+    // A different folder is a different project: the servers restart there.
+    // Added or removed workspace folders are only sent to them.
     const l = lspSettingsRef.current;
-    configureLsp(l.servers, state.rootFolder ?? '', l.builtin, l.detect);
-  }, [state.rootFolder]);
+    configureLsp(l.servers, state.rootFolder ?? '', l.builtin, l.detect, lspWorkspaceRef.current);
+  }, [state.rootFolder, state.workspace.extraFolders, state.workspace.names]);
 
   // Wave 3: paint breakpoint gutter decorations for the active file.
   useEffect(() => {

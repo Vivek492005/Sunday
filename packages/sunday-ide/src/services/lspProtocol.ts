@@ -127,9 +127,49 @@ export function lspLanguageIdFor(filePath: string, monacoLanguage: string): stri
   }
 }
 
+/** A workspace folder as LSP names it. */
+export interface LspWorkspaceFolder {
+  uri: string;
+  name: string;
+}
+
 export interface ServerRequestContext {
-  rootUri: string | null;
-  rootName: string;
+  /** Every folder of the workspace, the primary one first; empty with no folder open. */
+  folders: readonly LspWorkspaceFolder[];
+}
+
+/** The folders added and removed between two workspace folder lists (by URI). */
+export function diffWorkspaceFolders(
+  before: readonly LspWorkspaceFolder[],
+  after: readonly LspWorkspaceFolder[],
+): { added: LspWorkspaceFolder[]; removed: LspWorkspaceFolder[] } {
+  const was = new Set(before.map((f) => f.uri));
+  const is = new Set(after.map((f) => f.uri));
+  return {
+    added: after.filter((f) => !was.has(f.uri)).map((f) => ({ uri: f.uri, name: f.name })),
+    removed: before.filter((f) => !is.has(f.uri)).map((f) => ({ uri: f.uri, name: f.name })),
+  };
+}
+
+/** The workspace part of a server's initialize result. */
+export interface ServerWorkspaceCapabilities {
+  workspace?: { workspaceFolders?: { supported?: boolean; changeNotifications?: boolean | string } };
+}
+
+/**
+ * What a running server needs when workspace folders are added or removed:
+ * - 'notify': it takes workspace/didChangeWorkspaceFolders (LSP lets
+ *   changeNotifications be true or a registration id, a string);
+ * - 'restart': it reads the folders, but only when it starts;
+ * - 'none': it does not use workspace folders (VS Code's HTML, CSS and JSON
+ *   servers, typescript-language-server), so starting it again would only
+ *   cost time and flash its errors.
+ */
+export function folderChangeAction(caps: ServerWorkspaceCapabilities | undefined): 'notify' | 'restart' | 'none' {
+  const wf = caps?.workspace?.workspaceFolders;
+  const n = wf?.changeNotifications;
+  if (n === true || (typeof n === 'string' && n.length > 0)) return 'notify';
+  return wf?.supported === true ? 'restart' : 'none';
 }
 
 export type ServerRequestReply = { result: unknown } | { error: { code: number; message: string } };
@@ -160,7 +200,7 @@ export function replyToServerRequest(
       };
     }
     case 'workspace/workspaceFolders':
-      return { result: ctx.rootUri ? [{ uri: ctx.rootUri, name: ctx.rootName }] : null };
+      return { result: ctx.folders.length ? ctx.folders.map((f) => ({ uri: f.uri, name: f.name })) : null };
     case 'client/registerCapability':
     case 'client/unregisterCapability':
     case 'window/workDoneProgress/create':

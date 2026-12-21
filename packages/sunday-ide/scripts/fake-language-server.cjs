@@ -3,8 +3,21 @@
  * A tiny stand-in language server for feature-check.mjs: the check puts it
  * on PATH as `gopls` to prove Sunday finds a server on PATH, starts it and
  * shows what it says (a diagnostic and a hover). Speaks LSP over stdio.
+ *
+ * It reads workspace folders only when it starts (no change notifications),
+ * like some real servers, so Sunday must start it again when folders are
+ * added or removed. With SUNDAY_FAKE_LS_LOG set, it writes one JSON line per
+ * initialize (the folder names) and per opened document.
  */
 'use strict';
+/* eslint-disable @typescript-eslint/no-require-imports -- a plain Node script the check starts as a server */
+const fs = require('node:fs');
+const path = require('node:path');
+
+const log = (entry) => {
+  const file = process.env.SUNDAY_FAKE_LS_LOG;
+  if (file) fs.appendFileSync(file, JSON.stringify(entry) + '\n');
+};
 
 let buf = Buffer.alloc(0);
 const send = (msg) => {
@@ -16,8 +29,16 @@ const send = (msg) => {
 function handle(msg) {
   switch (msg.method) {
     case 'initialize':
-      return send({ id: msg.id, result: { capabilities: { textDocumentSync: 1, hoverProvider: true }, serverInfo: { name: 'fake-gopls' } } });
+      log({ event: 'initialize', folders: (msg.params.workspaceFolders || []).map((f) => f.name) });
+      return send({
+        id: msg.id,
+        result: {
+          capabilities: { textDocumentSync: 1, hoverProvider: true, workspace: { workspaceFolders: { supported: true } } },
+          serverInfo: { name: 'fake-gopls' },
+        },
+      });
     case 'textDocument/didOpen':
+      log({ event: 'open', file: path.basename(decodeURIComponent(msg.params.textDocument.uri)) });
       return send({
         method: 'textDocument/publishDiagnostics',
         params: {

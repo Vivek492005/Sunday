@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
 import { sendLspMessage, setLspMessageListener, startLspServer, stopAllLspServers } from './lspManager.js';
-import { CLIENT_CAPABILITIES, lspLanguageIdFor, replyToServerRequest } from '../src/services/lspProtocol.js';
+import { CLIENT_CAPABILITIES, folderChangeAction, lspLanguageIdFor, replyToServerRequest } from '../src/services/lspProtocol.js';
 import {
   applyTextEdits,
   diagnosticsInRange,
@@ -73,8 +73,7 @@ class TestClient {
   private onMessage(m: Msg): void {
     if (m.method && m.id !== undefined) {
       const reply = replyToServerRequest(m.method, m.params, {
-        rootUri: pathToFileURL(this.root).href,
-        rootName: path.basename(this.root),
+        folders: [{ uri: pathToFileURL(this.root).href, name: path.basename(this.root) }],
       });
       sendLspMessage(this.key, JSON.stringify({ jsonrpc: '2.0', id: m.id, ...reply }));
     } else if (typeof m.id === 'number') {
@@ -419,4 +418,40 @@ describe('Vue and Svelte servers (vendor/lang-servers)', () => {
     const hover = await client.request('textDocument/hover', { textDocument: { uri }, position: { line: 2, character: 9 } });
     expect(hoverText(hover)).toContain('const label: \\"Sunday\\"');
   }, 90_000);
+});
+
+describe('multi-root workspaces: workspace folders', () => {
+  it('Pyright indexes a folder added with didChangeWorkspaceFolders (a function in an unopened file is found)', async () => {
+    const app = project({ 'main.py': 'print(1)\n' });
+    const lib = project({ 'shared_tools.py': 'def sunday_multiroot_marker():\n    return 42\n' });
+    const { client, init } = start('python', app);
+    const caps = (await initialize(client, app, init)).capabilities;
+    expect(folderChangeAction(caps)).toBe('notify');
+    type Sym = { name: string; location: { uri: string } };
+    const find = async () => ((await client.request('workspace/symbol', { query: 'sunday_multiroot_marker' })).result as Sym[] | null) ?? [];
+    expect(await find()).toEqual([]);
+    client.notify('workspace/didChangeWorkspaceFolders', {
+      event: { added: [{ uri: pathToFileURL(lib).href, name: 'lib' }], removed: [] },
+    });
+    let hits: Sym[] = [];
+    for (let i = 0; i < 60 && !hits.length; i++) {
+      hits = await find();
+      if (!hits.length) await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(hits.map((h) => h.name)).toContain('sunday_multiroot_marker');
+    expect(normUri(hits[0].location.uri)).toBe(normUri(pathToFileURL(path.join(lib, 'shared_tools.py')).href));
+  }, 90_000);
+
+  // What Sunday does with each bundled server when folders change. A server
+  // update that changes its answer shows up here first.
+  it('which bundled servers are told, restarted or left alone', async () => {
+    const want = { typescript: 'none', python: 'notify', html: 'none', css: 'none', json: 'none', vue: 'notify', svelte: 'none' } as const;
+    const got: Record<string, string> = {};
+    for (const key of Object.keys(want) as (keyof typeof want)[]) {
+      const root = project({ 'a.txt': 'x' });
+      const { client, init } = start(key, root);
+      got[key] = folderChangeAction((await initialize(client, root, init)).capabilities);
+    }
+    expect(got).toEqual(want);
+  }, 180_000);
 });

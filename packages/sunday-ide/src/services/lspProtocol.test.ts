@@ -3,6 +3,8 @@ import { BUILTIN_SERVERS } from '../../electron/builtinLanguageServers';
 import {
   BUILTIN_SERVER_FOR_LANGUAGE,
   chooseServer,
+  diffWorkspaceFolders,
+  folderChangeAction,
   LSP_COMPLETION_KIND_NAMES,
   LSP_OWNS_ARG,
   lspLanguageIdFor,
@@ -73,7 +75,7 @@ describe('lspLanguageIdFor', () => {
 });
 
 describe('replyToServerRequest', () => {
-  const ctx = { rootUri: 'file:///c%3A/proj', rootName: 'proj' };
+  const ctx = { folders: [{ uri: 'file:///c%3A/proj', name: 'proj' }] };
 
   it("gives VS Code's CSS/HTML servers an object, not null (they crash on null)", () => {
     const r = replyToServerRequest('workspace/configuration', { items: [{ section: 'css' }, { section: 'html' }, { section: 'gopls' }] }, ctx);
@@ -91,9 +93,17 @@ describe('replyToServerRequest', () => {
     expect(replyToServerRequest('workspace/workspaceFolders', undefined, ctx)).toEqual({
       result: [{ uri: 'file:///c%3A/proj', name: 'proj' }],
     });
-    expect(replyToServerRequest('workspace/workspaceFolders', undefined, { rootUri: null, rootName: '' })).toEqual({
+    expect(replyToServerRequest('workspace/workspaceFolders', undefined, { folders: [] })).toEqual({
       result: null,
     });
+  });
+
+  it('reports every folder of a multi-root workspace, primary first', () => {
+    const folders = [
+      { uri: 'file:///c%3A/app', name: 'app' },
+      { uri: 'file:///d%3A/lib', name: 'Shared lib' },
+    ];
+    expect(replyToServerRequest('workspace/workspaceFolders', undefined, { folders })).toEqual({ result: folders });
   });
 
   it('acknowledges capability and progress requests', () => {
@@ -180,5 +190,43 @@ describe('toMonacoCompletionKind', () => {
 
   it('names every LSP kind 1–25', () => {
     expect(Object.keys(LSP_COMPLETION_KIND_NAMES).map(Number)).toEqual(Array.from({ length: 25 }, (_, i) => i + 1));
+  });
+});
+
+describe('diffWorkspaceFolders', () => {
+  const app = { uri: 'file:///c%3A/app', name: 'app' };
+  const lib = { uri: 'file:///d%3A/lib', name: 'lib' };
+  const docs = { uri: 'file:///d%3A/docs', name: 'docs' };
+
+  it('finds the added and removed folders', () => {
+    expect(diffWorkspaceFolders([app], [app, lib])).toEqual({ added: [lib], removed: [] });
+    expect(diffWorkspaceFolders([app, lib], [app])).toEqual({ added: [], removed: [lib] });
+    expect(diffWorkspaceFolders([app, lib], [app, docs])).toEqual({ added: [docs], removed: [lib] });
+  });
+
+  it('sees no change when only the order or a display name changes', () => {
+    expect(diffWorkspaceFolders([app, lib], [lib, { ...app, name: 'App' }])).toEqual({ added: [], removed: [] });
+  });
+});
+
+describe('folderChangeAction', () => {
+  it('notifies servers that take folder changes (true or a registration id)', () => {
+    // Pyright and the Vue server answer like this.
+    expect(folderChangeAction({ workspace: { workspaceFolders: { supported: true, changeNotifications: true } } })).toBe('notify');
+    expect(folderChangeAction({ workspace: { workspaceFolders: { changeNotifications: 'folders-reg' } } })).toBe('notify');
+  });
+
+  it('restarts servers that read folders only when they start', () => {
+    expect(folderChangeAction({ workspace: { workspaceFolders: { supported: true } } })).toBe('restart');
+    expect(folderChangeAction({ workspace: { workspaceFolders: { supported: true, changeNotifications: false } } })).toBe('restart');
+    expect(folderChangeAction({ workspace: { workspaceFolders: { supported: true, changeNotifications: '' } } })).toBe('restart');
+  });
+
+  it('leaves servers that do not use workspace folders alone', () => {
+    // VS Code's HTML/CSS/JSON servers send no workspace block;
+    // typescript-language-server sends one without workspaceFolders.
+    expect(folderChangeAction(undefined)).toBe('none');
+    expect(folderChangeAction({})).toBe('none');
+    expect(folderChangeAction({ workspace: {} })).toBe('none');
   });
 });

@@ -94,6 +94,7 @@ const snap = async (name) => {
 // ---------------------------------------------------------------- fixtures
 const ws = mkdtempSync(join(tmpdir(), 'sunday-fc-ws-'));
 const home = mkdtempSync(join(tmpdir(), 'sunday-fc-home-'));
+const fakeLsLog = join(home, 'fake-ls.log');
 // More temporary folders made by single checks; removed with the others.
 const extraTemp = [];
 mkdirSync(join(ws, 'src'));
@@ -340,6 +341,8 @@ if (NO_NODE) {
     chmodSync(join(fakeBin, 'gopls'), 0o755);
   }
   env[pathKey] = fakeBin + sep + (env[pathKey] ?? '');
+  // What the stand-in was told: one JSON line per initialize and opened file.
+  env.SUNDAY_FAKE_LS_LOG = fakeLsLog;
 }
 // The agent talks to a scripted stand-in for the Sunday AI gateway on
 // 127.0.0.1 (fake-model-gateway.mjs) with a made-up local token, so a full
@@ -2425,12 +2428,52 @@ try {
     const state = async () => JSON.stringify({ roots: await evaluate(roots), title: await evaluate(title) });
     await clickRail('Explorer');
 
+    // Language servers: Pyright takes folder changes; the stand-in gopls reads
+    // folders only when it starts, so Sunday must start it again. Both run
+    // (their errors are shown) before the folder is added.
+    const until = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(200); } return !!fn(); };
+    const fakeLsEntries = () => { try { return readFileSync(fakeLsLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+    const fakeInits = () => fakeLsEntries().filter((e) => e.event === 'initialize');
+    // Each server answers a hover on its own error, so it is running. The
+    // Explorer has just been shown: wait for its rows before clicking.
+    const activeTabText = `((document.querySelector('.sunday-tab.active') || {}).textContent || '')`;
+    const openFromExplorer = async (name, text) => {
+      await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').trim().endsWith(${JSON.stringify(name)}))`, 8000);
+      const clicked = await clickText('.sunday-tree-row', name);
+      const shown = await waitFor(`(${activeTabText}).includes(${JSON.stringify(name)}) && (() => { const l = document.querySelector('.monaco-editor .view-lines'); return !!l && l.textContent.includes(${JSON.stringify(text)}); })()`, 12000);
+      return { clicked, shown, active: await evaluate(activeTabText) };
+    };
+    const pyOpen = await openFromExplorer('calc.py', 'add(1, 2)');
+    const pyHover = await hoverErrorUntil('is not assignable to declared type "str"');
+    const pyUp = pyHover.ok;
+    if (!pyUp) await snap('workspace-lsp-python-hover');
+    const goOpen = await openFromExplorer('main.go', 'func main');
+    const goHover = await hoverErrorUntil('FAKE_LS_HOVER', 30000);
+    const goUp = goHover.ok;
+    if (!goUp) await snap('workspace-lsp-go-hover');
+    const initsBefore = fakeInits().length;
+    const lspLogFrom = lspWarnings.length;
+    const folderLines = () => lspWarnings.slice(lspLogFrom).filter((l) => l.includes('workspace folders'));
+    const reopenedAfterLastStart = () => { const e = fakeLsEntries(); const i = e.map((x) => x.event).lastIndexOf('initialize'); return i >= 0 && e.slice(i + 1).some((x) => x.event === 'open' && x.file === 'main.go'); };
+
     await stubOpen(ws2);
     await fileMenu('Add Folder to Workspace…');
     const added = await waitFor(`(() => { const r = ${roots}; return r.length === 2 && r[0] === ${JSON.stringify(name1)} && r[1] === ${JSON.stringify(name2)}
       && (${rowNames}).includes('lib-only.txt') && (${title}) === 'Untitled (Workspace)'; })()`, 10000);
     await snap('workspace-two-folders');
     record('File > Add Folder to Workspace shows both folders as roots in the Explorer', added, await state());
+    {
+      const both = `${name1}, ${name2}`;
+      const pyTold = await until(() => folderLines().includes(`[lsp] builtin:python workspace folders: ${both} (sent to the server)`), 10000);
+      const goRestarted = await until(() => { const s = fakeInits(); return s.length === initsBefore + 1 && JSON.stringify(s.at(-1).folders) === JSON.stringify([name1, name2]); }, 20000);
+      const goReopened = await until(reopenedAfterLastStart, 20000);
+      const othersLeft = !folderLines().some((l) => /^\[lsp\] builtin:(typescript|css|html|json) /.test(l));
+      record(
+        'Language servers get the added folder: Pyright is told, a server that reads folders only at start is started again with both and gets its open file back, the others are left alone',
+        pyUp && goUp && pyTold && goRestarted && goReopened && othersLeft,
+        JSON.stringify({ pyUp, goUp, pyTold, goRestarted, goReopened, othersLeft, ...(pyUp ? {} : { pyHover: pyHover.last, pyOpen }), ...(goUp ? {} : { goHover: goHover.last, goOpen }), lines: folderLines(), fake: fakeLsEntries().slice(-3) }),
+      );
+    }
 
     // Search and Ctrl+P cover every folder, each result under its folder's name.
     writeFileSync(join(ws, 'ws-needle.txt'), 'wsneedle7 in the first folder\n');
@@ -2489,6 +2532,15 @@ try {
       menuOk && one && !!after && eqPath(resolve(wsDir, after.folders[0].path), ws) && after.settings?.['editor.tabSize'] === 3,
       JSON.stringify({ menuSeen, after, ...JSON.parse(await state()) }),
     );
+    {
+      const pyTold = await until(() => folderLines().includes(`[lsp] builtin:python workspace folders: ${name1} (sent to the server)`), 10000);
+      const goRestarted = await until(() => { const s = fakeInits(); return s.length === initsBefore + 2 && JSON.stringify(s.at(-1).folders) === JSON.stringify([name1]); }, 20000);
+      record(
+        'Removing the folder reaches the language servers too: Pyright is told, the other server starts again with one folder',
+        pyTold && goRestarted,
+        JSON.stringify({ pyTold, goRestarted, lines: folderLines(), fake: fakeInits().slice(-2) }),
+      );
+    }
 
     // A file written by hand, as people share them.
     const rel = relative(wsDir, ws).split(sep).join('/');

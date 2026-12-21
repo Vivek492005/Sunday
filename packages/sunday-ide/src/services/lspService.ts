@@ -26,11 +26,16 @@ import { waitReady } from './waitReady';
 import {
   chooseServer,
   CLIENT_CAPABILITIES,
+  diffWorkspaceFolders,
+  folderChangeAction,
   lspLanguageIdFor,
   replyToServerRequest,
   toMonacoCompletionKind,
+  type LspWorkspaceFolder,
   type ServerChoice,
+  type ServerWorkspaceCapabilities,
 } from './lspProtocol';
+import { folderLabel } from './workspaceRoots';
 import {
   diagnosticsInRange,
   isBareCommand,
@@ -176,10 +181,35 @@ function statusChanged(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(LSP_STATUS_EVENT));
 }
 let rootPath = '';
+/** Every workspace folder as servers see it, the primary one first. */
+let workspaceFolderList: LspWorkspaceFolder[] = [];
 
-/** Apply settings and the open folder. A new folder restarts every server. */
-export function configureLsp(servers: Record<string, string[]>, root: string, useBuiltin = true, useDetected = true): void {
+/** The folders after the primary one, and their display names. */
+export interface LspWorkspace {
+  extraFolders: readonly string[];
+  names: Readonly<Record<string, string>>;
+}
+
+function lspFolders(root: string, ws: LspWorkspace): LspWorkspaceFolder[] {
+  if (!root) return [];
+  return [root, ...ws.extraFolders].map((p) => ({ uri: monaco.Uri.file(p).toString(), name: folderLabel(p, ws.names) }));
+}
+
+/**
+ * Apply settings and the open folders. A new primary folder restarts every
+ * server; added or removed workspace folders are sent to servers that take
+ * them (workspace/didChangeWorkspaceFolders), others are started again.
+ */
+export function configureLsp(
+  servers: Record<string, string[]>,
+  root: string,
+  useBuiltin = true,
+  useDetected = true,
+  workspace: LspWorkspace = { extraFolders: [], names: {} },
+): void {
   const rootChanged = root !== rootPath;
+  const before = workspaceFolderList;
+  workspaceFolderList = lspFolders(root, workspace);
   userServers = servers ?? {};
   builtinEnabled = useBuiltin;
   if (detectEnabled !== useDetected) {
@@ -189,7 +219,33 @@ export function configureLsp(servers: Record<string, string[]>, root: string, us
   detectEnabled = useDetected;
   rootPath = root;
   if (rootChanged || !useBuiltin || !useDetected) stopAllClients();
+  else {
+    const { added, removed } = diffWorkspaceFolders(before, workspaceFolderList);
+    if (added.length || removed.length) {
+      for (const client of [...clients.values()]) client.workspaceFoldersChanged(added, removed);
+    }
+  }
   statusChanged();
+}
+
+/**
+ * Start a server again with the current folders, then open the documents
+ * the old one had open, so errors and completion come back on their own.
+ */
+function restartClient(key: string): void {
+  const old = clients.get(key);
+  if (!old) return;
+  const languages = old.languageIds();
+  const openUris = new Set(old.openDocuments());
+  old.dispose();
+  clients.delete(key);
+  void (async () => {
+    for (const lang of languages) await ensureLspForLanguage(lang);
+    for (const model of monaco.editor.getModels()) {
+      if (model.isDisposed() || !openUris.has(model.uri.toString())) continue;
+      await lspSyncDocument(model.getLanguageId(), model);
+    }
+  })();
 }
 
 function stopAllClients(): void {
@@ -274,13 +330,18 @@ class LspClient {
   private registrations: monaco.IDisposable[] = [];
   private offMessage: (() => void) | null = null;
   private initialized = false;
+  /** start() has returned, whether or not the server answered. */
+  private startFinished = false;
   private disposed = false;
   private ready: Promise<void>;
   private resolveReady!: () => void;
 
   constructor(private choice: ServerChoice) {
     this.ready = new Promise<void>((r) => {
-      this.resolveReady = r;
+      this.resolveReady = () => {
+        this.startFinished = true;
+        r();
+      };
     });
   }
 
@@ -320,18 +381,23 @@ class LspClient {
         return this.resolveReady();
       }
     }
+    // Stopped while the process was starting (folders changed): the new
+    // client for this key does the initialize.
+    if (this.disposed) return this.resolveReady();
     const rootUri = rootPath ? monaco.Uri.file(rootPath).toString() : null;
+    const folders = workspaceFolderList.map((f) => ({ uri: f.uri, name: f.name }));
     const initResult = await this.request('initialize', {
       processId: null,
       rootUri,
       initializationOptions,
       capabilities: CLIENT_CAPABILITIES,
-      workspaceFolders: rootUri ? [{ uri: rootUri, name: rootName() }] : null,
+      workspaceFolders: folders.length ? folders : null,
     }).catch(() => null);
     if (initResult === null) console.warn(`[lsp] ${this.key} did not answer initialize`);
     if (initResult !== null && !this.disposed) {
       this.caps = (initResult as { capabilities?: ServerCapabilities } | undefined)?.capabilities ?? {};
       console.info(`[lsp] ${this.key} ready in ${Date.now() - startedAt} ms`);
+      if (folders.length > 1) console.info(`[lsp] ${this.key} started with workspace folders: ${folders.map((f) => f.name).join(', ')}`);
       this.notify('initialized', {});
       this.initialized = true;
       for (const lang of this.languages) this.registerProviders(lang);
@@ -341,6 +407,34 @@ class LspClient {
       if (this.choice.kind === 'builtin') setMonacoBuiltinDiagnostics(this.choice.builtinKey, false);
     }
     this.resolveReady();
+  }
+
+  /** The languages this server answers for. */
+  languageIds(): string[] {
+    return [...this.languages];
+  }
+
+  /** The documents this server has open (their URIs). */
+  openDocuments(): string[] {
+    return [...this.versions.keys()];
+  }
+
+  /** Workspace folders were added or removed: tell the server, or start it again. */
+  workspaceFoldersChanged(added: LspWorkspaceFolder[], removed: LspWorkspaceFolder[]): void {
+    if (this.disposed) return;
+    // Started and failed (no such server): nothing to tell.
+    if (this.startFinished && !this.initialized) return;
+    // Still starting: initialize went out with the old folders.
+    const action = this.initialized ? folderChangeAction(this.caps) : 'restart';
+    if (action === 'none') return;
+    const names = workspaceFolderList.map((f) => f.name).join(', ');
+    if (action === 'notify') {
+      this.notify('workspace/didChangeWorkspaceFolders', { event: { added, removed } });
+      console.info(`[lsp] ${this.key} workspace folders: ${names} (sent to the server)`);
+      return;
+    }
+    console.info(`[lsp] ${this.key} workspace folders: ${names} (server restarted)`);
+    restartClient(this.key);
   }
 
   addLanguage(languageId: string): void {
@@ -386,10 +480,7 @@ class LspClient {
       return;
     }
     if (msg.method && msg.id !== undefined) {
-      const reply = replyToServerRequest(msg.method, msg.params, {
-        rootUri: rootPath ? monaco.Uri.file(rootPath).toString() : null,
-        rootName: rootName(),
-      });
+      const reply = replyToServerRequest(msg.method, msg.params, { folders: workspaceFolderList });
       void bridge()?.send(this.key, JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...reply }));
       return;
     }
@@ -438,6 +529,8 @@ class LspClient {
   private async request(method: string, params: unknown): Promise<unknown> {
     const b = bridge();
     if (!b) throw new Error('no bridge');
+    // A stopped client must not talk to the server started after it (same key).
+    if (this.disposed) throw new Error('language server stopped');
     const id = this.id++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
@@ -453,6 +546,7 @@ class LspClient {
   }
 
   private notify(method: string, params: unknown): void {
+    if (this.disposed) return;
     void bridge()?.send(this.key, JSON.stringify({ jsonrpc: '2.0', method, params }));
   }
 
@@ -875,17 +969,13 @@ class LspClient {
 }
 
 /** The parts of the server's capabilities this client reads. */
-interface ServerCapabilities {
+interface ServerCapabilities extends ServerWorkspaceCapabilities {
   renameProvider?: boolean | { prepareProvider?: boolean };
   referencesProvider?: boolean | object;
   signatureHelpProvider?: { triggerCharacters?: string[]; retriggerCharacters?: string[] };
   codeActionProvider?: boolean | { codeActionKinds?: string[]; resolveProvider?: boolean };
   documentFormattingProvider?: boolean | object;
   documentRangeFormattingProvider?: boolean | object;
-}
-
-function rootName(): string {
-  return rootPath.split(/[\\/]/).filter(Boolean).pop() ?? 'root';
 }
 
 function toRange(r: LspRange): monaco.Range {
