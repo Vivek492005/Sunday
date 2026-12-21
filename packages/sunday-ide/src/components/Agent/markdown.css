@@ -13,25 +13,38 @@
   margin-bottom: 0;
 }
 
+.sunday-md-h1,
 .sunday-md-h2,
-.sunday-md-h3 {
+.sunday-md-h3,
+.sunday-md-h4,
+.sunday-md-h5,
+.sunday-md-h6 {
   color: var(--sunday-fg);
   margin: 12px 0 6px;
   font-weight: 650;
 }
 
+/* Replies stay compact: # and ## look alike, as do ### and smaller. */
+.sunday-md-h1,
 .sunday-md-h2 {
   font-size: 14px;
 }
 
-.sunday-md-h3 {
+.sunday-md-h3,
+.sunday-md-h4,
+.sunday-md-h5,
+.sunday-md-h6 {
   font-size: 13px;
 }
 
-.sunday-md-h2:first-child,
-.sunday-md-h3:first-child,
-.sunday-md-p:first-child {
+.sunday-md > :first-child {
   margin-top: 0;
+}
+
+.sunday-md-rule {
+  margin: 10px 0;
+  border: none;
+  border-top: 1px solid var(--sunday-border);
 }
 
 .sunday-md-list {

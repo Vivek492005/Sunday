@@ -117,6 +117,28 @@ describe('block structure', () => {
     expect(html).toContain('<li>two</li>');
   });
 
+  it('renders every heading level, closing #s dropped (notebooks use # titles)', () => {
+    const html = renderToStaticMarkup(<Markdown source={'# Top #\nbody\n###### Small'} />);
+    expect(html).toContain('<h1 class="sunday-md-h1">Top</h1>');
+    expect(html).toContain('<p class="sunday-md-p">body</p>');
+    expect(html).toContain('<h6 class="sunday-md-h6">Small</h6>');
+    expect(parseBlocks('####### seven')).toEqual([{ kind: 'para', text: '####### seven' }]);
+    expect(parseBlocks('#hashtag')).toEqual([{ kind: 'para', text: '#hashtag' }]);
+  });
+
+  it('renders numbered lists (keeping a start other than 1) and rules', () => {
+    expect(parseBlocks('1. one\n2) two\n- dot\n---\n3. three')).toEqual([
+      { kind: 'olist', start: 1, items: ['one', 'two'] },
+      { kind: 'list', items: ['dot'] },
+      { kind: 'rule' },
+      { kind: 'olist', start: 3, items: ['three'] },
+    ]);
+    const html = renderToStaticMarkup(<Markdown source={'4. four\n5. five\n\n* * *'} />);
+    expect(html).toContain('<ol class="sunday-md-list" start="4"><li>four</li><li>five</li></ol>');
+    expect(html).toContain('<hr class="sunday-md-rule"/>');
+    expect(renderToStaticMarkup(<Markdown source={'1. a'} />)).toContain('<ol class="sunday-md-list"><li>a</li></ol>');
+  });
+
   it('splits paragraphs on blank lines', () => {
     const blocks = parseBlocks('one\n\ntwo');
     const paras = blocks.filter((b) => b.kind === 'para');

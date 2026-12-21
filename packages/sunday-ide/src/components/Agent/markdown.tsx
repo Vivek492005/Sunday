@@ -15,10 +15,12 @@ import './markdown.css';
 /* ------------------------------------------------------------------ types */
 
 export type MdBlock =
-  | { kind: 'heading'; level: 2 | 3; text: string }
+  | { kind: 'heading'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }
   | { kind: 'para'; text: string }
   | { kind: 'quote'; text: string }
   | { kind: 'list'; items: string[] }
+  | { kind: 'olist'; start: number; items: string[] }
+  | { kind: 'rule' }
   | { kind: 'code'; lang: string; code: string };
 
 export type InlineToken =
@@ -31,9 +33,11 @@ export type InlineToken =
 /* ------------------------------------------------------------ block parse */
 
 const FENCE_RE = /^```(\S*)\s*$/;
-const HEADING_RE = /^(#{2,3})\s+(.*)$/;
+const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const QUOTE_RE = /^>\s?(.*)$/;
-const LIST_RE = /^[-*]\s+(.*)$/;
+const LIST_RE = /^[-*+]\s+(.*)$/;
+const OLIST_RE = /^(\d{1,9})[.)]\s+(.*)$/;
+const RULE_RE = /^(?:-[ \t]*){3,}$|^(?:\*[ \t]*){3,}$|^(?:_[ \t]*){3,}$/;
 
 export function parseBlocks(source: string): MdBlock[] {
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
@@ -41,6 +45,7 @@ export function parseBlocks(source: string): MdBlock[] {
   let para: string[] = [];
   let quote: string[] = [];
   let list: string[] = [];
+  let olist: { start: number; items: string[] } | null = null;
   let fence: { lang: string; code: string[] } | null = null;
 
   const flushPara = () => {
@@ -59,6 +64,10 @@ export function parseBlocks(source: string): MdBlock[] {
     if (list.length) {
       blocks.push({ kind: 'list', items: list });
       list = [];
+    }
+    if (olist) {
+      blocks.push({ kind: 'olist', start: olist.start, items: olist.items });
+      olist = null;
     }
   };
   const flushAll = () => {
@@ -90,12 +99,17 @@ export function parseBlocks(source: string): MdBlock[] {
       continue;
     }
 
+    if (RULE_RE.test(line.trim())) {
+      flushAll();
+      blocks.push({ kind: 'rule' });
+      continue;
+    }
     const headingMatch = HEADING_RE.exec(line);
     if (headingMatch) {
       flushAll();
       blocks.push({
         kind: 'heading',
-        level: headingMatch[1].length === 3 ? 3 : 2,
+        level: headingMatch[1].length as 1 | 2 | 3 | 4 | 5 | 6,
         text: headingMatch[2].trim(),
       });
       continue;
@@ -111,7 +125,17 @@ export function parseBlocks(source: string): MdBlock[] {
     if (listMatch) {
       flushPara();
       flushQuote();
+      if (olist) flushList();
       list.push(listMatch[1].trim());
+      continue;
+    }
+    const olistMatch = OLIST_RE.exec(line);
+    if (olistMatch) {
+      flushPara();
+      flushQuote();
+      if (list.length) flushList();
+      olist ??= { start: Number(olistMatch[1]), items: [] };
+      olist.items.push(olistMatch[2].trim());
       continue;
     }
     flushQuote();
@@ -230,14 +254,20 @@ export function Markdown({ source }: { source: string }) {
       {blocks.map((b, i) => {
         switch (b.kind) {
           case 'heading':
-            return b.level === 3 ? (
-              <h3 key={i} className="sunday-md-h3">
-                {renderInline(parseInline(b.text), `h3-${i}`)}
-              </h3>
-            ) : (
-              <h2 key={i} className="sunday-md-h2">
-                {renderInline(parseInline(b.text), `h2-${i}`)}
-              </h2>
+            return React.createElement(
+              `h${b.level}`,
+              { key: i, className: `sunday-md-h${b.level}` },
+              renderInline(parseInline(b.text), `h${b.level}-${i}`),
+            );
+          case 'rule':
+            return <hr key={i} className="sunday-md-rule" />;
+          case 'olist':
+            return (
+              <ol key={i} className="sunday-md-list" start={b.start === 1 ? undefined : b.start}>
+                {b.items.map((item, j) => (
+                  <li key={j}>{renderInline(parseInline(item), `oli-${i}-${j}`)}</li>
+                ))}
+              </ol>
             );
           case 'quote':
             return (
