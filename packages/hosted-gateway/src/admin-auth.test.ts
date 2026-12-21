@@ -540,9 +540,15 @@ describe('POST /admin/login (server)', () => {
   });
 
   it('admin sessions bypass the social daily quota', async () => {
-    // Social-mode chat calls Google userinfo for each new social bearer token;
-    // stub ONLY that URL and delegate everything else to the real fetch.
+    // Social-mode chat checks each new social bearer token with every provider
+    // in turn (GitHub, then Google, then Microsoft). Answer all three here:
+    // a real request to GitHub with this made-up token made the test as slow
+    // as that network (11 s on a macOS runner). Only the gateway itself, on
+    // this machine, goes to the real fetch.
     const origFetch = globalThis.fetch;
+    // The gateway swallows a provider's fetch error, so a refused request is
+    // recorded here and checked at the end.
+    const offline: string[] = [];
     (globalThis as unknown as { fetch: typeof fetch }).fetch = (async (
       input: string | URL | Request,
       init?: RequestInit,
@@ -550,6 +556,13 @@ describe('POST /admin/login (server)', () => {
       const url = String(typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url);
       if (url === 'https://www.googleapis.com/oauth2/v3/userinfo') {
         return json({ sub: 'social-sub-1', email: 'social@example.com' });
+      }
+      if (url === 'https://api.github.com/user' || url === 'https://graph.microsoft.com/v1.0/me') {
+        return json({ message: 'Bad credentials' }, 401);
+      }
+      if (!url.startsWith(started?.base ?? 'http://127.0.0.1')) {
+        offline.push(url);
+        throw new Error(`unexpected request to ${url}: this test must not use the network`);
       }
       return origFetch(input as string, init);
     }) as typeof fetch;
@@ -580,6 +593,7 @@ describe('POST /admin/login (server)', () => {
       const limited = await chat('social-token-1');
       expect(limited.status).toBe(429);
       expect((limited.json as { error: { code: string } }).error.code).toBe('quota_exceeded');
+      expect(offline).toEqual([]);
     } finally {
       globalThis.fetch = origFetch;
     }
