@@ -6,6 +6,7 @@
 import type * as Monaco from 'monaco-editor';
 import type { RuffFormatResult } from '../../electron/preload';
 import { currentSettings } from './settingsService';
+import { notebookOfCell, ruffNameForCell } from './notebookCellUri';
 
 export interface PythonFormatApi {
   python(filePath: string, text: string): Promise<RuffFormatResult>;
@@ -50,7 +51,9 @@ export function registerPythonFormatter(monaco: typeof Monaco, api: PythonFormat
       if (!currentSettings().pythonFormatWithRuff) return [];
       const version = model.getVersionId();
       const text = model.getValue();
-      const r = await api.python(model.uri.fsPath, text);
+      // A notebook cell is formatted as Python next to its notebook (that folder's Ruff settings).
+      const notebook = notebookOfCell(model.uri);
+      const r = await api.python(notebook ? ruffNameForCell(notebook) : model.uri.fsPath, text);
       // The file changed (or closed) while Ruff ran: its edits would land on other text.
       if (model.isDisposed() || model.getVersionId() !== version) return [];
       if (!r.ok) {

@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 19 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 20 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -142,6 +142,18 @@ The Testing view finds each workspace folder's tests with its own runners (nothi
 - **Gaps:**
   - Vitest and pytest were checked against real runs (Vitest 5.1, pytest 7.4); Go is checked live where go is installed (GitHub’s Windows and Linux machines, not this project’s PC); Jest is read from its documented JSON and has not been run by a test.
   - Tests are found in each workspace folder itself, not in its sub-projects; no run buttons in the editor gutter, no coverage, no watch mode, and no debugging a test from the view.
+
+### Jupyter notebooks (.ipynb)
+
+A .ipynb file opens as cells, as in VS Code: Markdown cells rendered (double-click to edit, Escape to render), code cells in their own editors with syntax colours and Ruff formatting, and each cell's outputs under it: text, errors with the cell's own traceback, HTML in a sandboxed frame, images, SVG and Markdown. Python cells run in one Python started from the notebook's folder, using the Python on PATH (or the py launcher on Windows), so variables carry from cell to cell; nothing like Jupyter is installed. Run a cell (Shift+Enter moves on, Ctrl+Enter stays, Alt+Enter adds a cell below), Run All, Stop, Restart and Clear Outputs; add, delete, move and switch cells between code and Markdown. Saving writes nbformat 4 as Jupyter does, keeping cell ids and metadata Sunday does not use, and Open as Text shows the JSON.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [notebookFormat.test.ts](../packages/sunday-ide/src/services/notebookFormat.test.ts), [notebookEdit.test.ts](../packages/sunday-ide/src/services/notebookEdit.test.ts), [notebookCellUri.test.ts](../packages/sunday-ide/src/services/notebookCellUri.test.ts), [notebookKernel.test.ts](../packages/sunday-ide/electron/notebookKernel.test.ts), [notebookKernel.live.test.ts](../packages/sunday-ide/electron/notebookKernel.live.test.ts), [pythonFormat.test.ts](../packages/sunday-ide/src/services/pythonFormat.test.ts)
+- **IDE feature-check:** "A notebook opens as cells: Markdown rendered, code in editors, saved outputs under their cell, no text cursor in the status bar", "Run All runs the code cells in order in the notebook's Python, and a cell sees the names an earlier one made", "A new cell typed in runs with Shift+Enter, and the next cell is ready to type in", "An error shows the cell's own traceback, and Ctrl+Enter keeps the keyboard in the cell", "Saving writes the cells and their outputs back as Jupyter does, keeping metadata Sunday does not use", "Restart clears every variable: a cell using an earlier name now fails, counting from 1", "Stop ends a running cell (on Windows by restarting Python, which the notebook says)", "A Markdown cell edits on double-click and shows rendered again with Escape", "Open as Text shows the notebook's JSON, and Open as Notebook shows the cells again"
+- **Gaps:**
+  - Only Python cells run; notebooks in other languages open and save but do not run. pandas and matplotlib were not installed on the test PC, so their tables and figures were checked with stand-ins that print the same HTML and PNG output, not with the libraries themselves.
+  - On Windows, Stop has to end Python (a pipe cannot deliver Ctrl+C), so the notebook's variables are lost; elsewhere Stop raises KeyboardInterrupt and keeps them.
+  - No ipywidgets or other interactive outputs, no variable explorer, no undo for adding, deleting or moving cells, and Markdown cells show no tables, images or maths. The Python language server does not check code inside cells.
 
 ### Multi-root workspaces (.code-workspace)
 

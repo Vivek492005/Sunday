@@ -328,6 +328,41 @@
       ]
     },
     {
+      "id": "notebooks",
+      "name": "Jupyter notebooks (.ipynb)",
+      "status": "beta",
+      "summary": "A .ipynb file opens as cells, as in VS Code: Markdown cells rendered (double-click to edit, Escape to render), code cells in their own editors with syntax colours and Ruff formatting, and each cell's outputs under it: text, errors with the cell's own traceback, HTML in a sandboxed frame, images, SVG and Markdown. Python cells run in one Python started from the notebook's folder, using the Python on PATH (or the py launcher on Windows), so variables carry from cell to cell; nothing like Jupyter is installed. Run a cell (Shift+Enter moves on, Ctrl+Enter stays, Alt+Enter adds a cell below), Run All, Stop, Restart and Clear Outputs; add, delete, move and switch cells between code and Markdown. Saving writes nbformat 4 as Jupyter does, keeping cell ids and metadata Sunday does not use, and Open as Text shows the JSON.",
+      "packages": [
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-ide/src/services/notebookFormat.test.ts",
+          "packages/sunday-ide/src/services/notebookEdit.test.ts",
+          "packages/sunday-ide/src/services/notebookCellUri.test.ts",
+          "packages/sunday-ide/electron/notebookKernel.test.ts",
+          "packages/sunday-ide/electron/notebookKernel.live.test.ts",
+          "packages/sunday-ide/src/services/pythonFormat.test.ts"
+        ],
+        "checks": [
+          "A notebook opens as cells: Markdown rendered, code in editors, saved outputs under their cell, no text cursor in the status bar",
+          "Run All runs the code cells in order in the notebook's Python, and a cell sees the names an earlier one made",
+          "A new cell typed in runs with Shift+Enter, and the next cell is ready to type in",
+          "An error shows the cell's own traceback, and Ctrl+Enter keeps the keyboard in the cell",
+          "Saving writes the cells and their outputs back as Jupyter does, keeping metadata Sunday does not use",
+          "Restart clears every variable: a cell using an earlier name now fails, counting from 1",
+          "Stop ends a running cell (on Windows by restarting Python, which the notebook says)",
+          "A Markdown cell edits on double-click and shows rendered again with Escape",
+          "Open as Text shows the notebook's JSON, and Open as Notebook shows the cells again"
+        ]
+      },
+      "gaps": [
+        "Only Python cells run; notebooks in other languages open and save but do not run. pandas and matplotlib were not installed on the test PC, so their tables and figures were checked with stand-ins that print the same HTML and PNG output, not with the libraries themselves.",
+        "On Windows, Stop has to end Python (a pipe cannot deliver Ctrl+C), so the notebook's variables are lost; elsewhere Stop raises KeyboardInterrupt and keeps them.",
+        "No ipywidgets or other interactive outputs, no variable explorer, no undo for adding, deleting or moving cells, and Markdown cells show no tables, images or maths. The Python language server does not check code inside cells."
+      ]
+    },
+    {
       "id": "multi-root-workspace",
       "name": "Multi-root workspaces (.code-workspace)",
       "status": "beta",

@@ -163,6 +163,32 @@ export const PlayIcon = (p: IconProps) => (
   </svg>
 );
 
+/** Stop: a square. */
+export const StopIcon = (p: IconProps) => (
+  <svg {...base({ ...p, size: p.size ?? 16 })}>
+    <rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />
+  </svg>
+);
+
+export const ArrowUpIcon = (p: IconProps) => (
+  <svg {...base({ ...p, size: p.size ?? 16 })}>
+    <path d="M12 19V5M6 11l6-6 6 6" />
+  </svg>
+);
+
+export const ArrowDownIcon = (p: IconProps) => (
+  <svg {...base({ ...p, size: p.size ?? 16 })}>
+    <path d="M12 5v14M6 13l6 6 6-6" />
+  </svg>
+);
+
+/** Delete: a bin. */
+export const TrashIcon = (p: IconProps) => (
+  <svg {...base({ ...p, size: p.size ?? 16 })}>
+    <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4l.8-12" />
+  </svg>
+);
+
 /** Go Live: a window with a play mark, for previewing a page. */
 export const PreviewIcon = (p: IconProps) => (
   <svg {...base({ ...p, size: p.size ?? 16 })}>

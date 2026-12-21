@@ -86,6 +86,13 @@ describe('the Python formatting provider', () => {
     expect(calls).toEqual([['C:\\proj\\m.py', 'x=1\n']]);
   });
 
+  it('formats a notebook cell as Python next to its notebook, so that folder\'s Ruff settings apply', async () => {
+    reply = { ok: true, text: 'x = 1\n', via: 'bundled' };
+    const cell = { ...model, uri: { scheme: 'sunday-cell', path: `/${encodeURIComponent('C:\\proj\\data.ipynb')}/c1-0`, fsPath: '\\c1-0' } };
+    expect(await provider!.provideDocumentFormattingEdits(cell)).toEqual([{ range: FULL, text: 'x = 1\n' }]);
+    expect(calls).toEqual([['C:\\proj\\data.py', 'x=1\n']]);
+  });
+
   it('does nothing when the setting is off', async () => {
     settings.pythonFormatWithRuff = false;
     expect(await provider!.provideDocumentFormattingEdits(model)).toEqual([]);

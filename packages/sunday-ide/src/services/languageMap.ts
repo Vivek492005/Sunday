@@ -14,6 +14,7 @@ const EXTENSION_LANGUAGE: Record<string, string> = {
   cjs: 'javascript',
   json: 'json',
   jsonc: 'json',
+  ipynb: 'json',
   css: 'css',
   scss: 'scss',
   less: 'less',

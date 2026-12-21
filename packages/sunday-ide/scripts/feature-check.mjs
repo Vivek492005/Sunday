@@ -134,6 +134,29 @@ writeFileSync(
 // Tasks: the default build task runs the real TypeScript compiler (by
 // absolute path, so it works with --no-node-on-path too) with $tsc.
 mkdirSync(join(ws, '.vscode'));
+// Notebooks: two code cells (the first with a saved output and metadata
+// Sunday does not use) and a Markdown cell, as Jupyter writes them.
+writeFileSync(
+  join(ws, 'analysis.ipynb'),
+  JSON.stringify(
+    {
+      cells: [
+        { cell_type: 'markdown', id: 'md000001', metadata: {}, source: ['# Sales analysis\n', 'Totals by **month**.'] },
+        {
+          cell_type: 'code', execution_count: 3, id: 'code0001', metadata: { tags: ['keep-me'] },
+          outputs: [{ name: 'stdout', output_type: 'stream', text: ['saved output line\n'] }],
+          source: ['total = 40\n', 'print("saved output line")'],
+        },
+        { cell_type: 'code', execution_count: null, id: 'code0002', metadata: {}, outputs: [], source: ['total + 2'] },
+      ],
+      metadata: { fc_custom: 'kept', kernelspec: { display_name: 'Python 3', language: 'python', name: 'python3' }, language_info: { name: 'python' } },
+      nbformat: 4,
+      nbformat_minor: 5,
+    },
+    null,
+    1,
+  ) + '\n',
+);
 // Debugging: a JSONC launch.json (comment + trailing comma, like VS Code's).
 writeFileSync(join(ws, 'launch-target.js'), "console.log('FC_LAUNCH_' + process.argv.slice(2).join(','));\n");
 writeFileSync(
@@ -2632,6 +2655,172 @@ try {
     await fileMenu('Open Folder…');
     const single = await waitFor(`(${roots}).length === 0 && (${title}) === ${JSON.stringify(name1)} && localStorage.getItem('sunday.lastWorkspace') === null`, 8000);
     record('Open Folder afterwards is one folder again and forgets the workspace', single, await state());
+  }
+
+  // 12e. Jupyter notebooks, driven like a user: an .ipynb opens as cells
+  // (Markdown rendered, saved outputs shown); Run All runs the code cells in
+  // order in the notebook's own Python (from PATH, no Jupyter); a new cell
+  // runs with Shift+Enter; an error shows only the cell's lines; saving
+  // writes cells and outputs back as Jupyter does and keeps what Sunday does
+  // not use; Restart clears the variables; Stop ends a running cell; Open as
+  // Text shows the JSON and Open as Notebook comes back.
+  {
+    const nbFile = join(ws, 'analysis.ipynb');
+    const nbView = `document.querySelector('.nb-view[data-notebook$="analysis.ipynb"]')`;
+    const cellSel = (id) => `.nb-view[data-notebook$="analysis.ipynb"] .nb-cell[data-cell-id="${id}"]`;
+    const cellText = (id, part) => `((document.querySelector(${JSON.stringify(cellSel(id) + ' ' + part)}) || {}).textContent || '')`;
+    const nbState = async () => evaluate(`JSON.stringify((() => { const v = ${nbView}; if (!v) return { view: false };
+      return { shown: getComputedStyle(v).display !== 'none', kernel: (v.querySelector('.nb-kernel') || {}).textContent,
+        notice: (v.querySelector('.nb-notice') || {}).textContent || null,
+        cells: [...v.querySelectorAll('.nb-cell')].map((c) => ({ id: c.dataset.cellId, kind: c.dataset.cellKind,
+          count: (c.querySelector('.nb-count') || {}).textContent, out: (c.querySelector('.nb-outputs') || {}).textContent?.slice(0, 120) })) }; })())`);
+    const textItems = `[...document.querySelectorAll('.sunday-statusbar .sb-item')].some((e) => /^Ln \\d/.test((e.textContent || '').trim()) || (e.textContent || '').trim() === 'JSON')`;
+    // A real mouse click, and only on a button the user can see: el.click() would also press a hidden one.
+    const nbButton = async (label) => {
+      const seen = await evaluate(`(() => { document.querySelectorAll('[data-fc-target]').forEach((e) => e.removeAttribute('data-fc-target'));
+        const el = [...document.querySelectorAll('.nb-view[data-notebook$="analysis.ipynb"] .nb-toolbar .nb-btn')]
+          .find((e) => (e.textContent || '').trim().includes(${JSON.stringify(label)}));
+        if (!el) return false; const r = el.getBoundingClientRect();
+        const hit = r.width > 0 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        if (!hit || !(hit === el || el.contains(hit))) return false;
+        el.setAttribute('data-fc-target', '1'); return true; })()`);
+      if (!seen) console.log(`NOTE  notebook button ${label} is not on screen`);
+      return seen && clickAt('[data-fc-target="1"]');
+    };
+    const typeInCell = async (id, text) => {
+      await clickAt(cellSel(id) + ' .nb-editor .view-lines');
+      await page.send('Input.insertText', { text });
+    };
+
+    await key('p', 'KeyP', 80, CTRL);
+    await waitFor(`!!document.querySelector('.sunday-quick-pick input')`, 5000);
+    await page.send('Input.insertText', { text: 'analysisipynb' });
+    await waitFor(`(document.querySelector('.sunday-quick-pick [data-pick-id]') || {}).textContent?.startsWith('analysis.ipynb')`, 8000);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    const asCells = await waitFor(`(() => { const v = ${nbView}; if (!v || getComputedStyle(v).display === 'none') return false;
+      const md = v.querySelector('.nb-cell[data-cell-kind="markdown"] .sunday-md h1');
+      const editors = v.querySelectorAll('.nb-cell[data-cell-kind="code"] .nb-editor .monaco-editor').length;
+      const host = document.querySelector('.sunday-editor-host .monaco-host');
+      return !!md && md.textContent.includes('Sales analysis') && editors === 2
+        && ${cellText('code0001', '.nb-out-text')}.includes('saved output line') && ${cellText('code0001', '.nb-count')} === '[3]'
+        && getComputedStyle(host).display === 'none' && !(${textItems}); })()`, 15000);
+    await snap('notebook-opened');
+    record('A notebook opens as cells: Markdown rendered, code in editors, saved outputs under their cell, no text cursor in the status bar', asCells, await nbState());
+
+    let pythonHere = false;
+    for (const exe of process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python']) {
+      try { execFileSync(exe, ['--version'], { stdio: 'ignore', timeout: 15000, env }); pythonHere = true; break; } catch { /* next */ }
+    }
+    if (!pythonHere) {
+      console.log('NOTE  no Python on PATH: the notebook run checks are skipped');
+    } else {
+      await nbButton('Run All');
+      const ranAll = await waitFor(`${cellText('code0002', '.nb-outputs')}.trim() === '42' && ${cellText('code0002', '.nb-count')} === '[2]'
+        && ${cellText('code0001', '.nb-out-text')}.includes('saved output line') && ${cellText('code0001', '.nb-count')} === '[1]'
+        && /Python \\d+\\.\\d+/.test((${nbView}.querySelector('.nb-kernel') || {}).textContent || '')`, 60000);
+      record("Run All runs the code cells in order in the notebook's Python, and a cell sees the names an earlier one made", ranAll, await nbState());
+
+      // A new cell from the toolbar takes the keyboard; Shift+Enter runs it
+      // and, at the end of the notebook, adds the next cell.
+      const before = await evaluate(`${nbView}.querySelectorAll('.nb-cell').length`);
+      await nbButton('Code');
+      await waitFor(`${nbView}.querySelectorAll('.nb-cell').length === ${before + 1}`, 5000);
+      const newId = await evaluate(`[...${nbView}.querySelectorAll('.nb-cell')].at(-1).dataset.cellId`);
+      await waitFor(`document.activeElement?.closest('.nb-cell')?.dataset.cellId === ${JSON.stringify(newId)}`, 5000);
+      await page.send('Input.insertText', { text: 'print("from the new cell", total, "नमस्ते ✓")' });
+      await key('Enter', 'Enter', 13, 8, '\r');
+      const ranNew = await waitFor(`${cellText(newId, '.nb-out-text')}.includes('from the new cell 40 नमस्ते ✓')
+        && ${nbView}.querySelectorAll('.nb-cell').length === ${before + 2}
+        && document.activeElement?.closest('.nb-cell') === [...${nbView}.querySelectorAll('.nb-cell')].at(-1)`, 30000);
+      record('A new cell typed in runs with Shift+Enter, and the next cell is ready to type in', ranNew, await nbState());
+
+      // An error: the cell's own lines, nothing of Sunday's kernel.
+      const lastId = await evaluate(`[...${nbView}.querySelectorAll('.nb-cell')].at(-1).dataset.cellId`);
+      // Typed line by line: Enter indents after "def f():", Shift+Tab takes it back.
+      await page.send('Input.insertText', { text: 'def f():' });
+      await key('Enter', 'Enter', 13, 0, '\r');
+      await page.send('Input.insertText', { text: 'return 1 / 0' });
+      await key('Enter', 'Enter', 13, 0, '\r');
+      await key('Tab', 'Tab', 9, 8);
+      await key('Tab', 'Tab', 9, 8);
+      await page.send('Input.insertText', { text: 'f()' });
+      await key('Enter', 'Enter', 13, CTRL, '\r');
+      const errShown = await waitFor(`(() => { const t = ${cellText(lastId, '.nb-out-error')};
+        return t.includes('ZeroDivisionError') && t.includes('in f') && !t.includes('sunday_kernel') && !t.includes('SUNDAY-KERNEL'); })()`, 30000);
+      await snap('notebook-ran');
+      record("An error shows the cell's own traceback, and Ctrl+Enter keeps the keyboard in the cell", errShown
+        && (await evaluate(`document.activeElement?.closest('.nb-cell')?.dataset.cellId === ${JSON.stringify(lastId)}`)), await nbState());
+    }
+
+    // Save: cells and outputs as Jupyter writes them; what Sunday does not use is kept.
+    await key('s', 'KeyS', 83, CTRL);
+    const savedClean = await waitFor(`[...document.querySelectorAll('.sunday-tab')].some((t) => (t.textContent || '').includes('analysis.ipynb') && !t.querySelector('.dirty-dot'))`, 8000);
+    let saved = null;
+    try { saved = JSON.parse(readFileSync(nbFile, 'utf8')); } catch { /* checked below */ }
+    const rawText = readFileSync(nbFile, 'utf8');
+    const c2 = saved?.cells?.find((c) => c.id === 'code0002');
+    const savedOk = !!saved && saved.metadata?.fc_custom === 'kept' && saved.nbformat === 4 && saved.nbformat_minor === 5
+      && JSON.stringify(saved.cells.find((c) => c.id === 'code0001')?.metadata) === JSON.stringify({ tags: ['keep-me'] })
+      && rawText.endsWith('}\n') && rawText.startsWith('{\n "cells": [')
+      && (!pythonHere || (JSON.stringify(c2?.outputs?.[0]?.data?.['text/plain']) === JSON.stringify(['42']) && c2?.execution_count === 2
+        && saved.cells.some((c) => (c.source || []).join('').includes('from the new cell')
+          && JSON.stringify(c.outputs?.[0]?.text) === JSON.stringify(['from the new cell 40 नमस्ते ✓\n']))));
+    record('Saving writes the cells and their outputs back as Jupyter does, keeping metadata Sunday does not use', savedClean && savedOk,
+      JSON.stringify({ savedClean, head: rawText.slice(0, 60), code0002: c2, meta: saved?.metadata }));
+
+    if (pythonHere) {
+      // Restart: every variable goes; the next run counts from 1 again.
+      await nbButton('Restart');
+      await waitFor(`/Idle/.test((${nbView}.querySelector('.nb-kernel') || {}).textContent || '')`, 30000);
+      await clickAt(cellSel('code0002') + ' .nb-run');
+      const cleared = await waitFor(`${cellText('code0002', '.nb-out-error')}.includes("NameError") && ${cellText('code0002', '.nb-out-error')}.includes("'total'")
+        && ${cellText('code0002', '.nb-count')} === '[1]'`, 30000);
+      record('Restart clears every variable: a cell using an earlier name now fails, counting from 1', cleared, await nbState());
+
+      // Stop: a long cell ends; on Windows Python is restarted, and the notebook says so.
+      const lastId = await evaluate(`[...${nbView}.querySelectorAll('.nb-cell')].at(-1).dataset.cellId`);
+      await clickAt(cellSel(lastId) + ' .nb-editor .view-lines');
+      await key('a', 'KeyA', 65, CTRL);
+      await page.send('Input.insertText', { text: 'import time\ntime.sleep(60)' });
+      await key('Enter', 'Enter', 13, CTRL, '\r');
+      const running = await waitFor(`${cellText(lastId, '.nb-count')} === '[*]'`, 10000);
+      await sleep(1500);
+      const t0 = Date.now();
+      await nbButton('Stop');
+      const stopped = await waitFor(`${cellText(lastId, '.nb-count')} !== '[*]' && !(${nbView}.querySelector('.nb-toolbar') || {}).textContent?.includes('Stop')`, 15000);
+      const said = process.platform === 'win32'
+        ? await waitFor(`((${nbView}.querySelector('.nb-notice') || {}).textContent || '').includes('stopping a cell stops Python')`, 5000)
+        : await waitFor(`${cellText(lastId, '.nb-out-error')}.includes('KeyboardInterrupt')`, 5000);
+      record('Stop ends a running cell (on Windows by restarting Python, which the notebook says)', running && stopped && said,
+        JSON.stringify({ running, stopped, said, ms: Date.now() - t0, state: JSON.parse(await nbState()) }));
+      await key('s', 'KeyS', 83, CTRL);
+      await waitFor(`[...document.querySelectorAll('.sunday-tab')].some((t) => (t.textContent || '').includes('analysis.ipynb') && !t.querySelector('.dirty-dot'))`, 8000);
+    }
+
+    // A Markdown cell: double-click edits it, Escape shows it rendered again.
+    await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(cellSel('md000001') + ' .nb-markdown')});
+      el?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return !!el; })()`);
+    const mdEditing = await waitFor(`!!document.querySelector(${JSON.stringify(cellSel('md000001') + ' .nb-editor .monaco-editor')}) && document.activeElement?.closest('.nb-cell')?.dataset.cellId === 'md000001'`, 5000);
+    await key('End', 'End', 35, CTRL);
+    await page.send('Input.insertText', { text: '\n\nUpdated *here*.' });
+    await key('Escape', 'Escape', 27);
+    const mdRendered = await waitFor(`!document.querySelector(${JSON.stringify(cellSel('md000001') + ' .nb-editor')}) && ${cellText('md000001', '.sunday-md')}.includes('Updated here.')
+      && !!document.querySelector(${JSON.stringify(cellSel('md000001') + ' .sunday-md em')})`, 5000);
+    record('A Markdown cell edits on double-click and shows rendered again with Escape', mdEditing && mdRendered, await nbState());
+
+    // Open as Text shows the JSON in the editor; Open as Notebook brings the cells back.
+    await nbButton('Open as Text');
+    const asText = await waitFor(`getComputedStyle(${nbView}).display === 'none' && getComputedStyle(document.querySelector('.sunday-editor-host .monaco-host')).display !== 'none'
+      && [...document.querySelectorAll('.sunday-editor-host .monaco-host .view-line')].some((l) => (l.textContent || '').includes('"cell_type"')) && ${textItems}`, 8000);
+    await clickText('.sunday-tabbar button', 'Open as Notebook');
+    const back = await waitFor(`getComputedStyle(${nbView}).display !== 'none' && getComputedStyle(document.querySelector('.sunday-editor-host .monaco-host')).display === 'none'`, 5000);
+    record("Open as Text shows the notebook's JSON, and Open as Notebook shows the cells again", asText && back, await nbState());
+
+    // Leave it saved and closed: the closing checks below answer only their own questions.
+    await key('s', 'KeyS', 83, CTRL);
+    await waitFor(`[...document.querySelectorAll('.sunday-tab')].some((t) => (t.textContent || '').includes('analysis.ipynb') && !t.querySelector('.dirty-dot'))`, 8000);
+    await key('w', 'KeyW', 87, CTRL);
+    await waitFor(`![...document.querySelectorAll('.sunday-tab')].some((t) => (t.textContent || '').includes('analysis.ipynb'))`, 5000);
   }
 
   // 11–12 need the app; the last check closes it: "Save" saves and quits.

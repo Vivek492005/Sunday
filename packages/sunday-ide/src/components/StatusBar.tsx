@@ -18,6 +18,19 @@ import { languageLabel, lspStatusView, missingServerNotice } from '../services/l
 import { monaco } from '../services/monacoSetup';
 import { LiveStatus } from './LiveStatus';
 import { BlameStatus } from './BlameStatus';
+import { NOTEBOOK_SHOWN_EVENT, shownNotebook } from '../services/notebookFlush';
+
+/** The notebook shown as cells, if any (EditorArea says when it changes). */
+function useShownNotebook(): string | null {
+  const [path, setPath] = React.useState(shownNotebook);
+  React.useEffect(() => {
+    const on = (e: Event) => setPath((e as CustomEvent<string | null>).detail);
+    window.addEventListener(NOTEBOOK_SHOWN_EVENT, on);
+    setPath(shownNotebook());
+    return () => window.removeEventListener(NOTEBOOK_SHOWN_EVENT, on);
+  }, []);
+  return path;
+}
 
 /** Re-reads the language-server status whenever it may have changed. */
 function useLspStatus(language: string | undefined) {
@@ -32,6 +45,9 @@ function useLspStatus(language: string | undefined) {
 export function StatusBar() {
   const { state, dispatch } = useIde();
   const activeFile = state.openFiles.find((f) => f.path === state.activePath);
+  // A notebook shown as cells has no text cursor or language of its own here.
+  const notebook = useShownNotebook();
+  const textEditor = !!activeFile && notebook !== activeFile.path;
   const streakInfo = useStreakInfo();
   const showStreak = useSetting('showStreak');
   const lspStatus = useLspStatus(activeFile?.language);
@@ -53,7 +69,7 @@ export function StatusBar() {
           {state.branch}
         </button>
       )}
-      {state.branch && activeFile && <BlameStatus filePath={activeFile.path} line={state.cursor.line} />}
+      {state.branch && activeFile && textEditor && <BlameStatus filePath={activeFile.path} line={state.cursor.line} />}
       <div className="sb-right">
         {showStreak !== false && <StreakPill info={streakInfo} />}
         <div className="sunday-toast-stack">
@@ -61,7 +77,7 @@ export function StatusBar() {
           <StreakReminder info={streakInfo} />
         </div>
         <LiveStatus />
-        {activeFile && (
+        {activeFile && textEditor && (
           <button
             className="sb-item sb-btn"
             title="Go to Line…"
@@ -70,7 +86,7 @@ export function StatusBar() {
             Ln {state.cursor.line}, Col {state.cursor.column}
           </button>
         )}
-        {activeFile && lspView && (
+        {activeFile && textEditor && lspView && (
           <button
             className="sb-item sb-btn sb-lsp"
             data-state={lspStatus.state}
@@ -86,7 +102,7 @@ export function StatusBar() {
             {lspView.label}
           </button>
         )}
-        {activeFile && (
+        {activeFile && textEditor && (
           <button
             className="sb-item sb-btn sb-lang"
             title="Change language mode"

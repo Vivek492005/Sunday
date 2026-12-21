@@ -1588,6 +1588,7 @@ import { serializeWorkspace } from '../src/services/workspaceFile.js';
 import { discoverTests, runTests, type TestServiceDeps } from './testService.js';
 import type { TestFramework } from './testRunners.js';
 import { findOnPath as findOnPathIn } from './detectedLanguageServers.js';
+import { NotebookKernels, type KernelEvent } from './notebookKernel.js';
 
 function gitRun(
   dirPath: string,
@@ -1744,6 +1745,40 @@ ipc.handle('sunday:tests:run', async (_e, root: unknown, framework: unknown, onl
       : undefined;
   return runTests(root, framework as TestFramework, await testDeps(), sel);
 });
+
+// Notebooks (electron/notebookKernel.ts): each open .ipynb gets its own Python
+// process, started on the first run with the Python on the saved PATH (no
+// Jupyter needed). Outputs stream to the window as they come.
+const notebookKernels = new NotebookKernels(
+  async () => {
+    const pathValue = process.platform === 'win32' ? await freshWindowsPath() : (process.env.PATH ?? process.env.Path ?? '');
+    const isFile = (p: string): boolean => { try { return statSync(p).isFile(); } catch { return false; } };
+    return {
+      which: (name: string) => findOnPathIn(name, { path: pathValue, pathext: process.env.PATHEXT, platform: process.platform, isFile }),
+      env: withEnv(process.env, pathOverride(process.env, pathValue)),
+      platform: process.platform,
+    };
+  },
+  (notebookPath, ev: KernelEvent) => mainWindow?.webContents.send('sunday:notebook-event', { path: notebookPath, ...ev }),
+);
+const isNotebookPath = (p: unknown): p is string => typeof p === 'string' && path.isAbsolute(p) && /\.ipynb$/i.test(p);
+ipc.handle('sunday:notebook:run', async (_e, notebookPath: unknown, cellId: unknown, code: unknown) => {
+  if (!isNotebookPath(notebookPath) || typeof cellId !== 'string' || typeof code !== 'string' || code.length > 2_000_000) {
+    return { status: 'error', executionCount: null, error: 'Nothing to run' };
+  }
+  return (await notebookKernels.get(notebookPath)).run(cellId, code);
+});
+ipc.handle('sunday:notebook:interrupt', (_e, notebookPath: unknown) =>
+  isNotebookPath(notebookPath) ? (notebookKernels.existing(notebookPath)?.interrupt() ?? { restarted: false }) : { restarted: false },
+);
+ipc.handle('sunday:notebook:restart', async (_e, notebookPath: unknown) => {
+  if (!isNotebookPath(notebookPath)) return { ok: false, error: 'Not a notebook' };
+  return (await notebookKernels.get(notebookPath)).restart();
+});
+ipc.handle('sunday:notebook:shutdown', (_e, notebookPath: unknown) => {
+  if (isNotebookPath(notebookPath)) notebookKernels.shutdown(notebookPath);
+});
+app.on('before-quit', () => notebookKernels.shutdownAll());
 
 // ---------------------------------------------------------------- extensions IPC (Wave 3)
 //

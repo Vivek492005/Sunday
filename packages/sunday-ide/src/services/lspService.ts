@@ -316,6 +316,14 @@ export function lspCloseDocument(uri: string): void {
   for (const client of clients.values()) client.closeDocument(uri);
 }
 
+/**
+ * Providers answer for files only: a notebook cell's text (its own scheme) is
+ * one piece of a program, and alone would show false "not defined" errors.
+ */
+function onDisk(lang: string): monaco.languages.LanguageFilter {
+  return { language: lang, scheme: 'file' };
+}
+
 class LspClient {
   private id = 1;
   private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
@@ -620,7 +628,7 @@ class LspClient {
 
   private registerProviders(lang: string): void {
     this.registrations.push(
-      monaco.languages.registerHoverProvider(lang, {
+      monaco.languages.registerHoverProvider(onDisk(lang), {
         provideHover: async (model, position) => {
           try {
             this.flushSync(model);
@@ -638,7 +646,7 @@ class LspClient {
           }
         },
       }),
-      monaco.languages.registerDefinitionProvider(lang, {
+      monaco.languages.registerDefinitionProvider(onDisk(lang), {
         provideDefinition: async (model, position) => {
           try {
             this.flushSync(model);
@@ -666,7 +674,7 @@ class LspClient {
    */
   private registerCompletion(lang: string): void {
     this.registrations.push(
-      monaco.languages.registerCompletionItemProvider(lang, {
+      monaco.languages.registerCompletionItemProvider(onDisk(lang), {
         triggerCharacters: ['.', ':', '"', "'", '/', '@', '<'],
         provideCompletionItems: async (model, position, _context, token) => {
           try {
@@ -726,7 +734,7 @@ class LspClient {
     if (caps.renameProvider) {
       const canPrepare = typeof caps.renameProvider === 'object' && caps.renameProvider.prepareProvider === true;
       this.registrations.push(
-        monaco.languages.registerRenameProvider(lang, {
+        monaco.languages.registerRenameProvider(onDisk(lang), {
           provideRenameEdits: async (model, position, newName) => {
             const none = (rejectReason: string) => ({ edits: [], rejectReason });
             try {
@@ -781,7 +789,7 @@ class LspClient {
 
     if (caps.referencesProvider) {
       this.registrations.push(
-        monaco.languages.registerReferenceProvider(lang, {
+        monaco.languages.registerReferenceProvider(onDisk(lang), {
           provideReferences: async (model, position, context) => {
             try {
               this.flushSync(model);
@@ -806,7 +814,7 @@ class LspClient {
     if (caps.signatureHelpProvider) {
       const sh = caps.signatureHelpProvider;
       this.registrations.push(
-        monaco.languages.registerSignatureHelpProvider(lang, {
+        monaco.languages.registerSignatureHelpProvider(onDisk(lang), {
           signatureHelpTriggerCharacters: sh.triggerCharacters ?? ['(', ','],
           signatureHelpRetriggerCharacters: sh.retriggerCharacters ?? [],
           provideSignatureHelp: async (model, position, _token, context) => {
@@ -852,7 +860,7 @@ class LspClient {
         typeof caps.codeActionProvider === 'object' ? caps.codeActionProvider.codeActionKinds : undefined;
       this.registrations.push(
         monaco.languages.registerCodeActionProvider(
-          lang,
+          onDisk(lang),
           {
             provideCodeActions: async (model, range, context) => {
               try {
@@ -895,7 +903,7 @@ class LspClient {
 
     if (caps.documentFormattingProvider) {
       this.registrations.push(
-        monaco.languages.registerDocumentFormattingEditProvider(lang, {
+        monaco.languages.registerDocumentFormattingEditProvider(onDisk(lang), {
           provideDocumentFormattingEdits: async (model, options) => {
             try {
               this.flushSync(model);
@@ -914,7 +922,7 @@ class LspClient {
 
     if (caps.documentRangeFormattingProvider) {
       this.registrations.push(
-        monaco.languages.registerDocumentRangeFormattingEditProvider(lang, {
+        monaco.languages.registerDocumentRangeFormattingEditProvider(onDisk(lang), {
           provideDocumentRangeFormattingEdits: async (model, range, options) => {
             try {
               this.flushSync(model);

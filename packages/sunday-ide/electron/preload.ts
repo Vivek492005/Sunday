@@ -21,6 +21,7 @@ export interface LiveStatus {
 /** Run File plan: one type, defined next to the code that makes it. */
 export type { RunPlan } from './runFile.js';
 import type { RunPlan } from './runFile.js';
+import type { KernelEvent, RunResult as NotebookRunResult, StartResult as NotebookStartResult } from './notebookKernel.js';
 export type { BlameLine, FileCommit, HistoryFailure as GitHistoryFailure, Revision } from './gitHistory.js';
 export type { TestCase, TestFramework, TestStatus } from './testRunners.js';
 import type { TestFramework } from './testRunners.js';
@@ -237,6 +238,16 @@ export interface SundayAPI {
   format: {
     /** Format Python source with Ruff (bundled, else on PATH); the path finds the project's Ruff config. */
     python(filePath: string, text: string): Promise<RuffFormatResult>;
+  };
+  notebook: {
+    /** Runs one cell in the notebook's own Python process (started on first use). */
+    run(notebookPath: string, cellId: string, code: string): Promise<NotebookRunResult>;
+    /** Stops the running cell; on Windows the kernel restarts (`restarted`), losing its variables. */
+    interrupt(notebookPath: string): Promise<{ restarted: boolean }>;
+    restart(notebookPath: string): Promise<NotebookStartResult>;
+    shutdown(notebookPath: string): Promise<void>;
+    /** Outputs and kernel state, for every open notebook. */
+    onEvent(cb: (ev: KernelEvent & { path: string }) => void): () => void;
   };
   tests: {
     /** The folder's test frameworks and the tests they list (jest's appear after a run). */
@@ -1159,6 +1170,17 @@ const api: SundayAPI = {
     read: (file) => ipcRenderer.invoke('sunday:workspace:read', file),
     saveAs: (folders, names, suggested) => ipcRenderer.invoke('sunday:workspace:saveAs', folders, names, suggested),
     write: (file, folders, names) => ipcRenderer.invoke('sunday:workspace:write', file, folders, names),
+  },
+  notebook: {
+    run: (notebookPath, cellId, code) => ipcRenderer.invoke('sunday:notebook:run', notebookPath, cellId, code),
+    interrupt: (notebookPath) => ipcRenderer.invoke('sunday:notebook:interrupt', notebookPath),
+    restart: (notebookPath) => ipcRenderer.invoke('sunday:notebook:restart', notebookPath),
+    shutdown: (notebookPath) => ipcRenderer.invoke('sunday:notebook:shutdown', notebookPath),
+    onEvent: (cb) => {
+      const listener = (_e: unknown, ev: KernelEvent & { path: string }): void => cb(ev);
+      ipcRenderer.on('sunday:notebook-event', listener);
+      return () => ipcRenderer.removeListener('sunday:notebook-event', listener);
+    },
   },
   tests: {
     discover: (root) => ipcRenderer.invoke('sunday:tests:discover', root),

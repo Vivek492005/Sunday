@@ -17,6 +17,8 @@ import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '..
 import { themeById } from '../../theme/themes';
 import { isEditableElement, sameFilePath, shouldFocusAfterReveal } from './revealFocus';
 import { hasUnsavedModels } from '../../services/unsaved';
+import { flushAllNotebooks, flushNotebook, setShownNotebook } from '../../services/notebookFlush';
+import { NotebookView } from '../Notebook/NotebookView';
 import {
   toggleBreakpoint,
   getBreakpointSpecs,
@@ -129,6 +131,13 @@ interface PreviewEntry {
 /** At most this many untouched preview models are kept. */
 const MAX_PREVIEWS = 200;
 
+const isNotebookFile = (p: string): boolean => /\.ipynb$/i.test(p);
+function withoutPath(set: ReadonlySet<string>, p: string): Set<string> {
+  const next = new Set(set);
+  next.delete(p);
+  return next;
+}
+
 export function EditorArea() {
   const { state, dispatch } = useIde();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -177,6 +186,8 @@ export function EditorArea() {
    * leaves such a file unsaved instead. Resolves true when nothing is left
    * unsaved (written, or the disk version taken).
    */
+  /** Notebooks the user opened as text (their JSON) instead of as cells. */
+  const [notebookAsText, setNotebookAsText] = React.useState<ReadonlySet<string>>(() => new Set());
   const [conflict, setConflict] = React.useState<{
     path: string;
     disk: string;
@@ -217,6 +228,7 @@ export function EditorArea() {
   const saveEntryRef = useRef<(path: string, entry: ModelEntry, auto?: boolean) => Promise<boolean>>(async () => false);
   saveEntryRef.current = async (path, entry, auto = false) => {
     if (entry.model.isDisposed()) return false;
+    flushNotebook(path);
     let disk: string | null = null;
     try {
       const read = await fileService.readFile(path);
@@ -670,6 +682,7 @@ export function EditorArea() {
       const path = state.activePath;
       const entry = path ? modelsRef.current.get(path) : undefined;
       if (!path || !entry) return;
+      flushNotebook(path);
       const target = await window.sunday?.dialog.saveFile(path).catch(() => null);
       if (!target) return;
       const content = entry.model.getValue();
@@ -696,6 +709,7 @@ export function EditorArea() {
     // one at a time so a "changed on disk" question is asked per file.
     // Resolves true only when nothing is left unsaved.
     const saveAll = async (auto = false): Promise<boolean> => {
+      flushAllNotebooks();
       let ok = true;
       for (const [path, entry] of [...modelsRef.current]) {
         if (entry.model.isDisposed() || entry.model.getValue() === entry.savedContent) continue;
@@ -709,6 +723,7 @@ export function EditorArea() {
     // Closing the window with unsaved files: block the unload so the main
     // process can ask Save All / Don't Save / Cancel.
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      flushAllNotebooks();
       if (allowCloseRef.current || !hasUnsavedModels(modelsRef.current)) return;
       e.preventDefault();
       e.returnValue = false;
@@ -894,7 +909,11 @@ export function EditorArea() {
   /** Closing an unsaved tab asks Save / Don't Save / Cancel, as VS Code does. */
   const closeFile = async (path: string) => {
     const file = state.openFiles.find((f) => f.path === path);
-    if (file?.dirty) {
+    // A notebook's last edit may not have reached its text yet.
+    flushNotebook(path);
+    const open = modelsRef.current.get(path);
+    const unsaved = file?.dirty || (!!open && !open.model.isDisposed() && open.model.getValue() !== open.savedContent);
+    if (unsaved && file) {
       const choice = await (window.sunday?.dialog
         .ask({
           message: `Do you want to save the changes you made to ${file.name}?`,
@@ -928,6 +947,11 @@ export function EditorArea() {
   }, [state.activePath]);
 
   const hasTabs = state.openFiles.length > 0;
+  const notebooks = state.openFiles.filter((f) => isNotebookFile(f.path));
+  const activeIsNotebook = !!state.activePath && isNotebookFile(state.activePath);
+  const showNotebook = activeIsNotebook && !notebookAsText.has(state.activePath!);
+  const shownNotebookPath = showNotebook ? state.activePath : null;
+  useEffect(() => setShownNotebook(shownNotebookPath), [shownNotebookPath]);
 
   return (
     <div className="sunday-editor-area">
@@ -955,12 +979,31 @@ export function EditorArea() {
             </div>
           ))}
         </div>
+        {activeIsNotebook && !showNotebook && (
+          <button
+            type="button"
+            className="sunday-run-btn sunday-run-solo"
+            title="Show this notebook as cells"
+            onClick={() => setNotebookAsText((s) => withoutPath(s, state.activePath!))}
+          >
+            Open as Notebook
+          </button>
+        )}
         <EditorActions file={state.openFiles.find((f) => f.path === state.activePath) ?? null} root={state.rootFolder ?? null} />
         </div>
       )}
       <div className="sunday-editor-host">
         {/* Monaco host stays mounted so the editor instance survives tab/welcome switches */}
-        <div className="monaco-host" ref={hostRef} style={{ display: hasTabs ? 'block' : 'none' }} />
+        <div className="monaco-host" ref={hostRef} style={{ display: hasTabs && !showNotebook ? 'block' : 'none' }} />
+        {/* One view per open notebook, kept while its tab is in the background so outputs and Python stay. */}
+        {notebooks.map((f) => (
+          <NotebookView
+            key={f.path}
+            path={f.path}
+            active={showNotebook && f.path === state.activePath}
+            onOpenAsText={() => setNotebookAsText((s) => new Set(s).add(f.path))}
+          />
+        ))}
         {!hasTabs && <WelcomePage />}
       </div>
       {conflict && (
