@@ -1,10 +1,11 @@
 {
   "name": "sunday-lang-servers",
   "private": true,
-  "description": "Language servers Sunday ships outside app.asar, installed by scripts/fetch-lang-servers.mjs with npm ci (pinned by package-lock.json). TypeScript is not installed here: the servers use the one Sunday ships.",
+  "description": "Language servers and tools (Prettier) Sunday ships outside app.asar, installed by scripts/fetch-lang-servers.mjs with npm ci (pinned by package-lock.json). TypeScript is not installed here: the servers use the one Sunday ships.",
   "license": "MIT",
   "dependencies": {
     "@vue/language-server": "2.2.12",
+    "prettier": "3.10.3",
     "svelte": "5.62.0",
     "svelte-language-server": "0.19.2"
   },

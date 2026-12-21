@@ -9,6 +9,8 @@ import { fileService } from '../../services/fileService';
 import { ensureSundayTheme, ensureLanguageServices, monaco } from '../../services/monacoSetup';
 import { registerDebugHover } from '../../services/debugHover';
 import { registerPythonFormatter } from '../../services/pythonFormat';
+import { registerPrettierFormatter } from '../../services/prettierFormat';
+import { formattingOnSave } from '../../services/formatterRegistry';
 import { attachBlameDecoration } from '../../services/blameDecoration';
 import { attachMergeDecorations, registerMergeConflicts } from '../../services/mergeConflictUi';
 import { applyIndentation, editorOptionsFor } from '../../services/editorOptions';
@@ -211,7 +213,8 @@ export function EditorArea() {
     if (s.editorFormatOnSave && !auto && active) {
       const format = ed.getAction('editor.action.formatDocument');
       if (format?.isSupported()) {
-        await formatWithin(() => format.run(), FORMAT_ON_SAVE_WAIT_MS);
+        // On save a formatter never stops to ask (Prettier and project code).
+        await formattingOnSave(() => formatWithin(() => format.run(), FORMAT_ON_SAVE_WAIT_MS));
       }
     }
     if (model.isDisposed()) return;
@@ -461,6 +464,7 @@ export function EditorArea() {
     ensureLanguageServices();
     registerDebugHover(monaco);
     registerPythonFormatter(monaco);
+    registerPrettierFormatter(monaco);
     registerMergeConflicts();
     void reloadExtensionContributions();
     const editor = monaco.editor.create(hostRef.current, {

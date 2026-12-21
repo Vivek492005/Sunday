@@ -95,7 +95,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Feature | Status | Test files | Known gaps |
 |---|---|---|---|
 | Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 1 |
-| Built-in language servers (TypeScript, Python, HTML, CSS, JSON, Vue, Svelte) | Beta | 10 | 6 |
+| Built-in language servers (TypeScript, Python, HTML, CSS, JSON, Vue, Svelte) | Beta | 15 | 8 |
 | Language servers found on PATH (Rust, Go, C/C++, Java and more) | Beta | 2 | 3 |
 | Run File (Ctrl+Alt+N) for ~22 languages | Beta | 2 | 3 |
 | Go Live and Run Dev Server (Sunday Preview) | Beta | 8 | 3 |

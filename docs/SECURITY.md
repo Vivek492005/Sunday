@@ -68,6 +68,16 @@ machines, and do not run scanners against infrastructure you do not own.
 - **Workspace files.** Skills, rules, and workspace config load only from
   trusted workspaces. Opening an untrusted workspace caps agent autonomy
   (the `sunday.workspace.trust` command gates MCP/skill loading).
+- **A project's formatter setup.** The IDE's built-in Prettier reads a
+  project's settings-only config (`.prettierrc` JSON/YAML/TOML, the
+  `prettier` key in `package.json`) and `.prettierignore` itself, before
+  Prettier sees them. A script config, a shared config package, plugins and
+  the project's own Prettier are code: they run only after the user allows
+  that folder in a dialog the main process shows, and then in a separate
+  worker process without credential-like environment variables. The list of
+  allowed folders is `prettier-allowed-folders.json` in the user data folder;
+  "Prettier: Forget Folders Allowed to Run Code" clears it and restarts the
+  worker.
 
 ## Key practices
 

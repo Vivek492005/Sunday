@@ -59,6 +59,7 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   editorFormatOnSave: false,
   editorFormatOnPaste: true,
   pythonFormatWithRuff: true,
+  formatWithPrettier: true,
   gitBlameStatusBar: true,
   gitBlameEditorDecoration: false,
   editorMouseWheelZoom: false,

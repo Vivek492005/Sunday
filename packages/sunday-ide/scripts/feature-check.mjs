@@ -168,6 +168,8 @@ writeFileSync(
   "import { shout } from './lib';\nexport const loud = shout('hey', 2);\nconsol.log(loud);\nconst  spaced={a:1};\nexport { spaced };\n",
 );
 writeFileSync(join(ws, 'src', 'other.ts'), "import { shout } from './lib';\nexport const quiet = shout('x', 1);\n");
+// The project's Prettier settings (Prettier formats src/*.ts): single quotes.
+writeFileSync(join(ws, 'src', '.prettierrc'), '{ "singleQuote": true }\n');
 writeFileSync(join(ws, 'main.go'), 'package main\n\nfunc main() {}\n');
 writeFileSync(join(ws, 'site.css'), 'body {\n  margin: 0;\n}\n.card {\n  color red;\n}\n');
 // Vue and Svelte components with a type error in their script (built-in servers, vendor/lang-servers).
@@ -385,8 +387,9 @@ const env = {
     openFiles: [[join(ws, 'open-me.txt')], [join(ws, 'late-reveal.txt')]],
     saveFile: [join(ws, 'saved-as.txt')],
     unsaved: ['cancel', 'save'],
+    // Prettier running a project's config script: declined once, then allowed (5a-3).
     // Replace All: cancelled once, then done; saving over a changed file: Compare, then Overwrite.
-    ask: ['Cancel', 'Replace', 'Compare', 'Overwrite'],
+    ask: [...(SMOKE ? [] : ['Cancel', 'Allow']), 'Cancel', 'Replace', 'Compare', 'Overwrite'],
   }),
 };
 if (NO_NODE) {
@@ -758,7 +761,7 @@ try {
 
   // 5a. VS Code's save settings: with Format On Save, Trim Trailing Whitespace
   // and Insert Final Newline on, Ctrl+S tidies the file as it saves it (JSON is
-  // formatted by Sunday's built-in JSON server).
+  // formatted by Sunday's built-in Prettier).
   if (!SMOKE) {
     const s0 = (await evaluate('window.sunday.settings.get()')) || {};
     await evaluate('window.sunday.settings.set({ autoSave: false, editorFormatOnSave: true, filesTrimTrailingWhitespace: true, filesInsertFinalNewline: true })');
@@ -776,7 +779,7 @@ try {
     const fmt = readFileSync(join(ws, 'fmt.json'), 'utf8').replace(/\r\n/g, '\n');
     await evaluate(`window.sunday.settings.set(${JSON.stringify({ autoSave: !!s0.autoSave, editorFormatOnSave: !!s0.editorFormatOnSave, filesTrimTrailingWhitespace: !!s0.filesTrimTrailingWhitespace, filesInsertFinalNewline: !!s0.filesInsertFinalNewline })})`);
     record('with the VS Code save settings on, Ctrl+S formats the file, trims trailing spaces and adds one final newline',
-      /\n {2,4}"a": 1/.test(fmt) && !/[ \t]\n/.test(fmt) && fmt.endsWith('}\n') && !fmt.endsWith('\n\n'), JSON.stringify(fmt.slice(0, 80)));
+      fmt === '{ "a": 1, "b": [1, 2] }\n', JSON.stringify(fmt.slice(0, 80)));
   }
 
   // 5a-2. Python formatting with Ruff (built in): Shift+Alt+F formats, Format
@@ -821,6 +824,94 @@ try {
     const untouched = String(await evaluate(viewText)).startsWith('def f(:');
     record("Python: a file Ruff cannot parse is left alone, with Ruff's message next to the cursor", msgShown && untouched,
       msgShown ? (untouched ? '' : 'the text changed') : String(await evaluate(`(document.querySelector('.monaco-editor-overlaymessage') || {}).textContent || 'no message'`)));
+  }
+
+  // 5a-3. Prettier (built in): Format Document and format-on-save for web
+  // files, .prettierignore, the setting that hands files back to the language
+  // servers, and the question before a project's Prettier config runs code.
+  if (!SMOKE) {
+    const P_ALT = 1;
+    const P_SHIFT = 8;
+    const viewText = `[...document.querySelectorAll('.monaco-editor .view-line')].map((l) => (l.textContent || '').replace(/\\u00a0/g, ' ')).join('\\n')`;
+    // A row's text also holds its icon label ("CSS", "YML"): match the name.
+    const openRow = async (name) => {
+      await waitFor(`[...document.querySelectorAll('.sunday-tree-row .name')].some((n) => (n.textContent || '').trim() === ${JSON.stringify(name)})`, 8000);
+      await clickText('.sunday-tree-row', name);
+      await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes(${JSON.stringify(name)})`, 8000);
+      await sleep(600);
+      await clickAt('.monaco-editor .view-lines');
+    };
+    const formatNow = () => key('F', 'KeyF', 70, P_SHIFT | P_ALT);
+    const overlay = `((document.querySelector('.monaco-editor-overlaymessage') || {}).textContent || '')`;
+
+    // No colours: Monaco draws a colour swatch (an nbsp) before a colour value.
+    writeFileSync(join(ws, 'fmt_p.css'), 'a{margin:0;padding:1px}\n');
+    await openRow('fmt_p.css');
+    await formatNow();
+    const cssDone = await waitFor(`${viewText}.startsWith('a {\\n  margin: 0;\\n  padding: 1px;\\n}')`, 10000);
+    const cssText = cssDone ? '' : String(await evaluate(viewText)).slice(0, 120);
+    writeFileSync(join(ws, 'fmt_p.yaml'), 'list:   [1,2]\nname:    sunday\n');
+    await openRow('fmt_p.yaml');
+    await formatNow();
+    const yamlDone = await waitFor(`${viewText}.startsWith('list: [1, 2]\\nname: sunday')`, 10000);
+    record('Prettier (built in): Shift+Alt+F formats CSS and YAML', cssDone && yamlDone,
+      cssDone && yamlDone ? '' : (cssDone ? '' : `CSS: ${JSON.stringify(cssText)} `) + (yamlDone ? '' : `YAML: ${JSON.stringify(String(await evaluate(viewText)).slice(0, 120))}`));
+
+    const s0 = (await evaluate('window.sunday.settings.get()')) || {};
+    await evaluate('window.sunday.settings.set({ autoSave: false, editorFormatOnSave: true })');
+    writeFileSync(join(ws, 'save_p.js'), 'const x={a:1}\n');
+    await openRow('save_p.js');
+    await key('End', 'End', 35, CTRL);
+    await page.send('Input.insertText', { text: ' ' });
+    await key('s', 'KeyS', 83, CTRL);
+    await waitFor(`!document.querySelector('.sunday-tab.active .dirty-dot')`, 8000);
+    await sleep(800);
+    const savedJs = readFileSync(join(ws, 'save_p.js'), 'utf8').replace(/\r\n/g, '\n');
+    await evaluate(`window.sunday.settings.set(${JSON.stringify({ autoSave: !!s0.autoSave, editorFormatOnSave: !!s0.editorFormatOnSave })})`);
+    record('Prettier: with Format on save on, Ctrl+S formats a JavaScript file', savedJs === 'const x = { a: 1 };\n', JSON.stringify(savedJs));
+
+    // A file .prettierignore lists stays as it is (after a formatted one above shows Prettier runs).
+    writeFileSync(join(ws, '.prettierignore'), 'ignored_p.js\n');
+    writeFileSync(join(ws, 'ignored_p.js'), 'let  y=1\n');
+    await openRow('ignored_p.js');
+    await formatNow();
+    await sleep(2500);
+    const ignoredText = String(await evaluate(viewText));
+    record('Prettier leaves a file listed in .prettierignore alone', ignoredText.startsWith('let  y=1'), JSON.stringify(ignoredText.slice(0, 60)));
+
+    // Setting off: JSON goes back to the built-in JSON server, which puts each key on its own line.
+    await evaluate('window.sunday.settings.set({ formatWithPrettier: false })');
+    writeFileSync(join(ws, 'lsp_p.json'), '{"a":1}\n');
+    await openRow('lsp_p.json');
+    await sleep(1500); // the JSON server starts
+    await formatNow();
+    const byServer = await waitFor(`/^\\{\\n {2,4}"a": 1\\n\\}/.test(${viewText})`, 10000);
+    await evaluate('window.sunday.settings.set({ formatWithPrettier: true })');
+    record('with "Format with Prettier" off, Shift+Alt+F uses the language server instead', byServer, byServer ? '' : String(await evaluate(viewText)).slice(0, 80));
+
+    // A project whose Prettier config is a script: Sunday asks first (scripted:
+    // Cancel, then Allow), and the script only runs once allowed.
+    mkdirSync(join(ws, 'pcode'), { recursive: true });
+    writeFileSync(join(ws, 'pcode', '.prettierrc.cjs'),
+      "require('fs').writeFileSync(require('path').join(__dirname, 'ran.txt'), 'yes');\nmodule.exports = { semi: false };\n");
+    writeFileSync(join(ws, 'pcode', 'run_p.js'), 'let a=1\n');
+    await waitFor(`[...document.querySelectorAll('.sunday-tree-row')].some((r) => (r.textContent || '').trim() === 'pcode')`, 8000);
+    await clickText('.sunday-tree-row', 'pcode');
+    await openRow('run_p.js');
+    await formatNow();
+    const declinedMsg = await waitFor(`${overlay}.includes("this project's Prettier config .prettierrc.cjs is a script, and running it was not allowed")`, 10000);
+    const declinedText = String(await evaluate(viewText));
+    const ranAfterDecline = existsSync(join(ws, 'pcode', 'ran.txt'));
+    record("Prettier asks before running a project's config script; declining changes nothing and runs nothing",
+      declinedMsg && declinedText.startsWith('let a=1') && !ranAfterDecline,
+      !declinedMsg ? String(await evaluate(overlay)) || 'no message' : ranAfterDecline ? 'the config script ran' : JSON.stringify(declinedText.slice(0, 40)));
+    await key('Escape', 'Escape', 27);
+    await formatNow();
+    const allowed = await waitFor(`${viewText}.startsWith('let a = 1') && !${viewText}.startsWith('let a = 1;')`, 10000);
+    const ranOnceAllowed = existsSync(join(ws, 'pcode', 'ran.txt'));
+    record("once allowed, Prettier formats with the project's script config", allowed && ranOnceAllowed,
+      !allowed ? String(await evaluate(viewText)).slice(0, 60) : ranOnceAllowed ? '' : 'the config script did not run');
+    await snap('05a-prettier-allowed');
   }
 
   // 5b. Built-in language servers (tsserver, Pyright): real squiggles, read by hovering
@@ -946,7 +1037,7 @@ try {
       !typoShown ? 'no squiggle for consol' : !fixListed ? String(await evaluate(`(document.querySelector('.action-widget') || {}).textContent || 'no quick-fix list'`)).slice(0, 200) : fixed ? '' : await lines(),
     );
 
-    // Format document (Shift+Alt+F) with tsserver's formatter.
+    // Format document (Shift+Alt+F): the built-in Prettier, with src/.prettierrc (single quotes).
     await key('F', 'KeyF', 70, FC_SHIFT | FC_ALT);
     const formatted = await waitFor(`[...document.querySelectorAll('.monaco-editor .view-line')].some((l) => (l.textContent || '').replace(/\\u00a0/g, ' ').includes('const spaced = { a: 1 };'))`, 10000);
     record('Shift+Alt+F formats the document', formatted, formatted ? '' : await lines());

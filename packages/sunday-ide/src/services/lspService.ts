@@ -35,6 +35,7 @@ import {
   type ServerChoice,
   type ServerWorkspaceCapabilities,
 } from './lspProtocol';
+import { addDocumentFormatter, FORMATTER_PRIORITY } from './formatterRegistry';
 import { folderLabel } from './workspaceRoots';
 import {
   diagnosticsInRange,
@@ -902,14 +903,18 @@ class LspClient {
     }
 
     if (caps.documentFormattingProvider) {
+      // Behind Prettier and Ruff in Sunday's formatter order (formatterRegistry.ts).
       this.registrations.push(
-        monaco.languages.registerDocumentFormattingEditProvider(onDisk(lang), {
-          provideDocumentFormattingEdits: async (model, options) => {
+        addDocumentFormatter(monaco, lang, {
+          label: `${this.key} language server`,
+          priority: FORMATTER_PRIORITY.languageServer,
+          format: async (model, options) => {
+            if (model.uri.scheme !== 'file') return null;
             try {
               this.flushSync(model);
               const res = (await this.request('textDocument/formatting', {
                 textDocument: { uri: model.uri.toString() },
-                options: { tabSize: options.tabSize, insertSpaces: options.insertSpaces },
+                options: { tabSize: options?.tabSize ?? 4, insertSpaces: options?.insertSpaces ?? true },
               })) as LspTextEdit[] | null;
               return (res ?? []).map(toMonacoEdit);
             } catch {

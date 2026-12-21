@@ -1,10 +1,13 @@
 /**
  * Format Document (Shift+Alt+F) and format-on-save for Python, with Ruff in
  * the main process (electron/ruffFormat.ts). Pyright, the built-in Python
- * server, has no formatter, so this is the only one registered for 'python'.
+ * server, has no formatter, so Ruff is the one formatter for 'python'
+ * (formatterRegistry.ts).
  */
 import type * as Monaco from 'monaco-editor';
 import type { RuffFormatResult } from '../../electron/preload';
+import { showEditorMessage } from './editorMessage';
+import { addDocumentFormatter, FORMATTER_PRIORITY } from './formatterRegistry';
 import { currentSettings } from './settingsService';
 import { notebookOfCell, ruffNameForCell } from './notebookCellUri';
 
@@ -26,29 +29,16 @@ export function formatFailureMessage(error: string): string {
   return `Ruff could not format this file: ${error}`;
 }
 
-const MESSAGE_CONTROLLER = 'editor.contrib.messageController';
-
-function showEditorMessage(monaco: typeof Monaco, model: Monaco.editor.ITextModel, text: string): void {
-  const ed = monaco.editor.getEditors().find((e) => e.getModel() === model);
-  const pos = ed?.getPosition();
-  if (!ed || !pos) return;
-  try {
-    const ctl = ed.getContribution(MESSAGE_CONTROLLER) as unknown as { showMessage?: (m: string, p: Monaco.IPosition) => void } | null;
-    ctl?.showMessage?.(text, pos);
-  } catch {
-    /* the message is a courtesy; formatting already returned no edits */
-  }
-}
-
 let registered = false;
 
 export function registerPythonFormatter(monaco: typeof Monaco, api: PythonFormatApi | undefined = window.sunday?.format): void {
   if (registered || !api) return;
   registered = true;
-  monaco.languages.registerDocumentFormattingEditProvider('python', {
-    displayName: 'Ruff',
-    async provideDocumentFormattingEdits(model) {
-      if (!currentSettings().pythonFormatWithRuff) return [];
+  addDocumentFormatter(monaco, 'python', {
+    label: 'Ruff',
+    priority: FORMATTER_PRIORITY.ruff,
+    async format(model) {
+      if (!currentSettings().pythonFormatWithRuff) return null;
       const version = model.getVersionId();
       const text = model.getValue();
       // A notebook cell is formatted as Python next to its notebook (that folder's Ruff settings).

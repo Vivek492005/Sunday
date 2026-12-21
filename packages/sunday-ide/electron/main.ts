@@ -2402,6 +2402,64 @@ ipc.handle('sunday:format:python', async (_e, filePath: unknown, text: unknown):
   return ruffFormat(text, typeof filePath === 'string' ? filePath : '', { ruff });
 });
 
+// Format Document for web files (JS, TS, CSS, HTML, JSON, Markdown, YAML, ...):
+// Prettier, shipped in resources/lang-servers (scripts/fetch-lang-servers.mjs)
+// and run in a worker process (electron/prettierFormat.ts). Made on first use,
+// after the user data folder is final.
+let prettierService: PrettierService | null = null;
+function prettier(): PrettierService {
+  if (!prettierService) {
+    const dir = app.isPackaged ? path.join(process.resourcesPath, 'lang-servers') : path.join(app.getAppPath(), 'vendor', 'lang-servers');
+    const bundled = path.join(dir, 'node_modules', 'prettier', 'index.mjs');
+    prettierService = new PrettierService({
+      workerPath: path.join(__dirname, 'prettier-worker.cjs'),
+      bundledPrettier: existsSync(bundled) ? bundled : null,
+      allowedFile: path.join(app.getPath('userData'), 'prettier-allowed-folders.json'),
+    });
+  }
+  return prettierService;
+}
+ipc.handle('sunday:format:prettier', async (_e, filePath: unknown, text: unknown): Promise<PrettierFormatResult> => {
+  if (typeof text !== 'string' || typeof filePath !== 'string' || !path.isAbsolute(filePath)) return { kind: 'unsupported' };
+  return prettier().format(filePath, text);
+});
+// The project's Prettier setup runs code: the user decides, in a dialog main
+// shows itself, so nothing else can grant it.
+ipc.handle('sunday:format:prettierAllow', async (_e, folder: unknown, reason: unknown): Promise<boolean> => {
+  if (typeof folder !== 'string' || !path.isAbsolute(folder)) return false;
+  const buttons = ['Allow', 'Cancel'];
+  let choice: number;
+  if (testDialogs) {
+    const scripted = testDialogs.ask?.shift();
+    const i = scripted === undefined ? -1 : buttons.indexOf(scripted);
+    choice = i >= 0 ? i : 1;
+  } else if (mainWindow) {
+    const why = typeof reason === 'string' && reason ? reason : 'runs code';
+    choice = (
+      await dialog.showMessageBox(mainWindow, {
+        type: 'warning',
+        title: 'Sunday',
+        message: "Let this project's Prettier setup run code?",
+        detail: `${folder}\n\nIts Prettier ${why}. Prettier runs that code with your rights whenever it formats a file in this folder. Allow it only if you trust this project.`,
+        buttons,
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+      })
+    ).response;
+  } else {
+    return false;
+  }
+  if (choice !== 0) return false;
+  prettier().allow(folder);
+  return true;
+});
+ipc.handle('sunday:format:prettierForget', () => {
+  prettier().forget();
+  return true;
+});
+app.on('before-quit', () => prettierService?.dispose());
+
 // ---------------------------------------------------------------- Go Live
 //
 // A static server for the open folder (electron/liveServer.ts) and one
@@ -2877,6 +2935,7 @@ import {
   type NativeDebuggerKind,
 } from './nativeDebug.js';
 import { findRuff, ruffFormat, type RuffFormatResult } from './ruffFormat.js';
+import { PrettierService, type PrettierFormatResult } from './prettierFormat.js';
 import { cmdUnsafeArg, ensureNodeShim } from './builtinNodeShim.js';
 import { themeById } from '../src/theme/themes.js';
 

@@ -86,6 +86,19 @@ await build({
 
 console.log('sundayd bundle ok');
 
+// The Prettier worker, started by electron/prettierFormat.ts on Electron's Node.
+// Prettier itself stays outside the bundle (resources/lang-servers), imported at run time.
+await build({
+  entryPoints: [path.join(root, 'electron', 'prettierWorker.ts')],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node18',
+  outfile: path.join(root, 'dist-electron', 'prettier-worker.cjs'),
+  external: ['electron'],
+  logLevel: 'info',
+});
+
 // Bundle the extension host — loaded by main.ts in --sunday-extension-host mode.
 await build({
   entryPoints: [path.join(root, 'electron', 'extHost', 'host.ts')],

@@ -1,9 +1,10 @@
-// Installs the Vue and Svelte language servers into vendor/lang-servers with
+// Installs the Vue and Svelte language servers and Prettier into vendor/lang-servers with
 // `npm ci`, pinned by scripts/lang-servers/package-lock.json: every package is
 // checked against its integrity hash. Shipped outside app.asar (extraResources)
 // so each server finds its own dependencies, as in a normal npm install:
 //   - @vue/language-server 2.2.12 (MIT), run with hybridMode off, on Sunday's TypeScript
 //   - svelte-language-server 0.19.2 (MIT), with svelte 5
+//   - prettier 3.10.3 (MIT): Format Document for web files (electron/prettierFormat.ts)
 // Neither gets its own TypeScript (peer dependencies are left out): Vue is told
 // where Sunday's is (tsdk), Svelte finds it through NODE_PATH.
 // Runs before build and test; does nothing when the pinned copy is already there.
@@ -24,6 +25,7 @@ const STAMP_NAME = '.sunday-version';
 export const ENTRIES = [
   'node_modules/@vue/language-server/bin/vue-language-server.js',
   'node_modules/svelte-language-server/bin/server.js',
+  'node_modules/prettier/index.mjs',
 ];
 
 /** The stamp names the exact manifest and lockfile the folder was installed from. */

@@ -31,6 +31,8 @@ import type { BlameLine, FileCommit, HistoryFailure as GitHistoryFailure, Revisi
 /** Python formatting result: one type, defined next to the code that makes it. */
 export type { RuffFormatResult } from './ruffFormat.js';
 import type { RuffFormatResult } from './ruffFormat.js';
+export type { PrettierFormatResult } from './prettierRunner.js';
+import type { PrettierFormatResult } from './prettierRunner.js';
 export type { WebProject } from './webProject.js';
 export type {
   ContributedGrammar,
@@ -251,6 +253,12 @@ export interface SundayAPI {
   format: {
     /** Format Python source with Ruff (bundled, else on PATH); the path finds the project's Ruff config. */
     python(filePath: string, text: string): Promise<RuffFormatResult>;
+    /** Format with the built-in Prettier (the project's own when its folder is allowed to run code). */
+    prettier(filePath: string, text: string): Promise<PrettierFormatResult>;
+    /** Asks the user (a dialog in main) whether this folder's Prettier setup may run code; true when allowed. */
+    prettierAllow(folder: string, reason: string): Promise<boolean>;
+    /** Forgets every folder allowed to run Prettier code. */
+    prettierForget(): Promise<boolean>;
   };
   notebook: {
     /** Runs one cell in the notebook's own Python process (started on first use). */
@@ -444,6 +452,8 @@ export interface SundaySettings {
   editorFormatOnPaste: boolean;
   /** Format Document and format-on-save use Ruff for Python files. */
   pythonFormatWithRuff: boolean;
+  /** Format Document and format-on-save use the built-in Prettier for the languages it knows. */
+  formatWithPrettier: boolean;
   /** Status bar: who last changed the cursor's line (git blame). */
   gitBlameStatusBar: boolean;
   /** Editor: the same, faded after the cursor's line. */
@@ -1179,6 +1189,9 @@ const api: SundayAPI = {
   },
   format: {
     python: (filePath, text) => ipcRenderer.invoke('sunday:format:python', filePath, text),
+    prettier: (filePath, text) => ipcRenderer.invoke('sunday:format:prettier', filePath, text),
+    prettierAllow: (folder, reason) => ipcRenderer.invoke('sunday:format:prettierAllow', folder, reason),
+    prettierForget: () => ipcRenderer.invoke('sunday:format:prettierForget'),
   },
   workspace: {
     pick: () => ipcRenderer.invoke('sunday:workspace:pick'),
