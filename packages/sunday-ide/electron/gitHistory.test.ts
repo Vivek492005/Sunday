@@ -159,6 +159,7 @@ describe('file history with real git', { timeout: 60_000 }, () => {
     git(['add', 'copy.txt'], 'Erin', 1);
     git(['commit', '-q', '-m', 'Copy it'], 'Erin', 1740000000);
     const r = await fileLog(path.join(dir, 'copy.txt'), run);
+    expect(r).toMatchObject({ ok: true }); // on failure, shows git's error
     expect(r.ok && r.commits.map((c) => `${c.author}:${c.status}:${c.oldPath ?? ''}`)).toEqual(['Erin:A:']);
   });
 
