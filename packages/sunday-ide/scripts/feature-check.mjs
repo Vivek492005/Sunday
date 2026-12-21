@@ -2906,7 +2906,8 @@ try {
     await snap('workspace-opened-from-file');
     record(
       'Open Workspace from File opens its folders with their names, and is remembered for the next start',
-      opened && remembered.includes('team.code-workspace'),
+      // The two folders: a value left from an earlier step names the file too.
+      opened && remembered.includes('team.code-workspace') && (JSON.parse(remembered || '{}').folders || []).length === 2,
       JSON.stringify({ remembered, ...JSON.parse(await state()) }),
     );
 

@@ -54,6 +54,15 @@ export function createWorkspaceActions(d: WorkspaceDeps) {
     const s = d.state();
     return s.root ? [s.root, ...s.workspace.extraFolders] : [];
   };
+  /**
+   * Whether `list` is still what is open. An action that awaits (the watcher,
+   * git) checks this before going on, so a folder the user opened meanwhile
+   * keeps its own branch, watcher and remembered state.
+   */
+  const isCurrent = (list: string[]): boolean => {
+    const now = folders();
+    return now.length === list.length && now.every((f, i) => same(f, list[i]!));
+  };
   const remember = (file: string | null, list: string[]): void => {
     if (file || list.length > 1) d.storage.setItem(LAST_WORKSPACE_KEY, JSON.stringify({ file, folders: list }));
     else d.storage.removeItem(LAST_WORKSPACE_KEY);
@@ -65,15 +74,22 @@ export function createWorkspaceActions(d: WorkspaceDeps) {
   };
   const watchAll = async (list: string[]): Promise<void> => {
     await d.api.watch.start(list[0]!).catch(() => undefined);
+    if (!isCurrent(list)) return;
     for (const f of list.slice(1)) quiet(d.api.watch.add(f));
+  };
+  const showBranch = async (list: string[]): Promise<void> => {
+    const branch = await d.gitBranch(list[0]!).catch(() => null);
+    if (isCurrent(list)) d.dispatch({ type: 'SET_BRANCH', branch });
   };
 
   async function enterWorkspace(file: string | null, list: string[], names: Names = {}): Promise<void> {
     d.dispatch({ type: 'SET_WORKSPACE', file, folders: list, names });
     d.dispatch({ type: 'ADD_RECENT', folder: list[0]! });
-    await watchAll(list);
-    d.dispatch({ type: 'SET_BRANCH', branch: await d.gitBranch(list[0]!).catch(() => null) });
+    // Remembered with the change itself, not after the awaits below: a
+    // folder opened while these run must not be overwritten by this workspace.
     remember(file, list);
+    await watchAll(list);
+    await showBranch(list);
   }
 
   return {
@@ -96,8 +112,8 @@ export function createWorkspaceActions(d: WorkspaceDeps) {
       d.dispatch({ type: 'ADD_FOLDER', folder });
       quiet(d.api.watch.add(folder));
       const list = [...before, folder];
-      await syncFile(list);
       remember(d.state().workspace.file, list);
+      await syncFile(list);
     },
 
     /** Explorer: Remove Folder from Workspace (the next folder becomes the primary one). */
@@ -106,14 +122,14 @@ export function createWorkspaceActions(d: WorkspaceDeps) {
       if (!before.some((f) => same(f, folder))) return;
       const list = before.filter((f) => !same(f, folder));
       d.dispatch({ type: 'REMOVE_FOLDER', folder });
+      remember(d.state().workspace.file, list);
       if (same(before[0]!, folder)) {
         if (list.length) {
           await watchAll(list);
-          d.dispatch({ type: 'SET_BRANCH', branch: await d.gitBranch(list[0]!).catch(() => null) });
+          await showBranch(list);
         } else await d.api.watch.stop().catch(() => undefined);
       } else quiet(d.api.watch.remove(folder));
       await syncFile(list);
-      remember(d.state().workspace.file, list);
     },
 
     /** File > Save Workspace As… */

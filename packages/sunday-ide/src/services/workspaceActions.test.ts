@@ -67,6 +67,32 @@ describe('workspace actions', () => {
     expect(JSON.parse(t.storage.get(LAST_WORKSPACE_KEY)!)).toEqual({ file: '/w/team.code-workspace', folders: ['/w/app', '/lib'] });
   });
 
+  it('a folder opened while a workspace is still opening wins: its remembered state, branch and watcher stay', async () => {
+    const t = setup();
+    let release!: () => void;
+    t.deps.api.watch.start = vi.fn(
+      (d: string) =>
+        new Promise<void>((r) => {
+          t.calls.push(`start ${d}`);
+          release = r;
+        }),
+    );
+    t.deps.api.workspace.pick = async () => ({ file: '/w/team.code-workspace', text: '{ "folders": [{ "path": "app" }, { "path": "../lib" }] }' });
+    const opening = t.actions.openWorkspace();
+    await new Promise((r) => setTimeout(r, 0));
+    // Remembered with the change, before the watcher has started.
+    expect(JSON.parse(t.storage.get(LAST_WORKSPACE_KEY)!).file).toBe('/w/team.code-workspace');
+    // Meanwhile the user opens one folder (as App's enterFolder does).
+    t.st.root = '/other';
+    t.st.workspace = { file: null, extraFolders: [], names: {} };
+    t.storage.delete(LAST_WORKSPACE_KEY);
+    release();
+    await opening;
+    expect(t.storage.has(LAST_WORKSPACE_KEY)).toBe(false);
+    expect(t.log.some((a) => a.type === 'SET_BRANCH')).toBe(false);
+    expect(t.calls).toEqual(['start /w/app']);
+  });
+
   it('says what is wrong with a workspace file it cannot open', async () => {
     const t = setup();
     t.deps.api.workspace.pick = async () => ({ file: '/w/x.code-workspace', text: '{ "folders": [] }' });
