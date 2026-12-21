@@ -23,6 +23,7 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 - **Vue and Svelte, built in.** `.vue` and `.svelte` files get errors (including TypeScript in the component's script), hover and completion with no setup: Sunday ships @vue/language-server 2.2 and svelte-language-server 0.19 (MIT), installed from a pinned lockfile and run on Sunday's own TypeScript. The status bar no longer says a Vue or Svelte server is missing.
 
 ### Fixed (desktop IDE)
+- **Dockerfile, Makefile and `.env.local` files open with their own colours.** The editor looked up a file's language by its whole path, so names with no extension (Dockerfile, Makefile, Gemfile) and `.env.*` files opened from a folder were plain text, and a dot in a folder name (`v1.2/`) could hide a file's extension. Only the file name decides now.
 - **Source Control in a folder inside a repository.** Opening a subfolder of a git repository (say `repo/src`) listed its changes but Stage, Diff and Open used the wrong paths, because git names files from the repository’s top folder. They now run from there.
 - **A language server is no longer refused after you change folders a few times.** The crash guard (3 starts a minute) counted the times Sunday itself stopped a server, so opening a third folder within a minute left that language without errors or completion. Only crashes count now.
 - **Format on save waits for a slower formatter.** A formatter that needed more than 1.5 seconds was skipped, and its changes then arrived after the save, leaving the file unsaved. A save now waits for it, up to 11 seconds.

@@ -117,8 +117,13 @@ export function knownLanguageIds(): string[] {
   return [...new Set([...Object.values(EXTENSION_LANGUAGE), ...Object.values(FILENAME_LANGUAGE)])];
 }
 
-export function languageForFile(fileName: string): string {
-  const lower = fileName.toLowerCase();
+/**
+ * The editor language for a file. Callers pass a full path (the editor, the
+ * open-files store, the diff view); only the last part decides, so a dot in
+ * a folder name or the folders themselves never change the answer.
+ */
+export function languageForFile(filePath: string): string {
+  const lower = baseName(filePath).toLowerCase();
   const byName = FILENAME_LANGUAGE[lower];
   if (byName) return byName;
   if (lower.startsWith('.env.')) return 'ini';

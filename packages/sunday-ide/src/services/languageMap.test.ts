@@ -17,6 +17,12 @@ describe('languageForFile', () => {
 
   it('maps special filenames', () => {
     expect(languageForFile('Dockerfile')).toBe('dockerfile');
+    // Callers pass full paths: only the file name decides.
+    expect(languageForFile('C:\\proj\\Dockerfile')).toBe('dockerfile');
+    expect(languageForFile('/home/me/app/Makefile')).toBe('makefile');
+    expect(languageForFile('C:\\proj\\.env.local')).toBe('ini');
+    expect(languageForFile('/work/my.app/README')).toBe('plaintext');
+    expect(languageForFile('/work/v1.2/src/main.py')).toBe('python');
   });
 
   it('falls back to plaintext', () => {
