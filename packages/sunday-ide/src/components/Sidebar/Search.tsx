@@ -1,5 +1,6 @@
 /**
- * Sunday Search: text search across the open folder, with Match Case,
+ * Sunday Search: text search across the open folder (every folder of a
+ * workspace), with Match Case,
  * Match Whole Word, Use Regular Expression, files to include / exclude,
  * and Replace. Files open in the editor are replaced there (Ctrl+Z undoes
  * it); the others on disk. Nothing here comes from VS Code.
@@ -22,6 +23,7 @@ import {
 } from '../../services/searchQuery';
 import { openModelsHost } from '../../services/openModels';
 import { samePath } from '../../services/externalChange';
+import { displayPath, mergeLists, mergeReplaceResults, outermostFolders, rootOf, workspaceFolders } from '../../services/workspaceRoots';
 import { ChevronDown, ChevronRight, CloseIcon, MoreIcon, ReplaceIcon } from '../icons';
 import { linePieces, lineWindow } from './searchView';
 import './search.css';
@@ -48,13 +50,6 @@ function splitName(relPath: string): { name: string; dir: string } {
   const idx = Math.max(relPath.lastIndexOf('/'), relPath.lastIndexOf('\\'));
   if (idx === -1) return { name: relPath, dir: '' };
   return { name: relPath.slice(idx + 1), dir: relPath.slice(0, idx) };
-}
-
-function relativeTo(path: string, root: string): string {
-  const clean = (p: string): string => p.replace(/\\/g, '/').replace(/\/$/, '');
-  const n = clean(path);
-  const r = clean(root);
-  return n.startsWith(r + '/') ? n.slice(r.length + 1) : path;
 }
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -110,6 +105,9 @@ function ResultLine({ text, matches }: { text: string; matches: ReturnType<typeo
 
 export function Search() {
   const { state, dispatch } = useIde();
+  // Every folder of the window; search runs in each (a folder inside another once).
+  const roots = useMemo(() => workspaceFolders(state.rootFolder, state.workspace.extraFolders), [state.rootFolder, state.workspace.extraFolders]);
+  const rootsKey = roots.join('\n');
   const [query, setQuery] = useState('');
   const [replacement, setReplacement] = useState('');
   const [replaceOpen, setReplaceOpen] = useState(false);
@@ -159,31 +157,35 @@ export function Search() {
     setNotice(null);
     setSearched(null);
     setSearching(false);
-  }, [state.rootFolder]);
+  }, [rootsKey]);
 
-  const runSearch = useCallback(async (q: string, dir: string, o: SearchOptions, useSmart: boolean) => {
+  const runSearch = useCallback(async (q: string, dirs: string[], o: SearchOptions, useSmart: boolean) => {
     const my = ++seq.current;
     setSearching(true);
     setError(null);
     try {
-      if (useSmart) {
-        try {
-          const hres = await searchService.hybrid(q, dir);
-          if (seq.current !== my) return;
-          setEngine('index');
-          setResults(hres.map((h) => ({ path: h.path, line: h.line, column: 1, text: h.text })));
-          setSearched({ query: q, options: {} });
-          return;
-        } catch {
-          // No workspace index: plain text search below.
-        }
-      }
-      const res = await searchService.text(q, dir, o);
-      const used = await searchService.engine().catch(() => null);
+      // Each folder: Smart search where it has an index, else the text search.
+      let usedIndex = false;
+      const perFolder = await Promise.all(
+        outermostFolders(dirs).map(async (dir): Promise<SearchResult[]> => {
+          if (useSmart) {
+            try {
+              const hres = await searchService.hybrid(q, dir);
+              usedIndex = true;
+              return hres.map((h) => ({ path: h.path, line: h.line, column: 1, text: h.text }));
+            } catch {
+              // No workspace index: plain text search below.
+            }
+          }
+          return (await searchService.text(q, dir, o)) ?? [];
+        }),
+      );
+      const used = usedIndex ? null : await searchService.engine().catch(() => null);
       if (seq.current !== my) return;
-      setEngine(used?.last ?? null);
-      setResults(res ?? []);
-      setSearched({ query: q, options: o });
+      // Ranked (index) results are not exact matches: Replace stays off for them.
+      setEngine(usedIndex ? 'index' : (used?.last ?? null));
+      setResults(mergeLists(perFolder, MAX_RESULTS));
+      setSearched({ query: q, options: usedIndex ? {} : o });
     } catch (err) {
       if (seq.current !== my) return;
       setError(err instanceof Error ? err.message : 'Search failed');
@@ -196,9 +198,8 @@ export function Search() {
 
   // Search as you type (300 ms after the last change).
   useEffect(() => {
-    const root = state.rootFolder;
     const bad = query.trim() ? queryError(query, options) : null;
-    if (!query.trim() || !root || bad) {
+    if (!query.trim() || !roots.length || bad) {
       seq.current += 1;
       setSearching(false);
       setResults([]);
@@ -206,9 +207,9 @@ export function Search() {
       setError(bad);
       return;
     }
-    const t = setTimeout(() => void runSearch(query, root, options, smart), 300);
+    const t = setTimeout(() => void runSearch(query, roots, options, smart), 300);
     return () => clearTimeout(t);
-  }, [query, options, smart, state.rootFolder, runSearch, rerun]);
+  }, [query, options, smart, roots, runSearch, rerun]);
 
   // A new query or new options: the last replace's report no longer applies.
   useEffect(() => setNotice(null), [query, options]);
@@ -227,19 +228,19 @@ export function Search() {
   const flip = useCallback((key: Toggle) => setToggles((t) => ({ ...t, [key]: !t[key] })), []);
 
   const groups: FileGroup[] = useMemo(() => {
-    const root = state.rootFolder ?? '';
     const map = new Map<string, FileGroup>();
     for (const r of results) {
       let g = map.get(r.path);
       if (!g) {
-        const { name, dir } = splitName(relativeTo(r.path, root));
+        // With several folders, the folder's name leads the path.
+        const { name, dir } = splitName(displayPath(roots, state.workspace.names, r.path));
         g = { path: r.path, name, dir, matches: [] };
         map.set(r.path, g);
       }
       g.matches.push(r);
     }
     return [...map.values()];
-  }, [results, state.rootFolder]);
+  }, [results, roots, state.workspace.names]);
 
   /** Exact text matches (not Smart search results), so Replace can act on them. */
   const replaceable = !!searched && engine !== 'index' && results.length > 0;
@@ -261,8 +262,7 @@ export function Search() {
 
   /** Replace All, or Replace in one file. Asks first, then reports what changed. */
   const replace = async (only?: FileGroup) => {
-    const root = state.rootFolder;
-    if (!root || !searched || !replaceable || replacing) return;
+    if (!roots.length || !searched || !replaceable || replacing) return;
     const { query: q, options: o } = searched;
     const files = only ? [only] : groups;
     const count = files.reduce((n, g) => n + g.matches.length, 0);
@@ -288,7 +288,14 @@ export function Search() {
       const onlyOpen = !!only && open.some((p) => samePath(p, only.path));
       const result = onlyOpen
         ? { files: [], total: 0, failed: [], open: [only.path] }
-        : await searchService.replace(root, q, o, replacement, only ? { only: [only.path], skip: open } : { skip: open });
+        : mergeReplaceResults(
+            await Promise.all(
+              // Replace in one file: only its folder. Replace All: each folder once.
+              (only ? [rootOf(roots, only.path) ?? roots[0]!] : outermostFolders(roots)).map((root) =>
+                searchService.replace(root, q, o, replacement, only ? { only: [only.path], skip: open } : { skip: open }),
+              ),
+            ),
+          );
       let total = result.total;
       let changed = result.files.length;
       const toSave: string[] = [];
@@ -388,8 +395,8 @@ export function Search() {
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') clear();
-                else if (e.key === 'Enter' && query.trim() && state.rootFolder && !queryError(query, options)) {
-                  void runSearch(query, state.rootFolder, options, smart);
+                else if (e.key === 'Enter' && query.trim() && roots.length && !queryError(query, options)) {
+                  void runSearch(query, roots, options, smart);
                 }
               }}
             />
@@ -486,7 +493,11 @@ export function Search() {
           </label>
         )}
 
-        {showHint && <div className="sunday-search-hint">Type to search across every file in the open folder.</div>}
+        {showHint && (
+          <div className="sunday-search-hint">
+            Type to search across every file in the open {roots.length > 1 ? 'folders' : 'folder'}.
+          </div>
+        )}
 
         {showNoResults && <div className="sunday-search-hint">No results for &lsquo;{searched?.query}&rsquo;</div>}
 

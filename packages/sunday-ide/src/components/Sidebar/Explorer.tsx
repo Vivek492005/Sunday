@@ -12,6 +12,7 @@ import { binName, confirmAction } from '../../services/confirmDialog';
 import { useSetting } from '../../services/useSetting';
 import { isExcluded, parseExcludes } from '../../services/globExclude';
 import { badgeForFile } from '../../services/languageMap';
+import { folderLabel, rootOf, workspaceFolders } from '../../services/workspaceRoots';
 import {
   ExplorerIcon,
   ChevronRight,
@@ -33,18 +34,6 @@ function joinPath(dir: string, name: string): string {
   return dir.replace(/[/\\]$/, '') + '/' + name;
 }
 
-/** The workspace folder that holds a path (the longest that contains it). */
-export function rootOf(roots: string[], p: string): string | null {
-  const norm = (s: string) => s.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-  const target = norm(p);
-  let best: string | null = null;
-  for (const r of roots) {
-    const nr = norm(r);
-    if ((target === nr || target.startsWith(`${nr}/`)) && (!best || nr.length > norm(best).length)) best = r;
-  }
-  return best;
-}
-
 function parentDir(p: string): string {
   const idx = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
   return idx === -1 ? p : p.slice(0, idx);
@@ -61,7 +50,7 @@ export function Explorer() {
   // files.exclude: globs hidden from the tree (Settings > Files).
   const excludeText = useSetting('filesExclude');
   // Every workspace folder: the primary one first (multi-root when more).
-  const roots = state.rootFolder ? [state.rootFolder, ...state.workspace.extraFolders] : [];
+  const roots = workspaceFolders(state.rootFolder, state.workspace.extraFolders);
   const rootsKey = roots.join('\n');
   const multiRoot = roots.length > 1;
   const rootsRef = useRef(roots);
@@ -311,7 +300,7 @@ export function Explorer() {
   }
 
   const rootNodes: TreeNode[] = multiRoot
-    ? roots.map((r) => ({ path: r, name: state.workspace.names[r] ?? r.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? r, isDirectory: true, root: true }))
+    ? roots.map((r) => ({ path: r, name: folderLabel(r, state.workspace.names), isDirectory: true, root: true }))
     : (children.get(state.rootFolder) ?? []);
   // Where the header's New File / New Folder go.
   const newTarget = (): string => {

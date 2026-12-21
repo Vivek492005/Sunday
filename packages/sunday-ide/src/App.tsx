@@ -43,7 +43,7 @@ import { KEYBINDINGS, matchKeybinding } from './services/keybindings';
 import { requestSearchReplace } from './services/searchService';
 import { WORKBENCH_ACTION_EVENT, runAction } from './services/workbench';
 import { LIVE_CHANGED_EVENT, isWebPage, lastDevServerUrl } from './services/liveService';
-import { filesToPicks } from './services/quickOpen';
+import { outermostFolders, workspaceFilePicks, workspaceFolders } from './services/workspaceRoots';
 import { monaco } from './services/monacoSetup';
 import './theme/sunday.css';
 
@@ -421,13 +421,18 @@ function Shell() {
     if (z) z.set(z.get() + step * 0.5);
   };
 
-  /** Ctrl+P: fuzzy file list of the open folder. */
+  /** Ctrl+P: fuzzy file list of the open folder, or of every workspace folder. */
   const goToFile = () => {
-    const root = state.rootFolder;
+    const roots = workspaceFolders(state.rootFolder, state.workspace.extraFolders);
+    const names = state.workspace.names;
     openQuickPick({
       placeholder: 'Go to file (type part of a name)',
-      emptyText: root ? 'No files in this folder' : 'Open a folder first (Ctrl+O)',
-      load: async () => (root ? filesToPicks(root, (await window.sunday?.fs.listFiles(root)) ?? []) : []),
+      emptyText: roots.length ? (roots.length > 1 ? 'No files in these folders' : 'No files in this folder') : 'Open a folder first (Ctrl+O)',
+      load: async () =>
+        workspaceFilePicks(
+          await Promise.all(outermostFolders(roots).map(async (root) => ({ root, files: (await window.sunday?.fs.listFiles(root).catch(() => [])) ?? [] }))),
+          names,
+        ),
       onPick: (item) => dispatch({ type: 'OPEN_FILE', path: item.id }),
     });
   };

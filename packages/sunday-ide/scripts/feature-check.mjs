@@ -2432,6 +2432,29 @@ try {
     await snap('workspace-two-folders');
     record('File > Add Folder to Workspace shows both folders as roots in the Explorer', added, await state());
 
+    // Search and Ctrl+P cover every folder, each result under its folder's name.
+    writeFileSync(join(ws, 'ws-needle.txt'), 'wsneedle7 in the first folder\n');
+    writeFileSync(join(ws2, 'lib-needle.txt'), 'wsneedle7 in the second folder\n');
+    await clickRail('Search');
+    await waitFor(`!!document.querySelector('.sunday-search-input')`, 5000);
+    await clickAt('.sunday-search-input');
+    await key('a', 'KeyA', 65, CTRL);
+    await page.send('Input.insertText', { text: 'wsneedle7' });
+    const files = `[...document.querySelectorAll('.sunday-search-file-header')].map((h) => (h.textContent || '').trim())`;
+    const both = await waitFor(`(() => { const f = ${files};
+      return f.some((t) => t.includes('ws-needle.txt') && t.includes(${JSON.stringify(name1)})) && f.some((t) => t.includes('lib-needle.txt') && t.includes(${JSON.stringify(name2)})); })()`, 10000);
+    await snap('workspace-search');
+    record('Search finds matches in every workspace folder, each under its folder name', both, JSON.stringify(await evaluate(files)));
+    await key('p', 'KeyP', 80, CTRL);
+    await waitFor(`!!document.querySelector('.sunday-quick-pick input')`, 5000);
+    await page.send('Input.insertText', { text: 'libonly' });
+    const pick = `((document.querySelector('.sunday-quick-pick [data-pick-id]') || {}).textContent || '')`;
+    const picked = await waitFor(`(${pick}).startsWith('lib-only.txt') && (${pick}).includes(${JSON.stringify(name2)})`, 8000);
+    record('Ctrl+P lists files of every workspace folder, with the folder name', picked, String(await evaluate(pick)));
+    await key('Escape', 'Escape', 27);
+    rmSync(join(ws, 'ws-needle.txt'), { force: true });
+    await clickRail('Explorer');
+
     await stubSave(wsFile);
     await fileMenu('Save Workspace As…');
     let saved = null;
