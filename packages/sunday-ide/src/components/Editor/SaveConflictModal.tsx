@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useRef } from 'react';
 import { ensureSundayTheme, monaco } from '../../services/monacoSetup';
-import { themeById } from '../../theme/themes';
+import { monacoThemeName, themeById } from '../../theme/themes';
 import { languageForFile } from '../../services/languageMap';
 import { CloseIcon } from '../icons';
 import '../Settings/settings.css';
@@ -39,7 +39,7 @@ export function SaveConflictModal({
     if (!hostRef.current) return;
     ensureSundayTheme();
     const diff = monaco.editor.createDiffEditor(hostRef.current, {
-      theme: themeById(document.documentElement.dataset.theme).id,
+      theme: monacoThemeName(themeById(document.documentElement.dataset.theme).id),
       automaticLayout: true,
       readOnly: true,
       originalEditable: false,

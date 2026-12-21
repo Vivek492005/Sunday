@@ -1994,6 +1994,46 @@ ipc.handle('sunday:extensions:setEnabled', async (_e, id: string, enabled: boole
   }
 });
 
+// What the enabled extensions add without running code: colour themes,
+// snippets, languages and their settings, and TextMate grammars. Read fresh
+// on each call; the renderer asks again after an install, uninstall or
+// enable change. Files outside an extension's own folder are refused (see
+// extensionContributions.ts).
+ipc.handle('sunday:extensions:contributions', async (): Promise<ExtensionContributions> => {
+  let names: string[] = [];
+  try {
+    names = await fs.readdir(EXTENSIONS_DIR);
+  } catch {
+    names = [];
+  }
+  const sources: ExtensionSource[] = [];
+  for (const name of names.sort()) {
+    const installDir = path.join(EXTENSIONS_DIR, name);
+    try {
+      const meta = JSON.parse(await fs.readFile(path.join(installDir, EXT_MANIFEST), 'utf-8')) as Partial<InstalledExtension>;
+      if (meta.enabled === false) continue;
+      const dir = extensionPackageDir(installDir);
+      if (dir) sources.push({ id: typeof meta.id === 'string' && meta.id ? meta.id : name, dir });
+    } catch {
+      // not a Sunday-managed extension folder
+    }
+  }
+  return readContributions(sources);
+});
+
+// The Oniguruma regex engine (vscode-oniguruma, MIT) that TextMate grammars
+// need, as WebAssembly bytes. Sent over IPC because the packaged renderer is
+// a file:// page, where fetch() cannot read files.
+ipc.handle('sunday:extensions:onigWasm', async (): Promise<Uint8Array | null> => {
+  try {
+    const resolvePaths = createRequire(path.join(app.getAppPath(), 'package.json')).resolve.paths;
+    const dir = findPackageDir('vscode-oniguruma', (p) => resolvePaths(p) ?? [], existsSync);
+    return new Uint8Array(await fs.readFile(path.join(dir, 'release', 'onig.wasm')));
+  } catch {
+    return null;
+  }
+});
+
 // ---------------------------------------------------------------- extension host IPC
 //
 // Real extension host: scans + activates installed extensions, runs their
@@ -2774,6 +2814,8 @@ import {
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
+import { extensionPackageDir, readContributions } from './extensionContributions.js';
+import type { ExtensionContributions, ExtensionSource } from './extensionContributions.js';
 import {
   detectServer,
   detectableServerByKey,

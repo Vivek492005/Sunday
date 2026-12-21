@@ -32,6 +32,15 @@ import type { BlameLine, FileCommit, HistoryFailure as GitHistoryFailure, Revisi
 export type { RuffFormatResult } from './ruffFormat.js';
 import type { RuffFormatResult } from './ruffFormat.js';
 export type { WebProject } from './webProject.js';
+export type {
+  ContributedGrammar,
+  ContributedLanguage,
+  ContributedSnippet,
+  ContributedTheme,
+  ExtensionContributions,
+  ExtensionSummary,
+} from './extensionContributions.js';
+import type { ExtensionContributions } from './extensionContributions.js';
 import type { WebProject } from './webProject.js';
 
 export interface FsEntry {
@@ -181,6 +190,10 @@ export interface SundayAPI {
     install(ext: OpenVsxExtension): Promise<{ ok: boolean; error?: string }>;
     uninstall(id: string): Promise<{ ok: boolean; error?: string }>;
     setEnabled(id: string, enabled: boolean): Promise<void>;
+    /** Themes, snippets, languages and grammars of the enabled extensions. */
+    contributions(): Promise<ExtensionContributions>;
+    /** The Oniguruma WebAssembly that TextMate grammars run on, or null. */
+    onigWasm(): Promise<Uint8Array | null>;
     hostScan(): Promise<unknown>;
     hostActivate(rootPath: string | null): Promise<Record<string, string> | { error: string }>;
     executeCommand(id: string, args?: unknown[]): Promise<unknown>;
@@ -1086,6 +1099,8 @@ const api: SundayAPI = {
     install: (ext) => ipcRenderer.invoke('sunday:extensions:install', ext),
     uninstall: (id) => ipcRenderer.invoke('sunday:extensions:uninstall', id),
     setEnabled: (id, enabled) => ipcRenderer.invoke('sunday:extensions:setEnabled', id, enabled),
+    contributions: () => ipcRenderer.invoke('sunday:extensions:contributions'),
+    onigWasm: () => ipcRenderer.invoke('sunday:extensions:onigWasm'),
     hostScan: () => ipcRenderer.invoke('sunday:extensions:hostScan'),
     hostActivate: (rootPath) => ipcRenderer.invoke('sunday:extensions:hostActivate', rootPath),
     executeCommand: (id, args) => ipcRenderer.invoke('sunday:extensions:executeCommand', id, args),

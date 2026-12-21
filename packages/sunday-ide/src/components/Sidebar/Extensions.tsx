@@ -2,14 +2,22 @@
  * Sunday Extensions — browse Open VSX, install/uninstall, enable/disable.
  * Sunday's own UI throughout.
  *
- * NOTE: there is no extension host yet — installed extensions are stored
- * under ~/.sunday-ide/extensions and are inert until the host lands
- * (follow-up). This wave ships the full UI + install/uninstall mechanics.
+ * What an enabled extension declares works without running its code:
+ * colour themes, snippets, languages and TextMate syntax colours (see
+ * extensionContributionsService). Code in an extension does not run; each
+ * installed card says what Sunday uses from it.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { extensionsService, type OpenVsxExtension, type InstalledExtension } from '../../services/extensionsService';
 import { SearchIcon, RefreshIcon } from '../icons';
 import { confirmAction } from '../../services/confirmDialog';
+import {
+  contributionStatus,
+  onContributionsChanged,
+  reloadExtensionContributions,
+  type ContributionStatus,
+} from '../../services/extensionContributionsService';
+import { describeUse } from '../../services/extensionLanguages';
 import './extensions.css';
 
 type Tab = 'browse' | 'installed';
@@ -35,9 +43,12 @@ export function Extensions() {
         ))}
       </div>
       {tab === 'browse' ? <BrowseTab /> : <InstalledTab />}
-      <div className="sunday-ext-note">
-        Extension host coming soon — installed extensions are stored locally until then.
-      </div>
+      {/* Before installing; each installed card says what Sunday uses from it. */}
+      {tab === 'browse' && (
+        <div className="sunday-ext-note">
+          Colour themes, snippets, languages and syntax colours from extensions work in Sunday. Code inside an extension does not run.
+        </div>
+      )}
     </div>
   );
 }
@@ -101,7 +112,10 @@ function BrowseTab() {
     try {
       const r = await extensionsService.install(ext);
       if (!r.ok) setError(r.error ?? 'Install failed');
-      else await refreshInstalled();
+      else {
+        await refreshInstalled();
+        void reloadExtensionContributions();
+      }
     } finally {
       setInstalling(null);
     }
@@ -154,7 +168,14 @@ function BrowseTab() {
   );
 }
 
+function useContributionStatus(): ContributionStatus {
+  const [s, setS] = useState<ContributionStatus>(contributionStatus);
+  useEffect(() => onContributionsChanged(setS), []);
+  return s;
+}
+
 function InstalledTab() {
+  const contributions = useContributionStatus();
   const [list, setList] = useState<InstalledExtension[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -181,6 +202,7 @@ function InstalledTab() {
     try {
       await extensionsService.setEnabled(ext.id, !ext.enabled);
       await refresh();
+      await reloadExtensionContributions();
     } finally {
       setBusy(null);
     }
@@ -194,6 +216,7 @@ function InstalledTab() {
       const r = await extensionsService.uninstall(ext.id);
       if (!r.ok) setError(r.error ?? 'Uninstall failed');
       await refresh();
+      await reloadExtensionContributions();
     } finally {
       setBusy(null);
     }
@@ -212,6 +235,7 @@ function InstalledTab() {
             <div className="sunday-ext-card-main">
               <div className="sunday-ext-name" title={ext.id}>{ext.displayName}</div>
               <div className="sunday-ext-meta">{ext.namespace} · v{ext.version}</div>
+              <ExtensionUse id={ext.id} enabled={ext.enabled} status={contributions} />
             </div>
             <div className="sunday-ext-actions">
               <button
@@ -238,6 +262,25 @@ function InstalledTab() {
       <button className="sunday-ext-refresh" onClick={() => void refresh()} title="Refresh">
         <RefreshIcon size={14} /> Refresh
       </button>
+    </div>
+  );
+}
+
+/** What Sunday uses from an installed extension, and any file it could not use. */
+function ExtensionUse({ id, enabled, status }: { id: string; enabled: boolean; status: ContributionStatus }) {
+  const used = status.used[id];
+  if (!enabled || !used) return null;
+  const { adds, note } = describeUse(used);
+  const problems = status.problems.filter((p) => p.startsWith(`${id}:`)).map((p) => p.slice(id.length + 1).trim());
+  return (
+    <div className="sunday-ext-use" data-ext-use={id}>
+      {adds && <div className="sunday-ext-adds">{adds}</div>}
+      {note && <div className="sunday-ext-usenote">{note}</div>}
+      {problems.length > 0 && (
+        <div className="sunday-ext-problems" title={problems.join('\n')}>
+          {problems.length === 1 ? '1 file could not be used' : `${problems.length} files could not be used`}
+        </div>
+      )}
     </div>
   );
 }

@@ -8,13 +8,15 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { THEMES, themeById } from '../theme/themes';
+import { allThemes, themeById } from '../theme/themes';
+import { useAllThemes } from '../theme/useThemes';
 import { currentSettings, previewTheme, settingsService } from '../services/settingsService';
 import './palette.css';
 
 export const SHOW_THEME_PICKER_EVENT = 'sunday:show-theme-picker';
 
 export function ThemePicker() {
+  const themes = useAllThemes();
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const originalRef = useRef<string>('');
@@ -25,7 +27,7 @@ export function ThemePicker() {
     const onShow = () => {
       const current = themeById(currentSettings().theme).id;
       originalRef.current = current;
-      setIndex(Math.max(0, THEMES.findIndex((t) => t.id === current)));
+      setIndex(Math.max(0, allThemes().findIndex((t) => t.id === current)));
       setOpen(true);
     };
     window.addEventListener(SHOW_THEME_PICKER_EVENT, onShow);
@@ -54,7 +56,7 @@ export function ThemePicker() {
   };
 
   const choose = (i: number) => {
-    const theme = THEMES[i];
+    const theme = themes[i];
     if (!theme) return;
     setOpen(false);
     void settingsService.set({ theme: theme.id }).catch(() => previewTheme(originalRef.current));
@@ -76,9 +78,9 @@ export function ThemePicker() {
   if (!open) return null;
 
   const move = (i: number) => {
-    const next = (i + THEMES.length) % THEMES.length;
+    const next = (i + themes.length) % themes.length;
     setIndex(next);
-    previewTheme(THEMES[next].id);
+    previewTheme(themes[next]!.id);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -110,11 +112,11 @@ export function ThemePicker() {
           className="sunday-palette-list"
           role="listbox"
           aria-label="Themes"
-          aria-activedescendant={`theme-opt-${THEMES[index].id}`}
+          aria-activedescendant={themes[index] ? `theme-opt-${themes[index].id}` : undefined}
           tabIndex={0}
           onKeyDown={onKeyDown}
         >
-          {THEMES.map((t, i) => (
+          {themes.map((t, i) => (
             <button
               key={t.id}
               id={`theme-opt-${t.id}`}
@@ -137,6 +139,7 @@ export function ThemePicker() {
               <span className="sunday-palette-title">{t.label}</span>
               <span className="sunday-palette-hint">
                 {t.id === originalRef.current ? 'current · ' : ''}
+                {t.source ? `${t.source} · ` : ''}
                 {t.kind}
               </span>
             </button>

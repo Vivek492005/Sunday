@@ -39,6 +39,10 @@ export interface ThemeDef {
   kind: ThemeKind;
   description: string;
   palette: ThemePalette;
+  /** Set for a theme an extension adds: the extension's name, shown next to the label. */
+  source?: string;
+  /** An extension theme's own editor rules and colours, laid over the ones built from the palette. */
+  monaco?: { base?: MonacoThemeData['base']; rules: MonacoThemeData['rules']; colors: Record<string, string> };
 }
 
 export interface MonacoThemeData {
@@ -182,9 +186,46 @@ export const THEMES: readonly ThemeDef[] = [
   },
 ];
 
-/** Look up a theme; unknown ids (old settings, typos) fall back to Sunday Dark. */
+let extensionThemes: readonly ThemeDef[] = [];
+const themeListeners = new Set<() => void>();
+
+/** Replace the themes installed extensions add (after Sunday's own in every list). */
+export function setExtensionThemes(defs: readonly ThemeDef[]): void {
+  extensionThemes = defs.filter((d) => !THEMES.some((t) => t.id === d.id));
+  for (const fn of themeListeners) fn();
+}
+
+/**
+ * The name a theme is defined under in Monaco, which accepts only letters,
+ * digits and '-' ("Illegal theme name!" otherwise). Sunday's own ids already
+ * are; an extension theme's id ("ext:<extension>/<label>") gets a readable
+ * part plus a hash of the whole id, so two themes never share a name.
+ */
+export function monacoThemeName(id: string): string {
+  if (/^[a-z0-9-]+$/i.test(id)) return id;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  const readable = id.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+  return `sunday-x-${readable}-${h.toString(16).padStart(8, '0')}`;
+}
+
+/** Sunday's themes, then those of installed extensions. */
+export function allThemes(): readonly ThemeDef[] {
+  return extensionThemes.length ? [...THEMES, ...extensionThemes] : THEMES;
+}
+
+/** Called whenever the extension themes change; returns the unsubscribe. */
+export function onThemesChanged(fn: () => void): () => void {
+  themeListeners.add(fn);
+  return () => themeListeners.delete(fn);
+}
+
+/** Look up a theme; unknown ids (old settings, typos, a removed extension) fall back to Sunday Dark. */
 export function themeById(id: string | undefined): ThemeDef {
-  return THEMES.find((t) => t.id === id) ?? (THEMES.find((t) => t.id === DEFAULT_THEME_ID) as ThemeDef);
+  return allThemes().find((t) => t.id === id) ?? (THEMES.find((t) => t.id === DEFAULT_THEME_ID) as ThemeDef);
 }
 
 /** `#rrggbb` + alpha (0..1) → `rgba(...)`. */
@@ -240,7 +281,7 @@ export function buildTheme(def: ThemeDef): BuiltTheme {
   };
 
   const monaco: MonacoThemeData = {
-    base: def.id === 'sunday-contrast' ? 'hc-black' : def.kind === 'light' ? 'vs' : 'vs-dark',
+    base: def.monaco?.base ?? (def.id === 'sunday-contrast' ? 'hc-black' : def.kind === 'light' ? 'vs' : 'vs-dark'),
     inherit: true,
     rules: [
       { token: 'comment', foreground: bare(p.syntax.comment), fontStyle: 'italic' },
@@ -249,6 +290,20 @@ export function buildTheme(def: ThemeDef): BuiltTheme {
       { token: 'number', foreground: bare(p.syntax.number) },
       { token: 'type', foreground: bare(p.syntax.type) },
       { token: 'function', foreground: bare(p.syntax.func) },
+      // The same colours for TextMate scopes (languages coloured by an extension's grammar).
+      { token: 'storage', foreground: bare(p.syntax.keyword) },
+      { token: 'constant.numeric', foreground: bare(p.syntax.number) },
+      { token: 'constant.language', foreground: bare(p.syntax.number) },
+      { token: 'entity.name.type', foreground: bare(p.syntax.type) },
+      { token: 'entity.name.class', foreground: bare(p.syntax.type) },
+      { token: 'support.type', foreground: bare(p.syntax.type) },
+      { token: 'support.class', foreground: bare(p.syntax.type) },
+      { token: 'entity.name.function', foreground: bare(p.syntax.func) },
+      { token: 'support.function', foreground: bare(p.syntax.func) },
+      { token: 'entity.name.tag', foreground: bare(p.syntax.keyword) },
+      { token: 'entity.other.attribute-name', foreground: bare(p.syntax.type) },
+      { token: 'markup.heading', foreground: bare(p.syntax.keyword) },
+      ...(def.monaco?.rules ?? []),
     ],
     colors: {
       'editor.background': p.bg,
@@ -273,6 +328,7 @@ export function buildTheme(def: ThemeDef): BuiltTheme {
       'minimap.background': p.bg,
       'editorError.foreground': p.danger,
       'editorWarning.foreground': p.syntax.number,
+      ...(def.monaco?.colors ?? {}),
     },
   };
 

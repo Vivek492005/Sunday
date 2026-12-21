@@ -19,7 +19,9 @@
     "react-dom": "^19.3.1",
     "typescript": "^5.6.0",
     "typescript-language-server": "6.1.0",
-    "vscode-langservers-extracted": "4.10.0"
+    "vscode-langservers-extracted": "4.10.0",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.1"
   },
   "description": "Sunday IDE — Sunday's own custom IDE shell (Electron + React + Monaco). Zero VS Code workbench UI; Monaco is used only as the text-editing engine.",
   "devDependencies": {

@@ -141,5 +141,8 @@ To opt out of automatic failover to specific providers:
 The VS Code fork's `product.json` pointed webviews at Microsoft's
 `vscode-cdn.net`. That fork was removed in December 2026. The Sunday IDE
 loads scripts only from its own bundle (its Content-Security-Policy is
-`script-src 'self'`). When the Sunday extension runs inside VS Code,
+`script-src 'self' 'wasm-unsafe-eval'`: the second part lets it compile
+the Oniguruma WebAssembly that colours languages from extensions, which
+ships inside Sunday, and allows no JavaScript `eval`). When the Sunday
+extension runs inside VS Code,
 webviews follow that editor's own settings.

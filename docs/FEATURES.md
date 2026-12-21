@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 20 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 21 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -30,7 +30,7 @@ Standalone Electron, React and Monaco editor with explorer, search, source contr
 - **Tests:** [agentBackend.test.ts](../packages/sunday-ide/electron/agentBackend.test.ts), [daemonClient.test.ts](../packages/sunday-ide/electron/daemonClient.test.ts), [missionService.test.ts](../packages/sunday-ide/electron/missionService.test.ts)
 - **IDE feature-check:** "app shell renders", "open folder shows the workspace tree", "clicking a file opens it in the editor", "typing marks the file unsaved", "Ctrl+S saves to disk", "search finds text across files", "command palette opens and closes", "no console errors or uncaught exceptions", "the title bar has one Check for updates button, next to Sign in, and it opens the update dialog", "with the panel on Problems, Ctrl+` shows the terminal, and Ctrl+` again hides the panel"
 - **Gaps:**
-  - The Extensions view installs extensions from Open VSX, but no extension host runs them yet.
+  - Extensions from Open VSX add their themes, snippets, languages and syntax colours (see extensions-declarative); code inside an extension does not run, because Sunday has no extension host.
 
 ### Built-in language servers (TypeScript, Python, HTML, CSS, JSON, Vue, Svelte)
 
@@ -102,9 +102,24 @@ Seven built-in themes (Sunday Dark, Light, Midnight, Ocean, Forest, Dawn, High C
 - **Tests:** [themes.test.ts](../packages/sunday-ide/src/theme/themes.test.ts)
 - **IDE feature-check:** "Ctrl+K Ctrl+T previews a theme on chrome, editor and terminal; Esc restores", "choosing a theme with Enter applies it everywhere and saves it", "the theme picker stays readable while a light theme is previewed"
 - **Gaps:**
-  - No third-party or user-defined themes, and no import of VS Code theme files.
+  - Third-party themes come only from installed extensions' JSON theme files; .tmTheme files and a theme file of your own outside an extension are not read.
   - Some component CSS still has hard-coded colours that may look off in light themes (import, update and debug panels).
   - The window frame colour follows the saved theme only on the next launch.
+
+### Themes, snippets, languages and syntax colours from extensions
+
+An extension installed from Open VSX adds what it declares in its package.json: colour themes (in the theme picker and Settings, with their token colours), snippets, new languages with their comment, bracket, indent and folding settings, and TextMate grammars that colour those languages (vscode-textmate with the Oniguruma WASM shipped inside Sunday). The Extensions view says what each extension adds, that its own code does not run, and which files it could not use. Turning an extension off takes its additions away from open files.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [extensionContributions.test.ts](../packages/sunday-ide/electron/extensionContributions.test.ts), [extensionLanguages.test.ts](../packages/sunday-ide/src/services/extensionLanguages.test.ts), [textmateTokens.test.ts](../packages/sunday-ide/src/services/textmateTokens.test.ts), [extensionThemes.test.ts](../packages/sunday-ide/src/services/extensionThemes.test.ts), [themes.test.ts](../packages/sunday-ide/src/theme/themes.test.ts), [languageMap.test.ts](../packages/sunday-ide/src/services/languageMap.test.ts)
+- **IDE feature-check:** "a language from an extension opens its files: the status bar names it", "the extension's TextMate grammar colours keywords, strings and comments", "Ctrl+/ comments a line with the extension's comment setting", "a snippet from the extension completes and inserts its body", "an extension's colour theme is listed, applied to the editor and its token colours, and saved", "the Extensions view says what an extension adds, that its code does not run, and which file was refused", "turning an extension off takes its language away from open files"
+- **Gaps:**
+  - Code inside an extension does not run: commands, language servers, debuggers and views it brings are not available (no extension host).
+  - Sunday's own languages are never changed by an extension: a grammar or setting for Python, TypeScript and the rest is ignored, and Sunday's colours stay.
+  - Each token gets one colour from its deepest meaningful TextMate scope, not the full scope stack, so a few themes colour some tokens a little differently from VS Code; grammar injections work only into languages an extension colours.
+  - Not read: .tmTheme files, icon and product icon themes, semantic token colours, keybindings, settings and walkthroughs.
+  - The app check uses a small extension made for the test, not a real extension downloaded from Open VSX.
+  - A language an extension added stays known to the editor until Sunday restarts, though its colours, settings and file names go away at once.
 
 ### Menus, shortcuts and file commands
 

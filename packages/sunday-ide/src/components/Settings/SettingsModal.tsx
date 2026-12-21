@@ -8,13 +8,14 @@ import { useIde } from '../../state/ideStore';
 import { settingsService, DEFAULT_SETTINGS, type SundaySettings } from '../../services/settingsService';
 import { agentService, type OrgPolicySummary } from '../../services/agentService';
 import { CloseIcon, SearchIcon } from '../icons';
-import { THEMES } from '../../theme/themes';
+import { useAllThemes } from '../../theme/useThemes';
 import { SECTIONS, SETTINGS_DEFS, isModified, searchSettings } from './settingDefs';
 import './settings.css';
 
 
 export function SettingsModal() {
   const { state, dispatch } = useIde();
+  const themes = useAllThemes();
   const [settings, setSettings] = useState<SundaySettings>({ ...DEFAULT_SETTINGS });
   const [query, setQuery] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -132,7 +133,7 @@ export function SettingsModal() {
                       )}
                       {def.control === 'theme' && (
                         <div className="sunday-theme-pick">
-                          {THEMES.map((t) => (
+                          {themes.map((t) => (
                             <button
                               key={t.id}
                               className={`sunday-theme-card${settings.theme === t.id ? ' active' : ''}`}

@@ -2,6 +2,7 @@
  * Extension → Monaco language id + short badge label for the file tree.
  * Pure function, unit-tested.
  */
+import { languageFromTables, type FileLanguageTables } from './extensionLanguages.js';
 
 const EXTENSION_LANGUAGE: Record<string, string> = {
   ts: 'typescript',
@@ -112,6 +113,17 @@ const FILENAME_LANGUAGE: Record<string, string> = {
   '.env': 'ini',
 };
 
+let extensionFiles: FileLanguageTables | null = null;
+
+/**
+ * File names and suffixes that enabled extensions give their languages.
+ * Sunday's own tables are asked first, so an extension never changes how a
+ * file it shares with a built-in language opens.
+ */
+export function setExtensionFileLanguages(tables: FileLanguageTables | null): void {
+  extensionFiles = tables;
+}
+
 /** Every language id this map can return (for tests and highlighting setup). */
 export function knownLanguageIds(): string[] {
   return [...new Set([...Object.values(EXTENSION_LANGUAGE), ...Object.values(FILENAME_LANGUAGE)])];
@@ -129,9 +141,9 @@ export function languageForFile(filePath: string): string {
   if (lower.startsWith('.env.')) return 'ini';
   if (lower.startsWith('dockerfile.')) return 'dockerfile';
   const dot = lower.lastIndexOf('.');
-  if (dot === -1) return 'plaintext';
-  const ext = lower.slice(dot + 1);
-  return EXTENSION_LANGUAGE[ext] ?? 'plaintext';
+  const own = dot === -1 ? undefined : EXTENSION_LANGUAGE[lower.slice(dot + 1)];
+  if (own) return own;
+  return (extensionFiles && languageFromTables(extensionFiles, lower)) || 'plaintext';
 }
 
 /** Short badge shown in the explorer tree, e.g. "TS", "{}", "PY". */

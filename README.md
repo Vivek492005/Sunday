@@ -101,6 +101,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Go Live and Run Dev Server (Sunday Preview) | Beta | 8 | 3 |
 | VS Code's everyday settings | Beta | 2 | 2 |
 | Colour themes and theme picker | Beta | 1 | 3 |
+| Themes, snippets, languages and syntax colours from extensions | Beta | 6 | 6 |
 | Menus, shortcuts and file commands | Beta | 3 | 3 |
 | Debugging: JavaScript (js-debug), Python (debugpy), and C, C++, Rust and Go (the installed debugger) | Beta | 13 | 5 |
 | Testing: run Vitest, Jest, pytest and Go tests | Beta | 3 | 2 |

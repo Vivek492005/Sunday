@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { THEMES, buildTheme, contrastRatio, themeById, DEFAULT_THEME_ID } from './themes';
+import { afterEach, describe, expect, it } from 'vitest';
+import { THEMES, allThemes, buildTheme, contrastRatio, monacoThemeName, onThemesChanged, setExtensionThemes, themeById, DEFAULT_THEME_ID } from './themes';
+import type { ThemeDef } from './themes';
 
 describe('theme registry', () => {
   it('has unique ids and the two original themes', () => {
@@ -79,5 +80,61 @@ describe.each(THEMES.map((t) => [t.id, t] as const))('theme %s', (_id, def) => {
     expect(built.terminal.foreground).toBe(p.fg);
     // Monaco token rules take colours without '#'.
     for (const r of built.monaco.rules) expect(r.foreground).toMatch(/^[0-9a-f]{6}$/i);
+  });
+});
+
+describe('monacoThemeName', () => {
+  it("keeps Sunday's own ids, which Monaco accepts as they are", () => {
+    for (const t of THEMES) expect(monacoThemeName(t.id)).toBe(t.id);
+  });
+
+  it('gives an extension theme a name Monaco accepts, different for every id', () => {
+    const ids = ['ext:fc.fixture-lang/Fixture Night', 'ext:fc.fixture-lang/Fixture-Night', 'ext:dracula-theme.theme-dracula/Dracula', 'ext:x/Ünïcode Night ✦'];
+    const names = ids.map(monacoThemeName);
+    for (const n of names) expect(n).toMatch(/^[a-z0-9-]+$/i);
+    expect(new Set(names).size).toBe(ids.length);
+    expect(monacoThemeName(ids[0]!)).toBe(monacoThemeName(ids[0]!));
+    expect(names[2]).toContain('dracula');
+  });
+});
+
+describe('themes from extensions', () => {
+  afterEach(() => setExtensionThemes([]));
+  const night: ThemeDef = {
+    ...THEMES[0]!,
+    id: 'ext:fc.fixture/Night',
+    label: 'Night',
+    source: 'Fixture',
+    monaco: { base: 'vs-dark', rules: [{ token: 'keyword', foreground: 'ff5f87' }], colors: { 'editor.background': '#123456' } },
+  };
+
+  it('are listed after Sunday\'s own and found by id', () => {
+    setExtensionThemes([night]);
+    expect(allThemes().map((t) => t.id)).toEqual([...THEMES.map((t) => t.id), night.id]);
+    expect(themeById(night.id).label).toBe('Night');
+  });
+
+  it('never replace a theme of Sunday\'s, and fall back to Sunday Dark once gone', () => {
+    setExtensionThemes([{ ...night, id: 'sunday-light', label: 'Impostor' }, night]);
+    expect(themeById('sunday-light').label).not.toBe('Impostor');
+    expect(allThemes().filter((t) => t.id === 'sunday-light')).toHaveLength(1);
+    setExtensionThemes([]);
+    expect(themeById(night.id).id).toBe(DEFAULT_THEME_ID);
+  });
+
+  it('tell subscribers when they change, until they unsubscribe', () => {
+    let calls = 0;
+    const off = onThemesChanged(() => calls++);
+    setExtensionThemes([night]);
+    off();
+    setExtensionThemes([]);
+    expect(calls).toBe(1);
+  });
+
+  it('put their own token colours and editor colours after the palette ones', () => {
+    const built = buildTheme(night).monaco;
+    expect(built.base).toBe('vs-dark');
+    expect(built.rules[built.rules.length - 1]).toEqual({ token: 'keyword', foreground: 'ff5f87' });
+    expect(built.colors['editor.background']).toBe('#123456');
   });
 });

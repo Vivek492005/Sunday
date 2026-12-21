@@ -100,6 +100,54 @@ const extraTemp = [];
 mkdirSync(join(ws, 'src'));
 writeFileSync(join(ws, 'src', 'app.ts'), `export const greeting = 'hello';\n// ${TOKEN}\n`);
 writeFileSync(join(ws, 'README.md'), '# Feature check workspace\n');
+// Extensions without running their code (section 12f): an installed
+// extension in the isolated home that adds a language, a TextMate grammar,
+// snippets and a colour theme, and names one file outside its own folder.
+{
+  const installDir = join(home, '.sunday-ide', 'extensions', 'fc.fixture-lang');
+  const extDir = join(installDir, 'extension');
+  for (const d of ['syntaxes', 'snippets', 'themes']) mkdirSync(join(extDir, d), { recursive: true });
+  writeFileSync(join(installDir, 'sunday-ext.json'), JSON.stringify({
+    id: 'fc.fixture-lang', namespace: 'fc', name: 'fixture-lang', displayName: 'Fixture Lang', description: '', version: '1.0.0',
+    downloadUrl: '', iconUrl: null, enabled: true, installedAt: '2026-12-21T00:00:00.000Z',
+  }));
+  writeFileSync(join(extDir, 'package.json'), JSON.stringify({
+    name: 'fixture-lang', publisher: 'fc', version: '1.0.0', displayName: 'Fixture Lang', main: './out/extension.js',
+    contributes: {
+      languages: [{ id: 'fcnim', aliases: ['Fixture Nim', 'fcnim'], extensions: ['.fcn'], configuration: './language-configuration.json' }],
+      grammars: [{ language: 'fcnim', scopeName: 'source.fcnim', path: './syntaxes/fcnim.tmLanguage.json' }],
+      snippets: [{ language: 'fcnim', path: './snippets/fcnim.json' }, { language: 'fcnim', path: '../../outside.json' }],
+      themes: [{ label: 'Fixture Night', uiTheme: 'vs-dark', path: './themes/night.json' }],
+    },
+  }));
+  // Real, but outside the extension's folder: must be refused.
+  writeFileSync(join(home, '.sunday-ide', 'extensions', 'outside.json'), JSON.stringify({ Leak: { prefix: 'fcleak', body: 'leaked' } }));
+  writeFileSync(join(extDir, 'language-configuration.json'), '{\n  // JSONC, as extensions write it\n  "comments": { "lineComment": "#", "blockComment": ["#[", "]#"] },\n  "brackets": [["(", ")"]],\n  "autoClosingPairs": [["(", ")"], { "open": "\\"", "close": "\\"", "notIn": ["string"] }],\n}\n');
+  writeFileSync(join(extDir, 'syntaxes', 'fcnim.tmLanguage.json'), JSON.stringify({
+    scopeName: 'source.fcnim',
+    patterns: [
+      { begin: '#\\[', end: '\\]#', name: 'comment.block.fcnim' },
+      { match: '#.*$', name: 'comment.line.number-sign.fcnim' },
+      { match: '\\b(proc|if|else|return)\\b', name: 'keyword.control.fcnim' },
+      { begin: '"', end: '"', name: 'string.quoted.double.fcnim' },
+    ],
+  }));
+  writeFileSync(join(extDir, 'snippets', 'fcnim.json'), JSON.stringify({
+    Procedure: { prefix: 'fcproc', body: ['proc ${1:name}() =', '  ${0:discard}'], description: 'A procedure' },
+    Echo: { prefix: 'fcecho', body: 'echo "$1"' },
+  }));
+  writeFileSync(join(extDir, 'themes', 'night.json'), JSON.stringify({
+    name: 'Fixture Night', type: 'dark',
+    colors: { 'editor.background': '#123456', 'editor.foreground': '#d0d0d0', 'button.background': '#ff8800' },
+    tokenColors: [
+      { scope: 'keyword', settings: { foreground: '#ff5f87' } },
+      { scope: 'string', settings: { foreground: '#87d75f' } },
+      { scope: 'comment', settings: { foreground: '#808080', fontStyle: 'italic' } },
+    ],
+  }));
+  writeFileSync(join(ws, 'hello.fcn'), 'proc greet() = return "hi" # done\nfcvalue = 1\n');
+  writeFileSync(join(ws, 'Dockerfile'), 'FROM node:20\nRUN echo hi\n');
+}
 // Second Brain notes for the Memory search check, in the isolated home.
 {
   const { MemoryStore } = await import('@sunday/skills');
@@ -2821,6 +2869,151 @@ try {
     await waitFor(`[...document.querySelectorAll('.sunday-tab')].some((t) => (t.textContent || '').includes('analysis.ipynb') && !t.querySelector('.dirty-dot'))`, 8000);
     await key('w', 'KeyW', 87, CTRL);
     await waitFor(`![...document.querySelectorAll('.sunday-tab')].some((t) => (t.textContent || '').includes('analysis.ipynb'))`, 5000);
+  }
+
+  // 12f. Extensions without running their code, driven like a user: the
+  // fixture extension's language opens .fcn files (status bar name, Ctrl+/
+  // with its comment), its TextMate grammar colours them, its snippet
+  // completes, its colour theme is listed, applied and colours the grammar's
+  // tokens; the Extensions view says what it adds and that its code does not
+  // run, and counts the file outside its folder that was refused; turning it
+  // off takes the language away. Also: a Dockerfile opens as Dockerfile.
+  {
+    const extId = 'fc.fixture-lang';
+    const themeId = `ext:${extId}/Fixture Night`;
+    const mainLine = (text) => `[...document.querySelectorAll('.sunday-editor-host .monaco-editor .view-line')].find((l) => (l.textContent || '').replace(/\\u00a0/g, ' ').includes(${JSON.stringify(text)}))`;
+    const langItem = `((document.querySelector('.sunday-statusbar .sb-lang') || {}).textContent || '').trim()`;
+    const openByName = async (query, name) => {
+      await key('p', 'KeyP', 80, CTRL);
+      await waitFor(`!!document.querySelector('.sunday-quick-pick input')`, 5000);
+      await page.send('Input.insertText', { text: query });
+      const found = await waitFor(`(document.querySelector('.sunday-quick-pick [data-pick-id]') || {}).textContent?.startsWith(${JSON.stringify(name)})`, 8000);
+      await key('Enter', 'Enter', 13, 0, '\r');
+      return found;
+    };
+    // wordPoint, but only in the main editor: notebook cells are editors too.
+    const clickWordIn = async (lineText, word) => {
+      const p = await evaluate(`(() => { const line = ${mainLine(lineText)}; if (!line) return null;
+        const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) { const i = n.textContent.indexOf(${JSON.stringify(word)}); if (i < 0) continue;
+          const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + ${word.length}); const b = r.getBoundingClientRect();
+          return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }
+        return null; })()`);
+      if (!p) return false;
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await page.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
+      }
+      return true;
+    };
+    // The colour of the token holding each word, on one line of the main editor.
+    const colours = async (lineText, words) => JSON.parse(await evaluate(`JSON.stringify((() => { const line = ${mainLine(lineText)}; if (!line) return null;
+      const out = {}; for (const w of ${JSON.stringify(words)}) { const span = [...line.querySelectorAll('span span')].find((s) => (s.textContent || '').replace(/\\u00a0/g, ' ').includes(w));
+        out[w] = span ? getComputedStyle(span).color : null; } return out; })())`));
+    const lineTexts = () => evaluate(`[...document.querySelectorAll('.sunday-editor-host .monaco-editor .view-line')].map((l) => (l.textContent || '').replace(/\\u00a0/g, ' ')).join(' / ')`);
+
+    await openByName('hellofcn', 'hello.fcn');
+    const opened = await waitFor(`!!(${mainLine('proc greet()')}) && ${langItem} === 'Fixture Nim'`, 15000);
+    record('a language from an extension opens its files: the status bar names it', opened, `status bar: ${await evaluate(langItem)}`);
+
+    const tokenOk = await waitFor(`(() => { const line = ${mainLine('proc greet()')}; if (!line) return false;
+      const c = (w) => { const s = [...line.querySelectorAll('span span')].find((x) => (x.textContent || '').replace(/\\u00a0/g, ' ').includes(w)); return s ? getComputedStyle(s).color : null; };
+      const k = c('proc'), s = c('"hi"'), m = c('# done'), plain = c('greet');
+      return !!k && !!s && !!m && !!plain && new Set([k, s, m, plain]).size === 4; })()`, 15000);
+    await snap('extension-language');
+    record("the extension's TextMate grammar colours keywords, strings and comments", tokenOk, JSON.stringify(await colours('proc greet()', ['proc', 'greet', '"hi"', '# done'])));
+
+    await clickWordIn('fcvalue = 1', 'fcvalue');
+    await key('/', 'Slash', 191, CTRL);
+    const commented = await waitFor(`!!(${mainLine('# fcvalue = 1')})`, 5000);
+    record("Ctrl+/ comments a line with the extension's comment setting", commented, await lineTexts());
+    await key('z', 'KeyZ', 90, CTRL);
+    await waitFor(`!(${mainLine('# fcvalue = 1')})`, 3000);
+
+    await clickWordIn('fcvalue = 1', '1');
+    await key('End', 'End', 35);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    await page.send('Input.insertText', { text: 'fcpr' });
+    await key(' ', 'Space', 32, CTRL);
+    const offered = await waitFor(`${SUGGEST_ROWS}.some((r) => /fcproc/.test(r.textContent || ''))`, 8000);
+    const leakOffered = await evaluate(`${SUGGEST_ROWS}.some((r) => /fcleak/.test(r.textContent || ''))`);
+    if (offered) await key('Enter', 'Enter', 13, 0, '\r');
+    const inserted = offered && (await waitFor(`!!(${mainLine('proc name() =')})`, 5000));
+    record('a snippet from the extension completes and inserts its body', inserted && !leakOffered, `offered: ${offered}, leaked snippet offered: ${leakOffered}; ${await lineTexts()}`);
+    await key('Escape', 'Escape', 27);
+    await key('s', 'KeyS', 83, CTRL);
+
+    // The colour theme: listed with its extension's name, applied with Enter.
+    const settingsPath = join(home, '.sunday-ide', 'settings.json');
+    const savedThemeNow = () => (existsSync(settingsPath) ? JSON.parse(readFileSync(settingsPath, 'utf8')).theme : undefined);
+    const themeBefore = await evaluate('document.documentElement.dataset.theme');
+    const pickTheme = async (id) => {
+      await clickAt('.sunday-editor-host .monaco-editor .view-lines');
+      await key('k', 'KeyK', 75, CTRL);
+      await key('t', 'KeyT', 84, CTRL);
+      if (!(await waitFor(`!!document.querySelector('[data-theme-option="${id}"]')`, 5000))) return false;
+      await waitFor(`!!document.activeElement?.closest('[aria-label="Themes"]')`, 3000);
+      for (let i = 0; i < 16 && (await evaluate(`document.querySelector('[data-theme-option][aria-selected="true"]')?.dataset.themeOption`)) !== id; i++) {
+        await key('ArrowDown', 'ArrowDown', 40);
+        await sleep(120);
+      }
+      await key('Enter', 'Enter', 13, 0, '\r');
+      return waitFor(`document.documentElement.dataset.theme === ${JSON.stringify(id)} && !document.querySelector('[data-theme-option]')`, 5000);
+    };
+    await clickAt('.sunday-editor-host .monaco-editor .view-lines');
+    await key('k', 'KeyK', 75, CTRL);
+    await key('t', 'KeyT', 84, CTRL);
+    const listed = await waitFor(`/Fixture Lang/.test((document.querySelector('[data-theme-option="${themeId}"]') || {}).textContent || '')`, 5000);
+    await key('Escape', 'Escape', 27);
+    await waitFor(`!document.querySelector('[data-theme-option]')`, 3000);
+    const applied = listed && (await pickTheme(themeId));
+    await sleep(400);
+    const looks = {
+      editor: await evaluate(`(() => { const el = document.querySelector('.sunday-editor-host .monaco-editor .monaco-editor-background'); return el ? getComputedStyle(el).backgroundColor : null; })()`),
+      keyword: (await colours('proc greet()', ['proc']))?.proc ?? null,
+      saved: savedThemeNow(),
+    };
+    await snap('extension-theme');
+    record(
+      "an extension's colour theme is listed, applied to the editor and its token colours, and saved",
+      applied && looks.editor === 'rgb(18, 52, 86)' && looks.keyword === 'rgb(255, 95, 135)' && looks.saved === themeId,
+      JSON.stringify({ listed, applied, ...looks }),
+    );
+    if (themeBefore) await pickTheme(themeBefore);
+
+    // The Extensions view says what Sunday uses from it.
+    await clickAt('.sunday-rail-btn[title="Extensions"]');
+    await waitFor(`!!document.querySelector('.sunday-ext-tab:nth-child(2)')`, 5000);
+    await clickAt('.sunday-ext-tab:nth-child(2)');
+    const cardSel = `[data-ext-use="${extId}"]`;
+    const card = (await waitFor(`!!document.querySelector('${cardSel} .sunday-ext-problems')`, 8000))
+      ? JSON.parse(await evaluate(`JSON.stringify((() => { const c = document.querySelector('${cardSel}');
+          return { adds: c.querySelector('.sunday-ext-adds')?.textContent, note: c.querySelector('.sunday-ext-usenote')?.textContent,
+            problems: c.querySelector('.sunday-ext-problems')?.textContent, why: c.querySelector('.sunday-ext-problems')?.title }; })())`))
+      : null;
+    await snap('extension-card');
+    record(
+      'the Extensions view says what an extension adds, that its code does not run, and which file was refused',
+      !!card && card.adds === 'Adds 1 colour theme · 2 snippets · 1 language · syntax colours' && card.note === 'Its own code does not run in Sunday.' &&
+        card.problems === '1 file could not be used' && /outside the extension's folder/.test(card.why || ''),
+      JSON.stringify(card),
+    );
+
+    // Turned off: its language goes away from the open file, which had it.
+    // The card's switch shows on, then off (the switch, not only aria-checked).
+    const switchState = `(() => { const c = [...document.querySelectorAll('.sunday-ext-card')].find((x) => x.querySelector('.sunday-ext-name')?.title === '${extId}');
+      const t = c?.querySelector('.sunday-toggle'); return t ? (t.classList.contains('on') ? 'on' : 'off') + '/' + t.getAttribute('aria-checked') : 'none'; })()`;
+    const hadLanguage = (await evaluate(langItem)) === 'Fixture Nim';
+    const switchBefore = await evaluate(switchState);
+    const toggled = await clickAt(`.sunday-ext-card:has(${cardSel}) .sunday-toggle`);
+    const off = toggled && (await waitFor(`!document.querySelector('${cardSel}') && ${langItem} === 'Plain Text' && ${switchState} === 'off/false'`, 10000));
+    const switchAfter = await evaluate(switchState);
+    record('turning an extension off takes its language away from open files', hadLanguage && switchBefore === 'on/true' && off,
+      `before: ${hadLanguage ? 'Fixture Nim' : 'not Fixture Nim'}, switch ${switchBefore} -> ${switchAfter}, toggled: ${toggled}, status bar: ${await evaluate(langItem)}`);
+
+    await openByName('Dockerfile', 'Dockerfile');
+    const docker = await waitFor(`!!(${mainLine('FROM node:20')}) && ${langItem} === 'Dockerfile'`, 10000);
+    record('a Dockerfile opened from a folder opens as Dockerfile', docker, `status bar: ${await evaluate(langItem)}`);
+    await clickAt('.sunday-rail-btn[title="Explorer"]');
   }
 
   // 11–12 need the app; the last check closes it: "Save" saves and quits.

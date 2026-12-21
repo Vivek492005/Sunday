@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { badgeForFile, baseName, knownLanguageIds, languageForFile } from './languageMap';
+import { badgeForFile, baseName, knownLanguageIds, languageForFile, setExtensionFileLanguages } from './languageMap';
+import { fileLanguageTables } from './extensionLanguages';
 import { EXTRA_LANGUAGE_IDS } from './extraLanguageIds';
 
 describe('languageForFile', () => {
@@ -69,5 +70,31 @@ describe('baseName', () => {
   it('handles posix and windows separators', () => {
     expect(baseName('/a/b/c.ts')).toBe('c.ts');
     expect(baseName('C:\\a\\b.ts')).toBe('b.ts');
+  });
+});
+
+describe('languages from extensions', () => {
+  afterEach(() => setExtensionFileLanguages(null));
+
+  it('opens files an extension claims in its language, and Sunday keeps its own', () => {
+    setExtensionFileLanguages(
+      fileLanguageTables([
+        { id: 'nim', extensions: ['.nim'], filenames: ['Nakefile', 'nim.cfg'] },
+        // An extension cannot take over a file Sunday already knows.
+        { id: 'not-python', extensions: ['.py', '.txt'], filenames: ['Dockerfile'] },
+      ]),
+    );
+    expect(languageForFile('C:\\proj\\src\\main.nim')).toBe('nim');
+    expect(languageForFile('/proj/Nakefile')).toBe('nim');
+    expect(languageForFile('/proj/nim.cfg')).toBe('ini'); // .cfg is already Sunday's
+    expect(languageForFile('/proj/app.py')).toBe('python');
+    expect(languageForFile('/proj/Dockerfile')).toBe('dockerfile');
+    expect(languageForFile('/proj/notes.unknown')).toBe('plaintext');
+  });
+
+  it('forgets the claims when the extensions go away', () => {
+    setExtensionFileLanguages(fileLanguageTables([{ id: 'nim', extensions: ['.nim'], filenames: [] }]));
+    setExtensionFileLanguages(null);
+    expect(languageForFile('a.nim')).toBe('plaintext');
   });
 });

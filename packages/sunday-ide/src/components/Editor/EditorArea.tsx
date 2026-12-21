@@ -14,7 +14,7 @@ import { attachMergeDecorations, registerMergeConflicts } from '../../services/m
 import { applyIndentation, editorOptionsFor } from '../../services/editorOptions';
 import { FORMAT_ON_SAVE_WAIT_MS, formatWithin, saveEdits } from '../../services/saveParticipants';
 import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '../../services/settingsService';
-import { themeById } from '../../theme/themes';
+import { monacoThemeName, themeById } from '../../theme/themes';
 import { isEditableElement, sameFilePath, shouldFocusAfterReveal } from './revealFocus';
 import { hasUnsavedModels } from '../../services/unsaved';
 import { flushAllNotebooks, flushNotebook, setShownNotebook } from '../../services/notebookFlush';
@@ -41,6 +41,11 @@ import {
   type LspWorkspace,
 } from '../../services/lspService';
 import { languageForFile } from '../../services/languageMap';
+import {
+  EXTENSION_LANGUAGES_EVENT,
+  relanguageAfterExtensions,
+  reloadExtensionContributions,
+} from '../../services/extensionContributionsService';
 import { streakService } from '../../services/streakService';
 import { decideReload, samePath, saveConflict } from '../../services/externalChange';
 import { setOpenModelsHost } from '../../services/openModels';
@@ -440,6 +445,8 @@ export function EditorArea() {
   const pausedDecorationsRef = useRef<string[]>([]);
   const openFilesRef = useRef<string[]>([]);
   openFilesRef.current = state.openFiles.map((f) => f.path);
+  const openLanguagesRef = useRef<{ path: string; language: string }[]>([]);
+  openLanguagesRef.current = state.openFiles.map((f) => ({ path: f.path, language: f.language }));
   const pendingRevealRef = useRef<{ path: string; at?: monaco.IRange | monaco.IPosition; requestedAt?: number } | null>(null);
   const lspSettingsRef = useRef<{ servers: Record<string, string[]>; builtin: boolean; detect: boolean }>({
     servers: {},
@@ -455,8 +462,9 @@ export function EditorArea() {
     registerDebugHover(monaco);
     registerPythonFormatter(monaco);
     registerMergeConflicts();
+    void reloadExtensionContributions();
     const editor = monaco.editor.create(hostRef.current, {
-      theme: themeById(currentSettings().theme).id,
+      theme: monacoThemeName(themeById(currentSettings().theme).id),
       automaticLayout: true,
       fontSize: 13.5,
       fontFamily: "'JetBrains Mono', 'Cascadia Code', ui-monospace, Menlo, Consolas, monospace",
@@ -568,6 +576,18 @@ export function EditorArea() {
     };
     window.addEventListener('sunday:set-language', onSetLanguage);
 
+    // Extensions added or took away languages: open files follow.
+    const onExtensionLanguages = () => {
+      for (const f of openLanguagesRef.current) {
+        const next = relanguageAfterExtensions(f.language, languageForFile(f.path));
+        if (!next) continue;
+        const model = monaco.editor.getModel(monaco.Uri.file(f.path));
+        if (model) monaco.editor.setModelLanguage(model, next);
+        dispatch({ type: 'SET_LANGUAGE', path: f.path, language: next });
+      }
+    };
+    window.addEventListener(EXTENSION_LANGUAGES_EVENT, onExtensionLanguages);
+
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
@@ -593,7 +613,7 @@ export function EditorArea() {
       if (!s) return;
       editor.updateOptions(editorOptionsFor(s));
       for (const { model } of modelsRef.current.values()) if (!model.isDisposed()) applyIndentation(model, s);
-      monaco.editor.setTheme(themeById(s.theme).id);
+      monaco.editor.setTheme(monacoThemeName(themeById(s.theme).id));
       lspSettingsRef.current = {
         servers: s.lspServers ?? {},
         builtin: s.builtinLanguageServers !== false,
@@ -652,6 +672,7 @@ export function EditorArea() {
       window.removeEventListener('sunday:editor-goto-line', onGotoLine);
       window.removeEventListener('sunday:editor-command', onEditorCommand);
       window.removeEventListener('sunday:set-language', onSetLanguage);
+      window.removeEventListener(EXTENSION_LANGUAGES_EVENT, onExtensionLanguages);
       window.removeEventListener(SETTINGS_APPLIED_EVENT, onSettings);
       window.removeEventListener('sunday:reveal-line', onReveal);
       window.removeEventListener('keydown', onDebugKey, true);
