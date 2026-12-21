@@ -3,7 +3,7 @@
  * cells, results, errors, rich output, non-ASCII text, a child process's
  * output, figures, restart and stop. Skipped when there is no Python.
  */
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -45,7 +45,10 @@ describe.skipIf(!python)('notebook kernel with the real Python', () => {
 
   it('runs in the notebook folder', async () => {
     const r = await cell('cwd', 'import os\nos.getcwd()');
-    expect(path.resolve(JSON.parse(plain(r.outputs)[0]!.replace(/^'|'$/g, '"').replace(/\\\\/g, '\\\\')))).toBe(path.resolve(dir));
+    // Compare real paths: on macOS the temp folder is /var/..., a link to /private/var/...,
+    // and Python reports the resolved one.
+    const got = JSON.parse(plain(r.outputs)[0]!.replace(/^'|'$/g, '"').replace(/\\\\/g, '\\\\')) as string;
+    expect(realpathSync(got)).toBe(realpathSync(dir));
   }, 30_000);
 
   it('shows an error with the cell\'s own lines only', async () => {
