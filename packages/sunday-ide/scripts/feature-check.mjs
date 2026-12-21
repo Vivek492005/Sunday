@@ -380,6 +380,15 @@ const launchedAt = Date.now();
 app.on('exit', (code, signal) => { appLog += `\n[app exited after ${Date.now() - launchedAt} ms: code ${code}, signal ${signal}]`; });
 
 // ---------------------------------------------------------------- tiny CDP client
+// Whether a Python with pytest is on PATH, asked once (the Testing checks need it).
+let pytestFound;
+function pytestOnPath() {
+  pytestFound ??= (process.platform === 'win32' ? ['python'] : ['python3', 'python']).some((exe) => {
+    try { execFileSync(exe, ['-m', 'pytest', '--version'], { stdio: 'ignore', timeout: 30000, env }); return true; } catch { return false; }
+  });
+  return pytestFound;
+}
+
 async function connect(url) {
   const sock = new WebSocket(url);
   await new Promise((res, rej) => {
@@ -1327,9 +1336,7 @@ try {
 
   // 8e. Testing: the folder's pytest tests are found, Run All shows two passed
   // and one failed with its message, and a test's name opens it at its line.
-  const pytestHere = (process.platform === 'win32' ? ['python'] : ['python3', 'python']).some((exe) => {
-    try { execFileSync(exe, ['-m', 'pytest', '--version'], { stdio: 'ignore', timeout: 30000, env }); return true; } catch { return false; }
-  });
+  const pytestHere = pytestOnPath();
   if (!SMOKE && pytestHere) {
     await clickRail('Testing');
     const tStatus = `((document.querySelector('.sunday-testing-status') || {}).textContent || '')`;
@@ -2405,6 +2412,12 @@ try {
     const wsDir = mkdtempSync(join(tmpdir(), 'sunday-fc-wsfile-'));
     extraTemp.push(ws2, wsDir);
     writeFileSync(join(ws2, 'lib-only.txt'), 'only in the second folder\n');
+    writeFileSync(join(ws2, 'test_lib.py'), "import os\n\ndef test_lib_runs_in_its_folder():\n    assert os.path.exists('lib-only.txt')\n");
+    const git2 = (...args) =>
+      execFileSync('git', ['-c', 'user.name=feature-check', '-c', 'user.email=fc@example.invalid', ...args], { cwd: ws2, stdio: 'pipe' }).toString();
+    git2('init', '-q', '-b', 'main');
+    git2('add', '-A');
+    git2('commit', '-q', '-m', 'library fixture');
     const wsFile = join(wsDir, 'team.code-workspace');
     const eqPath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
     const stub = (expr) => main.send('Runtime.evaluate', {
@@ -2496,6 +2509,64 @@ try {
     record('Ctrl+P lists files of every workspace folder, with the folder name', picked, String(await evaluate(pick)));
     await key('Escape', 'Escape', 27);
     rmSync(join(ws, 'ws-needle.txt'), { force: true });
+
+    // Source Control: one section per repository, each with its name and
+    // branch; staging a file in the second folder runs git there.
+    {
+      writeFileSync(join(ws2, 'lib-only.txt'), 'only in the second folder\nchanged for source control\n');
+      await clickRail('Source Control');
+      const repoSel = (n) => `.sunday-sc-repo[data-repo=${JSON.stringify(JSON.stringify(n)).slice(1, -1)}]`;
+      const repoText = (n) => `((document.querySelector('${repoSel(n)}') || {}).textContent || '')`;
+      const headerOf = (n) => `((document.querySelector('${repoSel(n)} .sunday-sc-repo-header') || {}).textContent || '')`;
+      const sections = await waitFor(`document.querySelectorAll('.sunday-sc-repo').length === 2
+        && (${headerOf(name1)}).includes('main') && (${headerOf(name2)}).includes('main')
+        && (${repoText(name2)}).includes('lib-only.txt') && !(${repoText(name1)}).includes('lib-only.txt')
+        && !((document.querySelector('.sunday-sc-root .sunday-sidebar-header .title') || {}).textContent || '').includes('—')`, 10000);
+      await snap('workspace-scm');
+      record(
+        'Source Control shows each repository of the workspace in its own section, with its name and branch',
+        sections,
+        JSON.stringify({ repos: await evaluate(`[...document.querySelectorAll('.sunday-sc-repo')].map((r) => r.dataset.repo)`), second: String(await evaluate(repoText(name2))).slice(0, 160) }),
+      );
+      const staged = await evaluate(`(() => { const row = [...document.querySelectorAll('${repoSel(name2)} .sunday-sc-row')].find((r) => r.title === 'lib-only.txt');
+        const b = row && [...row.querySelectorAll('.sunday-sc-mini')].find((x) => x.title === 'Stage'); if (!b) return false; b.click(); return true; })()`);
+      const shown = await waitFor(`(() => { const g = [...document.querySelectorAll('${repoSel(name2)} .sunday-sc-group')].find((x) => (x.textContent || '').startsWith('STAGED'));
+        return !!g && (g.textContent || '').includes('lib-only.txt'); })()`, 8000);
+      const cached = git2('diff', '--cached', '--name-only').trim();
+      const header1 = `document.querySelector('${repoSel(name1)} .sunday-sc-repo-header')`;
+      await evaluate(`${header1}?.click()`);
+      const folded = await waitFor(`${header1}?.getAttribute('aria-expanded') === 'false' && !document.querySelector('${repoSel(name1)} .sunday-sc-row')
+        && !!document.querySelector('${repoSel(name2)} .sunday-sc-row')`, 3000);
+      await snap('workspace-scm-folded');
+      await evaluate(`${header1}?.click()`);
+      const unfolded = await waitFor(`${header1}?.getAttribute('aria-expanded') === 'true' && !!document.querySelector('${repoSel(name1)} .sunday-sc-row')`, 3000);
+      record("A repository's section folds away and back with a click on its name", folded && unfolded, JSON.stringify({ folded, unfolded }));
+      const errorShown = String(await evaluate(`(document.querySelector('.sunday-sc-error') || {}).textContent || ''`));
+      record('Staging a file in the second folder runs git in that repository', staged && shown && cached === 'lib-only.txt' && !errorShown, JSON.stringify({ staged, shown, cached, errorShown }));
+      // A folder inside a repository: git status names the repository's top
+      // folder, so Stage, Diff and Open use paths from there.
+      const sub = await evaluate(`window.sunday.git.status(${JSON.stringify(join(ws, 'src'))})`);
+      // A new file, so no open editor sees a change on disk.
+      writeFileSync(join(ws, 'src', 'sub-status.txt'), 'seen from a subfolder\n');
+      const sub2 = await evaluate(`window.sunday.git.status(${JSON.stringify(join(ws, 'src'))})`);
+      rmSync(join(ws, 'src', 'sub-status.txt'), { force: true });
+      const subOk = !!sub?.isRepo && !!sub.root && eqPath(resolve(sub.root), resolve(ws)) && (sub2?.unstaged ?? []).some((f) => f.path === 'src/sub-status.txt');
+      record("git status from a folder inside a repository names the repository's top folder", subOk, JSON.stringify({ root: sub?.root, unstaged: (sub2?.unstaged ?? []).map((f) => f.path) }));
+    }
+
+    // Testing: each folder's tests under its own heading; a test in the
+    // second folder runs there.
+    if (!SMOKE && pytestOnPath()) {
+      await clickRail('Testing');
+      const folderSel = (n) => `.sunday-test-folder[data-folder=${JSON.stringify(JSON.stringify(n)).slice(1, -1)}]`;
+      const caseIn = (n, t) => `document.querySelector('${folderSel(n)} .sunday-test-case[data-name="${t}"]')`;
+      const listed = await waitFor(`document.querySelectorAll('.sunday-test-folder').length === 2 && !!${caseIn(name1, 'test_discount_on_purpose')} && !!${caseIn(name2, 'test_lib_runs_in_its_folder')}`, 30000);
+      await snap('workspace-testing');
+      record("Testing lists every workspace folder's tests under the folder's name", listed, JSON.stringify(await evaluate(`[...document.querySelectorAll('.sunday-test-folder')].map((f) => f.dataset.folder + ': ' + [...f.querySelectorAll('.sunday-test-case')].map((c) => c.dataset.name).join(','))`)));
+      const ran = await evaluate(`(() => { const b = document.querySelector('${folderSel(name2)} .sunday-test-case[data-name="test_lib_runs_in_its_folder"] .sunday-test-run'); if (!b) return false; b.click(); return true; })()`);
+      const passed = await waitFor(`(${caseIn(name2, 'test_lib_runs_in_its_folder')} || {}).dataset?.status === 'passed'`, 60000);
+      record('Running a test of the second folder runs it in that folder (it passes only there)', ran && passed, String(await evaluate(`(${caseIn(name2, 'test_lib_runs_in_its_folder')} || {}).dataset?.status + ' ' + ((document.querySelector('.sunday-testing-problem') || {}).textContent || '')`)));
+    }
     await clickRail('Explorer');
 
     await stubSave(wsFile);

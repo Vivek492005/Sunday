@@ -305,7 +305,7 @@
       "id": "test-explorer",
       "name": "Testing: run Vitest, Jest, pytest and Go tests",
       "status": "beta",
-      "summary": "The Testing view finds the open folder's tests with its own runners (nothing is downloaded): Vitest (vitest list), pytest (--collect-only) and Go (go test -list); Jest's appear after a run. Run all, one file or one test; each test shows passed, failed, skipped or not run, a failure shows its message under the test, a name opens the test at its line, and the runner's output is one click away. Vitest and Jest run on the Node.js on PATH, or on Sunday's own runtime without one; pytest with the Python on PATH; Go with the go on PATH.",
+      "summary": "The Testing view finds each workspace folder's tests with its own runners (nothing is downloaded): Vitest (vitest list), pytest (--collect-only) and Go (go test -list); Jest's appear after a run. Run all, one file or one test; each test shows passed, failed, skipped or not run, a failure shows its message under the test, a name opens the test at its line, and the runner's output is one click away. Vitest and Jest run on the Node.js on PATH, or on Sunday's own runtime without one; pytest with the Python on PATH; Go with the go on PATH. With several folders, each folder’s tests are under its name and run in that folder.",
       "packages": [
         "packages/sunday-ide"
       ],
@@ -317,19 +317,21 @@
         ],
         "checks": [
           "Testing: finds the folder's pytest tests; Run All shows two passed and one failed, with its message",
-          "Testing: a test's name opens its file at the test"
+          "Testing: a test's name opens its file at the test",
+          "Testing lists every workspace folder's tests under the folder's name",
+          "Running a test of the second folder runs it in that folder (it passes only there)"
         ]
       },
       "gaps": [
         "Vitest and pytest were checked against real runs (Vitest 5.1, pytest 7.4); Go is checked live where go is installed (GitHub’s Windows and Linux machines, not this project’s PC); Jest is read from its documented JSON and has not been run by a test.",
-        "Tests are found in the open folder itself, not in its sub-projects; no run buttons in the editor gutter, no coverage, no watch mode, and no debugging a test from the view."
+        "Tests are found in each workspace folder itself, not in its sub-projects; no run buttons in the editor gutter, no coverage, no watch mode, and no debugging a test from the view."
       ]
     },
     {
       "id": "multi-root-workspace",
       "name": "Multi-root workspaces (.code-workspace)",
       "status": "beta",
-      "summary": "Several folders in one window, as in VS Code: File > Add Folder to Workspace, Open Workspace from File and Save Workspace As read and write .code-workspace files (JSON with comments, paths relative to the file, folder names). The Explorer shows each folder as a root with Remove Folder from Workspace in its menu, every folder is watched for changes, and the window is titled by the workspace. Search, Replace and Go to File (Ctrl+P) cover every folder, each result under its folder's name (a folder inside another is searched once). Language servers start with every folder; when folders are added or removed, servers that take changes (Pyright, the Vue server) are told, servers that read folders only at start are started again with their open files, and servers that do not use folders (TypeScript, HTML, CSS, JSON, Svelte) are left running. Adding or removing a folder updates an open workspace file and keeps its other settings. The last workspace reopens at the next start, without folders that are gone.",
+      "summary": "Several folders in one window, as in VS Code: File > Add Folder to Workspace, Open Workspace from File and Save Workspace As read and write .code-workspace files (JSON with comments, paths relative to the file, folder names). The Explorer shows each folder as a root with Remove Folder from Workspace in its menu, every folder is watched for changes, and the window is titled by the workspace. Search, Replace and Go to File (Ctrl+P) cover every folder, each result under its folder's name (a folder inside another is searched once). Language servers start with every folder; when folders are added or removed, servers that take changes (Pyright, the Vue server) are told, servers that read folders only at start are started again with their open files, and servers that do not use folders (TypeScript, HTML, CSS, JSON, Svelte) are left running. Adding or removing a folder updates an open workspace file and keeps its other settings. The last workspace reopens at the next start, without folders that are gone. Source Control shows each repository behind the folders in its own section (name, branch, changes, commit box), and the Testing view lists and runs each folder’s tests under its name.",
       "packages": [
         "packages/sunday-ide"
       ],
@@ -341,13 +343,19 @@
           "packages/sunday-ide/src/services/workspaceRoots.test.ts",
           "packages/sunday-ide/src/services/lspProtocol.test.ts",
           "packages/sunday-ide/electron/spawnBreaker.test.ts",
-          "packages/sunday-ide/electron/builtinLanguageServers.live.test.ts"
+          "packages/sunday-ide/electron/builtinLanguageServers.live.test.ts",
+          "packages/sunday-ide/src/services/scmRepos.test.ts"
         ],
         "checks": [
           "File > Add Folder to Workspace shows both folders as roots in the Explorer",
           "Language servers get the added folder: Pyright is told, a server that reads folders only at start is started again with both and gets its open file back, the others are left alone",
           "Search finds matches in every workspace folder, each under its folder name",
           "Ctrl+P lists files of every workspace folder, with the folder name",
+          "Source Control shows each repository of the workspace in its own section, with its name and branch",
+          "Staging a file in the second folder runs git in that repository",
+          "A repository's section folds away and back with a click on its name",
+          "Testing lists every workspace folder's tests under the folder's name",
+          "Running a test of the second folder runs it in that folder (it passes only there)",
           "Save Workspace As writes both folders, relative to the file, and titles the window by it",
           "Remove Folder from Workspace (Explorer menu on a folder root, no Delete there) leaves one folder and updates the file, keeping its settings",
           "Removing the folder reaches the language servers too: Pyright is told, the other server starts again with one folder",
@@ -356,7 +364,7 @@
         ]
       },
       "gaps": [
-        "Source Control and the Testing view still use the first folder only; search include/exclude globs do not take a folder name.",
+        "Search include/exclude globs do not take a folder name, and Run All Tests runs the folders one after another.",
         "Reopening the last workspace at start is covered by unit tests; the real-app check does not restart the app to see it.",
         "Only the folders are read from the file: its settings, launch, tasks and extensions are kept when Sunday writes it but not applied, and the file's comments are not kept."
       ]
@@ -1216,7 +1224,7 @@
       "id": "git-integration",
       "name": "Git integration",
       "status": "beta",
-      "summary": "Status, diff and log tools for the agent; stage, unstage, commit and diff in the IDE. Git blame for the cursor's line (author and when, from the text being edited, so unsaved lines show as not committed yet) in the status bar, with the commit on hover and a click that shows the whole file before and after that commit; an optional faded decoration after the line (Settings > Source Control). Explorer > TIMELINE lists the commits that changed the open file, newest first and across renames, back to the commit that created it (not into the history of a file git thinks it was copied from); a commit opens the file before and after it. Merge conflicts in a file show Accept Current Change / Accept Incoming Change / Accept Both Changes above each block, as in VS Code, with the two sides coloured; accepting is one edit that Ctrl+Z undoes.",
+      "summary": "Status, diff and log tools for the agent; stage, unstage, commit and diff in the IDE. Git blame for the cursor's line (author and when, from the text being edited, so unsaved lines show as not committed yet) in the status bar, with the commit on hover and a click that shows the whole file before and after that commit; an optional faded decoration after the line (Settings > Source Control). Explorer > TIMELINE lists the commits that changed the open file, newest first and across renames, back to the commit that created it (not into the history of a file git thinks it was copied from); a commit opens the file before and after it. Merge conflicts in a file show Accept Current Change / Accept Incoming Change / Accept Both Changes above each block, as in VS Code, with the two sides coloured; accepting is one edit that Ctrl+Z undoes. In a multi-root workspace each repository gets its own section with its name, branch, changes and commit box, folded away with a click on its name; a folder opened inside a repository stages, diffs and opens files from the repository’s top folder.",
       "packages": [
         "packages/tools",
         "packages/ext-agent",
@@ -1231,7 +1239,8 @@
           "packages/sunday-ide/src/services/gitBlame.test.ts",
           "packages/sunday-ide/src/services/gitBlameDecoration.test.ts",
           "packages/sunday-ide/src/services/gitTimeline.test.ts",
-          "packages/sunday-ide/src/services/mergeConflicts.test.ts"
+          "packages/sunday-ide/src/services/mergeConflicts.test.ts",
+          "packages/sunday-ide/src/services/scmRepos.test.ts"
         ],
         "checks": [
           "source control lists the modified file",
@@ -1243,7 +1252,11 @@
           "Timeline (Explorer) lists the open file's commits, newest first, across a rename (collapsed until opened)",
           "Timeline: a commit opens the file before and after it",
           "merge conflicts: Accept Current / Incoming / Both above the block, and both sides coloured",
-          "merge conflicts: Accept Incoming Change keeps their side with no markers, and Ctrl+Z puts the block back"
+          "merge conflicts: Accept Incoming Change keeps their side with no markers, and Ctrl+Z puts the block back",
+          "Source Control shows each repository of the workspace in its own section, with its name and branch",
+          "Staging a file in the second folder runs git in that repository",
+          "A repository's section folds away and back with a click on its name",
+          "git status from a folder inside a repository names the repository's top folder"
         ],
         "evalTasks": [
           "git-status"

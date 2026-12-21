@@ -104,7 +104,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Menus, shortcuts and file commands | Beta | 3 | 3 |
 | Debugging: JavaScript (js-debug), Python (debugpy), and C, C++, Rust and Go (the installed debugger) | Beta | 13 | 5 |
 | Testing: run Vitest, Jest, pytest and Go tests | Beta | 3 | 2 |
-| Multi-root workspaces (.code-workspace) | Beta | 7 | 3 |
+| Multi-root workspaces (.code-workspace) | Beta | 8 | 3 |
 | Tasks and the Problems panel | Beta | 6 | 4 |
 | Search, Replace and the file watcher | Beta | 8 | 5 |
 | VS Code extension | Tested | 8 | 2 |
@@ -144,7 +144,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | PR automation | Tested | 1 | — |
 | Terminal integration | Beta | 3 | 1 |
 | Terminal command generation | Tested | 2 | 1 |
-| Git integration | Beta | 8 | 2 |
+| Git integration | Beta | 9 | 2 |
 | MCP support | Tested | 7 | 1 |
 | Skills | Tested | 3 | — |
 | Agent browser | Experimental | 7 | 5 |

@@ -454,6 +454,12 @@ export interface GitFileChange {
 
 export interface GitStatusResult {
   isRepo: boolean;
+  /**
+   * The repository's top folder (null outside a repository). File paths are
+   * relative to it, and git commands about them must run there: the open
+   * folder may be a folder inside the repository.
+   */
+  root: string | null;
   branch: string | null;
   staged: GitFileChange[];
   unstaged: GitFileChange[];

@@ -1603,6 +1603,12 @@ function gitRun(
 
 export interface GitStatusResult {
   isRepo: boolean;
+  /**
+   * The repository's top folder (null outside a repository). File paths are
+   * relative to it, and git commands about them must run there: the open
+   * folder may be a folder inside the repository.
+   */
+  root: string | null;
   branch: string | null;
   staged: GitFileChange[];
   unstaged: GitFileChange[];
@@ -1610,10 +1616,11 @@ export interface GitStatusResult {
 }
 
 ipc.handle('sunday:git:status', async (_e, dirPath: string): Promise<GitStatusResult> => {
-  if (!dirPath) return { isRepo: false, branch: null, staged: [], unstaged: [] };
-  const inside = await gitRun(dirPath, ['rev-parse', '--is-inside-work-tree'], 5000);
-  if (!inside.ok || inside.stdout.trim() !== 'true') {
-    return { isRepo: false, branch: null, staged: [], unstaged: [] };
+  if (!dirPath) return { isRepo: false, root: null, branch: null, staged: [], unstaged: [] };
+  const inside = await gitRun(dirPath, ['rev-parse', '--is-inside-work-tree', '--show-toplevel'], 5000);
+  const [isInside, top] = inside.stdout.trim().split(/\r?\n/);
+  if (!inside.ok || isInside !== 'true' || !top) {
+    return { isRepo: false, root: null, branch: null, staged: [], unstaged: [] };
   }
   const [branchRes, statusRes] = await Promise.all([
     gitRun(dirPath, ['rev-parse', '--abbrev-ref', 'HEAD'], 5000),
@@ -1622,6 +1629,8 @@ ipc.handle('sunday:git:status', async (_e, dirPath: string): Promise<GitStatusRe
   const { staged, unstaged } = parseGitPorcelain(statusRes.stdout);
   return {
     isRepo: true,
+    // git prints C:/x/y on Windows: use the platform's own spelling.
+    root: path.resolve(top),
     branch: branchRes.ok ? branchRes.stdout.trim() || null : null,
     staged,
     unstaged,

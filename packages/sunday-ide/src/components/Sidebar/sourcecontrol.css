@@ -143,3 +143,39 @@
 .sunday-diff-modal { width: 900px; max-width: 94vw; height: 600px; max-height: 88vh; }
 .sunday-diff-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 780px; }
 .sunday-diff-host { flex: 1; min-height: 0; position: relative; padding: 0 0 8px; }
+
+/* Multi-root: one section per repository. */
+.sunday-sc-repo + .sunday-sc-repo { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--sunday-border); }
+.sunday-sc-repo-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sunday-fg);
+  text-align: left;
+  cursor: pointer;
+}
+.sunday-sc-repo-header:hover { background: var(--sunday-hover); }
+.sunday-sc-repo-header:focus { outline: none; }
+.sunday-sc-repo-header:focus-visible { outline: 1px solid var(--sunday-accent); outline-offset: -1px; }
+.sunday-sc-repo-header svg { flex: 0 0 auto; color: var(--sunday-fg-faint); }
+.sunday-sc-repo-header .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sunday-sc-repo-header .branch { color: var(--sunday-fg-faint); font-weight: 400; font-size: 11.5px; white-space: nowrap; }
+.sunday-sc-repo-header .count {
+  margin-left: auto;
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--sunday-hover);
+  color: var(--sunday-fg-dim);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
