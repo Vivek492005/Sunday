@@ -3,31 +3,28 @@
  * e.g. pyright-langserver, rust-analyzer, typescript-language-server) and
  * relays Content-Length framed JSON-RPC between them and the renderer.
  *
- * Safety: circuit breaker per language (max 3 spawns/60s), 10MB frame cap,
- * servers are killed on stop/exit. A dead server never affects the IDE.
+ * Safety: circuit breaker per language (max 3 crashes/60s; a server Sunday
+ * stops on purpose does not count), 10MB frame cap, servers are killed on
+ * stop/exit. A dead server never affects the IDE.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
+import { SpawnBreaker } from './spawnBreaker.js';
 
 interface ServerProc {
   proc: ChildProcess;
   buffer: Buffer;
   /** Started through cmd.exe: stopping must end the whole process tree. */
   viaShell?: boolean;
+  /** When it was started, to forgive the start if Sunday stops it. */
+  startedAt: number;
 }
 
 const servers = new Map<string, ServerProc>();
-const spawnAttempts = new Map<string, number[]>();
+const breaker = new SpawnBreaker();
 let messageListener: ((language: string, payload: string) => void) | null = null;
 
 export function setLspMessageListener(fn: (language: string, payload: string) => void): void {
   messageListener = fn;
-}
-
-function spawnAllowed(language: string): boolean {
-  const now = Date.now();
-  const list = (spawnAttempts.get(language) ?? []).filter((t) => now - t < 60_000);
-  spawnAttempts.set(language, list);
-  return list.length < 3;
 }
 
 const MAX_FRAME = 10 * 1024 * 1024;
@@ -45,10 +42,10 @@ export function startLspServer(
   opts: { windowsVerbatimArguments?: boolean } = {},
 ): { ok: boolean; error?: string } {
   if (servers.has(language)) return { ok: true };
-  if (!spawnAllowed(language)) {
+  if (!breaker.allow(language)) {
     return { ok: false, error: `language server for ${language} crashed repeatedly — circuit breaker (restart Sunday)` };
   }
-  (spawnAttempts.get(language) ?? []).push(Date.now());
+  const startedAt = breaker.record(language);
   try {
     const proc = spawn(command, args, {
       cwd: cwd || undefined,
@@ -58,7 +55,7 @@ export function startLspServer(
       windowsHide: true,
       windowsVerbatimArguments: opts.windowsVerbatimArguments === true,
     });
-    const entry: ServerProc = { proc, buffer: Buffer.alloc(0), viaShell: opts.windowsVerbatimArguments === true };
+    const entry: ServerProc = { proc, buffer: Buffer.alloc(0), viaShell: opts.windowsVerbatimArguments === true, startedAt };
     servers.set(language, entry);
     proc.stdout.on('data', (chunk: Buffer) => {
       entry.buffer = Buffer.concat([entry.buffer, chunk]);
@@ -127,6 +124,8 @@ export function stopLspServer(language: string): void {
   const entry = servers.get(language);
   if (!entry) return;
   servers.delete(language);
+  // Stopped on purpose (folders or settings changed): not a crash.
+  breaker.forgive(language, entry.startedAt);
   try {
     // cmd.exe does not pass a kill on to the server it started.
     if (entry.viaShell && process.platform === 'win32' && entry.proc.pid) {
