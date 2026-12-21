@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 21 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 22 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -48,6 +48,21 @@ Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server), Pyrig
   - Adds about 118 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, resources/lang-servers 63 MB: the Vue and Svelte servers and Prettier, which alone is 11 MB; HTML/CSS/JSON server bundles 3.7 MB, typescript-language-server under 1 MB).
   - vscode-langservers-extracted is community-packaged (not by Microsoft) and its last release is from May 2024; the HTML/CSS/JSON servers inside it are that age.
   - Vue runs @vue/language-server 2.2 with hybridMode off (it type-checks the whole file itself). The 3.x line works only through a TypeScript-plugin bridge between two servers, which Sunday does not have yet. In a folder where the vue package is not installed yet (before npm install), template expressions show false "Property ... does not exist on type {}" errors; they go away once vue is in node_modules.
+
+### ESLint with the project's own setup
+
+A JavaScript, TypeScript, Vue or Svelte file in a project that has ESLint (8.57 or later) and an ESLint config (flat or eslintrc) is checked by that project's ESLint as you type: its problems show as squiggles, with quick fixes for each one (the rule's fix, its suggestions, and Disable for this line), "ESLint: Fix All Auto-Fixable Problems" as one undoable edit, and Settings > ESLint: fix on save. ESLint and its config are the project's code, so nothing of it runs until the user allows that folder: the status bar shows "ESLint: allow?" and asks in a dialog. ESLint runs in a separate worker process without credential-like environment variables. Settings > ESLint turns it off.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [eslintRunner.test.ts](../packages/sunday-ide/electron/eslintRunner.test.ts), [eslintService.test.ts](../packages/sunday-ide/electron/eslintService.test.ts), [eslintProblems.test.ts](../packages/sunday-ide/src/services/eslintProblems.test.ts), [eslintEditor.test.ts](../packages/sunday-ide/src/services/eslintEditor.test.ts)
+- **IDE feature-check:** "ESLint: a project with its own ESLint shows "ESLint: allow?" and runs none of its code yet", "ESLint: declining runs nothing; once allowed, the project's ESLint and config show its problems", "ESLint: once it runs, the status bar item goes away", "ESLint quick fix (Ctrl+.) applies the rule's fix", "ESLint: Fix All fixes every auto-fixable problem, and one Ctrl+Z undoes it", "ESLint: with "fix on save" on, Ctrl+S saves the fixed file", "turning ESLint off in Settings clears its squiggles, and on again brings them back"
+- **Gaps:**
+  - Sunday ships no ESLint of its own: a project without ESLint installed (in its node_modules) gets no ESLint checks.
+  - Open files are checked, not the whole workspace: a file's problems appear once it is opened. Files that have not been saved yet and notebook cells are not checked.
+  - Fix on save never asks: in a folder not allowed yet it saves the file as it is. Allowed folders are kept in the user data folder (eslint-allowed-folders.json); "ESLint: Forget Folders Allowed to Run ESLint" clears them.
+  - A changed config file (or package.json) is read again on the next check; a file the config imports is read again only after "ESLint: Restart ESLint".
+  - "Disable for this line" is offered in JavaScript and TypeScript files, not in Vue or Svelte templates.
+  - The app check's project gets ESLint through a small stand-in package that loads the repository's own ESLint, not one installed into the project by npm.
 
 ### Language servers found on PATH (Rust, Go, C/C++, Java and more)
 

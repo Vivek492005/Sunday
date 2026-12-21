@@ -11,6 +11,7 @@ import { registerDebugHover } from '../../services/debugHover';
 import { registerPythonFormatter } from '../../services/pythonFormat';
 import { registerPrettierFormatter } from '../../services/prettierFormat';
 import { formattingOnSave } from '../../services/formatterRegistry';
+import { eslintFixAll, registerEslint } from '../../services/eslintEditor';
 import { attachBlameDecoration } from '../../services/blameDecoration';
 import { attachMergeDecorations, registerMergeConflicts } from '../../services/mergeConflictUi';
 import { applyIndentation, editorOptionsFor } from '../../services/editorOptions';
@@ -210,6 +211,12 @@ export function EditorArea() {
     const s = currentSettings();
     const ed = editorRef.current;
     const active = !!ed && ed.getModel() === model;
+    // ESLint's fixes first, then the formatter (as VS Code runs codeActionsOnSave).
+    if (s.eslintFixOnSave && s.eslintEnabled && !auto && window.sunday?.lint) {
+      const lint = window.sunday.lint;
+      await formatWithin(() => eslintFixAll(monaco, lint, model, false), FORMAT_ON_SAVE_WAIT_MS);
+      if (model.isDisposed()) return;
+    }
     if (s.editorFormatOnSave && !auto && active) {
       const format = ed.getAction('editor.action.formatDocument');
       if (format?.isSupported()) {
@@ -465,6 +472,7 @@ export function EditorArea() {
     registerDebugHover(monaco);
     registerPythonFormatter(monaco);
     registerPrettierFormatter(monaco);
+    registerEslint(monaco, { activeModel: () => editorRef.current?.getModel() ?? null });
     registerMergeConflicts();
     void reloadExtensionContributions();
     const editor = monaco.editor.create(hostRef.current, {

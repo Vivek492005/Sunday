@@ -387,9 +387,10 @@ const env = {
     openFiles: [[join(ws, 'open-me.txt')], [join(ws, 'late-reveal.txt')]],
     saveFile: [join(ws, 'saved-as.txt')],
     unsaved: ['cancel', 'save'],
-    // Prettier running a project's config script: declined once, then allowed (5a-3).
+    // Prettier running a project's config script, then ESLint running the
+    // project's own ESLint: each declined once, then allowed (5a-3, 5a-4).
     // Replace All: cancelled once, then done; saving over a changed file: Compare, then Overwrite.
-    ask: [...(SMOKE ? [] : ['Cancel', 'Allow']), 'Cancel', 'Replace', 'Compare', 'Overwrite'],
+    ask: [...(SMOKE ? [] : ['Cancel', 'Allow', 'Cancel', 'Allow']), 'Cancel', 'Replace', 'Compare', 'Overwrite'],
   }),
 };
 if (NO_NODE) {
@@ -912,6 +913,125 @@ try {
     record("once allowed, Prettier formats with the project's script config", allowed && ranOnceAllowed,
       !allowed ? String(await evaluate(viewText)).slice(0, 60) : ranOnceAllowed ? '' : 'the config script did not run');
     await snap('05a-prettier-allowed');
+  }
+
+  // 5a-4. ESLint: the project's own ESLint and config (asked first, from the
+  // status bar), its problems as squiggles, quick fix, Fix All, fix on save,
+  // and the setting. The project's "eslint" is a stand-in package that loads
+  // the repository's own ESLint, so a real ESLint runs a real config.
+  if (!SMOKE) {
+    const E_SHIFT = 8;
+    const realEslint = createRequire(import.meta.url).resolve('eslint');
+    const proj = join(ws, 'elint');
+    mkdirSync(join(proj, 'node_modules', 'eslint'), { recursive: true });
+    writeFileSync(join(proj, 'node_modules', 'eslint', 'package.json'), JSON.stringify({ name: 'eslint', version: '0.0.0-fc', main: 'index.js' }));
+    writeFileSync(join(proj, 'node_modules', 'eslint', 'index.js'), `module.exports = require(${JSON.stringify(realEslint)});\n`);
+    // The config leaves a marker when ESLint imports it: proof of when project code runs.
+    writeFileSync(join(proj, 'eslint.config.mjs'),
+      "import fs from 'node:fs';\nfs.writeFileSync(new URL('./ran.txt', import.meta.url), 'yes');\nexport default [{ files: ['**/*.js'], rules: { 'prefer-const': 'error' } }];\n");
+    writeFileSync(join(proj, 'app_e.js'), 'let a = 1;\nconsole.log(a);\n');
+    writeFileSync(join(proj, 'all_e.js'), 'let b = 1;\nlet c = 2;\nconsole.log(b, c);\n');
+    writeFileSync(join(proj, 'save_e.js'), 'let d = 1;\nconsole.log(d);\n');
+    const ranCfg = () => existsSync(join(proj, 'ran.txt'));
+    const eText = `[...document.querySelectorAll('.monaco-editor .view-line')].map((l) => (l.textContent || '').replace(/\\u00a0/g, ' ')).join('\\n')`;
+    const sbEslint = `((document.querySelector('.sunday-statusbar .sb-eslint') || {}).textContent || '')`;
+    const openE = async (name) => {
+      await waitFor(`[...document.querySelectorAll('.sunday-tree-row .name')].some((n) => (n.textContent || '').trim() === ${JSON.stringify(name)})`, 8000);
+      await clickText('.sunday-tree-row .name', name);
+      await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes(${JSON.stringify(name)})`, 8000);
+      await sleep(600);
+    };
+    const runCommand = async (title) => {
+      await key('P', 'KeyP', 80, CTRL | E_SHIFT);
+      await waitFor(`document.activeElement === document.querySelector('.sunday-palette input')`, 5000);
+      await page.send('Input.insertText', { text: title });
+      await sleep(250);
+      await key('Enter', 'Enter', 13, 0, '\r');
+    };
+    await waitFor(`[...document.querySelectorAll('.sunday-tree-row .name')].some((n) => (n.textContent || '').trim() === 'elint')`, 8000);
+    await clickText('.sunday-tree-row .name', 'elint');
+    await openE('app_e.js');
+
+    // Before any permission: the status bar asks, and no project code runs.
+    const asks = await waitFor(`${sbEslint} === 'ESLint: allow?'`, 15000);
+    await sleep(500);
+    record('ESLint: a project with its own ESLint shows "ESLint: allow?" and runs none of its code yet',
+      asks && !ranCfg() && (await errorLines()) === 0,
+      !asks ? `status bar: ${JSON.stringify(await evaluate(`[...document.querySelectorAll('.sunday-statusbar .sb-item')].map((e) => e.textContent).join(' | ')`))}` : ranCfg() ? 'the config ran before it was allowed' : `${await errorLines()} squiggled lines`);
+    await snap('05a-eslint-ask');
+
+    // Declined (scripted Cancel): still asking, still nothing run. Then allowed.
+    await clickAt('.sunday-statusbar .sb-eslint');
+    await sleep(1500);
+    const stillAsks = String(await evaluate(sbEslint)) === 'ESLint: allow?';
+    const ranAfterNo = ranCfg();
+    await clickAt('.sunday-statusbar .sb-eslint');
+    const shown = await hoverErrorUntil("'a' is never reassigned. Use 'const' instead.", 30000);
+    record("ESLint: declining runs nothing; once allowed, the project's ESLint and config show its problems",
+      stillAsks && !ranAfterNo && shown.ok && ranCfg() && /prefer-const/.test(shown.last),
+      !stillAsks ? 'the status bar stopped asking after Cancel' : ranAfterNo ? 'the config ran after Cancel' : !ranCfg() ? 'the config never ran' : shown.last);
+    const afterAllow = String(await evaluate(sbEslint));
+    record('ESLint: once it runs, the status bar item goes away', afterAllow === '', JSON.stringify(afterAllow));
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+
+    // Quick fix (Ctrl+.) on the problem: the rule's own fix.
+    // Monaco draws each token in its own span: "a" is one on its own.
+    const pt = await wordPoint('let a = 1', 'a');
+    if (pt) for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+    else console.log(`NOTE  no "a" on the let line; editor shows: ${String(await evaluate(eText)).slice(0, 80)}`);
+    await key('.', 'Period', 190, CTRL);
+    const E_FIX_ROW = `[...document.querySelectorAll('.action-widget .monaco-list-row')].find((r) => (r.textContent || '').includes('Fix this prefer-const problem'))`;
+    const eFixListed = await waitFor(`!!(${E_FIX_ROW})`, 10000);
+    const eFixList = String(await evaluate(`(document.querySelector('.action-widget') || {}).textContent || 'no quick-fix list'`)).slice(0, 200);
+    if (eFixListed) {
+      await evaluate(`(() => { const r = ${E_FIX_ROW}; if (r) r.setAttribute('data-fc-efix', '1'); })()`);
+      await clickAt('[data-fc-efix]');
+    }
+    const eFixed = await waitFor(`${eText}.startsWith('const a = 1;')`, 8000);
+    record("ESLint quick fix (Ctrl+.) applies the rule's fix", eFixListed && eFixed, !eFixListed ? eFixList : eFixed ? '' : String(await evaluate(eText)).slice(0, 60));
+    await key('Escape', 'Escape', 27);
+    await key('s', 'KeyS', 83, CTRL);
+
+    // Fix All from the palette: every auto-fix, as one undoable edit.
+    await openE('all_e.js');
+    const twoShown = await waitFor(`new Set([...document.querySelectorAll('.monaco-editor .squiggly-error')].map((e) => Math.round(e.getBoundingClientRect().top))).size === 2`, 20000);
+    await clickAt('.monaco-editor .view-lines');
+    await runCommand('ESLint: Fix All Auto-Fixable Problems');
+    const allFixed = await waitFor(`${eText}.startsWith('const b = 1;\\nconst c = 2;')`, 10000);
+    const fixedText = String(await evaluate(eText)).slice(0, 60);
+    await clickAt('.monaco-editor .view-lines');
+    await key('z', 'KeyZ', 90, CTRL);
+    const undoneOnce = await waitFor(`${eText}.startsWith('let b = 1;\\nlet c = 2;')`, 5000);
+    record('ESLint: Fix All fixes every auto-fixable problem, and one Ctrl+Z undoes it',
+      twoShown && allFixed && undoneOnce,
+      !twoShown ? `${await errorLines()} squiggled lines, expected 2` : !allFixed ? fixedText : String(await evaluate(eText)).slice(0, 60));
+
+    // Fix on save: Ctrl+S writes the fixed file.
+    const e0 = (await evaluate('window.sunday.settings.get()')) || {};
+    await evaluate('window.sunday.settings.set({ autoSave: false, editorFormatOnSave: false, eslintFixOnSave: true })');
+    await openE('save_e.js');
+    await clickAt('.monaco-editor .view-lines');
+    await key('End', 'End', 35, CTRL);
+    await page.send('Input.insertText', { text: '// end\n' });
+    await key('s', 'KeyS', 83, CTRL);
+    await waitFor(`!document.querySelector('.sunday-tab.active .dirty-dot')`, 10000);
+    await sleep(800);
+    const savedE = readFileSync(join(proj, 'save_e.js'), 'utf8').replace(/\r\n/g, '\n');
+    await evaluate(`window.sunday.settings.set(${JSON.stringify({ autoSave: !!e0.autoSave, editorFormatOnSave: !!e0.editorFormatOnSave, eslintFixOnSave: !!e0.eslintFixOnSave })})`);
+    record('ESLint: with "fix on save" on, Ctrl+S saves the fixed file', savedE === 'const d = 1;\nconsole.log(d);\n// end\n', JSON.stringify(savedE));
+
+    // The setting: off clears ESLint's squiggles, on brings them back.
+    await openE('all_e.js');
+    const backBefore = await waitFor(`document.querySelectorAll('.monaco-editor .squiggly-error').length > 0`, 15000);
+    await evaluate('window.sunday.settings.set({ eslintEnabled: false })');
+    const cleared = await waitFor(`document.querySelectorAll('.monaco-editor .squiggly-error').length === 0`, 8000);
+    await evaluate('window.sunday.settings.set({ eslintEnabled: true })');
+    const back = await waitFor(`document.querySelectorAll('.monaco-editor .squiggly-error').length > 0`, 15000);
+    record('turning ESLint off in Settings clears its squiggles, and on again brings them back', backBefore && cleared && back,
+      JSON.stringify({ backBefore, cleared, back }));
+    await clickAt('.monaco-editor .view-lines');
+    await key('s', 'KeyS', 83, CTRL);
+    await waitFor(`!document.querySelector('.sunday-tab .dirty-dot')`, 8000);
   }
 
   // 5b. Built-in language servers (tsserver, Pyright): real squiggles, read by hovering

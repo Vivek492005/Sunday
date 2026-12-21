@@ -2423,34 +2423,37 @@ ipc.handle('sunday:format:prettier', async (_e, filePath: unknown, text: unknown
   if (typeof text !== 'string' || typeof filePath !== 'string' || !path.isAbsolute(filePath)) return { kind: 'unsupported' };
   return prettier().format(filePath, text);
 });
-// The project's Prettier setup runs code: the user decides, in a dialog main
-// shows itself, so nothing else can grant it.
-ipc.handle('sunday:format:prettierAllow', async (_e, folder: unknown, reason: unknown): Promise<boolean> => {
-  if (typeof folder !== 'string' || !path.isAbsolute(folder)) return false;
+/**
+ * A project tool (Prettier, ESLint) would run the project's own code: the user
+ * decides, in a dialog main shows itself, so nothing else can grant it.
+ */
+async function askToRunProjectCode(message: string, detail: string): Promise<boolean> {
   const buttons = ['Allow', 'Cancel'];
-  let choice: number;
   if (testDialogs) {
     const scripted = testDialogs.ask?.shift();
-    const i = scripted === undefined ? -1 : buttons.indexOf(scripted);
-    choice = i >= 0 ? i : 1;
-  } else if (mainWindow) {
-    const why = typeof reason === 'string' && reason ? reason : 'runs code';
-    choice = (
-      await dialog.showMessageBox(mainWindow, {
-        type: 'warning',
-        title: 'Sunday',
-        message: "Let this project's Prettier setup run code?",
-        detail: `${folder}\n\nIts Prettier ${why}. Prettier runs that code with your rights whenever it formats a file in this folder. Allow it only if you trust this project.`,
-        buttons,
-        defaultId: 1,
-        cancelId: 1,
-        noLink: true,
-      })
-    ).response;
-  } else {
-    return false;
+    return scripted !== undefined && buttons.indexOf(scripted) === 0;
   }
-  if (choice !== 0) return false;
+  if (!mainWindow) return false;
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    title: 'Sunday',
+    message,
+    detail,
+    buttons,
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  return response === 0;
+}
+ipc.handle('sunday:format:prettierAllow', async (_e, folder: unknown, reason: unknown): Promise<boolean> => {
+  if (typeof folder !== 'string' || !path.isAbsolute(folder)) return false;
+  const why = typeof reason === 'string' && reason ? reason : 'runs code';
+  const yes = await askToRunProjectCode(
+    "Let this project's Prettier setup run code?",
+    `${folder}\n\nIts Prettier ${why}. Prettier runs that code with your rights whenever it formats a file in this folder. Allow it only if you trust this project.`,
+  );
+  if (!yes) return false;
   prettier().allow(folder);
   return true;
 });
@@ -2459,6 +2462,40 @@ ipc.handle('sunday:format:prettierForget', () => {
   return true;
 });
 app.on('before-quit', () => prettierService?.dispose());
+
+// ESLint: the project's own, run in a worker process (electron/eslintService.ts)
+// only for folders the user allowed. Made on first use.
+let eslintService: EslintService | null = null;
+function eslint(): EslintService {
+  eslintService ??= new EslintService({
+    workerPath: path.join(__dirname, 'eslint-worker.cjs'),
+    allowedFile: path.join(app.getPath('userData'), 'eslint-allowed-folders.json'),
+  });
+  return eslintService;
+}
+ipc.handle('sunday:lint:eslint', async (_e, filePath: unknown, text: unknown, fix: unknown): Promise<EslintResult> => {
+  if (typeof text !== 'string' || typeof filePath !== 'string' || !path.isAbsolute(filePath)) return { kind: 'none' };
+  return eslint().lint(filePath, text, fix === true);
+});
+ipc.handle('sunday:lint:eslintAllow', async (_e, folder: unknown): Promise<boolean> => {
+  if (typeof folder !== 'string' || !path.isAbsolute(folder)) return false;
+  const yes = await askToRunProjectCode(
+    "Let this project's ESLint run?",
+    `${folder}\n\nESLint runs the project's own ESLint, its config (eslint.config.js) and its plugins with your rights whenever it checks a file in this folder. Allow it only if you trust this project.`,
+  );
+  if (!yes) return false;
+  eslint().allow(folder);
+  return true;
+});
+ipc.handle('sunday:lint:eslintForget', () => {
+  eslint().forget();
+  return true;
+});
+ipc.handle('sunday:lint:eslintRestart', () => {
+  eslint().restart();
+  return true;
+});
+app.on('before-quit', () => eslintService?.dispose());
 
 // ---------------------------------------------------------------- Go Live
 //
@@ -2936,6 +2973,7 @@ import {
 } from './nativeDebug.js';
 import { findRuff, ruffFormat, type RuffFormatResult } from './ruffFormat.js';
 import { PrettierService, type PrettierFormatResult } from './prettierFormat.js';
+import { EslintService, type EslintResult } from './eslintService.js';
 import { cmdUnsafeArg, ensureNodeShim } from './builtinNodeShim.js';
 import { themeById } from '../src/theme/themes.js';
 

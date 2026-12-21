@@ -99,6 +99,19 @@ await build({
   logLevel: 'info',
 });
 
+// The ESLint worker, started by electron/eslintService.ts on Electron's Node.
+// It runs the project's own ESLint, imported at run time: Sunday ships none.
+await build({
+  entryPoints: [path.join(root, 'electron', 'eslintWorker.ts')],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node18',
+  outfile: path.join(root, 'dist-electron', 'eslint-worker.cjs'),
+  external: ['electron'],
+  logLevel: 'info',
+});
+
 // Bundle the extension host — loaded by main.ts in --sunday-extension-host mode.
 await build({
   entryPoints: [path.join(root, 'electron', 'extHost', 'host.ts')],

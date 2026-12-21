@@ -78,6 +78,13 @@ machines, and do not run scanners against infrastructure you do not own.
   allowed folders is `prettier-allowed-folders.json` in the user data folder;
   "Prettier: Forget Folders Allowed to Run Code" clears it and restarts the
   worker.
+- **A project's ESLint.** The IDE never runs a project's ESLint, its config
+  or its plugins until the user allows that folder (the status bar shows
+  "ESLint: allow?", and the dialog comes from the main process); fix on save
+  never asks. Once allowed, the project's own ESLint runs in a separate
+  worker process without credential-like environment variables. The list is
+  `eslint-allowed-folders.json` in the user data folder; "ESLint: Forget
+  Folders Allowed to Run ESLint" clears it and restarts the worker.
 
 ## Key practices
 

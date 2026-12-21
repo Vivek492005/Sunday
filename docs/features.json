@@ -97,6 +97,40 @@
       ]
     },
     {
+      "id": "eslint",
+      "name": "ESLint with the project's own setup",
+      "status": "beta",
+      "summary": "A JavaScript, TypeScript, Vue or Svelte file in a project that has ESLint (8.57 or later) and an ESLint config (flat or eslintrc) is checked by that project's ESLint as you type: its problems show as squiggles, with quick fixes for each one (the rule's fix, its suggestions, and Disable for this line), \"ESLint: Fix All Auto-Fixable Problems\" as one undoable edit, and Settings > ESLint: fix on save. ESLint and its config are the project's code, so nothing of it runs until the user allows that folder: the status bar shows \"ESLint: allow?\" and asks in a dialog. ESLint runs in a separate worker process without credential-like environment variables. Settings > ESLint turns it off.",
+      "packages": [
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-ide/electron/eslintRunner.test.ts",
+          "packages/sunday-ide/electron/eslintService.test.ts",
+          "packages/sunday-ide/src/services/eslintProblems.test.ts",
+          "packages/sunday-ide/src/services/eslintEditor.test.ts"
+        ],
+        "checks": [
+          "ESLint: a project with its own ESLint shows \"ESLint: allow?\" and runs none of its code yet",
+          "ESLint: declining runs nothing; once allowed, the project's ESLint and config show its problems",
+          "ESLint: once it runs, the status bar item goes away",
+          "ESLint quick fix (Ctrl+.) applies the rule's fix",
+          "ESLint: Fix All fixes every auto-fixable problem, and one Ctrl+Z undoes it",
+          "ESLint: with \"fix on save\" on, Ctrl+S saves the fixed file",
+          "turning ESLint off in Settings clears its squiggles, and on again brings them back"
+        ]
+      },
+      "gaps": [
+        "Sunday ships no ESLint of its own: a project without ESLint installed (in its node_modules) gets no ESLint checks.",
+        "Open files are checked, not the whole workspace: a file's problems appear once it is opened. Files that have not been saved yet and notebook cells are not checked.",
+        "Fix on save never asks: in a folder not allowed yet it saves the file as it is. Allowed folders are kept in the user data folder (eslint-allowed-folders.json); \"ESLint: Forget Folders Allowed to Run ESLint\" clears them.",
+        "A changed config file (or package.json) is read again on the next check; a file the config imports is read again only after \"ESLint: Restart ESLint\".",
+        "\"Disable for this line\" is offered in JavaScript and TypeScript files, not in Vue or Svelte templates.",
+        "The app check's project gets ESLint through a small stand-in package that loads the repository's own ESLint, not one installed into the project by npm."
+      ]
+    },
+    {
       "id": "language-servers-on-path",
       "name": "Language servers found on PATH (Rust, Go, C/C++, Java and more)",
       "status": "beta",

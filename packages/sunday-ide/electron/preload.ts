@@ -33,6 +33,8 @@ export type { RuffFormatResult } from './ruffFormat.js';
 import type { RuffFormatResult } from './ruffFormat.js';
 export type { PrettierFormatResult } from './prettierRunner.js';
 import type { PrettierFormatResult } from './prettierRunner.js';
+export type { EslintResult, EslintProblem, EslintFix } from './eslintRunner.js';
+import type { EslintResult } from './eslintRunner.js';
 export type { WebProject } from './webProject.js';
 export type {
   ContributedGrammar,
@@ -260,6 +262,16 @@ export interface SundayAPI {
     /** Forgets every folder allowed to run Prettier code. */
     prettierForget(): Promise<boolean>;
   };
+  lint: {
+    /** Lints with the project's own ESLint (or applies every auto-fix when `fix`). */
+    eslint(filePath: string, text: string, fix: boolean): Promise<EslintResult>;
+    /** Asks the user (a dialog in main) whether this folder's ESLint may run; true when allowed. */
+    eslintAllow(folder: string): Promise<boolean>;
+    /** Forgets every folder allowed to run ESLint. */
+    eslintForget(): Promise<boolean>;
+    /** Starts a new ESLint worker, so changed configs are read again. */
+    eslintRestart(): Promise<boolean>;
+  };
   notebook: {
     /** Runs one cell in the notebook's own Python process (started on first use). */
     run(notebookPath: string, cellId: string, code: string): Promise<NotebookRunResult>;
@@ -454,6 +466,10 @@ export interface SundaySettings {
   pythonFormatWithRuff: boolean;
   /** Format Document and format-on-save use the built-in Prettier for the languages it knows. */
   formatWithPrettier: boolean;
+  /** Check JavaScript, TypeScript, Vue and Svelte files with the project's own ESLint. */
+  eslintEnabled: boolean;
+  /** On save, apply every ESLint auto-fix (before formatting). */
+  eslintFixOnSave: boolean;
   /** Status bar: who last changed the cursor's line (git blame). */
   gitBlameStatusBar: boolean;
   /** Editor: the same, faded after the cursor's line. */
@@ -1192,6 +1208,12 @@ const api: SundayAPI = {
     prettier: (filePath, text) => ipcRenderer.invoke('sunday:format:prettier', filePath, text),
     prettierAllow: (folder, reason) => ipcRenderer.invoke('sunday:format:prettierAllow', folder, reason),
     prettierForget: () => ipcRenderer.invoke('sunday:format:prettierForget'),
+  },
+  lint: {
+    eslint: (filePath, text, fix) => ipcRenderer.invoke('sunday:lint:eslint', filePath, text, fix),
+    eslintAllow: (folder) => ipcRenderer.invoke('sunday:lint:eslintAllow', folder),
+    eslintForget: () => ipcRenderer.invoke('sunday:lint:eslintForget'),
+    eslintRestart: () => ipcRenderer.invoke('sunday:lint:eslintRestart'),
   },
   workspace: {
     pick: () => ipcRenderer.invoke('sunday:workspace:pick'),

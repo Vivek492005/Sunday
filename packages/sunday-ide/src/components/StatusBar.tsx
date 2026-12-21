@@ -19,6 +19,8 @@ import { monaco } from '../services/monacoSetup';
 import { LiveStatus } from './LiveStatus';
 import { BlameStatus } from './BlameStatus';
 import { NOTEBOOK_SHOWN_EVENT, shownNotebook } from '../services/notebookFlush';
+import { ESLINT_STATUS_EVENT, eslintStatusAction, eslintStatusFor } from '../services/eslintEditor';
+import { eslintStatusView } from '../services/eslintProblems';
 
 /** The notebook shown as cells, if any (EditorArea says when it changes). */
 function useShownNotebook(): string | null {
@@ -42,6 +44,16 @@ function useLspStatus(language: string | undefined) {
   return language ? lspStatusFor(language) : ({ state: 'none' } as const);
 }
 
+/** Re-reads a file's ESLint status whenever it may have changed. */
+function useEslintStatus(filePath: string | undefined) {
+  const [, bump] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => {
+    window.addEventListener(ESLINT_STATUS_EVENT, bump);
+    return () => window.removeEventListener(ESLINT_STATUS_EVENT, bump);
+  }, []);
+  return filePath ? eslintStatusFor(monaco.Uri.file(filePath).toString()) : ({ state: 'none' } as const);
+}
+
 export function StatusBar() {
   const { state, dispatch } = useIde();
   const activeFile = state.openFiles.find((f) => f.path === state.activePath);
@@ -52,6 +64,8 @@ export function StatusBar() {
   const showStreak = useSetting('showStreak');
   const lspStatus = useLspStatus(activeFile?.language);
   const lspView = lspStatusView(lspStatus);
+  const eslintStatus = useEslintStatus(activeFile?.path);
+  const eslintView = eslintStatusView(eslintStatus);
   const languageName = activeFile ? languageLabel(activeFile.language, monaco.languages.getLanguages()) : '';
 
   const ev = (name: string, detail?: unknown) =>
@@ -100,6 +114,16 @@ export function StatusBar() {
             }}
           >
             {lspView.label}
+          </button>
+        )}
+        {activeFile && textEditor && eslintView && (
+          <button
+            className="sb-item sb-btn sb-eslint"
+            data-state={eslintStatus.state}
+            title={eslintView.title}
+            onClick={() => void eslintStatusAction(monaco.Uri.file(activeFile.path).toString())}
+          >
+            {eslintView.label}
           </button>
         )}
         {activeFile && textEditor && (
