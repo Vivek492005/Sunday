@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { runPrettier, type PrettierApi, type PrettierRequest } from './prettierRunner.js';
+import { serveRequests } from './workerLoop.js';
 
 const modules = new Map<string, Promise<PrettierApi>>();
 
@@ -36,28 +37,4 @@ const deps = {
   },
 };
 
-function reply(message: unknown): void {
-  process.stdout.write(`${JSON.stringify(message)}\n`);
-}
-
-let buffer = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk: string) => {
-  buffer += chunk;
-  let nl = buffer.indexOf('\n');
-  while (nl >= 0) {
-    const line = buffer.slice(0, nl);
-    buffer = buffer.slice(nl + 1);
-    nl = buffer.indexOf('\n');
-    if (!line.trim()) continue;
-    let req: PrettierRequest & { id: number };
-    try {
-      req = JSON.parse(line) as PrettierRequest & { id: number };
-    } catch {
-      continue;
-    }
-    void runPrettier(req, deps).then((result) => reply({ id: req.id, result }));
-  }
-});
-// The IDE closed the pipe: nothing more will come.
-process.stdin.on('end', () => process.exit(0));
+serveRequests<PrettierRequest & { id: number }>((req) => runPrettier(req, deps));
