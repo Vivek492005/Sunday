@@ -42,7 +42,16 @@ interface UnitBehavior {
   diff?: string | ((worktreePath: string) => string);
   /** Files the fake feature agent "writes" into its worktree. */
   writeFiles?: Record<string, string>;
+  /**
+   * Hold the feature agent until this many feature agents are running at
+   * the same time. Proves concurrency without timing: run one after another,
+   * the first agent never sees its peers and the unit fails.
+   */
+  holdUntilActive?: number;
 }
+
+/** How long a held feature agent waits for its peers before giving up. */
+const HOLD_LIMIT_MS = 3000;
 
 function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -75,6 +84,11 @@ function createMockHost(behaviors: Record<string, UnitBehavior> = {}, defaultDif
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sun-par-'));
   const cwdToUnit = new Map<string, string>();
   let active = 0;
+  let featureActive = 0;
+  // Most feature agents ever running together. It only grows, so once the
+  // peers have all arrived every held agent is released, even after the
+  // first one has finished.
+  let featurePeak = 0;
   let peak = 0;
   const verdictCounts = new Map<string, number>();
 
@@ -126,6 +140,22 @@ function createMockHost(behaviors: Record<string, UnitBehavior> = {}, defaultDif
           ? o.title.slice('SUNDAY verifier: '.length)
           : o.title.split(' ')[2];
         const b = behaviors[unitId];
+        if (!isVerifier) {
+          featureActive += 1;
+          featurePeak = Math.max(featurePeak, featureActive);
+        }
+        try {
+          const need = isVerifier ? 0 : (b?.holdUntilActive ?? 0);
+          const giveUp = Date.now() + HOLD_LIMIT_MS;
+          while (featurePeak < need) {
+            if (Date.now() > giveUp) {
+              throw new Error(`only ${featureActive} feature agents ran at once, expected ${need}`);
+            }
+            await sleepAbortable(5, o.signal);
+          }
+        } finally {
+          if (!isVerifier) featureActive -= 1;
+        }
         const delay = isVerifier ? (b?.verifierDelayMs ?? 0) : (b?.featureDelayMs ?? 0);
         if (delay > 0) await sleepAbortable(delay, o.signal);
         if (o.signal?.aborted) throw new Error('aborted');
@@ -185,16 +215,18 @@ describe('parallel overlap gate', () => {
 });
 
 describe('parallel execution', () => {
-  it('runs 3 units concurrently (total time < sequential sum)', async () => {
+  it('runs 3 units concurrently (all three feature agents at once)', async () => {
+    // Each feature agent waits until all three are running, so the units
+    // can only merge if they really ran side by side. No wall-clock limits:
+    // those failed on slow CI runners however high they were set.
     const m = createMockHost({
-      u1: { featureDelayMs: 300 },
-      u2: { featureDelayMs: 300 },
-      u3: { featureDelayMs: 300 },
+      u1: { holdUntilActive: 3 },
+      u2: { holdUntilActive: 3 },
+      u3: { holdUntilActive: 3 },
     });
     const plan = {
       units: [unit('u1', ['src/a/**']), unit('u2', ['src/b/**']), unit('u3', ['src/c/**'])],
     };
-    const start = Date.now();
     const result = await runOrchestration(m.host, {
       goal: GOAL,
       workspaceRoot: ROOT,
@@ -202,15 +234,7 @@ describe('parallel execution', () => {
       parallel: true,
       store: tempStore(),
     });
-    const elapsed = Date.now() - start;
-    // Sequential would take ~900ms of feature-agent time; parallel ~300ms.
-    // Windows runners are slower; use a higher threshold there.
-    const threshold = process.platform === 'win32' ? 1200 : 750;
-    expect(elapsed).toBeLessThan(threshold);
-    // Parallelism check: at least 2 units overlapped (exact peak of 3 is
-    // timing-sensitive on slower CI; the elapsed assertion above is the
-    // real parallelism proof).
-    expect(m.maxActive()).toBeGreaterThanOrEqual(2);
+    expect(m.maxActive()).toBe(3);
     expect(result.units.map((u) => `${u.id}:${u.status}`)).toEqual([
       'u1:merged',
       'u2:merged',
