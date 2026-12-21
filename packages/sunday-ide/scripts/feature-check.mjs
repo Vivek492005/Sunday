@@ -2826,10 +2826,6 @@ try {
       if (!seen) console.log(`NOTE  notebook button ${label} is not on screen`);
       return seen && clickAt('[data-fc-target="1"]');
     };
-    const typeInCell = async (id, text) => {
-      await clickAt(cellSel(id) + ' .nb-editor .view-lines');
-      await page.send('Input.insertText', { text });
-    };
 
     await key('p', 'KeyP', 80, CTRL);
     await waitFor(`!!document.querySelector('.sunday-quick-pick input')`, 5000);
