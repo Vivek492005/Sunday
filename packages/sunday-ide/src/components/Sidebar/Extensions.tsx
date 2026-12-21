@@ -215,7 +215,7 @@ function InstalledTab() {
             </div>
             <div className="sunday-ext-actions">
               <button
-                className="sunday-toggle small"
+                className={`sunday-toggle small${ext.enabled ? ' on' : ''}`}
                 role="switch"
                 aria-checked={ext.enabled}
                 aria-label={ext.enabled ? 'Disable' : 'Enable'}
