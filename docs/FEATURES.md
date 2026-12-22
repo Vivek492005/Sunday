@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 22 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 23 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -64,6 +64,21 @@ A JavaScript, TypeScript, Vue or Svelte file in a project that has ESLint (8.57 
   - A changed config file (or package.json) is read again on the next check; a file the config imports is read again only after "ESLint: Restart ESLint".
   - "Disable for this line" is offered in JavaScript and TypeScript files, not in Vue or Svelte templates.
   - The app check's project gets ESLint through a small stand-in package that loads the repository's own ESLint, not one installed into the project by npm.
+
+### Stylelint with the project's own setup
+
+A CSS, SCSS or Less file in a project that has Stylelint (15 or later) and a Stylelint config (.stylelintrc*, stylelint.config.*, or a "stylelint" key in package.json) is checked by that project's Stylelint as you type: its problems show as squiggles with the rule named once, "Disable <rule> for this line" adds a /* stylelint-disable-next-line */ comment, "Stylelint: Fix All Auto-Fixable Problems" applies every fix as one undoable edit, and Settings > Stylelint: fix on save does the same on Ctrl+S. Stylelint, its config, shared configs and plugins are the project's code, so nothing of it runs until the user allows that folder: the status bar shows "Stylelint: allow?" and asks in a dialog. It runs in its own worker process without credential-like environment variables; when a script config (stylelint.config.js) changes, the next check starts a new worker so the new config is used. The editor side is the one ESLint uses (linterEditor.ts). Settings > Stylelint turns it off.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [stylelintRunner.test.ts](../packages/sunday-ide/electron/stylelintRunner.test.ts), [stylelintService.test.ts](../packages/sunday-ide/electron/stylelintService.test.ts), [stylelintEditor.test.ts](../packages/sunday-ide/src/services/stylelintEditor.test.ts), [eslintEditor.test.ts](../packages/sunday-ide/src/services/eslintEditor.test.ts)
+- **IDE feature-check:** "Stylelint: a project with its own Stylelint shows "Stylelint: allow?" and runs none of its code yet", "Stylelint: declining runs nothing; once allowed, the project's Stylelint and config show its problems", "Stylelint: "Disable for this line" (Ctrl+.) adds a stylelint-disable comment, and the problem goes away", "Stylelint: Fix All fixes every auto-fixable problem, and one Ctrl+Z undoes it"
+- **Gaps:**
+  - Sunday ships no Stylelint of its own: a project without Stylelint installed (in its node_modules) gets no Stylelint checks.
+  - Only CSS, SCSS and Less files are checked: <style> blocks in HTML, Vue and Svelte files are not, and SCSS or Less need the custom syntax the project's config names (stylelint-config-standard-scss, for one), as with Stylelint itself.
+  - Stylelint fixes whole files only, so there is no quick fix per problem: Fix All and fix on save apply every fix at once.
+  - A script config is read again when it changes; a file it imports (a local shared config) is read again only after "Stylelint: Restart Stylelint".
+  - Fix on save never asks: in a folder not allowed yet it saves the file as it is. Allowed folders are kept in the user data folder (stylelint-allowed-folders.json); "Stylelint: Forget Folders Allowed to Run Stylelint" clears them.
+  - The app check's project gets Stylelint through a small stand-in package that loads the repository's own Stylelint (a test-only dev dependency), not one installed into the project by npm. Fix on save and the setting are checked by unit tests and, for the editor side Stylelint shares, by ESLint's app checks.
 
 ### Language servers found on PATH (Rust, Go, C/C++, Java and more)
 

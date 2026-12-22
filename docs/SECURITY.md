@@ -85,6 +85,13 @@ machines, and do not run scanners against infrastructure you do not own.
   worker process without credential-like environment variables. The list is
   `eslint-allowed-folders.json` in the user data folder; "ESLint: Forget
   Folders Allowed to Run ESLint" clears it and restarts the worker.
+- **A project's Stylelint.** The same rule as ESLint: the IDE never runs a
+  project's Stylelint, its config, shared configs or plugins until the user
+  allows that folder ("Stylelint: allow?" in the status bar, the dialog from
+  the main process); fix on save never asks. Once allowed, it runs in its own
+  worker process without credential-like environment variables. The list is
+  `stylelint-allowed-folders.json` in the user data folder; "Stylelint:
+  Forget Folders Allowed to Run Stylelint" clears it and restarts the worker.
 - **Schema downloads for YAML files.** A YAML file can name any schema URL,
   so a cloned repository could try to make Sunday call a router or a cloud
   metadata service. The YAML server is told to ask Sunday for every schema

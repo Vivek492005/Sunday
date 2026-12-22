@@ -82,6 +82,8 @@ export const SETTINGS_DEFS: SettingDef[] = [
   { key: 'detectLanguageServers', label: 'Language servers on PATH', hint: 'Start rust-analyzer, gopls, clangd, jdtls and other known servers when they are installed. Takes effect for the next file you open.', section: 'Language', control: 'toggle' },
   { key: 'eslintEnabled', label: 'ESLint', hint: 'Check JavaScript, TypeScript, Vue and Svelte files with the project\'s own ESLint and config, once you allow the project to run it.', section: 'Language', control: 'toggle' },
   { key: 'eslintFixOnSave', label: 'ESLint: fix on save', hint: 'On save, apply every ESLint auto-fix before formatting.', section: 'Language', control: 'toggle' },
+  { key: 'stylelintEnabled', label: 'Stylelint', hint: 'Check CSS, SCSS and Less files with the project\'s own Stylelint and config, once you allow the project to run it.', section: 'Language', control: 'toggle' },
+  { key: 'stylelintFixOnSave', label: 'Stylelint: fix on save', hint: 'On save, apply every Stylelint auto-fix before formatting.', section: 'Language', control: 'toggle' },
 
   { key: 'terminalFontSize', label: 'Terminal font size', hint: 'In pixels.', section: 'Terminal', control: 'number', min: 8, max: 28, step: 0.5, vscode: 'terminal.integrated.fontSize' },
   { key: 'terminalLineHeight', label: 'Terminal line height', hint: 'A multiple of the font size.', section: 'Terminal', control: 'number', min: 1, max: 2, step: 0.1, vscode: 'terminal.integrated.lineHeight' },

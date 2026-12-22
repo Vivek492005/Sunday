@@ -2497,6 +2497,65 @@ ipc.handle('sunday:lint:eslintRestart', () => {
 });
 app.on('before-quit', () => eslintService?.dispose());
 
+// Stylelint: the project's own, run in a worker process (electron/stylelintService.ts)
+// only for folders the user allowed. Made on first use.
+let stylelintService: StylelintService | null = null;
+function stylelint(): StylelintService {
+  stylelintService ??= new StylelintService({
+    workerPath: path.join(__dirname, 'stylelint-worker.cjs'),
+    allowedFile: path.join(app.getPath('userData'), 'stylelint-allowed-folders.json'),
+    // A changed stylelint.config.js gets a new worker (Node keeps one it imported).
+    configStamp: (filePath) =>
+      stylelintConfigStamp(filePath, {
+        exists: (f) => {
+          try {
+            return statSync(f).isFile();
+          } catch {
+            return false;
+          }
+        },
+        readText: (f) => {
+          try {
+            return readFileSync(f, 'utf8');
+          } catch {
+            return null;
+          }
+        },
+        mtime: (f) => {
+          try {
+            return statSync(f).mtimeMs;
+          } catch {
+            return null;
+          }
+        },
+      }),
+  });
+  return stylelintService;
+}
+ipc.handle('sunday:lint:stylelint', async (_e, filePath: unknown, text: unknown, fix: unknown): Promise<LintResult> => {
+  if (typeof text !== 'string' || typeof filePath !== 'string' || !path.isAbsolute(filePath)) return { kind: 'none' };
+  return stylelint().lint(filePath, text, fix === true);
+});
+ipc.handle('sunday:lint:stylelintAllow', async (_e, folder: unknown): Promise<boolean> => {
+  if (typeof folder !== 'string' || !path.isAbsolute(folder)) return false;
+  const yes = await askToRunProjectCode(
+    "Let this project's Stylelint run?",
+    `${folder}\n\nStylelint runs the project's own Stylelint, its config (stylelint.config.js or .stylelintrc), shared configs and plugins with your rights whenever it checks a file in this folder. Allow it only if you trust this project.`,
+  );
+  if (!yes) return false;
+  stylelint().allow(folder);
+  return true;
+});
+ipc.handle('sunday:lint:stylelintForget', () => {
+  stylelint().forget();
+  return true;
+});
+ipc.handle('sunday:lint:stylelintRestart', () => {
+  stylelint().restart();
+  return true;
+});
+app.on('before-quit', () => stylelintService?.dispose());
+
 // ---------------------------------------------------------------- Go Live
 //
 // A static server for the open folder (electron/liveServer.ts) and one
@@ -2976,6 +3035,9 @@ import {
 import { findRuff, ruffFormat, type RuffFormatResult } from './ruffFormat.js';
 import { PrettierService, type PrettierFormatResult } from './prettierFormat.js';
 import { EslintService, type EslintResult } from './eslintService.js';
+import { StylelintService } from './stylelintService.js';
+import { stylelintConfigStamp } from './stylelintRunner.js';
+import type { LintResult } from './lintTypes.js';
 import { cmdUnsafeArg, ensureNodeShim } from './builtinNodeShim.js';
 import { themeById } from '../src/theme/themes.js';
 

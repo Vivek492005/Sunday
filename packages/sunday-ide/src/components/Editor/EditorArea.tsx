@@ -12,6 +12,7 @@ import { registerPythonFormatter } from '../../services/pythonFormat';
 import { registerPrettierFormatter } from '../../services/prettierFormat';
 import { formattingOnSave } from '../../services/formatterRegistry';
 import { eslintFixAll, registerEslint } from '../../services/eslintEditor';
+import { registerStylelint, stylelintFixAll } from '../../services/stylelintEditor';
 import { attachBlameDecoration } from '../../services/blameDecoration';
 import { attachMergeDecorations, registerMergeConflicts } from '../../services/mergeConflictUi';
 import { applyIndentation, editorOptionsFor } from '../../services/editorOptions';
@@ -216,6 +217,11 @@ export function EditorArea() {
     if (s.eslintFixOnSave && s.eslintEnabled && !auto && window.sunday?.lint) {
       const lint = window.sunday.lint;
       await formatWithin(() => eslintFixAll(monaco, lint, model, false), FORMAT_ON_SAVE_WAIT_MS);
+      if (model.isDisposed()) return;
+    }
+    if (s.stylelintFixOnSave && s.stylelintEnabled && !auto && window.sunday?.lint) {
+      const lint = window.sunday.lint;
+      await formatWithin(() => stylelintFixAll(monaco, lint, model, false), FORMAT_ON_SAVE_WAIT_MS);
       if (model.isDisposed()) return;
     }
     if (s.editorFormatOnSave && !auto && active) {
@@ -474,6 +480,7 @@ export function EditorArea() {
     registerPythonFormatter(monaco);
     registerPrettierFormatter(monaco);
     registerEslint(monaco, { activeModel: () => editorRef.current?.getModel() ?? null });
+    registerStylelint(monaco, { activeModel: () => editorRef.current?.getModel() ?? null });
     registerMergeConflicts();
     void reloadExtensionContributions();
     const editor = monaco.editor.create(hostRef.current, {

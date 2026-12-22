@@ -21,6 +21,8 @@ import { BlameStatus } from './BlameStatus';
 import { NOTEBOOK_SHOWN_EVENT, shownNotebook } from '../services/notebookFlush';
 import { ESLINT_STATUS_EVENT, eslintStatusAction, eslintStatusFor } from '../services/eslintEditor';
 import { eslintStatusView } from '../services/eslintProblems';
+import { STYLELINT_STATUS_EVENT, stylelintStatusAction, stylelintStatusFor } from '../services/stylelintEditor';
+import { lintStatusView, type LintStatus } from '../services/lintProblems';
 
 /** The notebook shown as cells, if any (EditorArea says when it changes). */
 function useShownNotebook(): string | null {
@@ -44,14 +46,14 @@ function useLspStatus(language: string | undefined) {
   return language ? lspStatusFor(language) : ({ state: 'none' } as const);
 }
 
-/** Re-reads a file's ESLint status whenever it may have changed. */
-function useEslintStatus(filePath: string | undefined) {
+/** Re-reads a file's status from a project linter whenever that linter says it may have changed. */
+function useLinterStatus(event: string, statusFor: (uri: string) => LintStatus, filePath: string | undefined): LintStatus {
   const [, bump] = React.useReducer((n: number) => n + 1, 0);
   React.useEffect(() => {
-    window.addEventListener(ESLINT_STATUS_EVENT, bump);
-    return () => window.removeEventListener(ESLINT_STATUS_EVENT, bump);
-  }, []);
-  return filePath ? eslintStatusFor(monaco.Uri.file(filePath).toString()) : ({ state: 'none' } as const);
+    window.addEventListener(event, bump);
+    return () => window.removeEventListener(event, bump);
+  }, [event]);
+  return filePath ? statusFor(monaco.Uri.file(filePath).toString()) : { state: 'none' };
 }
 
 export function StatusBar() {
@@ -64,8 +66,10 @@ export function StatusBar() {
   const showStreak = useSetting('showStreak');
   const lspStatus = useLspStatus(activeFile?.language);
   const lspView = lspStatusView(lspStatus);
-  const eslintStatus = useEslintStatus(activeFile?.path);
+  const eslintStatus = useLinterStatus(ESLINT_STATUS_EVENT, eslintStatusFor, activeFile?.path);
   const eslintView = eslintStatusView(eslintStatus);
+  const stylelintStatus = useLinterStatus(STYLELINT_STATUS_EVENT, stylelintStatusFor, activeFile?.path);
+  const stylelintView = lintStatusView('Stylelint', stylelintStatus);
   const languageName = activeFile ? languageLabel(activeFile.language, monaco.languages.getLanguages()) : '';
 
   const ev = (name: string, detail?: unknown) =>
@@ -124,6 +128,16 @@ export function StatusBar() {
             onClick={() => void eslintStatusAction(monaco.Uri.file(activeFile.path).toString())}
           >
             {eslintView.label}
+          </button>
+        )}
+        {activeFile && textEditor && stylelintView && (
+          <button
+            className="sb-item sb-btn sb-stylelint"
+            data-state={stylelintStatus.state}
+            title={stylelintView.title}
+            onClick={() => void stylelintStatusAction(monaco.Uri.file(activeFile.path).toString())}
+          >
+            {stylelintView.label}
           </button>
         )}
         {activeFile && textEditor && (

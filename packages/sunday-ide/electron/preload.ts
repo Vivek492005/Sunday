@@ -35,6 +35,7 @@ export type { PrettierFormatResult } from './prettierRunner.js';
 import type { PrettierFormatResult } from './prettierRunner.js';
 export type { EslintResult, EslintProblem, EslintFix } from './eslintRunner.js';
 export type { LintResult, LintProblem, LintFix } from './lintTypes.js';
+import type { LintResult } from './lintTypes.js';
 import type { EslintResult } from './eslintRunner.js';
 export type { WebProject } from './webProject.js';
 export type {
@@ -274,6 +275,14 @@ export interface SundayAPI {
     eslintForget(): Promise<boolean>;
     /** Starts a new ESLint worker, so changed configs are read again. */
     eslintRestart(): Promise<boolean>;
+    /** Lints CSS, SCSS or Less with the project's own Stylelint (or applies every auto-fix when `fix`). */
+    stylelint(filePath: string, text: string, fix: boolean): Promise<LintResult>;
+    /** Asks the user (a dialog in main) whether this folder's Stylelint may run; true when allowed. */
+    stylelintAllow(folder: string): Promise<boolean>;
+    /** Forgets every folder allowed to run Stylelint. */
+    stylelintForget(): Promise<boolean>;
+    /** Starts a new Stylelint worker, so changed configs are read again. */
+    stylelintRestart(): Promise<boolean>;
   };
   notebook: {
     /** Runs one cell in the notebook's own Python process (started on first use). */
@@ -473,6 +482,10 @@ export interface SundaySettings {
   eslintEnabled: boolean;
   /** On save, apply every ESLint auto-fix (before formatting). */
   eslintFixOnSave: boolean;
+  /** Check CSS, SCSS and Less files with the project's own Stylelint. */
+  stylelintEnabled: boolean;
+  /** On save, apply every Stylelint auto-fix (before formatting). */
+  stylelintFixOnSave: boolean;
   /** YAML: download schemas (SchemaStore.org, a URL a file names); off: nothing is downloaded. */
   schemaDownloads: boolean;
   /** Status bar: who last changed the cursor's line (git blame). */
@@ -1220,6 +1233,10 @@ const api: SundayAPI = {
     eslintAllow: (folder) => ipcRenderer.invoke('sunday:lint:eslintAllow', folder),
     eslintForget: () => ipcRenderer.invoke('sunday:lint:eslintForget'),
     eslintRestart: () => ipcRenderer.invoke('sunday:lint:eslintRestart'),
+    stylelint: (filePath, text, fix) => ipcRenderer.invoke('sunday:lint:stylelint', filePath, text, fix),
+    stylelintAllow: (folder) => ipcRenderer.invoke('sunday:lint:stylelintAllow', folder),
+    stylelintForget: () => ipcRenderer.invoke('sunday:lint:stylelintForget'),
+    stylelintRestart: () => ipcRenderer.invoke('sunday:lint:stylelintRestart'),
   },
   workspace: {
     pick: () => ipcRenderer.invoke('sunday:workspace:pick'),

@@ -25,7 +25,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const IDE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const KEEP = process.argv.includes('--keep');
@@ -388,9 +388,9 @@ const env = {
     saveFile: [join(ws, 'saved-as.txt')],
     unsaved: ['cancel', 'save'],
     // Prettier running a project's config script, then ESLint running the
-    // project's own ESLint: each declined once, then allowed (5a-3, 5a-4).
+    // project's own ESLint, then Stylelint: each declined once, then allowed (5a-3, 5a-4, 5a-5).
     // Replace All: cancelled once, then done; saving over a changed file: Compare, then Overwrite.
-    ask: [...(SMOKE ? [] : ['Cancel', 'Allow', 'Cancel', 'Allow']), 'Cancel', 'Replace', 'Compare', 'Overwrite'],
+    ask: [...(SMOKE ? [] : ['Cancel', 'Allow', 'Cancel', 'Allow', 'Cancel', 'Allow']), 'Cancel', 'Replace', 'Compare', 'Overwrite'],
   }),
 };
 if (NO_NODE) {
@@ -1004,7 +1004,7 @@ try {
     const undoneOnce = await waitFor(`${eText}.startsWith('let b = 1;\\nlet c = 2;')`, 5000);
     record('ESLint: Fix All fixes every auto-fixable problem, and one Ctrl+Z undoes it',
       twoShown && allFixed && undoneOnce,
-      !twoShown ? `${await errorLines()} squiggled lines, expected 2` : !allFixed ? fixedText : String(await evaluate(eText)).slice(0, 60));
+      !twoShown ? `${await errorLines()} squiggled lines, expected 2` : !allFixed ? fixedText : undoneOnce ? '' : String(await evaluate(eText)).slice(0, 60));
 
     // Fix on save: Ctrl+S writes the fixed file.
     const e0 = (await evaluate('window.sunday.settings.get()')) || {};
@@ -1029,6 +1029,102 @@ try {
     const back = await waitFor(`document.querySelectorAll('.monaco-editor .squiggly-error').length > 0`, 15000);
     record('turning ESLint off in Settings clears its squiggles, and on again brings them back', backBefore && cleared && back,
       JSON.stringify({ backBefore, cleared, back }));
+    await clickAt('.monaco-editor .view-lines');
+    await key('s', 'KeyS', 83, CTRL);
+    await waitFor(`!document.querySelector('.sunday-tab .dirty-dot')`, 8000);
+  }
+
+  // 5a-5. Stylelint: the project's own Stylelint and config, run like ESLint's
+  // (asked first, from the status bar), in CSS: its problems, Fix All as one
+  // undoable edit, and "Disable for this line" as a CSS comment. The editor side
+  // is shared with ESLint (linterEditor.ts), checked in full above. The
+  // project's "stylelint" is a stand-in that loads the repository's own.
+  if (!SMOKE) {
+    const S_SHIFT = 8;
+    const realStylelint = pathToFileURL(createRequire(import.meta.url).resolve('stylelint')).href;
+    const sproj = join(ws, 'slint');
+    mkdirSync(join(sproj, 'node_modules', 'stylelint'), { recursive: true });
+    writeFileSync(join(sproj, 'node_modules', 'stylelint', 'package.json'),
+      JSON.stringify({ name: 'stylelint', version: '0.0.0-fc', type: 'module', exports: { '.': { default: './index.mjs' } } }));
+    writeFileSync(join(sproj, 'node_modules', 'stylelint', 'index.mjs'), `export { default } from ${JSON.stringify(realStylelint)};\n`);
+    // The config leaves a marker when Stylelint imports it: proof of when project code runs.
+    writeFileSync(join(sproj, 'stylelint.config.mjs'),
+      "import fs from 'node:fs';\nfs.writeFileSync(new URL('./ran.txt', import.meta.url), 'yes');\n" +
+      "export default { rules: { 'declaration-no-important': true, 'length-zero-no-unit': true } };\n");
+    // A rule VS Code's CSS server has no error of its own for, so the squiggle is Stylelint's alone.
+    // No colour in it either: Monaco puts a swatch before a colour, which reads as an extra space.
+    writeFileSync(join(sproj, 'card_s.css'), '.card {\n  display: block !important;\n}\n');
+    writeFileSync(join(sproj, 'fix_s.css'), '.a {\n  margin: 0px;\n  padding: 0px;\n}\n');
+    const sRan = () => existsSync(join(sproj, 'ran.txt'));
+    // Monaco reuses its line elements after an edit: read them in screen order.
+    const sText = `[...document.querySelectorAll('.monaco-editor .view-line')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((l) => (l.textContent || '').replace(/\\u00a0/g, ' ')).join('\\n')`;
+    const sbStylelint = `((document.querySelector('.sunday-statusbar .sb-stylelint') || {}).textContent || '')`;
+    const openS = async (name) => {
+      await waitFor(`[...document.querySelectorAll('.sunday-tree-row .name')].some((n) => (n.textContent || '').trim() === ${JSON.stringify(name)})`, 8000);
+      await evaluate(`(() => { const n = [...document.querySelectorAll('.sunday-tree-row .name')].find((x) => (x.textContent || '').trim() === ${JSON.stringify(name)}); if (n) { n.scrollIntoView({ block: 'center' }); n.closest('.sunday-tree-row').click(); } })()`);
+      await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes(${JSON.stringify(name)})`, 8000);
+      await sleep(600);
+    };
+    await waitFor(`[...document.querySelectorAll('.sunday-tree-row .name')].some((n) => (n.textContent || '').trim() === 'slint')`, 8000);
+    await evaluate(`(() => { const n = [...document.querySelectorAll('.sunday-tree-row .name')].find((x) => (x.textContent || '').trim() === 'slint'); if (n) { n.scrollIntoView({ block: 'center' }); n.closest('.sunday-tree-row').click(); } })()`);
+    await openS('card_s.css');
+
+    const sAsks = await waitFor(`${sbStylelint} === 'Stylelint: allow?'`, 15000);
+    await sleep(500);
+    record('Stylelint: a project with its own Stylelint shows "Stylelint: allow?" and runs none of its code yet',
+      sAsks && !sRan(),
+      !sAsks ? `status bar: ${JSON.stringify(await evaluate(`[...document.querySelectorAll('.sunday-statusbar .sb-item')].map((e) => e.textContent).join(' | ')`))}` : sRan() ? 'the config ran before it was allowed' : '');
+    await snap('05b-stylelint-ask');
+
+    // Declined (scripted Cancel): still asking, still nothing run. Then allowed.
+    await clickAt('.sunday-statusbar .sb-stylelint');
+    await sleep(1500);
+    const sStillAsks = String(await evaluate(sbStylelint)) === 'Stylelint: allow?';
+    const sRanAfterNo = sRan();
+    await clickAt('.sunday-statusbar .sb-stylelint');
+    const sShown = await hoverErrorUntil('Disallowed !important', 30000);
+    record("Stylelint: declining runs nothing; once allowed, the project's Stylelint and config show its problems",
+      sStillAsks && !sRanAfterNo && sShown.ok && sRan() && /declaration-no-important/.test(sShown.last),
+      !sStillAsks ? 'the status bar stopped asking after Cancel' : sRanAfterNo ? 'the config ran after Cancel' : !sRan() ? 'the config never ran' : sShown.last);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+
+    // Ctrl+. on the problem: turn the rule off for this line with a CSS comment.
+    const impPt = await wordPoint('!important', 'important');
+    if (impPt) for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: impPt.x, y: impPt.y, button: 'left', clickCount: 1 });
+    else console.log(`NOTE  no "important" in the editor; it shows: ${String(await evaluate(sText)).slice(0, 80)}`);
+    await key('.', 'Period', 190, CTRL);
+    const S_DISABLE_ROW = `[...document.querySelectorAll('.action-widget .monaco-list-row')].find((r) => (r.textContent || '').includes('Disable declaration-no-important for this line'))`;
+    const sDisableListed = await waitFor(`!!(${S_DISABLE_ROW})`, 10000);
+    const sList = String(await evaluate(`(document.querySelector('.action-widget') || {}).textContent || 'no quick-fix list'`)).slice(0, 200);
+    if (sDisableListed) {
+      await evaluate(`(() => { const r = ${S_DISABLE_ROW}; if (r) r.setAttribute('data-fc-sdis', '1'); })()`);
+      await clickAt('[data-fc-sdis]');
+    }
+    const sDisabled = await waitFor(`${sText}.includes('  /* stylelint-disable-next-line declaration-no-important */\\n  display: block !important;')`, 8000);
+    const sCleared = sDisabled && (await waitFor(`document.querySelectorAll('.monaco-editor .squiggly-error').length === 0`, 10000));
+    record('Stylelint: "Disable for this line" (Ctrl+.) adds a stylelint-disable comment, and the problem goes away',
+      sDisableListed && sDisabled && sCleared,
+      !sDisableListed ? sList : !sDisabled ? String(await evaluate(sText)).slice(0, 120) : sCleared ? '' : 'the squiggle stayed');
+    await key('Escape', 'Escape', 27);
+    await key('s', 'KeyS', 83, CTRL);
+
+    // Fix All from the palette: every auto-fix, as one undoable edit.
+    await openS('fix_s.css');
+    const sTwo = await waitFor(`new Set([...document.querySelectorAll('.monaco-editor .squiggly-error')].map((e) => Math.round(e.getBoundingClientRect().top))).size === 2`, 20000);
+    await clickAt('.monaco-editor .view-lines');
+    await key('P', 'KeyP', 80, CTRL | S_SHIFT);
+    await waitFor(`document.activeElement === document.querySelector('.sunday-palette input')`, 5000);
+    await page.send('Input.insertText', { text: 'Stylelint: Fix All Auto-Fixable Problems' });
+    await sleep(250);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    const sFixed = await waitFor(`${sText}.startsWith('.a {\\n  margin: 0;\\n  padding: 0;')`, 10000);
+    const sFixedText = String(await evaluate(sText)).slice(0, 60);
+    await clickAt('.monaco-editor .view-lines');
+    await key('z', 'KeyZ', 90, CTRL);
+    const sUndone = await waitFor(`${sText}.startsWith('.a {\\n  margin: 0px;\\n  padding: 0px;')`, 5000);
+    record('Stylelint: Fix All fixes every auto-fixable problem, and one Ctrl+Z undoes it',
+      sTwo && sFixed && sUndone,
+      !sTwo ? `${await errorLines()} squiggled lines, expected 2` : !sFixed ? sFixedText : sUndone ? '' : String(await evaluate(sText)).slice(0, 60));
     await clickAt('.monaco-editor .view-lines');
     await key('s', 'KeyS', 83, CTRL);
     await waitFor(`!document.querySelector('.sunday-tab .dirty-dot')`, 8000);

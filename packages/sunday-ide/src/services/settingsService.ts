@@ -62,6 +62,8 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   formatWithPrettier: true,
   eslintEnabled: true,
   eslintFixOnSave: false,
+  stylelintEnabled: true,
+  stylelintFixOnSave: false,
   schemaDownloads: true,
   gitBlameStatusBar: true,
   gitBlameEditorDecoration: false,

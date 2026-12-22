@@ -23,6 +23,12 @@ export interface LinterServiceOptions {
   timeoutMs?: number;
   idleMs?: number;
   platform?: NodeJS.Platform;
+  /**
+   * Where a file's config lives and when it last changed. A changed stamp
+   * starts a new worker: Node keeps a script config (stylelint.config.js) it
+   * imported, so the old worker would go on using the old one.
+   */
+  configStamp?: (filePath: string) => { folder: string; stamp: string } | null;
 }
 
 export interface LinterIdentity {
@@ -36,9 +42,13 @@ export class LinterService {
   private readonly worker: WorkerClient<LintResult>;
   private readonly permissions: FolderPermissions;
   private readonly name: string;
+  private readonly configStamp?: LinterServiceOptions['configStamp'];
+  /** The config stamp each folder had at its last lint. */
+  private readonly stamps = new Map<string, string>();
 
   constructor(o: LinterServiceOptions, id: LinterIdentity) {
     this.name = id.name;
+    this.configStamp = o.configStamp;
     this.permissions = new FolderPermissions(o.allowedFile, o.platform);
     this.worker = new WorkerClient<LintResult>({
       name: id.name,
@@ -78,6 +88,12 @@ export class LinterService {
 
   /** Lints `text` as the file at `filePath` (or applies every auto-fix). Always resolves. */
   lint(filePath: string, text: string, fix: boolean): Promise<LintResult> {
+    const s = this.configStamp?.(filePath);
+    if (s) {
+      const before = this.stamps.get(s.folder);
+      if (before !== undefined && before !== s.stamp) this.worker.stop(`${this.name} config changed`);
+      this.stamps.set(s.folder, s.stamp);
+    }
     return this.worker.request({ filePath, text, fix, allowCode: this.isAllowed(filePath) });
   }
 

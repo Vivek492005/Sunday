@@ -112,6 +112,18 @@ await build({
   logLevel: 'info',
 });
 
+// The Stylelint worker, started by electron/stylelintService.ts the same way.
+await build({
+  entryPoints: [path.join(root, 'electron', 'stylelintWorker.ts')],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node18',
+  outfile: path.join(root, 'dist-electron', 'stylelint-worker.cjs'),
+  external: ['electron'],
+  logLevel: 'info',
+});
+
 // Bundle the extension host — loaded by main.ts in --sunday-extension-host mode.
 await build({
   entryPoints: [path.join(root, 'electron', 'extHost', 'host.ts')],
