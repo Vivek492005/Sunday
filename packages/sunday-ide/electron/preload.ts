@@ -148,11 +148,20 @@ export interface SundayAPI {
   lsp: {
     /** Start the server settings.json `lspServers` names for a language. */
     startUser(languageId: string, cwd: string): Promise<{ ok: boolean; error?: string }>;
-    /** Start a server that ships with Sunday (key: 'typescript' | 'python' | 'html' | 'css' | 'json'). */
+    /**
+     * Start a server that ships with Sunday, by key (builtinLanguageServers.ts).
+     * One that runs project code answers `needsAllow` until the folder is allowed.
+     */
     startBuiltin(
       key: string,
       cwd: string,
-    ): Promise<{ ok: boolean; error?: string; initializationOptions?: Record<string, unknown> }>;
+    ): Promise<{ ok: boolean; error?: string; needsAllow?: string; initializationOptions?: Record<string, unknown> }>;
+    /** Asks the user (a dialog in main) whether a server may run this folder's code; true when allowed. */
+    allowProjectCode(key: string, folder: string): Promise<boolean>;
+    /** Forgets every folder allowed for that server. */
+    forgetProjectCode(key: string): Promise<boolean>;
+    /** What decides the companion servers of a folder's files, up to the workspace folder `root`. */
+    projectFacts(folder: string, root: string): Promise<{ tailwind: boolean }>;
     /** A known language server for this language on PATH (rust-analyzer, gopls, clangd, …). */
     detect(
       languageId: string,
@@ -488,6 +497,8 @@ export interface SundaySettings {
   stylelintFixOnSave: boolean;
   /** YAML: download schemas (SchemaStore.org, a URL a file names); off: nothing is downloaded. */
   schemaDownloads: boolean;
+  /** Tailwind CSS IntelliSense in Tailwind projects (once the folder is allowed). */
+  tailwindEnabled: boolean;
   /** Status bar: who last changed the cursor's line (git blame). */
   gitBlameStatusBar: boolean;
   /** Editor: the same, faded after the cursor's line. */
@@ -1101,6 +1112,9 @@ const api: SundayAPI = {
   lsp: {
     startUser: (languageId, cwd) => ipcRenderer.invoke('sunday:lsp:startUser', languageId, cwd),
     startBuiltin: (key, cwd) => ipcRenderer.invoke('sunday:lsp:startBuiltin', key, cwd),
+    allowProjectCode: (key, folder) => ipcRenderer.invoke('sunday:lsp:allowProjectCode', key, folder),
+    forgetProjectCode: (key) => ipcRenderer.invoke('sunday:lsp:forgetProjectCode', key),
+    projectFacts: (folder, root) => ipcRenderer.invoke('sunday:lsp:projectFacts', folder, root),
     detect: (languageId) => ipcRenderer.invoke('sunday:lsp:detect', languageId),
     startDetected: (key, cwd) => ipcRenderer.invoke('sunday:lsp:startDetected', key, cwd),
     fetchSchema: (url) => ipcRenderer.invoke('sunday:lsp:fetchSchema', url),

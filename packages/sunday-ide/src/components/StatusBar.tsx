@@ -13,7 +13,7 @@ import { StreakPill, useStreakInfo } from './Streak/StreakPill';
 import { StreakReminder } from './Streak/StreakReminder';
 import { ProgressNotice } from './Streak/ProgressNotice';
 import { useSetting } from '../services/useSetting';
-import { LSP_STATUS_EVENT, lspStatusFor } from '../services/lspService';
+import { allowProjectCode, LSP_STATUS_EVENT, lspStatusFor, projectCodeStatusFor } from '../services/lspService';
 import { languageLabel, lspStatusView, missingServerNotice } from '../services/lspStatusText';
 import { monaco } from '../services/monacoSetup';
 import { LiveStatus } from './LiveStatus';
@@ -66,6 +66,8 @@ export function StatusBar() {
   const showStreak = useSetting('showStreak');
   const lspStatus = useLspStatus(activeFile?.language);
   const lspView = lspStatusView(lspStatus);
+  // A companion server (Tailwind CSS) waiting for the user to allow the project's code.
+  const projectCode = activeFile && textEditor ? projectCodeStatusFor(activeFile.language, activeFile.path) : null;
   const eslintStatus = useLinterStatus(ESLINT_STATUS_EVENT, eslintStatusFor, activeFile?.path);
   const eslintView = eslintStatusView(eslintStatus);
   const stylelintStatus = useLinterStatus(STYLELINT_STATUS_EVENT, stylelintStatusFor, activeFile?.path);
@@ -128,6 +130,15 @@ export function StatusBar() {
             onClick={() => void eslintStatusAction(monaco.Uri.file(activeFile.path).toString())}
           >
             {eslintView.label}
+          </button>
+        )}
+        {projectCode && (
+          <button
+            className="sb-item sb-btn sb-projectcode"
+            title={`This project uses ${projectCode.name}, whose IntelliSense runs the project's own code. Click to decide whether ${projectCode.folder} may run it.`}
+            onClick={() => void allowProjectCode(projectCode.key)}
+          >
+            {`${projectCode.name}: allow?`}
           </button>
         )}
         {activeFile && textEditor && stylelintView && (

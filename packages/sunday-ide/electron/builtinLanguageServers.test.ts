@@ -5,6 +5,9 @@ import {
   builtinServerByKey,
   builtinServerForLanguage,
   findPackageDir,
+  isInTailwindProject,
+  isTailwindProject,
+  projectCodeGate,
   resolveBuiltinLaunch,
   unpackedPath,
 } from './builtinLanguageServers.js';
@@ -147,6 +150,73 @@ describe('YAML and Dockerfile servers (vendor/lang-servers)', () => {
       ok: false,
       error: 'built-in yaml server is not installed (yaml-language-server; scripts/fetch-lang-servers.mjs)',
     });
+  });
+});
+
+describe('companion servers (Tailwind CSS, Docker Compose)', () => {
+  const vendorDir = path.join(path.sep === '\\' ? 'C:\\' : '/', 'res', 'lang-servers');
+  const twEntry = path.join(vendorDir, 'node_modules', '@tailwindcss', 'language-server', 'bin', 'tailwindcss-language-server');
+  const coEntry = path.join(vendorDir, 'node_modules', '@microsoft', 'compose-language-service', 'bin', 'docker-compose-langserver');
+  const withVendor = () => deps({ langServersDir: vendorDir, exists: (p) => files.has(p) || p === twEntry || p === coEntry });
+
+  it("are never a language's own server", () => {
+    expect(BUILTIN_SERVERS.filter((s) => s.companion).map((s) => s.key)).toEqual(['tailwind', 'compose']);
+    expect(builtinServerForLanguage('html')?.key).toBe('html');
+    expect(builtinServerForLanguage('css')?.key).toBe('css');
+    expect(builtinServerForLanguage('yaml')?.key).toBe('yaml');
+    // Markdown has no server of its own: Tailwind runs next to nothing, it never becomes one.
+    expect(builtinServerForLanguage('markdown')).toBeUndefined();
+  });
+
+  it('Tailwind runs project code: no credentials in its environment, and only in an allowed folder', () => {
+    const tw = resolveBuiltinLaunch(builtinServerByKey('tailwind')!, withVendor());
+    expect(tw).toMatchObject({ ok: true, launch: { args: [twEntry, '--stdio'], cleanEnv: true } });
+    const co = resolveBuiltinLaunch(builtinServerByKey('compose')!, withVendor());
+    expect(co).toMatchObject({ ok: true, launch: { args: [coEntry, '--stdio'] } });
+    expect(co.ok && co.launch.cleanEnv).toBeFalsy();
+
+    const folder = path.resolve(path.sep === '\\' ? 'C:\\proj' : '/proj');
+    const spec = builtinServerByKey('tailwind');
+    expect(projectCodeGate(spec, folder, () => false)).toBe(folder);
+    expect(projectCodeGate(spec, folder, () => true)).toBeNull();
+    expect(projectCodeGate(spec, '', () => true)).toBe('');
+    expect(projectCodeGate(spec, 'proj', () => true)).toBe('proj');
+    expect(projectCodeGate(builtinServerByKey('compose'), folder, () => false)).toBeNull();
+    expect(projectCodeGate(builtinServerByKey('html'), folder, () => false)).toBeNull();
+  });
+
+  it('knows a Tailwind project by its package.json or its config file, reading only', () => {
+    const folder = path.resolve(path.sep === '\\' ? 'C:\\site' : '/site');
+    const texts = new Map<string, string>();
+    const d = { exists: (f: string) => texts.has(f), readText: (f: string) => texts.get(f) ?? null };
+    const pkg = path.join(folder, 'package.json');
+    expect(isTailwindProject(folder, d)).toBe(false);
+    texts.set(pkg, '{ "dependencies": { "react": "19.0.0" } }');
+    expect(isTailwindProject(folder, d)).toBe(false);
+    texts.set(pkg, '{ "devDependencies": { "tailwindcss": "^4.1.0" } }');
+    expect(isTailwindProject(folder, d)).toBe(true);
+    texts.set(pkg, '{ "devDependencies": { "@tailwindcss/vite": "^4.1.0" } }');
+    expect(isTailwindProject(folder, d)).toBe(true);
+    texts.set(pkg, 'not json');
+    expect(isTailwindProject(folder, d)).toBe(false);
+    texts.set(path.join(folder, 'tailwind.config.ts'), 'export default {}');
+    expect(isTailwindProject(folder, d)).toBe(true);
+    expect(isTailwindProject('', d)).toBe(false);
+  });
+
+  it('finds the Tailwind project a file is in, up to the workspace folder (a package in a monorepo)', () => {
+    const ws = path.resolve(path.sep === '\\' ? 'C:\\repo' : '/repo');
+    const web = path.join(ws, 'packages', 'web');
+    const texts = new Map<string, string>([[path.join(web, 'package.json'), '{ "devDependencies": { "tailwindcss": "^4" } }']]);
+    const d = { exists: (f: string) => texts.has(f), readText: (f: string) => texts.get(f) ?? null };
+    expect(isInTailwindProject(path.join(web, 'src', 'components'), ws, d)).toBe(true);
+    expect(isInTailwindProject(web, ws, d)).toBe(true);
+    expect(isInTailwindProject(path.join(ws, 'packages', 'api'), ws, d)).toBe(false);
+    expect(isInTailwindProject(ws, ws, d)).toBe(false);
+    // Never above or outside the workspace folder.
+    expect(isInTailwindProject(path.join(web, 'src'), path.join(web, 'src'), d)).toBe(false);
+    expect(isInTailwindProject(web, path.join(ws, 'other'), d)).toBe(false);
+    expect(isInTailwindProject('', ws, d)).toBe(false);
   });
 });
 

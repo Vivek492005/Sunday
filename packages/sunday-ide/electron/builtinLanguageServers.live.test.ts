@@ -12,10 +12,12 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
-import { sendLspMessage, setLspMessageListener, startLspServer, stopAllLspServers } from './lspManager.js';
+import { sendLspMessage, setLspMessageListener, startLspServer, stopAllLspServers, stopLspServer } from './lspManager.js';
 import {
   CLIENT_CAPABILITIES,
+  clientCapabilitiesFor,
   folderChangeAction,
+  hoverPartMarkdown,
   lspLanguageIdFor,
   notificationsAfterInitialized,
   replyToServerRequest,
@@ -33,6 +35,7 @@ import {
   type LspWorkspaceEdit,
 } from '../src/services/lspConvert.js';
 import { readFileSync } from 'node:fs';
+import { formatterEnv } from './ruffFormat.js';
 
 const req = createRequire(import.meta.url);
 const tmpDirs: string[] = [];
@@ -147,7 +150,7 @@ class TestClient {
   }
 }
 
-function start(key: 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte' | 'yaml' | 'dockerfile', root: string): { client: TestClient; init: Record<string, unknown> } {
+function start(key: 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte' | 'yaml' | 'dockerfile' | 'tailwind' | 'compose', root: string): { client: TestClient; init: Record<string, unknown> } {
   const res = resolveBuiltinLaunch(builtinServerByKey(key)!, {
     packageDir: (pkg) => findPackageDir(pkg, (p) => req.resolve.paths(p) ?? [], existsSync),
     execPath: process.execPath,
@@ -159,17 +162,24 @@ function start(key: 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 
   });
   if (!res.ok) throw new Error(res.error);
   if (process.env.SUNDAY_TEST_LSP_BUNDLES === '1' && ['html', 'css', 'json'].includes(key)) expect(res.launch.args[0]).toMatch(/dist-electron[\\/]lsp[\\/]/);
-  const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, root, res.launch.env);
+  // As main does: a server that runs project code starts without credentials.
+  const opts = res.launch.cleanEnv ? { baseEnv: formatterEnv(process.env) } : {};
+  const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, root, res.launch.env, opts);
   if (!started.ok) throw new Error(started.error);
   return { client: new TestClient(`builtin:${key}`, root), init: res.launch.initializationOptions };
 }
 
-async function initialize(client: TestClient, root: string, initializationOptions: Record<string, unknown>) {
+async function initialize(
+  client: TestClient,
+  root: string,
+  initializationOptions: Record<string, unknown>,
+  capabilities: Record<string, unknown> = CLIENT_CAPABILITIES,
+) {
   const res = await client.request('initialize', {
     processId: null,
     rootUri: pathToFileURL(root).href,
     initializationOptions,
-    capabilities: CLIENT_CAPABILITIES,
+    capabilities,
     workspaceFolders: [{ uri: pathToFileURL(root).href, name: path.basename(root) }],
   });
   expect(res.error).toBeUndefined();
@@ -517,6 +527,66 @@ describe('YAML and Dockerfile servers (vendor/lang-servers)', () => {
     const done = await client.request('textDocument/completion', { textDocument: { uri }, position: { line: 1, character: 2 } });
     const items = (Array.isArray(done.result) ? done.result : (done.result as { items?: unknown[] })?.items ?? []) as { label: string }[];
     expect(items.some((i) => /^RUN\b/.test(i.label))).toBe(true);
+  }, 90_000);
+});
+
+describe('companion servers (vendor/lang-servers)', () => {
+  const labels = (r: { result?: unknown }) =>
+    ((Array.isArray(r.result) ? r.result : ((r.result as { items?: unknown[] } | null)?.items ?? [])) as { label: string }[]).map((i) => i.label);
+  const at = (uri: string, line: number, character: number) => ({ textDocument: { uri }, position: { line, character } });
+
+  it('Tailwind CSS: hover shows the CSS behind a class, completion offers every class (its own Tailwind when the project has none)', async () => {
+    const html = '<div class="bg-red-500 p-4 ">hi</div>\n';
+    const root = project({ 'app.css': '@import "tailwindcss";\n', 'index.html': html });
+    const { client, init } = start('tailwind', root);
+    await initialize(client, root, init);
+    const uri = await client.open(path.join(root, 'index.html'), 'html', html);
+    // The server looks for the project after initialized: ask until it answers.
+    let hover: { result?: unknown } = {};
+    for (const deadline = Date.now() + 60_000; Date.now() < deadline; await new Promise((r) => setTimeout(r, 500))) {
+      hover = await client.request('textDocument/hover', at(uri, 0, 15));
+      if (hover.result) break;
+    }
+    const contents = (hover.result as { contents: { language?: string; value?: string } }).contents;
+    expect(hoverPartMarkdown(contents)).toMatch(/^```css\n\.bg-red-500 \{/);
+    const classes = labels(await client.request('textDocument/completion', at(uri, 0, 27)));
+    expect(classes).toContain('bg-red-500');
+    // Why Sunday gives a companion's list in full, not the first 300.
+    expect(classes.length).toBeGreaterThan(300);
+  }, 120_000);
+
+  it("Docker Compose: told what the YAML server does, it adds only port and volume completions", async () => {
+    const text = 'services:\n  web:\n    image: nginx\n    ports:\n      - \n    volumes:\n      - \n    \n';
+    const root = project({ 'docker-compose.yml': text });
+    const { client, init } = start('compose', root);
+    const caps = (await initialize(client, root, init, clientCapabilitiesFor('compose', { schemaDownloads: true }))).capabilities;
+    expect(caps.documentFormattingProvider).toBeFalsy();
+    expect(caps.hoverProvider).toBeFalsy();
+    expect(caps.codeLensProvider).toBeFalsy();
+    const uri = await client.open(path.join(root, 'docker-compose.yml'), 'yaml', text);
+    expect(labels(await client.request('textDocument/completion', at(uri, 4, 8)))).toContain('hostPort:containerPort');
+    expect(labels(await client.request('textDocument/completion', at(uri, 6, 8)))).toContain('hostPath:containerPath:mode');
+    // Keys are the YAML server's (from the Compose schema).
+    expect(labels(await client.request('textDocument/completion', at(uri, 7, 4)))).not.toContain('container_name:');
+    // Syntax errors too: a broken file gets none from Compose (it waits 1 s before publishing).
+    const broken = 'services:\n  db:\n    image: [postgres\n';
+    const brokenUri = await client.open(path.join(root, 'compose.broken.yml'), 'yaml', broken);
+    await new Promise((r) => setTimeout(r, 2500));
+    await expect(client.diagnosticsFor([brokenUri], 100)).rejects.toThrow(/no diagnostics/);
+  }, 90_000);
+
+  it('Docker Compose: with schema downloads off, it describes the keys on hover itself', async () => {
+    const text = 'services:\n  web:\n    image: nginx\n';
+    const root = project({ 'compose.yaml': text });
+    // A new server, as Sunday starts one when the setting changes (it hears it at initialize).
+    stopLspServer('builtin:compose');
+    await new Promise((r) => setTimeout(r, 500));
+    const { client, init } = start('compose', root);
+    const caps = (await initialize(client, root, init, clientCapabilitiesFor('compose', { schemaDownloads: false }))).capabilities;
+    expect(caps.hoverProvider).toBeTruthy();
+    const uri = await client.open(path.join(root, 'compose.yaml'), 'yaml', text);
+    const hover = await client.request('textDocument/hover', at(uri, 0, 2));
+    expect(JSON.stringify(hover.result)).toContain('services in your project');
   }, 90_000);
 });
 

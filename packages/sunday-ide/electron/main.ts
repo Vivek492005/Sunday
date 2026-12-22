@@ -2967,7 +2967,9 @@ import {
 } from './lspManager.js';
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
+import { builtinServerByKey, findPackageDir, isInTailwindProject, projectCodeGate, resolveBuiltinLaunch } from './builtinLanguageServers.js';
+import { FolderPermissions } from './toolWorker.js';
+import { formatterEnv } from './ruffFormat.js';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { fetchSchema } from './schemaFetch.js';
 import { extensionPackageDir, readContributions } from './extensionContributions.js';
@@ -3057,9 +3059,65 @@ ipc.handle('sunday:lsp:startUser', async (_e, languageId: string, cwd: string) =
 ipc.handle('sunday:lsp:startBuiltin', (_e, key: string, cwd: string) => {
   const res = resolveBuiltin(key);
   if (!res.ok) return res;
-  const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, cwd, res.launch.env);
+  // A server that loads the project's code runs only in a folder the user allowed.
+  const waitFor = projectCodeGate(builtinServerByKey(key), cwd, (folder) => projectCodeFolders(key).isAllowed(folder));
+  if (waitFor !== null) {
+    return { ok: false, ...(waitFor ? { needsAllow: waitFor } : {}), error: `${key} runs this project's code: not allowed yet` };
+  }
+  const opts = res.launch.cleanEnv ? { baseEnv: formatterEnv(process.env) } : {};
+  const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, cwd, res.launch.env, opts);
   return started.ok ? { ok: true, initializationOptions: res.launch.initializationOptions } : started;
 });
+// Built-in servers that load the project's code (Tailwind CSS): one list of
+// allowed folders each, in the user data folder.
+const projectCodeLists = new Map<string, FolderPermissions>();
+function projectCodeFolders(key: string): FolderPermissions {
+  let list = projectCodeLists.get(key);
+  if (!list) {
+    list = new FolderPermissions(path.join(app.getPath('userData'), `${key}-allowed-folders.json`));
+    projectCodeLists.set(key, list);
+  }
+  return list;
+}
+const PROJECT_CODE_TEXT: Record<string, { name: string; what: string }> = {
+  tailwind: {
+    name: 'Tailwind CSS',
+    what: "Tailwind CSS IntelliSense loads the project's own tailwindcss package, its config (tailwind.config.js or the CSS that imports Tailwind) and its plugins with your rights, to suggest classes and show their CSS.",
+  },
+};
+ipc.handle('sunday:lsp:allowProjectCode', async (_e, key: unknown, folder: unknown): Promise<boolean> => {
+  if (typeof key !== 'string' || !builtinServerByKey(key)?.runsProjectCode) return false;
+  if (typeof folder !== 'string' || !path.isAbsolute(folder)) return false;
+  const text = PROJECT_CODE_TEXT[key] ?? { name: key, what: `${key} runs the project's code with your rights.` };
+  const yes = await askToRunProjectCode(`Let this project's ${text.name} run?`, `${folder}\n\n${text.what} Allow it only if you trust this project.`);
+  if (!yes) return false;
+  projectCodeFolders(key).allow(folder);
+  return true;
+});
+ipc.handle('sunday:lsp:forgetProjectCode', (_e, key: unknown) => {
+  if (typeof key !== 'string' || !builtinServerByKey(key)?.runsProjectCode) return false;
+  projectCodeFolders(key).forget();
+  return true;
+});
+// What decides which companion servers a folder's files get (read-only checks,
+// from the folder up to the workspace folder).
+ipc.handle('sunday:lsp:projectFacts', (_e, folder: unknown, root: unknown) => ({
+  tailwind:
+    typeof folder === 'string' &&
+    typeof root === 'string' &&
+    path.isAbsolute(folder) &&
+    path.isAbsolute(root) &&
+    isInTailwindProject(folder, root, {
+      exists: (f) => existsSync(f),
+      readText: (f) => {
+        try {
+          return readFileSync(f, 'utf8');
+        } catch {
+          return null;
+        }
+      },
+    }),
+}));
 // Servers on PATH: the renderer names a language or key; the program is
 // looked up here, on absolute PATH entries only (detectedLanguageServers.ts).
 ipc.handle('sunday:lsp:detect', (_e, languageId: string) => {

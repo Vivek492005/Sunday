@@ -23,9 +23,14 @@
  */
 import { monaco, setMonacoBuiltinDiagnostics } from './monacoSetup';
 import { waitReady } from './waitReady';
+import { registerCommand } from './commands';
 import {
   chooseServer,
+  clientCapabilitiesFor,
+  companionsFor,
   CLIENT_CAPABILITIES,
+  hoverPartMarkdown,
+  type LspHoverPart,
   DEFAULT_SERVER_SETTINGS,
   diffWorkspaceFolders,
   folderChangeAction,
@@ -34,7 +39,9 @@ import {
   replyToServerRequest,
   schemaContentRequest,
   toMonacoCompletionKind,
+  type CompanionKey,
   type LspWorkspaceFolder,
+  type ProjectFacts,
   type ServerChoice,
   type ServerRequestReply,
   type ServerSettings,
@@ -130,7 +137,10 @@ interface LspBridge {
   startBuiltin?(
     key: string,
     cwd: string,
-  ): Promise<{ ok: boolean; error?: string; initializationOptions?: Record<string, unknown> }>;
+  ): Promise<{ ok: boolean; error?: string; needsAllow?: string; initializationOptions?: Record<string, unknown> }>;
+  allowProjectCode?(key: string, folder: string): Promise<boolean>;
+  forgetProjectCode?(key: string): Promise<boolean>;
+  projectFacts?(folder: string, root: string): Promise<ProjectFacts>;
   detect?(
     languageId: string,
   ): Promise<{ found: true; key: string; name: string; program: string } | { found: false; name?: string; install?: string }>;
@@ -151,6 +161,12 @@ let userServers: Record<string, string[]> = {};
 let builtinEnabled = true;
 let detectEnabled = true;
 let serverSettings: ServerSettings = DEFAULT_SERVER_SETTINGS;
+/** Settings > Tailwind CSS. */
+let tailwindEnabled = true;
+/** Completion items a companion may give at once (Tailwind gives every class it knows). */
+const COMPANION_COMPLETION_LIMIT = 30_000;
+/** Per folder: which companion servers its files get (lsp.projectFacts in main). */
+const projectFacts = new Map<string, Promise<ProjectFacts | null>>();
 /** Language → server found on PATH (null: looked, none). */
 const detectedChoices = new Map<string, ServerChoice | null>();
 /** Language → a known server that is not installed, and how to install it. */
@@ -174,6 +190,8 @@ const BUILTIN_NAMES: Record<string, string> = {
   svelte: 'Svelte Language Server',
   yaml: 'YAML Language Server',
   dockerfile: 'Dockerfile Language Server',
+  tailwind: 'Tailwind CSS',
+  compose: 'Docker Compose',
 };
 
 /** Which language server answers for a language, for the status bar. */
@@ -228,6 +246,7 @@ export function configureLsp(
   }
   detectEnabled = useDetected;
   rootPath = root;
+  if (rootChanged) projectFacts.clear();
   if (rootChanged || !useBuiltin || !useDetected) stopAllClients();
   else {
     const { added, removed } = diffWorkspaceFolders(before, workspaceFolderList);
@@ -245,7 +264,101 @@ export function configureLsp(
 export function setLanguageServerSettings(next: ServerSettings): void {
   if (next.schemaDownloads === serverSettings.schemaDownloads) return;
   serverSettings = { ...next };
-  for (const client of [...clients.values()]) client.settingsChanged();
+  for (const [key, client] of [...clients.entries()]) {
+    // The Compose service hears at initialize whether the YAML server has schemas.
+    if (key === 'builtin:compose') restartClient(key);
+    else client.settingsChanged();
+  }
+}
+
+/** Settings > Tailwind CSS: off stops its server (and clears what it showed). */
+export function setTailwindEnabled(on: boolean): void {
+  if (on === tailwindEnabled) return;
+  tailwindEnabled = on;
+  const key = 'builtin:tailwind';
+  const client = clients.get(key);
+  if (on) {
+    void resyncOpenModels();
+  } else if (client) {
+    client.dispose();
+    clients.delete(key);
+  }
+  statusChanged();
+}
+
+function factsFor(folder: string): Promise<ProjectFacts | null> {
+  if (!folder || !rootPath) return Promise.resolve(null);
+  let facts = projectFacts.get(folder);
+  if (!facts) {
+    const ask = bridge()?.projectFacts;
+    facts = ask ? ask(folder, rootPath).catch(() => null) : Promise.resolve(null);
+    projectFacts.set(folder, facts);
+  }
+  return facts;
+}
+
+/** The companion servers a model gets (Tailwind CSS, Docker Compose), started and synced. */
+async function syncCompanions(languageId: string, model: monaco.editor.ITextModel): Promise<void> {
+  if (!builtinEnabled || model.uri.scheme !== 'file') return;
+  const facts = await factsFor(fileFolder(model.uri.fsPath));
+  for (const key of companionsFor(languageId, model.uri.fsPath, facts)) {
+    if (key === 'tailwind' && !tailwindEnabled) continue;
+    const clientKey = `builtin:${key}`;
+    let client = clients.get(clientKey);
+    if (!client) {
+      client = new LspClient({ kind: 'builtin', key: clientKey, builtinKey: key }, 'companion');
+      clients.set(clientKey, client);
+      void client.start();
+    }
+    client.addLanguage(languageId);
+    await client.syncDocument(model);
+  }
+}
+
+async function resyncOpenModels(): Promise<void> {
+  for (const model of monaco.editor.getModels()) {
+    if (!model.isDisposed()) await lspSyncDocument(model.getLanguageId(), model);
+  }
+}
+
+/** A companion server waiting for the user to allow the project's code, for this file. */
+export function projectCodeStatusFor(languageId: string, filePath: string): { key: CompanionKey; name: string; folder: string } | null {
+  for (const key of ['tailwind'] as const) {
+    const client = clients.get(`builtin:${key}`);
+    const folder = client?.waitingForAllow();
+    if (folder && client?.languageIds().includes(languageId) && filePath) return { key, name: BUILTIN_NAMES[key], folder };
+  }
+  return null;
+}
+
+/** Asks the user (a dialog in main); once allowed, the server starts and the open files go to it. */
+export async function allowProjectCode(key: CompanionKey): Promise<void> {
+  const client = clients.get(`builtin:${key}`);
+  const folder = client?.waitingForAllow();
+  const allow = bridge()?.allowProjectCode;
+  if (!folder || !allow || !(await allow(key, folder))) return;
+  restartClient(`builtin:${key}`);
+  statusChanged();
+}
+
+let commandsRegistered = false;
+/** Command palette entries for the built-in servers. */
+export function registerLspCommands(): void {
+  if (commandsRegistered) return;
+  commandsRegistered = true;
+  registerCommand({
+    id: 'sunday.tailwind.forgetAllowedFolders',
+    title: 'Tailwind CSS: Forget Folders Allowed to Run Tailwind CSS',
+    hint: 'Ask again before a project’s Tailwind CSS runs',
+    run: () => forgetProjectCode('tailwind'),
+  });
+}
+
+/** "Tailwind CSS: Forget Folders Allowed": its server stops; it asks again. */
+export async function forgetProjectCode(key: CompanionKey): Promise<void> {
+  await bridge()?.forgetProjectCode?.(key);
+  restartClient(`builtin:${key}`);
+  statusChanged();
 }
 
 /** The text of a schema file a server asks for (vscode/content). */
@@ -272,7 +385,11 @@ function restartClient(key: string): void {
   void (async () => {
     for (const lang of languages) await ensureLspForLanguage(lang);
     for (const model of monaco.editor.getModels()) {
-      if (model.isDisposed() || !openUris.has(model.uri.toString())) continue;
+      if (model.isDisposed()) continue;
+      // A client that never started (one waiting for the user's permission)
+      // has no open documents: the new one gets every open file of its languages.
+      const wanted = openUris.size > 0 ? openUris.has(model.uri.toString()) : languages.includes(model.getLanguageId());
+      if (!wanted) continue;
       await lspSyncDocument(model.getLanguageId(), model);
     }
   })();
@@ -322,8 +439,8 @@ export async function ensureLspForLanguage(languageId: string): Promise<boolean>
 export async function lspSyncDocument(languageId: string, model: monaco.editor.ITextModel): Promise<void> {
   const choice = lspServerFor(languageId);
   const client = choice ? clients.get(choice.key) : undefined;
-  if (!client) return;
-  await client.syncDocument(model);
+  if (client) await client.syncDocument(model);
+  await syncCompanions(languageId, model);
 }
 
 /**
@@ -373,8 +490,14 @@ class LspClient {
   private disposed = false;
   private ready: Promise<void>;
   private resolveReady!: () => void;
+  /** The folder whose code it may not run yet (a server that runs project code). */
+  private needsAllow: string | null = null;
 
-  constructor(private choice: ServerChoice) {
+  constructor(
+    private choice: ServerChoice,
+    /** A companion runs next to a language's own server: it adds, never replaces. */
+    private readonly role: 'primary' | 'companion' = 'primary',
+  ) {
     this.ready = new Promise<void>((r) => {
       this.resolveReady = () => {
         this.startFinished = true;
@@ -385,6 +508,16 @@ class LspClient {
 
   private get key(): string {
     return this.choice.key;
+  }
+
+  /** The folder waiting for the user's permission, or null. */
+  waitingForAllow(): string | null {
+    return this.disposed ? null : this.needsAllow;
+  }
+
+  /** A companion answers only for the documents it was given. */
+  private answersFor(model: monaco.editor.ITextModel): boolean {
+    return this.role === 'primary' || this.versions.has(model.uri.toString());
   }
 
   async start(): Promise<void> {
@@ -400,7 +533,13 @@ class LspClient {
         ? await b.startBuiltin(this.choice.builtinKey, rootPath)
         : { ok: false, error: 'this build has no built-in language servers' };
       if (!res.ok) {
-        console.warn(`[lsp] built-in ${this.choice.builtinKey} server unavailable: ${res.error ?? 'unknown'}`);
+        if ('needsAllow' in res && res.needsAllow) {
+          // Runs project code: waits until the user allows the folder (status bar).
+          this.needsAllow = res.needsAllow;
+          statusChanged();
+        } else {
+          console.warn(`[lsp] built-in ${this.choice.builtinKey} server unavailable: ${res.error ?? 'unknown'}`);
+        }
         return this.resolveReady();
       }
       initializationOptions = 'initializationOptions' in res ? res.initializationOptions : undefined;
@@ -428,7 +567,7 @@ class LspClient {
       processId: null,
       rootUri,
       initializationOptions,
-      capabilities: CLIENT_CAPABILITIES,
+      capabilities: this.choice.kind === 'builtin' ? clientCapabilitiesFor(this.choice.builtinKey, serverSettings) : CLIENT_CAPABILITIES,
       workspaceFolders: folders.length ? folders : null,
     }).catch(() => null);
     if (initResult === null) console.warn(`[lsp] ${this.key} did not answer initialize`);
@@ -677,15 +816,17 @@ class LspClient {
     this.registrations.push(
       monaco.languages.registerHoverProvider(onDisk(lang), {
         provideHover: async (model, position) => {
+          if (!this.caps.hoverProvider && this.role === 'companion') return null;
+          if (!this.answersFor(model)) return null;
           try {
             this.flushSync(model);
             const res = (await this.request('textDocument/hover', {
               textDocument: { uri: model.uri.toString() },
               position: { line: position.lineNumber - 1, character: position.column - 1 },
-            })) as { contents?: { kind?: string; value?: string } | string | ({ value?: string } | string)[] } | null;
+            })) as { contents?: LspHoverPart | LspHoverPart[] } | null;
             if (!res?.contents) return null;
             const parts = Array.isArray(res.contents) ? res.contents : [res.contents];
-            const value = parts.map((c) => (typeof c === 'string' ? c : (c.value ?? ''))).join('\n\n');
+            const value = parts.map(hoverPartMarkdown).filter(Boolean).join('\n\n');
             if (!value) return null;
             return { contents: [{ value }] };
           } catch {
@@ -693,6 +834,10 @@ class LspClient {
           }
         },
       }),
+    );
+    // A companion adds to what the language's own server does; going to a
+    // definition, rename, references and formatting stay with that server.
+    if (this.role === 'primary') this.registrations.push(
       monaco.languages.registerDefinitionProvider(onDisk(lang), {
         provideDefinition: async (model, position) => {
           try {
@@ -724,6 +869,7 @@ class LspClient {
       monaco.languages.registerCompletionItemProvider(onDisk(lang), {
         triggerCharacters: ['.', ':', '"', "'", '/', '@', '<'],
         provideCompletionItems: async (model, position, _context, token) => {
+          if (!this.answersFor(model)) return { suggestions: [] };
           try {
             // Registered before the server is up: wait for it (bounded).
             if (!this.initialized && (await waitReady(this.ready, 10_000, token)) !== 'ready') return { suggestions: [] };
@@ -733,12 +879,16 @@ class LspClient {
             const res = (await this.request('textDocument/completion', {
               textDocument: { uri: model.uri.toString() },
               position: { line: position.lineNumber - 1, character: position.column - 1 },
-            })) as { items?: LspCompletionItem[] } | LspCompletionItem[] | null;
+            })) as { items?: LspCompletionItem[]; isIncomplete?: boolean } | LspCompletionItem[] | null;
             const items = Array.isArray(res) ? res : (res?.items ?? []);
+            // Tailwind answers with every class (19,000 and more): all of them,
+            // or class names past the first few hundred could never be picked.
+            const limit = this.role === 'companion' ? COMPANION_COMPLETION_LIMIT : 300;
             const word = model.getWordUntilPosition(position);
             const wordRange = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn);
             return {
-              suggestions: items.slice(0, 300).map((it) => {
+              incomplete: items.length > limit || (!Array.isArray(res) && res?.isIncomplete === true),
+              suggestions: items.slice(0, limit).map((it) => {
                 // TextEdit has one range; InsertReplaceEdit has two, and the
                 // "replace" one matches what Monaco does on accept.
                 const edit = !it.textEdit
@@ -778,7 +928,7 @@ class LspClient {
       position: { line: position.lineNumber - 1, character: position.column - 1 },
     });
 
-    if (caps.renameProvider) {
+    if (caps.renameProvider && this.role === 'primary') {
       const canPrepare = typeof caps.renameProvider === 'object' && caps.renameProvider.prepareProvider === true;
       this.registrations.push(
         monaco.languages.registerRenameProvider(onDisk(lang), {
@@ -834,7 +984,7 @@ class LspClient {
       );
     }
 
-    if (caps.referencesProvider) {
+    if (caps.referencesProvider && this.role === 'primary') {
       this.registrations.push(
         monaco.languages.registerReferenceProvider(onDisk(lang), {
           provideReferences: async (model, position, context) => {
@@ -858,7 +1008,7 @@ class LspClient {
       );
     }
 
-    if (caps.signatureHelpProvider) {
+    if (caps.signatureHelpProvider && this.role === 'primary') {
       const sh = caps.signatureHelpProvider;
       this.registrations.push(
         monaco.languages.registerSignatureHelpProvider(onDisk(lang), {
@@ -910,6 +1060,7 @@ class LspClient {
           onDisk(lang),
           {
             provideCodeActions: async (model, range, context) => {
+              if (!this.answersFor(model)) return { actions: [], dispose: () => undefined };
               try {
                 this.flushSync(model);
                 const lspRange: LspRange = {
@@ -948,7 +1099,7 @@ class LspClient {
       );
     }
 
-    if (caps.documentFormattingProvider) {
+    if (caps.documentFormattingProvider && this.role === 'primary') {
       // Behind Prettier and Ruff in Sunday's formatter order (formatterRegistry.ts).
       this.registrations.push(
         addDocumentFormatter(monaco, lang, {
@@ -971,7 +1122,7 @@ class LspClient {
       );
     }
 
-    if (caps.documentRangeFormattingProvider) {
+    if (caps.documentRangeFormattingProvider && this.role === 'primary') {
       this.registrations.push(
         monaco.languages.registerDocumentRangeFormattingEditProvider(onDisk(lang), {
           provideDocumentRangeFormattingEdits: async (model, range, options) => {
@@ -1034,6 +1185,7 @@ interface ServerCapabilities extends ServerWorkspaceCapabilities {
   signatureHelpProvider?: { triggerCharacters?: string[]; retriggerCharacters?: string[] };
   codeActionProvider?: boolean | { codeActionKinds?: string[]; resolveProvider?: boolean };
   documentFormattingProvider?: boolean | object;
+  hoverProvider?: boolean | object;
   documentRangeFormattingProvider?: boolean | object;
 }
 
@@ -1062,4 +1214,10 @@ interface LspCompletionItem {
   filterText?: string;
   detail?: string;
   documentation?: string | { value: string };
+}
+
+/** The folder of a file path (either separator). */
+function fileFolder(filePath: string): string {
+  const i = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
+  return i > 0 ? filePath.slice(0, i) : filePath;
 }

@@ -26,7 +26,7 @@ export const BUILTIN_SERVER_FOR_LANGUAGE: Readonly<Record<string, BuiltinKey>> =
 
 export type ServerChoice =
   | { kind: 'user'; key: string; command: string; args: string[] }
-  | { kind: 'builtin'; key: string; builtinKey: BuiltinKey }
+  | { kind: 'builtin'; key: string; builtinKey: BuiltinKey | CompanionKey }
   /** A known server found on PATH (electron/detectedLanguageServers.ts). */
   | { kind: 'detected'; key: string; detectedKey: string; name: string };
 
@@ -333,3 +333,68 @@ export const CLIENT_CAPABILITIES = {
     workspaceEdit: { documentChanges: true },
   },
 } as const;
+
+/** Built-in servers that run next to a language's own server, for some files only. */
+export type CompanionKey = 'tailwind' | 'compose';
+
+/** What decides a folder's companions (read in the main process: lsp.projectFacts). */
+export interface ProjectFacts {
+  /** package.json lists tailwindcss, or the folder has a tailwind.config file. */
+  tailwind: boolean;
+}
+
+/** Languages Tailwind CSS IntelliSense answers for (class attributes, @apply). */
+export const TAILWIND_LANGUAGES: readonly string[] = ['html', 'css', 'scss', 'less', 'javascript', 'typescript', 'vue', 'svelte', 'markdown'];
+
+/** Docker Compose file names: compose.yaml, docker-compose.yml, docker-compose.override.yml, compose.prod.yaml. */
+export function isComposeFile(filePath: string): boolean {
+  const base = filePath.split(/[\\/]/).pop() ?? '';
+  return /^(docker-)?compose(\.[\w-]+)*\.ya?ml$/i.test(base);
+}
+
+/** The companion servers a file gets, besides its language's own server. */
+export function companionsFor(languageId: string, filePath: string, facts: ProjectFacts | null): CompanionKey[] {
+  const out: CompanionKey[] = [];
+  if (facts?.tailwind && TAILWIND_LANGUAGES.includes(languageId)) out.push('tailwind');
+  if (languageId === 'yaml' && isComposeFile(filePath)) out.push('compose');
+  return out;
+}
+
+/**
+ * What Sunday tells a server it can do. The Compose service is told what the
+ * YAML server already does (its `alternateYamlLanguageService` switch, as VS
+ * Code's Docker extension does next to the YAML extension), so it adds only
+ * what is new: completion of values (ports, volumes), and hover when the
+ * YAML server has no schema to describe the keys (schema downloads off).
+ */
+export function clientCapabilitiesFor(key: string, settings: ServerSettings = DEFAULT_SERVER_SETTINGS): Record<string, unknown> {
+  if (key !== 'compose') return CLIENT_CAPABILITIES;
+  return {
+    ...CLIENT_CAPABILITIES,
+    experimental: {
+      alternateYamlLanguageService: {
+        syntaxValidation: true,
+        schemaValidation: true,
+        basicCompletions: true,
+        advancedCompletions: false,
+        // "Run service" code lenses: Sunday has no command behind them.
+        serviceStartupCodeLens: true,
+        hover: settings.schemaDownloads,
+        // Sunday shows no document links yet.
+        imageLinks: true,
+        formatting: true,
+      },
+    },
+  };
+}
+
+/** One part of an LSP hover: MarkupContent, a MarkedString, or plain text. */
+export type LspHoverPart = string | { kind?: string; value?: string; language?: string };
+
+/** A hover part as Markdown: code a server marks with its language becomes a fenced block. */
+export function hoverPartMarkdown(part: LspHoverPart): string {
+  if (typeof part === 'string') return part;
+  const value = part.value ?? '';
+  if (!value) return '';
+  return part.language ? '```' + part.language + '\n' + value + '\n```' : value;
+}

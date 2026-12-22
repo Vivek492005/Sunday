@@ -39,7 +39,11 @@ export function startLspServer(
   args: string[],
   cwd: string,
   extraEnv: Record<string, string> = {},
-  opts: { windowsVerbatimArguments?: boolean } = {},
+  opts: {
+    windowsVerbatimArguments?: boolean;
+    /** The environment to start from instead of Sunday's own (one without credentials). */
+    baseEnv?: Record<string, string>;
+  } = {},
 ): { ok: boolean; error?: string } {
   if (servers.has(language)) return { ok: true };
   if (!breaker.allow(language)) {
@@ -50,7 +54,7 @@ export function startLspServer(
     const proc = spawn(command, args, {
       cwd: cwd || undefined,
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, ...extraEnv },
+      env: { ...(opts.baseEnv ?? process.env), ...extraEnv },
       shell: false,
       windowsHide: true,
       windowsVerbatimArguments: opts.windowsVerbatimArguments === true,

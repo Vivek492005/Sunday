@@ -27,7 +27,7 @@ toolchain. Each keeps its own license; none of them is modified.
 The full license texts ship inside each package (`LICENSE` in its folder
 under `node_modules`, or under `vendor/js-debug/` for js-debug).
 
-## Vue, Svelte, YAML and Dockerfile language servers, and Prettier
+## Vue, Svelte, YAML, Dockerfile, Tailwind CSS and Compose language servers, and Prettier
 
 Installed by `packages/sunday-ide/scripts/fetch-lang-servers.mjs` with
 `npm ci` from a pinned lockfile (`scripts/lang-servers/package-lock.json`,
@@ -41,9 +41,11 @@ archive as `resources/lang-servers`. The Vue and Svelte servers run on the TypeS
 | `svelte` | 5.62.0 | MIT | The Svelte compiler the server uses when a project has none |
 | `yaml-language-server` | 2.0.0 | MIT, Copyright (c) 2017 Red Hat Inc. and others | Errors, hover and completion in YAML files, from schemas (SchemaStore.org, or one a file names) |
 | `dockerfile-language-server-nodejs` (with `dockerfile-language-service`, `dockerfile-utils`, `dockerfile-ast`) | 0.15.0 | MIT, Copyright (c) 2017 Remy Suen; its OriginalLicense.txt also carries the MIT notice of Microsoft's vscode-languageserver-node-example, which it started from | Errors, hover and completion in Dockerfiles |
+| `@tailwindcss/language-server` | 0.16.0 | MIT, Copyright (c) Tailwind Labs, Inc.; one bundled file whose ThirdPartyNotices.txt (shipped with it) carries the notices of what it bundles (tailwindcss 3 and 4, postcss and others), plus prebuilt `@parcel/watcher` binaries (MIT) | Tailwind CSS class completion, hover and checks, in a folder the user allowed |
+| `@microsoft/compose-language-service` | 1.0.0 | MIT, Copyright (c) Microsoft Corporation | Docker Compose completion of ports and volumes, next to the YAML server |
 | `prettier` | 3.10.3 | MIT, Copyright (c) James Long and contributors | Format Document and format-on-save for web files, run in a worker process (`electron/prettierFormat.ts`) |
 | `prettier` (3.3.3, inside `svelte-language-server`), `prettier-plugin-svelte` | per lockfile | MIT | Formatting `.svelte` files |
-| Their other dependencies (148 packages in all) | per lockfile | 139 MIT, 4 ISC (`@emmetio/html-matcher`, `minimatch`, `semver`, `yaml`), 2 Apache-2.0 (`aria-query`, `axobject-query`), 1 BSD-2-Clause (`entities`), 2 BSD-3-Clause (`fast-uri`, `source-map-js`) | Used inside those servers |
+| Their other dependencies (152 packages in all) | per lockfile | 143 MIT, 4 ISC (`@emmetio/html-matcher`, `minimatch`, `semver`, `yaml`), 2 Apache-2.0 (`aria-query`, `axobject-query`), 1 BSD-2-Clause (`entities`), 2 BSD-3-Clause (`fast-uri`, `source-map-js`) | Used inside those servers |
 
 ## Ruff (Python formatter)
 

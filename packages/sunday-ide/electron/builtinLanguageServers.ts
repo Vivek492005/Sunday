@@ -15,6 +15,14 @@
  * - Dockerfile: `dockerfile-language-server-nodejs` (MIT), the server of VS
  *   Code's Docker extension.
  *
+ * Companions run next to a language's own server, for some files only
+ * (lspProtocol.ts says which): Tailwind CSS IntelliSense's server
+ * (`@tailwindcss/language-server`, MIT) in a Tailwind project, and
+ * Microsoft's Compose service (`@microsoft/compose-language-service`, MIT) in
+ * Docker Compose files. Tailwind's loads the project's own tailwindcss and
+ * config, so it starts only in a folder the user allowed, without credentials
+ * in its environment.
+ *
  * Servers run on Electron's own Node (ELECTRON_RUN_AS_NODE=1), so users need
  * no separate Node or Python tooling. The renderer only names a server key;
  * the command and script path are decided here, in the main process, so a
@@ -22,7 +30,18 @@
  */
 import path from 'node:path';
 
-export type BuiltinServerKey = 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte' | 'yaml' | 'dockerfile';
+export type BuiltinServerKey =
+  | 'typescript'
+  | 'python'
+  | 'html'
+  | 'css'
+  | 'json'
+  | 'vue'
+  | 'svelte'
+  | 'yaml'
+  | 'dockerfile'
+  | 'tailwind'
+  | 'compose';
 
 export interface BuiltinServerSpec {
   /** Stable key; also the LSP process key (prefixed with "builtin:"). */
@@ -45,6 +64,10 @@ export interface BuiltinServerSpec {
    */
   vendor?: string;
   args: string[];
+  /** Runs next to a language's own server, never instead of it. */
+  companion?: boolean;
+  /** Loads the project's own code: started only in a folder the user allowed. */
+  runsProjectCode?: boolean;
 }
 
 export const BUILTIN_SERVERS: readonly BuiltinServerSpec[] = [
@@ -122,10 +145,91 @@ export const BUILTIN_SERVERS: readonly BuiltinServerSpec[] = [
     vendor: 'node_modules/dockerfile-language-server-nodejs/bin/docker-langserver',
     args: ['--stdio'],
   },
+  {
+    key: 'tailwind',
+    languages: ['html', 'css', 'scss', 'less', 'javascript', 'typescript', 'vue', 'svelte', 'markdown'],
+    pkg: '@tailwindcss/language-server',
+    entry: 'bin/tailwindcss-language-server',
+    vendor: 'node_modules/@tailwindcss/language-server/bin/tailwindcss-language-server',
+    args: ['--stdio'],
+    companion: true,
+    runsProjectCode: true,
+  },
+  {
+    key: 'compose',
+    languages: ['yaml'],
+    pkg: '@microsoft/compose-language-service',
+    entry: 'bin/docker-compose-langserver',
+    vendor: 'node_modules/@microsoft/compose-language-service/bin/docker-compose-langserver',
+    args: ['--stdio'],
+    companion: true,
+  },
 ];
 
+/** A language's own built-in server (never a companion). */
 export function builtinServerForLanguage(languageId: string): BuiltinServerSpec | undefined {
-  return BUILTIN_SERVERS.find((s) => s.languages.includes(languageId));
+  return BUILTIN_SERVERS.find((s) => !s.companion && s.languages.includes(languageId));
+}
+
+/**
+ * Whether a folder, or one above it up to the workspace folder, is a
+ * Tailwind CSS project (a monorepo keeps it in packages/web, say). Outside the
+ * workspace folder it never is.
+ */
+export function isInTailwindProject(
+  dir: string,
+  root: string,
+  deps: { exists(file: string): boolean; readText(file: string): string | null },
+): boolean {
+  if (!dir || !root) return false;
+  const top = path.resolve(root);
+  let d = path.resolve(dir);
+  const rel = path.relative(top, d);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  for (;;) {
+    if (isTailwindProject(d, deps)) return true;
+    if (path.relative(top, d) === '') return false;
+    const up = path.dirname(d);
+    if (up === d) return false;
+    d = up;
+  }
+}
+
+/**
+ * The folder a server must be allowed to run project code in before it
+ * starts, or null when it may start (it runs no project code, or the folder
+ * is allowed). With no folder open it never starts.
+ */
+export function projectCodeGate(
+  spec: Pick<BuiltinServerSpec, 'runsProjectCode'> | undefined,
+  cwd: unknown,
+  isAllowed: (folder: string) => boolean,
+): string | null {
+  if (!spec?.runsProjectCode) return null;
+  const folder = typeof cwd === 'string' ? cwd : '';
+  return folder && path.isAbsolute(folder) && isAllowed(folder) ? null : folder;
+}
+
+/** Config files that make a folder a Tailwind CSS project. */
+export const TAILWIND_CONFIG_FILES = ['tailwind.config.js', 'tailwind.config.cjs', 'tailwind.config.mjs', 'tailwind.config.ts'];
+
+/**
+ * A Tailwind CSS project: its package.json lists tailwindcss (or a Tailwind
+ * plugin for a bundler), or it has a tailwind.config file. Read-only checks;
+ * nothing of the project runs.
+ */
+export function isTailwindProject(folder: string, deps: { exists(file: string): boolean; readText(file: string): string | null }): boolean {
+  if (!folder) return false;
+  if (TAILWIND_CONFIG_FILES.some((n) => deps.exists(path.join(folder, n)))) return true;
+  const text = deps.readText(path.join(folder, 'package.json'));
+  if (text === null) return false;
+  try {
+    const pkg = JSON.parse(text) as { dependencies?: Record<string, unknown>; devDependencies?: Record<string, unknown> };
+    const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
+    return names.some((n) => n === 'tailwindcss' || n.startsWith('@tailwindcss/'));
+  } catch {
+    return false;
+  }
 }
 
 export function builtinServerByKey(key: string): BuiltinServerSpec | undefined {
@@ -162,6 +266,8 @@ export interface BuiltinLaunch {
   command: string;
   args: string[];
   env: Record<string, string>;
+  /** Start it without Sunday's credentials in its environment (it runs project code). */
+  cleanEnv?: boolean;
   /** Sent in the LSP initialize request. */
   initializationOptions: Record<string, unknown>;
 }
@@ -242,6 +348,7 @@ export function resolveBuiltinLaunch(
       command: deps.execPath,
       args: [script, ...spec.args],
       env,
+      ...(spec.runsProjectCode ? { cleanEnv: true } : {}),
       initializationOptions,
     },
   };

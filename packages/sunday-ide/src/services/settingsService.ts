@@ -65,6 +65,7 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   stylelintEnabled: true,
   stylelintFixOnSave: false,
   schemaDownloads: true,
+  tailwindEnabled: true,
   gitBlameStatusBar: true,
   gitBlameEditorDecoration: false,
   editorMouseWheelZoom: false,

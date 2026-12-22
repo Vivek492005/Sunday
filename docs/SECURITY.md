@@ -92,6 +92,16 @@ machines, and do not run scanners against infrastructure you do not own.
   worker process without credential-like environment variables. The list is
   `stylelint-allowed-folders.json` in the user data folder; "Stylelint:
   Forget Folders Allowed to Run Stylelint" clears it and restarts the worker.
+- **A project's Tailwind CSS.** Tailwind's language server loads the
+  project's tailwindcss package and its config (tailwind.config.js, or the
+  CSS that imports Tailwind), which runs the project's code. The IDE starts it
+  only in a Tailwind project and only once the user allows the folder
+  ("Tailwind CSS: allow?" in the status bar, the dialog from the main
+  process; `tailwind-allowed-folders.json`); the main process refuses to
+  start it otherwise, whatever the renderer asks. Its process gets Sunday's
+  environment without credential-like variables. The Compose service runs
+  no project code; its `telemetry/event` notifications go no further than
+  the IDE.
 - **Schema downloads for YAML files.** A YAML file can name any schema URL,
   so a cloned repository could try to make Sunday call a router or a cloud
   metadata service. The YAML server is told to ask Sunday for every schema

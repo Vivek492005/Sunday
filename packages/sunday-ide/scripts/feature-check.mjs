@@ -388,9 +388,9 @@ const env = {
     saveFile: [join(ws, 'saved-as.txt')],
     unsaved: ['cancel', 'save'],
     // Prettier running a project's config script, then ESLint running the
-    // project's own ESLint, then Stylelint: each declined once, then allowed (5a-3, 5a-4, 5a-5).
+    // project's own ESLint, Stylelint, then Tailwind CSS: each declined once, then allowed (5a-3, 5a-4, 5a-5, 5g).
     // Replace All: cancelled once, then done; saving over a changed file: Compare, then Overwrite.
-    ask: [...(SMOKE ? [] : ['Cancel', 'Allow', 'Cancel', 'Allow', 'Cancel', 'Allow']), 'Cancel', 'Replace', 'Compare', 'Overwrite'],
+    ask: [...(SMOKE ? [] : ['Cancel', 'Allow', 'Cancel', 'Allow', 'Cancel', 'Allow', 'Cancel', 'Allow']), 'Cancel', 'Replace', 'Compare', 'Overwrite'],
   }),
 };
 if (NO_NODE) {
@@ -1411,6 +1411,91 @@ try {
     dockerStatus && dockerHover.ok,
     JSON.stringify({ status: await evaluate(lspItem), hover: dockerHover.last.slice(0, 200) }),
   );
+
+  // 5g. Companion servers, next to a language's own. Docker Compose: in a compose
+  // file Microsoft's Compose service adds port formats to the YAML server's
+  // completion. Tailwind CSS: in a Tailwind project (twp/, its own package.json)
+  // the status bar asks first, since its server runs the project's config (which
+  // leaves a marker when it runs); declined, nothing runs; allowed, hover shows a
+  // class's CSS from that config and completion offers its classes.
+  if (!SMOKE) {
+    writeFileSync(join(ws, 'docker-compose.yml'), 'services:\n  web:\n    image: nginx\n    ports:\n      - ');
+    await openByName('docker-compose.yml');
+    await sleep(1500);
+    await clickAt('.monaco-editor .view-lines');
+    await key('End', 'End', 35, CTRL);
+    let portsOffered = false;
+    for (let i = 0; i < 3 && !portsOffered; i++) {
+      await key(' ', 'Space', 32, CTRL);
+      portsOffered = await waitFor(`${SUGGEST_ROWS}.some((r) => (r.textContent || '').includes('hostPort:containerPort'))`, 10000);
+      if (!portsOffered) await key('Escape', 'Escape', 27);
+    }
+    const composeRows = String(await evaluate(`${SUGGEST_ROWS}.slice(0, 6).map((r) => r.textContent).join(' | ')`));
+    await key('Escape', 'Escape', 27);
+    record('Docker Compose: completion in a compose file offers port formats (next to the YAML server)', portsOffered, portsOffered ? '' : composeRows || 'no suggestions');
+
+    const twp = join(ws, 'twp');
+    mkdirSync(twp, { recursive: true });
+    writeFileSync(join(twp, 'package.json'), '{ "name": "twp", "private": true, "devDependencies": { "tailwindcss": "^4.1.0" } }\n');
+    writeFileSync(join(twp, 'tailwind.config.js'),
+      "require('node:fs').writeFileSync(require('node:path').join(__dirname, 'ran.txt'), 'yes');\nmodule.exports = { theme: { extend: { colors: { sunday: '#f5b942' } } } };\n");
+    writeFileSync(join(twp, 'app.css'), '@import "tailwindcss";\n@config "./tailwind.config.js";\n');
+    writeFileSync(join(twp, 'tw_page.html'), '<div class="bg-sunday p-4">hi</div>\n');
+    const twRan = () => existsSync(join(twp, 'ran.txt'));
+    const sbTw = `((document.querySelector('.sunday-statusbar .sb-projectcode') || {}).textContent || '')`;
+    // Expand twp/ (a folder opens no tab), then open its page.
+    await waitFor(`[...document.querySelectorAll('.sunday-tree-row .name')].some((n) => (n.textContent || '').trim() === 'twp')`, 10000);
+    await evaluate(`(() => { const n = [...document.querySelectorAll('.sunday-tree-row .name')].find((x) => (x.textContent || '').trim() === 'twp'); if (n) { n.scrollIntoView({ block: 'center' }); n.closest('.sunday-tree-row').click(); } })()`);
+    await sleep(800);
+    await openByName('tw_page.html');
+    const twAsks = await waitFor(`${sbTw} === 'Tailwind CSS: allow?'`, 20000);
+    await sleep(800);
+    const ranBefore = twRan();
+    await snap('02d-tailwind-ask');
+    await clickAt('.sunday-statusbar .sb-projectcode'); // scripted: Cancel
+    await sleep(1500);
+    const twStillAsks = String(await evaluate(sbTw)) === 'Tailwind CSS: allow?';
+    const ranAfterNo = twRan();
+    record('Tailwind CSS: a Tailwind project asks first ("Tailwind CSS: allow?"); declining runs none of its code',
+      twAsks && !ranBefore && twStillAsks && !ranAfterNo,
+      !twAsks ? `status bar: ${JSON.stringify(await evaluate(`[...document.querySelectorAll('.sunday-statusbar .sb-item')].map((e) => e.textContent).join(' | ')`))}` : ranBefore || ranAfterNo ? 'the config ran before it was allowed' : !twStillAsks ? 'stopped asking after Cancel' : '');
+    await clickAt('.sunday-statusbar .sb-projectcode'); // scripted: Allow
+    const twGone = await waitFor(`${sbTw} === ''`, 15000);
+    // Hover the class: the server builds the project first.
+    let twHover = '';
+    const deadline = Date.now() + 60000;
+    while (Date.now() < deadline && !/\.bg-sunday/.test(twHover)) {
+      const pt = await wordPoint('bg-sunday', 'bg-sunday');
+      if (pt) {
+        await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+        await sleep(150);
+        await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
+        await sleep(1500);
+        twHover = String(await evaluate(`[...document.querySelectorAll('.monaco-hover')].map((h) => h.textContent || '').join(' | ')`));
+      } else await sleep(1000);
+    }
+    await snap('02e-tailwind-hover');
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+    record("Tailwind CSS: once allowed, hover shows a class's CSS from the project's own config",
+      twGone && /\.bg-sunday/.test(twHover) && /f5b942/i.test(twHover) && twRan(),
+      !twGone ? 'the status bar still asks' : !twRan() ? 'the config never ran' : twHover.slice(0, 200) || 'no hover');
+    // Completion inside the class attribute: Tailwind's classes, the project's own among them.
+    const clsPt = await wordPoint('p-4', 'p-4');
+    if (clsPt) for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: clsPt.x + 12, y: clsPt.y, button: 'left', clickCount: 1 });
+    // text-sunday is in no file: only Tailwind, from the project's config, can offer it.
+    await page.send('Input.insertText', { text: ' text-sun' });
+    let twOffered = false;
+    for (let i = 0; i < 3 && !twOffered; i++) {
+      await key(' ', 'Space', 32, CTRL);
+      twOffered = await waitFor(`${SUGGEST_ROWS}.some((r) => /\\btext-sunday\\b/.test(r.textContent || ''))`, 10000);
+      if (!twOffered) await key('Escape', 'Escape', 27);
+    }
+    const twRows = String(await evaluate(`${SUGGEST_ROWS}.slice(0, 6).map((r) => r.textContent).join(' | ')`));
+    await key('Escape', 'Escape', 27);
+    record("Tailwind CSS: completion in a class attribute offers the project's classes", twOffered, twOffered ? '' : twRows || 'no suggestions');
+    await key('z', 'KeyZ', 90, CTRL);
+    await key('s', 'KeyS', 83, CTRL);
+  }
 
   // 6. Search across files
   await clickRail('Search');

@@ -3,7 +3,12 @@ import { BUILTIN_SERVERS } from '../../electron/builtinLanguageServers';
 import {
   BUILTIN_SERVER_FOR_LANGUAGE,
   chooseServer,
+  clientCapabilitiesFor,
+  CLIENT_CAPABILITIES,
+  companionsFor,
   configurationSection,
+  hoverPartMarkdown,
+  isComposeFile,
   notificationsAfterInitialized,
   schemaContentRequest,
   diffWorkspaceFolders,
@@ -56,7 +61,7 @@ describe('chooseServer', () => {
 describe('renderer and main process agree on built-in servers', () => {
   it('maps every language the main process serves, and nothing else', () => {
     const fromMain: Record<string, string> = {};
-    for (const s of BUILTIN_SERVERS) for (const lang of s.languages) fromMain[lang] = s.key;
+    for (const s of BUILTIN_SERVERS) if (!s.companion) for (const lang of s.languages) fromMain[lang] = s.key;
     expect(BUILTIN_SERVER_FOR_LANGUAGE).toEqual(fromMain);
   });
 });
@@ -273,5 +278,51 @@ describe('schema files for the YAML server', () => {
     });
     expect(schemaContentRequest([])).toMatchObject({ error: { code: -32602 } });
     expect(schemaContentRequest(undefined)).toMatchObject({ error: { code: -32602 } });
+  });
+});
+
+describe('companion servers', () => {
+  it('knows Docker Compose files by name', () => {
+    for (const f of ['docker-compose.yml', 'compose.yaml', 'docker-compose.override.yml', 'compose.prod.yaml', 'C:\\app\\Docker-Compose.YML', '/srv/compose.dev.yml']) {
+      expect(isComposeFile(f)).toBe(true);
+    }
+    for (const f of ['config.yaml', 'docker-compose.json', 'my-compose.yml', 'compose.yaml.bak', '.github/workflows/compose.txt']) {
+      expect(isComposeFile(f)).toBe(false);
+    }
+  });
+
+  it('gives Tailwind to its languages in a Tailwind project only, and Compose to compose files', () => {
+    const tw = { tailwind: true };
+    expect(companionsFor('html', '/p/index.html', tw)).toEqual(['tailwind']);
+    expect(companionsFor('typescript', '/p/App.tsx', tw)).toEqual(['tailwind']);
+    expect(companionsFor('python', '/p/a.py', tw)).toEqual([]);
+    expect(companionsFor('html', '/p/index.html', { tailwind: false })).toEqual([]);
+    expect(companionsFor('html', '/p/index.html', null)).toEqual([]);
+    expect(companionsFor('yaml', '/p/docker-compose.yml', null)).toEqual(['compose']);
+    expect(companionsFor('yaml', '/p/.github/workflows/ci.yml', tw)).toEqual([]);
+  });
+
+  it('tells Compose what the YAML server already does, so it adds only what is new', () => {
+    const on = clientCapabilitiesFor('compose', { schemaDownloads: true }) as { experimental: { alternateYamlLanguageService: Record<string, boolean> } };
+    expect(on.experimental.alternateYamlLanguageService).toMatchObject({
+      syntaxValidation: true,
+      schemaValidation: true,
+      advancedCompletions: false,
+      serviceStartupCodeLens: true,
+      formatting: true,
+      hover: true,
+    });
+    // Without schemas the YAML server cannot describe Compose keys: Compose's hover comes on.
+    const off = clientCapabilitiesFor('compose', { schemaDownloads: false }) as typeof on;
+    expect(off.experimental.alternateYamlLanguageService.hover).toBe(false);
+    expect(clientCapabilitiesFor('tailwind')).toBe(CLIENT_CAPABILITIES);
+    expect(clientCapabilitiesFor('typescript')).toBe(CLIENT_CAPABILITIES);
+  });
+
+  it('shows code in a hover as a fenced block in its language', () => {
+    expect(hoverPartMarkdown({ language: 'css', value: '.p-4 {\n  padding: 1rem;\n}' })).toBe('```css\n.p-4 {\n  padding: 1rem;\n}\n```');
+    expect(hoverPartMarkdown({ kind: 'markdown', value: '**bold**' })).toBe('**bold**');
+    expect(hoverPartMarkdown('plain')).toBe('plain');
+    expect(hoverPartMarkdown({ language: 'css', value: '' })).toBe('');
   });
 });

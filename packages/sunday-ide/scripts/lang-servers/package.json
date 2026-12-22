@@ -4,6 +4,8 @@
   "description": "Language servers and tools (Prettier) Sunday ships outside app.asar, installed by scripts/fetch-lang-servers.mjs with npm ci (pinned by package-lock.json). TypeScript is not installed here: the servers use the one Sunday ships.",
   "license": "MIT",
   "dependencies": {
+    "@microsoft/compose-language-service": "1.0.0",
+    "@tailwindcss/language-server": "0.16.0",
     "@vue/language-server": "2.2.12",
     "dockerfile-language-server-nodejs": "0.15.0",
     "prettier": "3.10.3",

@@ -1,4 +1,4 @@
-// Installs the Vue and Svelte language servers and Prettier into vendor/lang-servers with
+// Installs language servers (Vue, Svelte, YAML, Dockerfile, Tailwind CSS, Compose) and Prettier into vendor/lang-servers with
 // `npm ci`, pinned by scripts/lang-servers/package-lock.json: every package is
 // checked against its integrity hash. Shipped outside app.asar (extraResources)
 // so each server finds its own dependencies, as in a normal npm install:
@@ -7,6 +7,9 @@
 //   - prettier 3.10.3 (MIT): Format Document for web files (electron/prettierFormat.ts)
 //   - yaml-language-server 2.0.0 (MIT): YAML errors, schema checks, completion and hover
 //   - dockerfile-language-server-nodejs 0.15.0 (MIT): Dockerfile errors, completion and hover
+//   - @tailwindcss/language-server 0.16.0 (MIT): Tailwind class completion, hover and checks,
+//     run next to the other servers, only in a folder the user allowed (it loads the project's tailwindcss)
+//   - @microsoft/compose-language-service 1.0.0 (MIT): Docker Compose completion, next to the YAML server
 // Neither gets its own TypeScript (peer dependencies are left out): Vue is told
 // where Sunday's is (tsdk), Svelte finds it through NODE_PATH.
 // Runs before build and test; does nothing when the pinned copy is already there.
@@ -30,6 +33,8 @@ export const ENTRIES = [
   'node_modules/prettier/index.mjs',
   'node_modules/yaml-language-server/bin/yaml-language-server',
   'node_modules/dockerfile-language-server-nodejs/bin/docker-langserver',
+  'node_modules/@tailwindcss/language-server/bin/tailwindcss-language-server',
+  'node_modules/@microsoft/compose-language-service/bin/docker-compose-langserver',
 ];
 
 /** The stamp names the exact manifest and lockfile the folder was installed from. */

@@ -36,7 +36,7 @@
       "id": "language-intelligence",
       "name": "Built-in language servers (TypeScript, Python, HTML, CSS, JSON, Vue, Svelte, YAML, Dockerfile)",
       "status": "beta",
-      "summary": "Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server), Pyright, and VS Code's HTML, CSS (also SCSS and Less) and JSON servers (from vscode-langservers-extracted 4.10.0, bundled with esbuild), the Vue and Svelte servers (@vue/language-server 2.2, svelte-language-server 0.19), Red Hat's YAML server (yaml-language-server 2.0) and the Dockerfile server (dockerfile-language-server-nodejs 0.15), all four installed from a pinned lockfile, and starts them with no setup: whole-project errors, completion, hover, go-to-definition, find references, rename across files (including files that are not open), signature help and quick fixes for TypeScript/JavaScript and Python, plus formatting on Shift+Alt+F and, with Format on save, on Ctrl+S: Prettier 3.10 built in for JavaScript, TypeScript, CSS/SCSS/Less, HTML, Vue, JSON, Markdown, MDX, YAML, GraphQL and Handlebars (it follows the project's settings-only Prettier config, .editorconfig and .prettierignore; a project's script config, shared config package, plugins or own Prettier run only after the user allows that folder), the language servers' formatters for other files or with Prettier turned off, and Ruff 0.17 for Python (shipped pinned and SHA-256 checked; it reads the project's pyproject.toml or ruff.toml). A server set in lspServers takes precedence. For HTML/CSS/JSON the servers give errors, completion, hover and formatting; for .vue and .svelte files, errors (including TypeScript in the component's script), completion and hover; for YAML, syntax errors and, from a schema (SchemaStore.org's catalog matches GitHub Actions, Docker Compose, Kubernetes and hundreds more, or the file names one), errors, hover and completion; every schema file comes through Sunday (vscode/content): https only with certificates checked, never a private or loopback address before or after a redirect, at most 16 MB, and nothing at all with the Download schemas setting off; for Dockerfiles, errors, hover and completion of instructions; Monaco keeps colours, folding and symbols.",
+      "summary": "Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server), Pyright, and VS Code's HTML, CSS (also SCSS and Less) and JSON servers (from vscode-langservers-extracted 4.10.0, bundled with esbuild), the Vue and Svelte servers (@vue/language-server 2.2, svelte-language-server 0.19), Red Hat's YAML server (yaml-language-server 2.0) and the Dockerfile server (dockerfile-language-server-nodejs 0.15), all four installed from a pinned lockfile, and starts them with no setup: whole-project errors, completion, hover, go-to-definition, find references, rename across files (including files that are not open), signature help and quick fixes for TypeScript/JavaScript and Python, plus formatting on Shift+Alt+F and, with Format on save, on Ctrl+S: Prettier 3.10 built in for JavaScript, TypeScript, CSS/SCSS/Less, HTML, Vue, JSON, Markdown, MDX, YAML, GraphQL and Handlebars (it follows the project's settings-only Prettier config, .editorconfig and .prettierignore; a project's script config, shared config package, plugins or own Prettier run only after the user allows that folder), the language servers' formatters for other files or with Prettier turned off, and Ruff 0.17 for Python (shipped pinned and SHA-256 checked; it reads the project's pyproject.toml or ruff.toml). A server set in lspServers takes precedence. For HTML/CSS/JSON the servers give errors, completion, hover and formatting; for .vue and .svelte files, errors (including TypeScript in the component's script), completion and hover; for YAML, syntax errors and, from a schema (SchemaStore.org's catalog matches GitHub Actions, Docker Compose, Kubernetes and hundreds more, or the file names one), errors, hover and completion; every schema file comes through Sunday (vscode/content): https only with certificates checked, never a private or loopback address before or after a redirect, at most 16 MB, and nothing at all with the Download schemas setting off; for Dockerfiles, errors, hover and completion of instructions; in Docker Compose files Microsoft's Compose service (1.0, MIT) runs next to the YAML server and, told what that server already does, adds only completion of port and volume formats (and key descriptions on hover when schema downloads are off), so nothing is shown twice; Monaco keeps colours, folding and symbols.",
       "packages": [
         "packages/sunday-ide"
       ],
@@ -57,7 +57,8 @@
           "packages/sunday-ide/electron/prettierFormat.test.ts",
           "packages/sunday-ide/src/services/formatterRegistry.test.ts",
           "packages/sunday-ide/src/services/prettierFormat.test.ts",
-          "packages/sunday-ide/electron/schemaFetch.test.ts"
+          "packages/sunday-ide/electron/schemaFetch.test.ts",
+          "packages/sunday-ide/electron/lspManager.test.ts"
         ],
         "checks": [
           "TypeScript errors come from the whole project (built-in tsserver)",
@@ -87,7 +88,8 @@
           "YAML: a value of the wrong type for its schema is underlined, and hover says why (built-in server)",
           "YAML: an https schema on a private address is refused by Sunday's download rules",
           "YAML: with \"Download schemas\" off, no schema is downloaded and the file says so",
-          "Dockerfile: an unknown instruction is underlined, and hover says why (built-in server)"
+          "Dockerfile: an unknown instruction is underlined, and hover says why (built-in server)",
+          "Docker Compose: completion in a compose file offers port formats (next to the YAML server)"
         ]
       },
       "gaps": [
@@ -96,10 +98,11 @@
         "Format on save never asks: in a project whose Prettier setup runs code it leaves the file as it is and says why in the editor until Format Document is used to allow the folder. Allowed folders are kept in the user data folder (prettier-allowed-folders.json); \"Prettier: Forget Folders Allowed to Run Code\" clears them.",
         "A rename that creates, moves or deletes files (for example renaming a module) is refused with a message; only text edits are applied.",
         "Monaco reads which languages a server owns once at startup, so switching builtinLanguageServers off brings back Monaco's own single-file features only after a restart.",
-        "Adds about 129 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, resources/lang-servers 74 MB: the Vue, Svelte, YAML and Dockerfile servers and Prettier, which alone is 11 MB; HTML/CSS/JSON server bundles 3.7 MB, typescript-language-server under 1 MB).",
+        "Adds about 141 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, resources/lang-servers 86 MB: the Vue, Svelte, YAML, Dockerfile, Tailwind CSS (10 MB) and Compose servers and Prettier, which alone is 11 MB; HTML/CSS/JSON server bundles 3.7 MB, typescript-language-server under 1 MB).",
         "vscode-langservers-extracted is community-packaged (not by Microsoft) and its last release is from May 2024; the HTML/CSS/JSON servers inside it are that age.",
         "Vue runs @vue/language-server 2.2 with hybridMode off (it type-checks the whole file itself). The 3.x line works only through a TypeScript-plugin bridge between two servers, which Sunday does not have yet. In a folder where the vue package is not installed yet (before npm install), template expressions show false \"Property ... does not exist on type {}\" errors; they go away once vue is in node_modules.",
-        "YAML schema downloads: SchemaStore's catalog itself is fetched by the YAML server (a fixed public URL, certificates checked because Sunday answers http.proxyStrictSSL: true; checked by reading request-light 0.5.8 and 0.7.0, not by a test against a bad certificate). Sunday checks a schema host's address when it looks the name up, and fetch looks it up again, so a host whose DNS answer changes in between (DNS rebinding) is not caught. Schemas are downloaded on each run; there is no offline cache of its own."
+        "YAML schema downloads: SchemaStore's catalog itself is fetched by the YAML server (a fixed public URL, certificates checked because Sunday answers http.proxyStrictSSL: true; checked by reading request-light 0.5.8 and 0.7.0, not by a test against a bad certificate). Sunday checks a schema host's address when it looks the name up, and fetch looks it up again, so a host whose DNS answer changes in between (DNS rebinding) is not caught. Schemas are downloaded on each run; there is no offline cache of its own.",
+        "Document links are not shown yet, so the Compose service gives no link from an image name to its registry page."
       ]
     },
     {
@@ -165,6 +168,33 @@
         "A script config is read again when it changes; a file it imports (a local shared config) is read again only after \"Stylelint: Restart Stylelint\".",
         "Fix on save never asks: in a folder not allowed yet it saves the file as it is. Allowed folders are kept in the user data folder (stylelint-allowed-folders.json); \"Stylelint: Forget Folders Allowed to Run Stylelint\" clears them.",
         "The app check's project gets Stylelint through a small stand-in package that loads the repository's own Stylelint (a test-only dev dependency), not one installed into the project by npm. Fix on save and the setting are checked by unit tests and, for the editor side Stylelint shares, by ESLint's app checks."
+      ]
+    },
+    {
+      "id": "tailwind",
+      "name": "Tailwind CSS IntelliSense",
+      "status": "beta",
+      "summary": "In a Tailwind CSS project (a package.json that lists tailwindcss or a Tailwind plugin, or a tailwind.config file, in the file's folder or one above it up to the workspace folder), Tailwind Labs' own language server (@tailwindcss/language-server 0.16, MIT, the server of VS Code's Tailwind CSS IntelliSense) runs next to the HTML, CSS, JavaScript, TypeScript, Vue, Svelte and Markdown servers: class completion in class attributes and @apply (every class: Sunday lifts its usual 300-item limit for it), and hover with the CSS a class makes (from the project's own config). It loads the project's own tailwindcss and config (or its own copy of Tailwind 3 or 4 when the project has none), which runs the project's code, so it starts only once the user allows the folder: the status bar shows \"Tailwind CSS: allow?\" and asks in a dialog from the main process. Its process gets Sunday's environment without credential-like variables. Settings > Tailwind CSS turns it off; \"Tailwind CSS: Forget Folders Allowed to Run Tailwind CSS\" clears the allowed folders (userData/tailwind-allowed-folders.json).",
+      "packages": [
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-ide/electron/builtinLanguageServers.test.ts",
+          "packages/sunday-ide/electron/builtinLanguageServers.live.test.ts",
+          "packages/sunday-ide/electron/lspManager.test.ts",
+          "packages/sunday-ide/src/services/lspProtocol.test.ts"
+        ],
+        "checks": [
+          "Tailwind CSS: a Tailwind project asks first (\"Tailwind CSS: allow?\"); declining runs none of its code",
+          "Tailwind CSS: once allowed, hover shows a class's CSS from the project's own config",
+          "Tailwind CSS: completion in a class attribute offers the project's classes"
+        ]
+      },
+      "gaps": [
+        "One Tailwind server serves the whole workspace and runs from its first folder: the folder allowed is that one, even when the Tailwind project is in a subfolder.",
+        "Colour swatches next to class names are not shown yet. Tailwind's own problems (conflicting classes, for one) and its quick fixes are passed on as for any server, but no check covers them yet.",
+        "A project is recognised by its package.json or tailwind.config file. A folder with only a CSS file that imports Tailwind (no package.json) gets no Tailwind server."
       ]
     },
     {
