@@ -94,6 +94,10 @@ const snap = async (name) => {
 // ---------------------------------------------------------------- fixtures
 const ws = mkdtempSync(join(tmpdir(), 'sunday-fc-ws-'));
 const home = mkdtempSync(join(tmpdir(), 'sunday-fc-home-'));
+// Error Lens writes problems after their line, and most checks read the editor's
+// text: it starts off here, and its own checks (5h) turn it on.
+mkdirSync(join(home, '.sunday-ide'), { recursive: true });
+writeFileSync(join(home, '.sunday-ide', 'settings.json'), JSON.stringify({ errorLens: false }, null, 2));
 const fakeLsLog = join(home, 'fake-ls.log');
 // More temporary folders made by single checks; removed with the others.
 const extraTemp = [];
@@ -1495,6 +1499,47 @@ try {
     record("Tailwind CSS: completion in a class attribute offers the project's classes", twOffered, twOffered ? '' : twRows || 'no suggestions');
     await key('z', 'KeyZ', 90, CTRL);
     await key('s', 'KeyS', 83, CTRL);
+  }
+
+  // 5h. Error Lens (off for the other checks, which read the editor's text): a
+  // line's problem after its end in its squiggle's colour; off in Settings it
+  // goes. It and the git blame decoration never write on the same line.
+  if (!SMOKE) {
+    const lensSel = `.monaco-editor .view-line .sunday-errorlens`;
+    // Monaco adds a class of its own to injected text: read the severity from ours.
+    const lensText = `[...document.querySelectorAll('${lensSel}')].map((e) => (['error', 'warning', 'info'].find((s) => e.classList.contains('sunday-errorlens-' + s)) || '?') + ':' + (e.textContent || '').replace(/\u00a0/g, ' ').trim()).join(' | ')`;
+    await evaluate('window.sunday.settings.set({ errorLens: true })');
+    await openByName('site.css');
+    // Monaco draws spaces as non-breaking spaces: lensText makes them plain.
+    const lensShown = await waitFor(`/^error:.*colon expected/i.test(${lensText})`, 20000);
+    const shownText = String(await evaluate(lensText));
+    const colours = await evaluate(`(() => { const l = document.querySelector('${lensSel}-error'); const ed = document.querySelector('.monaco-editor');
+      return l && ed ? { lens: getComputedStyle(l).color, squiggle: getComputedStyle(ed).getPropertyValue('--vscode-editorError-foreground').trim() } : null; })()`);
+    await snap('02f-error-lens');
+    await evaluate('window.sunday.settings.set({ errorLens: false })');
+    const lensGone = await waitFor(`!document.querySelector('${lensSel}')`, 8000);
+    const hexToRgb = (h) => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(h || ''); return m ? `rgb(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)})` : h; };
+    const sameColour = !!colours && hexToRgb(colours.squiggle) === colours.lens;
+    record("Error Lens: a line's problem shows after its end, in its squiggle's colour; off in Settings, it goes",
+      lensShown && sameColour && lensGone,
+      JSON.stringify({ lens: shownText.slice(0, 120), colours, lensGone }));
+
+    // With blame on too: on the problem's line the lens speaks, on a clean line the blame.
+    const s0 = (await evaluate('window.sunday.settings.get()')) || {};
+    await evaluate('window.sunday.settings.set({ errorLens: true, gitBlameEditorDecoration: true })');
+    await waitFor(`!!document.querySelector('${lensSel}')`, 15000);
+    const onError = await wordPoint('color red', 'color');
+    if (onError) for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: onError.x, y: onError.y, button: 'left', clickCount: 1 });
+    await sleep(1500);
+    const blameOnErrorLine = await evaluate(`document.querySelectorAll('.monaco-editor .sunday-blame-inline').length`);
+    const onClean = await wordPoint('body', 'body');
+    if (onClean) for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: onClean.x, y: onClean.y, button: 'left', clickCount: 1 });
+    const blameOnCleanLine = await waitFor(`document.querySelectorAll('.monaco-editor .sunday-blame-inline').length === 1`, 15000);
+    record('Error Lens and the git blame decoration never write on the same line',
+      !!onError && !!onClean && blameOnErrorLine === 0 && blameOnCleanLine,
+      JSON.stringify({ onError: !!onError, onClean: !!onClean, blameOnErrorLine, blameOnCleanLine }));
+    await evaluate(`window.sunday.settings.set(${JSON.stringify({ errorLens: false, gitBlameEditorDecoration: !!s0.gitBlameEditorDecoration })})`);
+
   }
 
   // 6. Search across files

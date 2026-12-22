@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 24 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 25 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -92,6 +92,17 @@ In a Tailwind CSS project (a package.json that lists tailwindcss or a Tailwind p
   - One Tailwind server serves the whole workspace and runs from its first folder: the folder allowed is that one, even when the Tailwind project is in a subfolder.
   - Colour swatches next to class names are not shown yet. Tailwind's own problems (conflicting classes, for one) and its quick fixes are passed on as for any server, but no check covers them yet.
   - A project is recognised by its package.json or tailwind.config file. A folder with only a CSS file that imports Tailwind (no package.json) gets no Tailwind server.
+
+### Error Lens
+
+Each line's most serious problem is written after the line's end in the colour of its squiggle (Monaco's own theme colours, so extension themes too), so it reads without hovering, as VS Code's Error Lens extension does: errors before warnings before information, never hints; the first of equal ones, with "(+N more)" when a line has several; the message's first line, cut at 160 characters (the hover keeps all of it); one message reported by two tools shown once. On the cursor's line it takes the place of the git blame decoration, so a line never carries two texts. Settings > Error Lens turns it off.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [errorLensLines.test.ts](../packages/sunday-ide/src/services/errorLensLines.test.ts)
+- **IDE feature-check:** "Error Lens: a line's problem shows after its end, in its squiggle's colour; off in Settings, it goes", "Error Lens and the git blame decoration never write on the same line"
+- **Gaps:**
+  - Lines of a long file are decorated all at once, not only the visible ones; files with thousands of problems have not been measured.
+  - There is no per-severity setting (VS Code's extension lets you hide information, say); it is all or nothing.
 
 ### Language servers found on PATH (Rust, Go, C/C++, Java and more)
 

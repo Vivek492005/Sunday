@@ -703,6 +703,11 @@ body {
 .monaco-editor .sunday-merge-label { opacity: 0.75; font-style: italic; }
 /* The optional blame after the cursor's line in the editor. */
 .monaco-editor .sunday-blame-inline { margin-left: 3em; opacity: 0.55; font-style: italic; color: var(--sunday-fg-dim); pointer-events: none; }
+/* Error Lens: in the colour of the problem's squiggle (Monaco's theme variables, so extension themes too). */
+.monaco-editor .sunday-errorlens { margin-left: 3em; font-style: italic; opacity: 0.85; pointer-events: none; }
+.monaco-editor .sunday-errorlens-error { color: var(--vscode-editorError-foreground, var(--sunday-danger)); }
+.monaco-editor .sunday-errorlens-warning { color: var(--vscode-editorWarning-foreground, var(--sunday-accent)); }
+.monaco-editor .sunday-errorlens-info { color: var(--vscode-editorInfo-foreground, var(--sunday-fg-dim)); }
 
 /* ---------------- context menu ---------------- */
 

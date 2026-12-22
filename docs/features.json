@@ -198,6 +198,28 @@
       ]
     },
     {
+      "id": "error-lens",
+      "name": "Error Lens",
+      "status": "beta",
+      "summary": "Each line's most serious problem is written after the line's end in the colour of its squiggle (Monaco's own theme colours, so extension themes too), so it reads without hovering, as VS Code's Error Lens extension does: errors before warnings before information, never hints; the first of equal ones, with \"(+N more)\" when a line has several; the message's first line, cut at 160 characters (the hover keeps all of it); one message reported by two tools shown once. On the cursor's line it takes the place of the git blame decoration, so a line never carries two texts. Settings > Error Lens turns it off.",
+      "packages": [
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-ide/src/services/errorLensLines.test.ts"
+        ],
+        "checks": [
+          "Error Lens: a line's problem shows after its end, in its squiggle's colour; off in Settings, it goes",
+          "Error Lens and the git blame decoration never write on the same line"
+        ]
+      },
+      "gaps": [
+        "Lines of a long file are decorated all at once, not only the visible ones; files with thousands of problems have not been measured.",
+        "There is no per-severity setting (VS Code's extension lets you hide information, say); it is all or nothing."
+      ]
+    },
+    {
       "id": "language-servers-on-path",
       "name": "Language servers found on PATH (Rust, Go, C/C++, Java and more)",
       "status": "beta",

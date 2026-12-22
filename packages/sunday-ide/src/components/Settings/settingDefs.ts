@@ -55,6 +55,7 @@ export const SETTINGS_DEFS: SettingDef[] = [
   { key: 'editorScrollBeyondLastLine', label: 'Scroll beyond last line', hint: 'Let the last line scroll up to the top of the editor.', section: 'Editor', control: 'toggle', vscode: 'editor.scrollBeyondLastLine' },
   { key: 'editorMouseWheelZoom', label: 'Mouse wheel zoom', hint: 'Ctrl+mouse wheel changes the font size.', section: 'Editor', control: 'toggle', vscode: 'editor.mouseWheelZoom' },
   { key: 'editorMultiCursorModifier', label: 'Multi-cursor modifier', hint: 'The key to hold while clicking to add a cursor. Ctrl+click then opens links instead.', section: 'Editor', control: 'select', options: opts(['alt', 'Alt'], ['ctrlCmd', 'Ctrl (Cmd on macOS)']), vscode: 'editor.multiCursorModifier' },
+  { key: 'errorLens', label: 'Error Lens', hint: 'Show each line\'s most serious problem after the line\'s end, in its colour.', section: 'Editor', control: 'toggle' },
 
   { key: 'editorTabSize', label: 'Tab size', hint: 'Spaces per indent level, for files without their own indentation.', section: 'Formatting', control: 'number', min: 1, max: 8, step: 1, vscode: 'editor.tabSize' },
   { key: 'editorInsertSpaces', label: 'Insert spaces', hint: 'Tab inserts spaces instead of a tab character.', section: 'Formatting', control: 'toggle', vscode: 'editor.insertSpaces' },

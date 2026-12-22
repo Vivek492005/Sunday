@@ -499,6 +499,8 @@ export interface SundaySettings {
   schemaDownloads: boolean;
   /** Tailwind CSS IntelliSense in Tailwind projects (once the folder is allowed). */
   tailwindEnabled: boolean;
+  /** Error Lens: each line's most serious problem after the line's end. */
+  errorLens: boolean;
   /** Status bar: who last changed the cursor's line (git blame). */
   gitBlameStatusBar: boolean;
   /** Editor: the same, faded after the cursor's line. */

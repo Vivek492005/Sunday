@@ -11,6 +11,7 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 ## Unreleased
 
 ### Added (desktop IDE)
+- **Error Lens, built in.** Each line's most serious problem is written after the line's end, in the colour of its squiggle, so it reads without hovering; on the cursor's line it takes the place of the git blame text. Settings > Error Lens turns it off.
 - **Tailwind CSS IntelliSense, built in.** In a Tailwind project, class attributes and `@apply` get every Tailwind class as you type, and hover shows the CSS a class makes, from the project's own config. Its server loads the project's tailwindcss and config, so it starts only once you allow the folder ("Tailwind CSS: allow?" in the status bar), and without Sunday's credentials in its environment. Settings > Tailwind CSS turns it off.
 - **Docker Compose completion.** In compose files Microsoft's Compose service runs next to the YAML server and completes port and volume formats; it is told what the YAML server already does, so errors and descriptions are not shown twice.
 - **Stylelint, with the project's own setup.** In a project that has Stylelint and a Stylelint config, CSS, SCSS and Less files show its problems while you type, "Disable <rule> for this line" as a `/* stylelint-disable-next-line */` comment, "Stylelint: Fix All Auto-Fixable Problems" as one undoable edit, and Settings > Stylelint: fix on save. As with ESLint, nothing of the project runs until its folder is allowed ("Stylelint: allow?" in the status bar). A changed `stylelint.config.js` is picked up on the next check.

@@ -8,6 +8,7 @@ import { blameDecorationFor } from './gitBlame';
 import { blameCache } from './blameStore';
 import { GIT_HISTORY_CHANGED_EVENT } from './gitService';
 import { SETTINGS_APPLIED_EVENT, currentSettings } from './settingsService';
+import { hasLensOnLine } from './errorLens';
 
 export function attachBlameDecoration(editor: monaco.editor.IStandaloneCodeEditor): monaco.IDisposable {
   const decorations = editor.createDecorationsCollection();
@@ -15,7 +16,8 @@ export function attachBlameDecoration(editor: monaco.editor.IStandaloneCodeEdito
   const render = (): void => {
     const model = editor.getModel();
     const pos = editor.getPosition();
-    if (!currentSettings().gitBlameEditorDecoration || !model || !pos || model.uri.scheme !== 'file') {
+    // On a line with a problem, Error Lens speaks there instead: one text after a line's end.
+    if (!currentSettings().gitBlameEditorDecoration || !model || !pos || model.uri.scheme !== 'file' || hasLensOnLine(model, pos.lineNumber)) {
       decorations.clear();
       return;
     }
@@ -38,7 +40,11 @@ export function attachBlameDecoration(editor: monaco.editor.IStandaloneCodeEdito
     if (file) blameCache.forget(file);
     render();
   };
-  const subs = [editor.onDidChangeCursorPosition(render), editor.onDidChangeModel(render), editor.onDidChangeModelContent(render)];
+  const markers = monaco.editor.onDidChangeMarkers((uris) => {
+    const model = editor.getModel();
+    if (model && uris.some((u) => u.toString() === model.uri.toString())) render();
+  });
+  const subs = [editor.onDidChangeCursorPosition(render), editor.onDidChangeModel(render), editor.onDidChangeModelContent(render), markers];
   window.addEventListener(SETTINGS_APPLIED_EVENT, render);
   window.addEventListener(GIT_HISTORY_CHANGED_EVENT, render);
   window.addEventListener('focus', reload);

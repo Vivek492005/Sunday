@@ -12,6 +12,7 @@ import { registerPythonFormatter } from '../../services/pythonFormat';
 import { registerPrettierFormatter } from '../../services/prettierFormat';
 import { formattingOnSave } from '../../services/formatterRegistry';
 import { eslintFixAll, registerEslint } from '../../services/eslintEditor';
+import { attachErrorLens } from '../../services/errorLens';
 import { registerStylelint, stylelintFixAll } from '../../services/stylelintEditor';
 import { attachBlameDecoration } from '../../services/blameDecoration';
 import { attachMergeDecorations, registerMergeConflicts } from '../../services/mergeConflictUi';
@@ -559,6 +560,8 @@ export function EditorArea() {
     });
     // Settings > Source Control: who changed the cursor's line, after its end.
     attachBlameDecoration(editor);
+    // Settings > Error Lens: each line's most serious problem after its end.
+    attachErrorLens(editor);
     // Merge conflict blocks: the two sides coloured.
     attachMergeDecorations(editor);
 
