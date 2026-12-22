@@ -7,7 +7,7 @@
  * Monaco language id → built-in server key. Must match BUILTIN_SERVERS in
  * electron/builtinLanguageServers.ts (a test checks they agree).
  */
-export type BuiltinKey = 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte';
+export type BuiltinKey = 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte' | 'yaml' | 'dockerfile';
 
 export const BUILTIN_SERVER_FOR_LANGUAGE: Readonly<Record<string, BuiltinKey>> = {
   typescript: 'typescript',
@@ -20,6 +20,8 @@ export const BUILTIN_SERVER_FOR_LANGUAGE: Readonly<Record<string, BuiltinKey>> =
   json: 'json',
   vue: 'vue',
   svelte: 'svelte',
+  yaml: 'yaml',
+  dockerfile: 'dockerfile',
 };
 
 export type ServerChoice =
@@ -133,9 +135,22 @@ export interface LspWorkspaceFolder {
   name: string;
 }
 
+/** Sunday's settings that language servers read. */
+export interface ServerSettings {
+  /**
+   * Download JSON schemas (SchemaStore.org's catalog, Kubernetes CRDs, a URL
+   * a file names) so YAML files get errors, hover and completion from them.
+   */
+  schemaDownloads: boolean;
+}
+
+export const DEFAULT_SERVER_SETTINGS: ServerSettings = { schemaDownloads: true };
+
 export interface ServerRequestContext {
   /** Every folder of the workspace, the primary one first; empty with no folder open. */
   folders: readonly LspWorkspaceFolder[];
+  /** Defaults to DEFAULT_SERVER_SETTINGS. */
+  settings?: ServerSettings;
 }
 
 /** The folders added and removed between two workspace folder lists (by URI). */
@@ -182,6 +197,56 @@ export type ServerRequestReply = { result: unknown } | { error: { code: number; 
 /** Settings sections whose servers need an object, never null (see below). */
 const OBJECT_SETTING_SECTIONS = new Set(['css', 'scss', 'less', 'html', 'javascript']);
 
+/**
+ * Sunday's answer for one workspace/configuration section; null means "use
+ * your defaults".
+ */
+export function configurationSection(section: unknown, settings: ServerSettings = DEFAULT_SERVER_SETTINGS): unknown {
+  if (typeof section !== 'string') return null;
+  switch (section) {
+    case 'yaml':
+      // The YAML server: SchemaStore's catalog and Kubernetes CRDs only when
+      // schema downloads are on. Every schema file it needs comes through
+      // Sunday (vscode/content, see notificationsAfterInitialized).
+      return {
+        schemaStore: { enable: settings.schemaDownloads },
+        kubernetesCRDStore: { enable: settings.schemaDownloads },
+      };
+    case 'http':
+      // Certificates are always checked, as VS Code's http.proxyStrictSSL
+      // default says. The YAML server reads a missing value as false and
+      // would then fetch SchemaStore's catalog without checking them.
+      return { proxy: '', proxyStrictSSL: true };
+  }
+  return OBJECT_SETTING_SECTIONS.has(section) ? {} : null;
+}
+
+/**
+ * Notifications a built-in server needs right after `initialized`. The YAML
+ * server then asks Sunday for every schema file (vscode/content) instead of
+ * downloading it itself, so Sunday's setting and rules (electron/
+ * schemaFetch.ts) apply to each one.
+ */
+export function notificationsAfterInitialized(key: string): { method: string; params: unknown }[] {
+  return key === 'yaml' ? [{ method: 'yaml/registerContentRequest', params: {} }] : [];
+}
+
+/**
+ * What to do with a server's vscode/content request (the text of a schema):
+ * the URL to download, or the error to answer with.
+ */
+export function schemaContentRequest(
+  params: unknown,
+  settings: ServerSettings = DEFAULT_SERVER_SETTINGS,
+): { url: string } | { error: { code: number; message: string } } {
+  const url = Array.isArray(params) ? params[0] : params;
+  if (typeof url !== 'string' || !url) return { error: { code: -32602, message: 'no schema URL' } };
+  if (!settings.schemaDownloads) {
+    return { error: { code: -32603, message: 'schema downloads are off in Settings (Download schemas)' } };
+  }
+  return { url };
+}
+
 export function replyToServerRequest(
   method: string,
   params: unknown,
@@ -195,7 +260,7 @@ export function replyToServerRequest(
       const items = (params as { items?: { section?: unknown }[] } | undefined)?.items;
       return {
         result: Array.isArray(items)
-          ? items.map((i) => (typeof i?.section === 'string' && OBJECT_SETTING_SECTIONS.has(i.section) ? {} : null))
+          ? items.map((i) => configurationSection(i?.section, ctx.settings))
           : [],
       };
     }

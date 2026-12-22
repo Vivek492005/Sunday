@@ -1,8 +1,8 @@
 # Sunday — Privacy Policy
 
-**Last updated: December 13, 2026**
+**Last updated: December 22, 2026**
 
-Sunday is built local-first: the IDE on your machine collects **no telemetry, no analytics, and no crash reports**. The only request it makes on its own is one update check at startup, which you can turn off (section 2.4). This policy explains the limited cases where data does leave your machine, what our hosted gateway stores, and your rights.
+Sunday is built local-first: the IDE on your machine collects **no telemetry, no analytics, and no crash reports**. On its own it makes only two kinds of request, both of which you can turn off: one update check at startup (section 2.4), and downloads of public schemas for YAML files you open (section 2.5). This policy explains the limited cases where data does leave your machine, what our hosted gateway stores, and your rights.
 
 ## 1. Summary
 
@@ -38,6 +38,10 @@ To provide the free tier, we store the minimum necessary:
 
 The desktop app (from v2.2.0) and the VS Code extension each make **one update check about 30 seconds after startup**. It sends only your platform (Windows/macOS/Linux) and current version number to the Sunday gateway, which may fall back to GitHub's public releases API: no personal data, no account identifier. Turn it off in the desktop app under **Settings → Privacy → Check for updates on startup**, by setting the environment variable `SUNDAY_NO_UPDATE_CHECK=1`, or in the extension with `sunday.update.checkOnStartup`. With it off, nothing is sent until you check by hand.
 
+### 2.5 Schema downloads for YAML files
+
+The desktop app (from v3.0.0) ships Red Hat's YAML language server. When you open a YAML file, it downloads **SchemaStore.org's public schema catalog** (once per run of the app), then the schema that matches the file (for example a GitHub Actions workflow or a Docker Compose file) or the schema URL the file itself names. Only those public URLs are requested, over https with certificates checked; no file contents and no account identifier are sent, and Sunday never fetches a schema from a private or loopback address. The sites that serve the schemas (SchemaStore.org; raw.githubusercontent.com for Kubernetes files; or the site a file names) see your IP address and which schema was requested. Turn it off under **Settings → Language → Download schemas**; with it off, nothing is downloaded and YAML files are checked for syntax only.
+
 ## 3. How we use the data
 
 - **Authentication** — verifying who you are (OAuth profile, session tokens).
@@ -56,6 +60,7 @@ Other third parties:
 - **OAuth providers** (GitHub, Google, Microsoft) — handle the sign-in flow; they see that you authorized Sunday.
 - **Render** — hosts the gateway infrastructure (data resides on their systems under our control).
 - **GitHub** — the update-check endpoint reads public release metadata; no personal data is sent.
+- **SchemaStore.org and other public schema hosts** — serve the schemas for YAML files you open (section 2.5); they see your IP address and the schema requested.
 
 We do not share data with any other third party.
 

@@ -34,9 +34,9 @@
     },
     {
       "id": "language-intelligence",
-      "name": "Built-in language servers (TypeScript, Python, HTML, CSS, JSON, Vue, Svelte)",
+      "name": "Built-in language servers (TypeScript, Python, HTML, CSS, JSON, Vue, Svelte, YAML, Dockerfile)",
       "status": "beta",
-      "summary": "Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server), Pyright, and VS Code's HTML, CSS (also SCSS and Less) and JSON servers (from vscode-langservers-extracted 4.10.0, bundled with esbuild), and the Vue and Svelte servers (@vue/language-server 2.2, svelte-language-server 0.19, installed from a pinned lockfile) and starts them with no setup: whole-project errors, completion, hover, go-to-definition, find references, rename across files (including files that are not open), signature help and quick fixes for TypeScript/JavaScript and Python, plus formatting on Shift+Alt+F and, with Format on save, on Ctrl+S: Prettier 3.10 built in for JavaScript, TypeScript, CSS/SCSS/Less, HTML, Vue, JSON, Markdown, MDX, YAML, GraphQL and Handlebars (it follows the project's settings-only Prettier config, .editorconfig and .prettierignore; a project's script config, shared config package, plugins or own Prettier run only after the user allows that folder), the language servers' formatters for other files or with Prettier turned off, and Ruff 0.17 for Python (shipped pinned and SHA-256 checked; it reads the project's pyproject.toml or ruff.toml). A server set in lspServers takes precedence. For HTML/CSS/JSON the servers give errors, completion, hover and formatting; for .vue and .svelte files, errors (including TypeScript in the component's script), completion and hover; Monaco keeps colours, folding and symbols.",
+      "summary": "Sunday IDE ships tsserver (TypeScript 5.9 via typescript-language-server), Pyright, and VS Code's HTML, CSS (also SCSS and Less) and JSON servers (from vscode-langservers-extracted 4.10.0, bundled with esbuild), the Vue and Svelte servers (@vue/language-server 2.2, svelte-language-server 0.19), Red Hat's YAML server (yaml-language-server 2.0) and the Dockerfile server (dockerfile-language-server-nodejs 0.15), all four installed from a pinned lockfile, and starts them with no setup: whole-project errors, completion, hover, go-to-definition, find references, rename across files (including files that are not open), signature help and quick fixes for TypeScript/JavaScript and Python, plus formatting on Shift+Alt+F and, with Format on save, on Ctrl+S: Prettier 3.10 built in for JavaScript, TypeScript, CSS/SCSS/Less, HTML, Vue, JSON, Markdown, MDX, YAML, GraphQL and Handlebars (it follows the project's settings-only Prettier config, .editorconfig and .prettierignore; a project's script config, shared config package, plugins or own Prettier run only after the user allows that folder), the language servers' formatters for other files or with Prettier turned off, and Ruff 0.17 for Python (shipped pinned and SHA-256 checked; it reads the project's pyproject.toml or ruff.toml). A server set in lspServers takes precedence. For HTML/CSS/JSON the servers give errors, completion, hover and formatting; for .vue and .svelte files, errors (including TypeScript in the component's script), completion and hover; for YAML, syntax errors and, from a schema (SchemaStore.org's catalog matches GitHub Actions, Docker Compose, Kubernetes and hundreds more, or the file names one), errors, hover and completion; every schema file comes through Sunday (vscode/content): https only with certificates checked, never a private or loopback address before or after a redirect, at most 16 MB, and nothing at all with the Download schemas setting off; for Dockerfiles, errors, hover and completion of instructions; Monaco keeps colours, folding and symbols.",
       "packages": [
         "packages/sunday-ide"
       ],
@@ -56,7 +56,8 @@
           "packages/sunday-ide/electron/prettierRunner.test.ts",
           "packages/sunday-ide/electron/prettierFormat.test.ts",
           "packages/sunday-ide/src/services/formatterRegistry.test.ts",
-          "packages/sunday-ide/src/services/prettierFormat.test.ts"
+          "packages/sunday-ide/src/services/prettierFormat.test.ts",
+          "packages/sunday-ide/electron/schemaFetch.test.ts"
         ],
         "checks": [
           "TypeScript errors come from the whole project (built-in tsserver)",
@@ -82,7 +83,11 @@
           "Prettier leaves a file listed in .prettierignore alone",
           "with \"Format with Prettier\" off, Shift+Alt+F uses the language server instead",
           "Prettier asks before running a project's config script; declining changes nothing and runs nothing",
-          "once allowed, Prettier formats with the project's script config"
+          "once allowed, Prettier formats with the project's script config",
+          "YAML: a value of the wrong type for its schema is underlined, and hover says why (built-in server)",
+          "YAML: an https schema on a private address is refused by Sunday's download rules",
+          "YAML: with \"Download schemas\" off, no schema is downloaded and the file says so",
+          "Dockerfile: an unknown instruction is underlined, and hover says why (built-in server)"
         ]
       },
       "gaps": [
@@ -91,9 +96,10 @@
         "Format on save never asks: in a project whose Prettier setup runs code it leaves the file as it is and says why in the editor until Format Document is used to allow the folder. Allowed folders are kept in the user data folder (prettier-allowed-folders.json); \"Prettier: Forget Folders Allowed to Run Code\" clears them.",
         "A rename that creates, moves or deletes files (for example renaming a module) is refused with a message; only text edits are applied.",
         "Monaco reads which languages a server owns once at startup, so switching builtinLanguageServers off brings back Monaco's own single-file features only after a restart.",
-        "Adds about 118 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, resources/lang-servers 63 MB: the Vue and Svelte servers and Prettier, which alone is 11 MB; HTML/CSS/JSON server bundles 3.7 MB, typescript-language-server under 1 MB).",
+        "Adds about 129 MB to the installed app (TypeScript 23 MB, Pyright 27 MB, resources/lang-servers 74 MB: the Vue, Svelte, YAML and Dockerfile servers and Prettier, which alone is 11 MB; HTML/CSS/JSON server bundles 3.7 MB, typescript-language-server under 1 MB).",
         "vscode-langservers-extracted is community-packaged (not by Microsoft) and its last release is from May 2024; the HTML/CSS/JSON servers inside it are that age.",
-        "Vue runs @vue/language-server 2.2 with hybridMode off (it type-checks the whole file itself). The 3.x line works only through a TypeScript-plugin bridge between two servers, which Sunday does not have yet. In a folder where the vue package is not installed yet (before npm install), template expressions show false \"Property ... does not exist on type {}\" errors; they go away once vue is in node_modules."
+        "Vue runs @vue/language-server 2.2 with hybridMode off (it type-checks the whole file itself). The 3.x line works only through a TypeScript-plugin bridge between two servers, which Sunday does not have yet. In a folder where the vue package is not installed yet (before npm install), template expressions show false \"Property ... does not exist on type {}\" errors; they go away once vue is in node_modules.",
+        "YAML schema downloads: SchemaStore's catalog itself is fetched by the YAML server (a fixed public URL, certificates checked because Sunday answers http.proxyStrictSSL: true; checked by reading request-light 0.5.8 and 0.7.0, not by a test against a bad certificate). Sunday checks a schema host's address when it looks the name up, and fetch looks it up again, so a host whose DNS answer changes in between (DNS rebinding) is not caught. Schemas are downloaded on each run; there is no offline cache of its own."
       ]
     },
     {
@@ -134,7 +140,7 @@
       "id": "language-servers-on-path",
       "name": "Language servers found on PATH (Rust, Go, C/C++, Java and more)",
       "status": "beta",
-      "summary": "When no server is configured or built in, Sunday looks on PATH for the server the language's own toolchain installs (rust-analyzer, gopls, clangd, jdtls, csharp-ls, kotlin-language-server, ruby-lsp, intelephense, sourcekit-lsp, bash-language-server, yaml-language-server, taplo, docker-langserver, lua-language-server, dart, metals, terraform-ls, elixir-ls, clojure-lsp) and starts it with no settings. Only absolute PATH entries are searched, so an opened project cannot supply the program; npm-style .cmd shims run through cmd.exe with the path quoted. Setting: \"Language servers on PATH\". The status bar names the server for the open file; when it is missing, a click shows the install command for this OS.",
+      "summary": "When no server is configured or built in, Sunday looks on PATH for the server the language's own toolchain installs (rust-analyzer, gopls, clangd, jdtls, csharp-ls, kotlin-language-server, ruby-lsp, intelephense, sourcekit-lsp, bash-language-server, taplo, lua-language-server, dart, metals, terraform-ls, elixir-ls, clojure-lsp) and starts it with no settings. Only absolute PATH entries are searched, so an opened project cannot supply the program; npm-style .cmd shims run through cmd.exe with the path quoted. Setting: \"Language servers on PATH\". The status bar names the server for the open file; when it is missing, a click shows the install command for this OS.",
       "packages": [
         "packages/sunday-ide"
       ],

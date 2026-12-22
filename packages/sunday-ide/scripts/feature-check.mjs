@@ -1273,6 +1273,49 @@ try {
     else record("Svelte: a type error in a component's script is underlined, and hover says why (built-in server)", status && hover.ok, detail);
   }
 
+  // 5f. YAML and Dockerfile: their servers ship with Sunday too. A YAML file is checked
+  // against the local schema it names; one naming an https schema on 127.0.0.1 reaches
+  // Sunday's download rules (vscode/content, then the main process), which refuse it
+  // without touching the network; with "Download schemas" off nothing is asked for.
+  // The files are written here, so the Explorer of the checks above stays as it was.
+  writeFileSync(join(ws, 'fc_svc.schema.json'), '{"type":"object","properties":{"replicas":{"type":"integer"}}}\n');
+  writeFileSync(join(ws, 'fc_svc.yaml'), '# yaml-language-server: $schema=./fc_svc.schema.json\nreplicas: two\n');
+  writeFileSync(join(ws, 'fc_remote.yaml'), '# yaml-language-server: $schema=https://127.0.0.1:9/fc.json\nreplicas: 1\n');
+  writeFileSync(join(ws, 'fc_later.yaml'), '# yaml-language-server: $schema=https://schemas.example.invalid/fc.json\nreplicas: 1\n');
+  writeFileSync(join(ws, 'Dockerfile'), 'FROM node:20\nRUNN echo hi\n');
+  const openByName = async (name) => {
+    const rowName = `[...document.querySelectorAll('.sunday-tree-row .name')].find((x) => (x.textContent || '').trim() === ${JSON.stringify(name)})`;
+    await waitFor(`!!${rowName}`, 10000);
+    await evaluate(`(() => { const n = ${rowName}; if (n) { n.scrollIntoView({ block: 'center' }); n.closest('.sunday-tree-row').click(); } })()`);
+    return waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes(${JSON.stringify(name)})`, 8000);
+  };
+  await openByName('fc_svc.yaml');
+  const yamlStatus = await waitFor(`(${lspItem}).startsWith('server|{ }|Language server: YAML Language Server')`, 20000);
+  const yamlHover = await hoverErrorUntil('Incorrect type. Expected "integer"', 60000);
+  await snap('02c-editor-yaml-hover');
+  record(
+    'YAML: a value of the wrong type for its schema is underlined, and hover says why (built-in server)',
+    yamlStatus && yamlHover.ok,
+    JSON.stringify({ status: await evaluate(lspItem), hover: yamlHover.last.slice(0, 200) }),
+  );
+  await openByName('fc_remote.yaml');
+  const privateRefused = await hoverErrorUntil('127.0.0.1 is not a public address', 45000);
+  record("YAML: an https schema on a private address is refused by Sunday's download rules", privateRefused.ok, privateRefused.ok ? '' : privateRefused.last);
+  await evaluate('window.sunday.settings.set({ schemaDownloads: false })');
+  await sleep(800);
+  await openByName('fc_later.yaml');
+  const downloadsOff = await hoverErrorUntil('schema downloads are off', 45000);
+  await evaluate('window.sunday.settings.set({ schemaDownloads: true })');
+  record('YAML: with "Download schemas" off, no schema is downloaded and the file says so', downloadsOff.ok, downloadsOff.ok ? '' : downloadsOff.last);
+  await openByName('Dockerfile');
+  const dockerStatus = await waitFor(`(${lspItem}).startsWith('server|{ }|Language server: Dockerfile Language Server')`, 20000);
+  const dockerHover = await hoverErrorUntil('Unknown instruction: RUNN', 60000);
+  record(
+    'Dockerfile: an unknown instruction is underlined, and hover says why (built-in server)',
+    dockerStatus && dockerHover.ok,
+    JSON.stringify({ status: await evaluate(lspItem), hover: dockerHover.last.slice(0, 200) }),
+  );
+
   // 6. Search across files
   await clickRail('Search');
   await waitFor(`!!document.querySelector('.sunday-search-input')`);

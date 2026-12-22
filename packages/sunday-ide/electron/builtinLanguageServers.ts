@@ -9,6 +9,11 @@
  * - Python: Pyright, the open-source core of VS Code's Pylance.
  * - HTML, CSS/SCSS/Less and JSON: VS Code's own language servers, as packaged
  *   by the community `vscode-langservers-extracted` (MIT, code from VS Code).
+ * - YAML: Red Hat's `yaml-language-server` (MIT), the server of VS Code's
+ *   YAML extension: syntax errors, and schemas from SchemaStore.org (GitHub
+ *   Actions, Docker Compose, Kubernetes...) for errors, hover and completion.
+ * - Dockerfile: `dockerfile-language-server-nodejs` (MIT), the server of VS
+ *   Code's Docker extension.
  *
  * Servers run on Electron's own Node (ELECTRON_RUN_AS_NODE=1), so users need
  * no separate Node or Python tooling. The renderer only names a server key;
@@ -17,7 +22,7 @@
  */
 import path from 'node:path';
 
-export type BuiltinServerKey = 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte';
+export type BuiltinServerKey = 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte' | 'yaml' | 'dockerfile';
 
 export interface BuiltinServerSpec {
   /** Stable key; also the LSP process key (prefixed with "builtin:"). */
@@ -98,6 +103,23 @@ export const BUILTIN_SERVERS: readonly BuiltinServerSpec[] = [
     pkg: 'svelte-language-server',
     entry: 'bin/server.js',
     vendor: 'node_modules/svelte-language-server/bin/server.js',
+    args: ['--stdio'],
+  },
+  {
+    // Schema files come through Sunday (vscode/content): see schemaFetch.ts.
+    key: 'yaml',
+    languages: ['yaml'],
+    pkg: 'yaml-language-server',
+    entry: 'bin/yaml-language-server',
+    vendor: 'node_modules/yaml-language-server/bin/yaml-language-server',
+    args: ['--stdio'],
+  },
+  {
+    key: 'dockerfile',
+    languages: ['dockerfile'],
+    pkg: 'dockerfile-language-server-nodejs',
+    entry: 'bin/docker-langserver',
+    vendor: 'node_modules/dockerfile-language-server-nodejs/bin/docker-langserver',
     args: ['--stdio'],
   },
 ];

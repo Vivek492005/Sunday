@@ -13,7 +13,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
 import { sendLspMessage, setLspMessageListener, startLspServer, stopAllLspServers } from './lspManager.js';
-import { CLIENT_CAPABILITIES, folderChangeAction, lspLanguageIdFor, replyToServerRequest } from '../src/services/lspProtocol.js';
+import {
+  CLIENT_CAPABILITIES,
+  folderChangeAction,
+  lspLanguageIdFor,
+  notificationsAfterInitialized,
+  replyToServerRequest,
+  schemaContentRequest,
+  type ServerRequestReply,
+  type ServerSettings,
+} from '../src/services/lspProtocol.js';
 import {
   applyTextEdits,
   diagnosticsInRange,
@@ -60,6 +69,10 @@ afterAll(async () => {
 });
 
 class TestClient {
+  /** What workspace/configuration answers from (as the IDE's lspService). */
+  settings?: ServerSettings;
+  /** Answers vscode/content (schema files), as the IDE's lspService does. */
+  content?: (params: unknown) => ServerRequestReply;
   private nextId = 1;
   private pending = new Map<number, (m: Msg) => void>();
   private diags = new Map<string, Diag[]>();
@@ -72,9 +85,13 @@ class TestClient {
   }
   private onMessage(m: Msg): void {
     if (m.method && m.id !== undefined) {
-      const reply = replyToServerRequest(m.method, m.params, {
-        folders: [{ uri: pathToFileURL(this.root).href, name: path.basename(this.root) }],
-      });
+      const reply =
+        m.method === 'vscode/content' && this.content
+          ? this.content(m.params)
+          : replyToServerRequest(m.method, m.params, {
+              folders: [{ uri: pathToFileURL(this.root).href, name: path.basename(this.root) }],
+              settings: this.settings,
+            });
       sendLspMessage(this.key, JSON.stringify({ jsonrpc: '2.0', id: m.id, ...reply }));
     } else if (typeof m.id === 'number') {
       this.pending.get(m.id)?.(m);
@@ -130,7 +147,7 @@ class TestClient {
   }
 }
 
-function start(key: 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte', root: string): { client: TestClient; init: Record<string, unknown> } {
+function start(key: 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte' | 'yaml' | 'dockerfile', root: string): { client: TestClient; init: Record<string, unknown> } {
   const res = resolveBuiltinLaunch(builtinServerByKey(key)!, {
     packageDir: (pkg) => findPackageDir(pkg, (p) => req.resolve.paths(p) ?? [], existsSync),
     execPath: process.execPath,
@@ -417,6 +434,89 @@ describe('Vue and Svelte servers (vendor/lang-servers)', () => {
     expect(diags.find((x) => /not assignable/.test(x.message))?.range.start.line).toBe(1);
     const hover = await client.request('textDocument/hover', { textDocument: { uri }, position: { line: 2, character: 9 } });
     expect(hoverText(hover)).toContain('const label: \\"Sunday\\"');
+  }, 90_000);
+});
+
+describe('YAML and Dockerfile servers (vendor/lang-servers)', () => {
+  const schema = JSON.stringify({
+    type: 'object',
+    properties: {
+      name: { type: 'string', description: 'The name of the service.' },
+      replicas: { type: 'integer', description: 'How many copies run.' },
+      image: { type: 'string', description: 'The container image.' },
+    },
+    additionalProperties: false,
+  });
+  // Tests never touch the network: SchemaStore's catalog stays off.
+  const offline: ServerSettings = { schemaDownloads: false };
+
+  it('YAML: a syntax error at the right line; a schema the file names gives errors, hover and completion', async () => {
+    const bad = 'a: 1\nb: [1, 2\nc: 3\n';
+    const app = '# yaml-language-server: $schema=./service.schema.json\nname: web\nreplicas: two\n';
+    const root = project({ 'bad.yaml': bad, 'app.yaml': app, 'service.schema.json': schema });
+    const { client, init } = start('yaml', root);
+    client.settings = offline;
+    const caps = (await initialize(client, root, init)).capabilities;
+    expect(caps.hoverProvider).toBeTruthy();
+    const badUri = await client.open(path.join(root, 'bad.yaml'), 'yaml', bad);
+    const syntax = await client.diagnosticsMatching(badUri, (d) => d.length > 0);
+    expect(syntax[0].range.start.line).toBe(2);
+    const appUri = await client.open(path.join(root, 'app.yaml'), 'yaml', app);
+    const typed = await client.diagnosticsMatching(appUri, (d) => d.some((x) => /Incorrect type/.test(x.message)));
+    expect(typed.find((x) => /Incorrect type/.test(x.message))?.range.start.line).toBe(2);
+    const hover = await client.request('textDocument/hover', { textDocument: { uri: appUri }, position: { line: 1, character: 1 } });
+    expect(JSON.stringify(hover.result)).toContain('The name of the service.');
+    const done = await client.request('textDocument/completion', { textDocument: { uri: appUri }, position: { line: 3, character: 0 } });
+    const items = (Array.isArray(done.result) ? done.result : (done.result as { items?: unknown[] })?.items ?? []) as { label: string }[];
+    expect(items.map((i) => i.label)).toContain('image');
+  }, 90_000);
+
+  it('YAML: an https schema comes through Sunday (vscode/content), and is refused when downloads are off', async () => {
+    const app = '# yaml-language-server: $schema=https://schemas.example.com/service.json\nname: web\nreplicas: two\n';
+    const other = '# yaml-language-server: $schema=https://schemas.example.com/other.json\nname: web\n';
+    const root = project({ 'app.yaml': app, 'other.yaml': other });
+    const { client, init } = start('yaml', root);
+    client.settings = offline;
+    const asked: string[] = [];
+    let downloads = true;
+    client.content = (params) => {
+      const req = schemaContentRequest(params, { schemaDownloads: downloads });
+      if ('error' in req) return req;
+      asked.push(req.url);
+      return { result: schema };
+    };
+    await initialize(client, root, init);
+    for (const n of notificationsAfterInitialized('yaml')) client.notify(n.method, n.params);
+    const uri = await client.open(path.join(root, 'app.yaml'), 'yaml', app);
+    await client.diagnosticsMatching(uri, (d) => d.some((x) => /Incorrect type/.test(x.message)));
+    expect(asked).toEqual(['https://schemas.example.com/service.json']);
+
+    downloads = false;
+    const otherUri = await client.open(path.join(root, 'other.yaml'), 'yaml', other);
+    const refused = await client.diagnosticsMatching(otherUri, (d) => d.some((x) => /schema downloads are off/.test(x.message)));
+    expect(refused.find((x) => /schema downloads are off/.test(x.message))?.message).toContain('https://schemas.example.com/other.json');
+    expect(asked).toHaveLength(1);
+  }, 90_000);
+
+  it('Dockerfile: unknown instructions and bad ports are reported; hover and completion work', async () => {
+    const text = 'FROM node:20\nRUNN echo hi\nEXPOSE abc\n';
+    const root = project({ Dockerfile: text });
+    const { client, init } = start('dockerfile', root);
+    const caps = (await initialize(client, root, init)).capabilities;
+    expect(caps.hoverProvider).toBeTruthy();
+    const uri = await client.open(path.join(root, 'Dockerfile'), 'dockerfile', text);
+    const diags = await client.diagnosticsMatching(uri, (d) => d.length >= 2);
+    expect(diags.map((x) => [x.range.start.line, x.message])).toEqual(
+      expect.arrayContaining([
+        [1, 'Unknown instruction: RUNN'],
+        [2, 'Invalid containerPort: abc'],
+      ]),
+    );
+    const hover = await client.request('textDocument/hover', { textDocument: { uri }, position: { line: 0, character: 1 } });
+    expect(JSON.stringify(hover.result)).toContain('baseImage');
+    const done = await client.request('textDocument/completion', { textDocument: { uri }, position: { line: 1, character: 2 } });
+    const items = (Array.isArray(done.result) ? done.result : (done.result as { items?: unknown[] })?.items ?? []) as { label: string }[];
+    expect(items.some((i) => /^RUN\b/.test(i.label))).toBe(true);
   }, 90_000);
 });
 

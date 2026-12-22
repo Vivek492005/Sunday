@@ -1,7 +1,9 @@
 /**
  * Language servers Sunday finds on the user's PATH — the "install the
  * toolchain and it just works" behaviour VS Code users expect. Sunday ships
- * servers for TypeScript/JavaScript and Python (builtinLanguageServers.ts);
+ * servers for TypeScript/JavaScript, Python, HTML, CSS, JSON, Vue, Svelte,
+ * YAML and Dockerfiles (builtinLanguageServers.ts; a test keeps the two
+ * tables apart);
  * for other languages it looks for the well-known server the language's own
  * toolchain installs (rustup → rust-analyzer, `go install` → gopls, LLVM →
  * clangd, …) and starts it, with no settings to write.
@@ -55,10 +57,7 @@ export const DETECTABLE_SERVERS: readonly DetectableServerSpec[] = [
   { key: 'swift', name: 'SourceKit-LSP', languages: ['swift'], bins: ['sourcekit-lsp'], args: [],
     install: { any: 'install the Swift toolchain from swift.org (it includes sourcekit-lsp)' } },
   { key: 'shell', name: 'Bash Language Server', languages: ['shell'], bins: ['bash-language-server'], args: ['start'], install: NPM('bash-language-server') },
-  { key: 'yaml', name: 'YAML Language Server', languages: ['yaml'], bins: ['yaml-language-server'], args: ['--stdio'], install: NPM('yaml-language-server') },
   { key: 'toml', name: 'Taplo', languages: ['toml'], bins: ['taplo'], args: ['lsp', 'stdio'], install: NPM('@taplo/cli') },
-  { key: 'dockerfile', name: 'Dockerfile Language Server', languages: ['dockerfile'], bins: ['docker-langserver'], args: ['--stdio'],
-    install: NPM('dockerfile-language-server-nodejs') },
   { key: 'lua', name: 'Lua Language Server', languages: ['lua'], bins: ['lua-language-server'], args: [],
     install: { darwin: 'brew install lua-language-server', any: 'download it from github.com/LuaLS/lua-language-server/releases and put its bin folder on PATH' } },
   { key: 'dart', name: 'Dart Analysis Server', languages: ['dart'], bins: ['dart'], args: ['language-server'],

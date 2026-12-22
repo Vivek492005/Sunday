@@ -3,6 +3,9 @@ import { BUILTIN_SERVERS } from '../../electron/builtinLanguageServers';
 import {
   BUILTIN_SERVER_FOR_LANGUAGE,
   chooseServer,
+  configurationSection,
+  notificationsAfterInitialized,
+  schemaContentRequest,
   diffWorkspaceFolders,
   folderChangeAction,
   LSP_COMPLETION_KIND_NAMES,
@@ -80,6 +83,26 @@ describe('replyToServerRequest', () => {
   it("gives VS Code's CSS/HTML servers an object, not null (they crash on null)", () => {
     const r = replyToServerRequest('workspace/configuration', { items: [{ section: 'css' }, { section: 'html' }, { section: 'gopls' }] }, ctx);
     expect(r).toEqual({ result: [{}, {}, null] });
+  });
+
+  it('YAML: SchemaStore and Kubernetes CRDs follow the Download schemas setting', () => {
+    const items = { items: [{ section: 'yaml' }, { section: 'http' }, { section: '[yaml]' }, { section: 'editor' }] };
+    expect(replyToServerRequest('workspace/configuration', items, ctx)).toEqual({
+      result: [
+        { schemaStore: { enable: true }, kubernetesCRDStore: { enable: true } },
+        { proxy: '', proxyStrictSSL: true },
+        null,
+        null,
+      ],
+    });
+    const off = replyToServerRequest('workspace/configuration', items, { ...ctx, settings: { schemaDownloads: false } });
+    expect((off as { result: unknown[] }).result[0]).toEqual({ schemaStore: { enable: false }, kubernetesCRDStore: { enable: false } });
+  });
+
+  it('always asks servers to check certificates (http.proxyStrictSSL), whatever the setting', () => {
+    expect(configurationSection('http', { schemaDownloads: false })).toEqual({ proxy: '', proxyStrictSSL: true });
+    expect(configurationSection('http')).toEqual({ proxy: '', proxyStrictSSL: true });
+    expect(configurationSection(42)).toBeNull();
   });
 
   it('answers workspace/configuration with one default per item', () => {
@@ -228,5 +251,27 @@ describe('folderChangeAction', () => {
     expect(folderChangeAction(undefined)).toBe('none');
     expect(folderChangeAction({})).toBe('none');
     expect(folderChangeAction({ workspace: {} })).toBe('none');
+  });
+});
+
+describe('schema files for the YAML server', () => {
+  it('tells only the YAML server to ask Sunday for schema files', () => {
+    expect(notificationsAfterInitialized('yaml')).toEqual([{ method: 'yaml/registerContentRequest', params: {} }]);
+    for (const key of ['typescript', 'json', 'dockerfile', 'python']) expect(notificationsAfterInitialized(key)).toEqual([]);
+  });
+
+  it('downloads the URL the server names, sent as [url] or as url', () => {
+    expect(schemaContentRequest(['https://www.schemastore.org/github-workflow.json'])).toEqual({
+      url: 'https://www.schemastore.org/github-workflow.json',
+    });
+    expect(schemaContentRequest('https://a.example.com/s.json', { schemaDownloads: true })).toEqual({ url: 'https://a.example.com/s.json' });
+  });
+
+  it('refuses every download when the setting is off, and a request with no URL', () => {
+    expect(schemaContentRequest(['https://a.example.com/s.json'], { schemaDownloads: false })).toEqual({
+      error: { code: -32603, message: 'schema downloads are off in Settings (Download schemas)' },
+    });
+    expect(schemaContentRequest([])).toMatchObject({ error: { code: -32602 } });
+    expect(schemaContentRequest(undefined)).toMatchObject({ error: { code: -32602 } });
   });
 });

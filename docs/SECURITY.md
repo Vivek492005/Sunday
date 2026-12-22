@@ -85,6 +85,18 @@ machines, and do not run scanners against infrastructure you do not own.
   worker process without credential-like environment variables. The list is
   `eslint-allowed-folders.json` in the user data folder; "ESLint: Forget
   Folders Allowed to Run ESLint" clears it and restarts the worker.
+- **Schema downloads for YAML files.** A YAML file can name any schema URL,
+  so a cloned repository could try to make Sunday call a router or a cloud
+  metadata service. The YAML server is told to ask Sunday for every schema
+  file (`vscode/content`), and the main process downloads it only over https
+  with the certificate checked, with no user name or password in the URL,
+  never from localhost or a private, link-local or other non-public address
+  (checked for the name and again for every redirect), at most 16 MB in
+  20 seconds (`packages/sunday-ide/electron/schemaFetch.ts`). The YAML server
+  fetches SchemaStore.org's catalog itself, with certificates checked
+  (Sunday answers `http.proxyStrictSSL: true`). Settings > Download schemas
+  turns all of it off. Known gap: a host whose DNS answer changes between
+  Sunday's check and the download (DNS rebinding) is not caught.
 
 ## Key practices
 

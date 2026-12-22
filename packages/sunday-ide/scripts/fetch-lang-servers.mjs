@@ -5,6 +5,8 @@
 //   - @vue/language-server 2.2.12 (MIT), run with hybridMode off, on Sunday's TypeScript
 //   - svelte-language-server 0.19.2 (MIT), with svelte 5
 //   - prettier 3.10.3 (MIT): Format Document for web files (electron/prettierFormat.ts)
+//   - yaml-language-server 2.0.0 (MIT): YAML errors, schema checks, completion and hover
+//   - dockerfile-language-server-nodejs 0.15.0 (MIT): Dockerfile errors, completion and hover
 // Neither gets its own TypeScript (peer dependencies are left out): Vue is told
 // where Sunday's is (tsdk), Svelte finds it through NODE_PATH.
 // Runs before build and test; does nothing when the pinned copy is already there.
@@ -26,6 +28,8 @@ export const ENTRIES = [
   'node_modules/@vue/language-server/bin/vue-language-server.js',
   'node_modules/svelte-language-server/bin/server.js',
   'node_modules/prettier/index.mjs',
+  'node_modules/yaml-language-server/bin/yaml-language-server',
+  'node_modules/dockerfile-language-server-nodejs/bin/docker-langserver',
 ];
 
 /** The stamp names the exact manifest and lockfile the folder was installed from. */

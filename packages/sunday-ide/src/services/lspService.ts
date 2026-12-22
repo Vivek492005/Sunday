@@ -26,13 +26,18 @@ import { waitReady } from './waitReady';
 import {
   chooseServer,
   CLIENT_CAPABILITIES,
+  DEFAULT_SERVER_SETTINGS,
   diffWorkspaceFolders,
   folderChangeAction,
   lspLanguageIdFor,
+  notificationsAfterInitialized,
   replyToServerRequest,
+  schemaContentRequest,
   toMonacoCompletionKind,
   type LspWorkspaceFolder,
   type ServerChoice,
+  type ServerRequestReply,
+  type ServerSettings,
   type ServerWorkspaceCapabilities,
 } from './lspProtocol';
 import { addDocumentFormatter, FORMATTER_PRIORITY } from './formatterRegistry';
@@ -130,6 +135,7 @@ interface LspBridge {
     languageId: string,
   ): Promise<{ found: true; key: string; name: string; program: string } | { found: false; name?: string; install?: string }>;
   startDetected?(key: string, cwd: string): Promise<{ ok: boolean; error?: string }>;
+  fetchSchema?(url: string): Promise<{ ok: true; text: string } | { ok: false; error: string }>;
   send(language: string, json: string): Promise<boolean>;
   stop(language: string): Promise<void>;
   onMessage(cb: (info: { language: string; payload: string }) => void): () => void;
@@ -144,6 +150,7 @@ const clients = new Map<string, LspClient>();
 let userServers: Record<string, string[]> = {};
 let builtinEnabled = true;
 let detectEnabled = true;
+let serverSettings: ServerSettings = DEFAULT_SERVER_SETTINGS;
 /** Language → server found on PATH (null: looked, none). */
 const detectedChoices = new Map<string, ServerChoice | null>();
 /** Language → a known server that is not installed, and how to install it. */
@@ -165,6 +172,8 @@ const BUILTIN_NAMES: Record<string, string> = {
   json: 'JSON server',
   vue: 'Vue Language Server',
   svelte: 'Svelte Language Server',
+  yaml: 'YAML Language Server',
+  dockerfile: 'Dockerfile Language Server',
 };
 
 /** Which language server answers for a language, for the status bar. */
@@ -227,6 +236,26 @@ export function configureLsp(
     }
   }
   statusChanged();
+}
+
+/**
+ * Sunday's settings that servers read (workspace/configuration). Running
+ * servers that read them are told to read them again.
+ */
+export function setLanguageServerSettings(next: ServerSettings): void {
+  if (next.schemaDownloads === serverSettings.schemaDownloads) return;
+  serverSettings = { ...next };
+  for (const client of [...clients.values()]) client.settingsChanged();
+}
+
+/** The text of a schema file a server asks for (vscode/content). */
+async function schemaContent(params: unknown): Promise<ServerRequestReply> {
+  const req = schemaContentRequest(params, serverSettings);
+  if ('error' in req) return req;
+  const fetchSchema = bridge()?.fetchSchema;
+  if (!fetchSchema) return { error: { code: -32603, message: 'this build cannot download schemas' } };
+  const res = await fetchSchema(req.url).catch((e: unknown) => ({ ok: false as const, error: String(e) }));
+  return res.ok ? { result: res.text } : { error: { code: -32603, message: res.error } };
 }
 
 /**
@@ -408,6 +437,9 @@ class LspClient {
       console.info(`[lsp] ${this.key} ready in ${Date.now() - startedAt} ms`);
       if (folders.length > 1) console.info(`[lsp] ${this.key} started with workspace folders: ${folders.map((f) => f.name).join(', ')}`);
       this.notify('initialized', {});
+      if (this.choice.kind === 'builtin') {
+        for (const n of notificationsAfterInitialized(this.choice.builtinKey)) this.notify(n.method, n.params);
+      }
       this.initialized = true;
       for (const lang of this.languages) this.registerProviders(lang);
       // The server now owns these errors (tsserver, VS Code's CSS/JSON
@@ -444,6 +476,15 @@ class LspClient {
     }
     console.info(`[lsp] ${this.key} workspace folders: ${names} (server restarted)`);
     restartClient(this.key);
+  }
+
+  /** Sunday's server settings changed: a server that reads them reads them again. */
+  settingsChanged(): void {
+    if (this.disposed || !this.initialized) return;
+    // Only the YAML server reads these. typescript-language-server, for one,
+    // would drop its own options on a didChangeConfiguration with no settings.
+    if (this.choice.kind !== 'builtin' || this.choice.builtinKey !== 'yaml') return;
+    this.notify('workspace/didChangeConfiguration', { settings: null });
   }
 
   addLanguage(languageId: string): void {
@@ -488,8 +529,13 @@ class LspClient {
         .then((result) => bridge()?.send(this.key, JSON.stringify({ jsonrpc: '2.0', id, result })));
       return;
     }
+    if (msg.method === 'vscode/content' && msg.id !== undefined) {
+      const id = msg.id;
+      void schemaContent(msg.params).then((reply) => bridge()?.send(this.key, JSON.stringify({ jsonrpc: '2.0', id, ...reply })));
+      return;
+    }
     if (msg.method && msg.id !== undefined) {
-      const reply = replyToServerRequest(msg.method, msg.params, { folders: workspaceFolderList });
+      const reply = replyToServerRequest(msg.method, msg.params, { folders: workspaceFolderList, settings: serverSettings });
       void bridge()?.send(this.key, JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...reply }));
       return;
     }

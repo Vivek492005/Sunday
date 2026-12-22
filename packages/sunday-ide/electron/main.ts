@@ -2909,6 +2909,8 @@ import {
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { fetchSchema } from './schemaFetch.js';
 import { extensionPackageDir, readContributions } from './extensionContributions.js';
 import type { ExtensionContributions, ExtensionSource } from './extensionContributions.js';
 import {
@@ -3014,6 +3016,16 @@ ipc.handle('sunday:lsp:startDetected', (_e, key: string, cwd: string) => {
   });
 });
 ipc.handle('sunday:lsp:send', (_e, language: string, json: string) => sendLspMessage(language, json));
+// A schema file a language server asks for (YAML): downloaded here, under the
+// rules in schemaFetch.ts. The renderer has already checked the setting.
+ipc.handle('sunday:lsp:fetchSchema', (_e, url: unknown) =>
+  typeof url === 'string'
+    ? fetchSchema(url, {
+        fetch: (u, init) => fetch(u, init),
+        lookup: async (host) => (await dnsLookup(host, { all: true })).map((a) => a.address),
+      })
+    : { ok: false, error: 'no schema URL' },
+);
 ipc.handle('sunday:lsp:stop', (_e, language: string) => {
   stopLspServer(language);
 });

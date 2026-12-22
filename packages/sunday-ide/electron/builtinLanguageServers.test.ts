@@ -121,6 +121,35 @@ describe('Vue and Svelte servers (vendor/lang-servers)', () => {
   });
 });
 
+describe('YAML and Dockerfile servers (vendor/lang-servers)', () => {
+  const vendorDir = path.join(path.sep === '\\' ? 'C:\\' : '/', 'res', 'lang-servers');
+  const yamlEntry = path.join(vendorDir, 'node_modules', 'yaml-language-server', 'bin', 'yaml-language-server');
+  const dockerEntry = path.join(vendorDir, 'node_modules', 'dockerfile-language-server-nodejs', 'bin', 'docker-langserver');
+  const withVendor = (extra: string[] = [yamlEntry, dockerEntry]) =>
+    deps({ langServersDir: vendorDir, exists: (p) => files.has(p) || extra.includes(p) });
+
+  it('answers for YAML files and Dockerfiles', () => {
+    expect(builtinServerForLanguage('yaml')?.key).toBe('yaml');
+    expect(builtinServerForLanguage('dockerfile')?.key).toBe('dockerfile');
+  });
+
+  it('runs both from the vendor folder on Electron\'s Node, with no TypeScript and no options', () => {
+    for (const [key, entry] of [['yaml', yamlEntry], ['dockerfile', dockerEntry]] as const) {
+      expect(resolveBuiltinLaunch(builtinServerByKey(key)!, withVendor())).toEqual({
+        ok: true,
+        launch: { command: '/electron', args: [entry, '--stdio'], env: { ELECTRON_RUN_AS_NODE: '1' }, initializationOptions: {} },
+      });
+    }
+  });
+
+  it('says how to install them when the vendor folder is missing', () => {
+    expect(resolveBuiltinLaunch(builtinServerByKey('yaml')!, withVendor([]))).toEqual({
+      ok: false,
+      error: 'built-in yaml server is not installed (yaml-language-server; scripts/fetch-lang-servers.mjs)',
+    });
+  });
+});
+
 describe('packaged paths', () => {
   it('points into app.asar.unpacked', () => {
     expect(unpackedPath('C:\\Sunday\\resources\\app.asar\\node_modules\\pyright')).toBe(

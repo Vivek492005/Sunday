@@ -40,6 +40,7 @@ import {
   lspHtmlAutoInsert,
   lspServerFor,
   lspSyncDocument,
+  setLanguageServerSettings,
   setWorkspaceModelHost,
   type LspWorkspace,
 } from '../../services/lspService';
@@ -633,8 +634,10 @@ export function EditorArea() {
       };
       const l = lspSettingsRef.current;
       configureLsp(l.servers, rootFolderRef.current ?? '', l.builtin, l.detect, lspWorkspaceRef.current);
+      setLanguageServerSettings({ schemaDownloads: s.schemaDownloads !== false });
     };
     window.addEventListener(SETTINGS_APPLIED_EVENT, onSettings);
+    setLanguageServerSettings({ schemaDownloads: currentSettings().schemaDownloads !== false });
 
     // Wave 3: debug panel asks us to reveal a breakpoint line.
     const onReveal = (ev: Event) => {

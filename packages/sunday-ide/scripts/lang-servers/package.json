@@ -5,9 +5,11 @@
   "license": "MIT",
   "dependencies": {
     "@vue/language-server": "2.2.12",
+    "dockerfile-language-server-nodejs": "0.15.0",
     "prettier": "3.10.3",
     "svelte": "5.62.0",
-    "svelte-language-server": "0.19.2"
+    "svelte-language-server": "0.19.2",
+    "yaml-language-server": "2.0.0"
   },
   "overrides": {
     "@emmetio/css-parser": "0.4.0"

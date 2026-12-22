@@ -77,7 +77,8 @@ export const SETTINGS_DEFS: SettingDef[] = [
   { key: 'filesExclude', label: 'Hidden files', hint: 'Globs hidden in the Explorer, separated by commas. Example: **/node_modules, **/*.log', section: 'Files', control: 'text', vscode: 'files.exclude' },
   { key: 'explorerConfirmDelete', label: 'Confirm delete', hint: 'Ask before Delete moves a file to the Recycle Bin / Trash.', section: 'Files', control: 'toggle', vscode: 'explorer.confirmDelete' },
 
-  { key: 'builtinLanguageServers', label: 'Built-in language servers', hint: 'TypeScript/JavaScript, Python, HTML, CSS and JSON servers that ship with Sunday. Takes effect after a restart.', section: 'Language', control: 'toggle' },
+  { key: 'builtinLanguageServers', label: 'Built-in language servers', hint: 'The TypeScript/JavaScript, Python, HTML, CSS, JSON, Vue, Svelte, YAML and Dockerfile servers that ship with Sunday. Takes effect after a restart.', section: 'Language', control: 'toggle' },
+  { key: 'schemaDownloads', label: 'Download schemas', hint: 'YAML files (GitHub Actions, Docker Compose, Kubernetes and more) get errors, hover and completion from schemas downloaded over https from SchemaStore.org, or from the URL a file names. Off: nothing is downloaded.', section: 'Language', control: 'toggle' },
   { key: 'detectLanguageServers', label: 'Language servers on PATH', hint: 'Start rust-analyzer, gopls, clangd, jdtls and other known servers when they are installed. Takes effect for the next file you open.', section: 'Language', control: 'toggle' },
   { key: 'eslintEnabled', label: 'ESLint', hint: 'Check JavaScript, TypeScript, Vue and Svelte files with the project\'s own ESLint and config, once you allow the project to run it.', section: 'Language', control: 'toggle' },
   { key: 'eslintFixOnSave', label: 'ESLint: fix on save', hint: 'On save, apply every ESLint auto-fix before formatting.', section: 'Language', control: 'toggle' },

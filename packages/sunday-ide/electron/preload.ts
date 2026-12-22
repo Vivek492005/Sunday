@@ -157,6 +157,8 @@ export interface SundayAPI {
     ): Promise<{ found: true; key: string; name: string; program: string } | { found: false; name?: string; install?: string }>;
     /** Start a server found by detect(), by key; the main process looks the program up again. */
     startDetected(key: string, cwd: string): Promise<{ ok: boolean; error?: string }>;
+    /** Download a schema file a server asks for (https, public hosts only; electron/schemaFetch.ts). */
+    fetchSchema(url: string): Promise<{ ok: true; text: string } | { ok: false; error: string }>;
     send(language: string, json: string): Promise<boolean>;
     stop(language: string): Promise<void>;
     onMessage(cb: (info: { language: string; payload: string }) => void): () => void;
@@ -470,6 +472,8 @@ export interface SundaySettings {
   eslintEnabled: boolean;
   /** On save, apply every ESLint auto-fix (before formatting). */
   eslintFixOnSave: boolean;
+  /** YAML: download schemas (SchemaStore.org, a URL a file names); off: nothing is downloaded. */
+  schemaDownloads: boolean;
   /** Status bar: who last changed the cursor's line (git blame). */
   gitBlameStatusBar: boolean;
   /** Editor: the same, faded after the cursor's line. */
@@ -1085,6 +1089,7 @@ const api: SundayAPI = {
     startBuiltin: (key, cwd) => ipcRenderer.invoke('sunday:lsp:startBuiltin', key, cwd),
     detect: (languageId) => ipcRenderer.invoke('sunday:lsp:detect', languageId),
     startDetected: (key, cwd) => ipcRenderer.invoke('sunday:lsp:startDetected', key, cwd),
+    fetchSchema: (url) => ipcRenderer.invoke('sunday:lsp:fetchSchema', url),
     send: (language, json) => ipcRenderer.invoke('sunday:lsp:send', language, json),
     stop: (language) => ipcRenderer.invoke('sunday:lsp:stop', language),
     onMessage: (cb) => {
