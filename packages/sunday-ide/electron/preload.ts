@@ -34,6 +34,7 @@ import type { RuffFormatResult } from './ruffFormat.js';
 export type { PrettierFormatResult } from './prettierRunner.js';
 import type { PrettierFormatResult } from './prettierRunner.js';
 export type { EslintResult, EslintProblem, EslintFix } from './eslintRunner.js';
+export type { LintResult, LintProblem, LintFix } from './lintTypes.js';
 import type { EslintResult } from './eslintRunner.js';
 export type { WebProject } from './webProject.js';
 export type {

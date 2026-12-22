@@ -11,6 +11,7 @@
  */
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { firstErrorLine, type LintFix, type LintProblem, type LintRequest, type LintResult } from './lintTypes.js';
 
 /** Flat configs (ESLint 9+, and 8.57 with the flag) and the older eslintrc files. */
 export const ESLINT_CONFIG_FILES = [
@@ -28,45 +29,11 @@ export const ESLINT_CONFIG_FILES = [
   '.eslintrc',
 ];
 
-export interface EslintFix {
-  /** UTF-16 offsets into the text that was linted. */
-  range: [number, number];
-  text: string;
-}
-
-export interface EslintProblem {
-  ruleId: string | null;
-  /** 1 = warning, 2 = error. */
-  severity: 1 | 2;
-  message: string;
-  /** 1-based, as ESLint gives them. */
-  line: number;
-  column: number;
-  endLine?: number;
-  endColumn?: number;
-  fix?: EslintFix;
-  suggestions?: { desc: string; fix: EslintFix }[];
-}
-
-export type EslintResult =
-  | { kind: 'linted'; problems: EslintProblem[]; version: string }
-  | { kind: 'fixed'; text: string; version: string }
-  /** The project ignores this file. */
-  | { kind: 'ignored' }
-  /** No ESLint or no ESLint config for this file: nothing to do. */
-  | { kind: 'none' }
-  /** The project's ESLint runs code, and the folder is not allowed yet. */
-  | { kind: 'needs-code'; folder: string }
-  | { kind: 'error'; error: string };
-
-export interface EslintRequest {
-  filePath: string;
-  text: string;
-  /** Return the text with every auto-fix applied instead of the problems. */
-  fix: boolean;
-  /** The user allowed this folder's ESLint to run. */
-  allowCode: boolean;
-}
+// ESLint's names for the shapes every project linter shares (lintTypes.ts).
+export type EslintFix = LintFix;
+export type EslintProblem = LintProblem;
+export type EslintResult = LintResult;
+export type EslintRequest = LintRequest;
 
 /** The part of ESLint's API Sunday uses (ESLint 8.57 and later). */
 export interface EslintInstance {
@@ -113,11 +80,6 @@ export function resolveProjectEslint(fromFile: string): string | null {
   }
 }
 
-function firstLine(err: unknown): string {
-  const text = String((err as Error)?.message ?? err ?? 'ESLint failed');
-  return text.split('\n').find((l) => l.trim())?.trim() ?? 'ESLint failed';
-}
-
 export async function runEslint(req: EslintRequest, deps: EslintRunDeps): Promise<EslintResult> {
   const folder = findConfigFolder(req.filePath, deps.exists);
   if (!folder) return { kind: 'none' };
@@ -156,6 +118,6 @@ export async function runEslint(req: EslintRequest, deps: EslintRunDeps): Promis
       })),
     };
   } catch (err) {
-    return { kind: 'error', error: firstLine(err) };
+    return { kind: 'error', error: firstErrorLine(err, 'ESLint failed') };
   }
 }
