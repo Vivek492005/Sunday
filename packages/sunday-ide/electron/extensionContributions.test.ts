@@ -4,6 +4,24 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { extensionPackageDir, nodeContributionFs, readContributions, type ContributionFs } from './extensionContributions.js';
 
+/**
+ * The same files in memory, for counts: writing hundreds of files to disk only
+ * makes a test slow (5 s and more on a busy Windows machine).
+ */
+function memFs(dir: string, files: Record<string, unknown>): ContributionFs {
+  const map = new Map(Object.entries(files).map(([rel, v]) => [path.join(dir, rel), typeof v === 'string' ? v : JSON.stringify(v)]));
+  return {
+    readFile: (f) => {
+      const text = map.get(f);
+      if (text === undefined) throw new Error(`ENOENT: ${f}`);
+      return text;
+    },
+    realpath: (f) => f,
+    size: (f) => Buffer.byteLength(map.get(f) ?? ''),
+    exists: (f) => map.has(f),
+  };
+}
+
 function ext(files: Record<string, unknown>): string {
   const root = mkdtempSync(path.join(tmpdir(), 'sunday-contrib-'));
   const dir = path.join(root, 'pub.demo', 'extension');
@@ -134,7 +152,8 @@ describe('readContributions', () => {
     const many = Array.from({ length: 320 }, (_, i) => ({ language: 'js', path: `s${i}.json` }));
     const files: Record<string, unknown> = { 'package.json': { name: 'demo', contributes: { snippets: many } } };
     for (let i = 0; i < 320; i++) files[`s${i}.json`] = { [`S${i}`]: { prefix: `p${i}`, body: 'x' } };
-    const c = readContributions([{ id: 'pub.many', dir: ext(files) }]);
+    const memDir = path.join(tmpdir(), 'sunday-contrib-mem', 'pub.many', 'extension');
+    const c = readContributions([{ id: 'pub.many', dir: memDir }], memFs(memDir, files));
     expect(c.snippets).toHaveLength(299); // package.json counts as one of the 300 files
     expect(c.problems.every((p) => p === 'pub.many: snippets: too many files')).toBe(true);
   });
