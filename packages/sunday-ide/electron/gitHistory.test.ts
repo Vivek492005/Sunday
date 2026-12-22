@@ -123,7 +123,8 @@ describe('file history with real git', { timeout: 60_000 }, () => {
     git(['commit', '-q', '-m', 'Rename to b'], 'Carol', 1720000000);
     shas.push(...execFileSync('git', ['log', '--format=%H'], { cwd: dir, encoding: 'utf8' }).trim().split('\n'));
     writeFileSync(path.join(dir, 'untracked.txt'), 'x\n');
-  });
+    // Eight git runs: the describe's 60 s covers its tests, not its hooks (10 s by default).
+  }, 60_000);
   afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
   it('blames the text being edited, unsaved lines included, across the rename', async () => {
