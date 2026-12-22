@@ -1503,7 +1503,8 @@ try {
 
   // 5h. Error Lens (off for the other checks, which read the editor's text): a
   // line's problem after its end in its squiggle's colour; off in Settings it
-  // goes. It and the git blame decoration never write on the same line.
+  // goes. It and the git blame decoration never write on the same line. And the
+  // status bar shows the cursor of the file just opened, not the last file's.
   if (!SMOKE) {
     const lensSel = `.monaco-editor .view-line .sunday-errorlens`;
     // Monaco adds a class of its own to injected text: read the severity from ours.
@@ -1540,6 +1541,16 @@ try {
       JSON.stringify({ onError: !!onError, onClean: !!onClean, blameOnErrorLine, blameOnCleanLine }));
     await evaluate(`window.sunday.settings.set(${JSON.stringify({ errorLens: false, gitBlameEditorDecoration: !!s0.gitBlameEditorDecoration })})`);
 
+    // The cursor is on line 5 of site.css now; a file opened next starts at line 1.
+    if (onError) for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: onError.x, y: onError.y, button: 'left', clickCount: 1 });
+    await sleep(500);
+    writeFileSync(join(ws, 'fc_cursor.txt'), 'one\ntwo\nthree\n');
+    const lnCol = `([...document.querySelectorAll('.sunday-statusbar .sb-item')].find((e) => /^Ln \\d+, Col \\d+$/.test((e.textContent || '').trim())) || {}).textContent || ''`;
+    const before = String(await evaluate(lnCol));
+    await openByName('fc_cursor.txt');
+    const fresh = await waitFor(`(${lnCol}).trim() === 'Ln 1, Col 1'`, 8000);
+    record("the status bar shows the cursor of the file just opened, not the last file's", fresh && before !== 'Ln 1, Col 1',
+      JSON.stringify({ before, after: String(await evaluate(lnCol)) }));
   }
 
   // 6. Search across files

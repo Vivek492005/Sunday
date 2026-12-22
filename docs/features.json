@@ -414,7 +414,8 @@
           "Ctrl+, opens Settings and Esc closes it",
           "the status bar says each thing once, with the language display name",
           "the welcome screen offers each action once, with no encoding shown before a file is open",
-          "the Ops palette command opens its own tab, and tab names carry no fake shortcuts"
+          "the Ops palette command opens its own tab, and tab names carry no fake shortcuts",
+          "the status bar shows the cursor of the file just opened, not the last file's"
         ]
       },
       "gaps": [

@@ -558,6 +558,11 @@ export function EditorArea() {
     editor.onDidChangeCursorPosition((ev) => {
       dispatch({ type: 'SET_CURSOR', line: ev.position.lineNumber, column: ev.position.column });
     });
+    // Monaco reports no cursor move when it switches files: report the new file's position.
+    editor.onDidChangeModel(() => {
+      const p = editor.getPosition();
+      if (p) dispatch({ type: 'SET_CURSOR', line: p.lineNumber, column: p.column });
+    });
     // Settings > Source Control: who changed the cursor's line, after its end.
     attachBlameDecoration(editor);
     // Settings > Error Lens: each line's most serious problem after its end.
