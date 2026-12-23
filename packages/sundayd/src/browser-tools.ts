@@ -10,7 +10,7 @@
 import { err, type Tool, type ToolRegistry } from '@sunday/tools';
 import type { AxNode } from '@sunday/protocol';
 import type { BrowserdManager } from './browserd.js';
-import { BrowserdClosedError, BrowserdRpcError, BrowserdTimeoutError } from './browserd.js';
+import { BROWSER_DISABLED_MESSAGE, BrowserdClosedError, BrowserdRpcError, BrowserdTimeoutError } from './browserd.js';
 
 const DEFAULT_RPC_TIMEOUT_MS = 30_000;
 const MAX_SNAPSHOT_NODES = 200;
@@ -82,7 +82,7 @@ function defineTool(manager: BrowserdManager, spec: BrowserToolSpec): Tool {
       // Browser Agent UI phase: the browser is opt-in. Every tool refuses
       // before touching browserd when it is disabled.
       if (!manager.isBrowserEnabled()) {
-        return err('browser is disabled — set sunday.browser.enabled to true to opt in');
+        return err(BROWSER_DISABLED_MESSAGE);
       }
       if (spec.action === true) {
         // While the user has taken over, action tools are blocked. browserd

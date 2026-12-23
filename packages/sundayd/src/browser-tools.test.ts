@@ -224,7 +224,7 @@ describe('browser tools', () => {
     for (const [name, args] of cases) {
       const r = await registry.call(name, args, CTX);
       expect(r.isError).toBe(true);
-      expect(r.output).toBe('browser is disabled — set sunday.browser.enabled to true to opt in');
+      expect(r.output).toBe('browser is disabled: turn on Settings > Agent > Agent browser in Sunday, or sunday.browser.enabled in VS Code');
     }
     // Nothing reached the child.
     expect(stub.calls).toHaveLength(0);

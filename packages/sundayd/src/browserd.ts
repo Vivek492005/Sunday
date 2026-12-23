@@ -13,6 +13,10 @@ import { fileURLToPath } from 'node:url';
 import { BROWSER_METHODS } from '@sunday/protocol';
 
 /** The browserd entrypoint could not be found anywhere we look. */
+/** What every browser call answers while the agent browser is off. */
+export const BROWSER_DISABLED_MESSAGE =
+  'browser is disabled: turn on Settings > Agent > Agent browser in Sunday, or sunday.browser.enabled in VS Code';
+
 export class BrowserdNotFoundError extends Error {
   constructor(detail: string) {
     super(`browserd not found. ${detail}`);
@@ -86,12 +90,15 @@ export function resolveBrowserdCommand(
   }
   const sibling = path.join(sundaydModuleDir, '..', '..', 'browserd', 'dist', 'cli.js');
   const bundled = path.join(sundaydModuleDir, 'browserd.mjs');
+  // Sunday's desktop app bundles browserd as CommonJS beside sundayd.cjs.
+  const bundledCjs = path.join(sundaydModuleDir, 'browserd.cjs');
   if (fs.existsSync(bundled)) return toCommand(bundled, 'bundled extension (esbuild)');
+  if (fs.existsSync(bundledCjs)) return toCommand(bundledCjs, 'bundled with the desktop app');
   if (fs.existsSync(sibling)) return toCommand(sibling, 'workspace (packages/browserd)');
   const onPath = findOnPath('browserd');
   if (onPath) return toCommand(onPath, 'PATH');
   throw new BrowserdNotFoundError(
-    `Looked in:\n  - ${sibling} (workspace)\n  - browserd on PATH\n` +
+    `Looked in:\n  - ${bundled} and ${bundledCjs} (bundled)\n  - ${sibling} (workspace)\n  - browserd on PATH\n` +
       'Set browserdPath to the browserd entrypoint (packages/browserd/dist/cli.js), or build @sunday/browserd.',
   );
 }

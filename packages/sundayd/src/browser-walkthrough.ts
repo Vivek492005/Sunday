@@ -11,7 +11,7 @@
 
 import { basename, dirname } from 'node:path';
 import { err, type Tool, type ToolRegistry, type ToolResult } from '@sunday/tools';
-import type { BrowserdManager } from './browserd.js';
+import { BROWSER_DISABLED_MESSAGE, type BrowserdManager } from './browserd.js';
 import { resolveSessionMediaDir, savePng, writeTextFile } from './browser-media.js';
 
 /**
@@ -27,7 +27,6 @@ export interface BrowserWalkthroughManager {
   screenshot(): Promise<Buffer | string>;
 }
 
-const BROWSER_DISABLED_MESSAGE = 'browser is disabled (set sunday.browser.enabled to true)';
 
 function toPngBytes(raw: Buffer | string): Buffer {
   if (Buffer.isBuffer(raw)) return raw;

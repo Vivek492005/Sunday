@@ -12,6 +12,7 @@
 // takeover gate that fails agent action tools fast, and the allow-list all
 // live in BrowserdManager / browser-tools.ts (Worker 1's surface).
 
+import { BROWSER_DISABLED_MESSAGE } from './browserd.js';
 import { z } from 'zod';
 import { ErrorCode, parseParams } from '@sunday/protocol';
 import { RpcError } from './transport.js';
@@ -50,7 +51,7 @@ export interface BrowserPanelDaemon {
   registerMethod(name: string, handler: (params: unknown) => Promise<unknown>): void;
 }
 
-const DISABLED_MESSAGE = 'browser is disabled (set sunday.browser.enabled to true)';
+const DISABLED_MESSAGE = BROWSER_DISABLED_MESSAGE;
 
 function disabledError(): RpcError {
   // A caller error, not a daemon bug — same posture as toRpcError() in

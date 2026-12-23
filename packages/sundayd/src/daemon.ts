@@ -741,9 +741,21 @@ export class SundayDaemon {
         if (p.cloudTasksEnabled !== undefined) {
           this.cloudTasksEnabledByClient = p.cloudTasksEnabled;
         }
-        // browserEnabled / sandboxMode are accepted for forward-compat;
-        // per-workspace enforcement of those lands with the browser +
-        // sandbox Stage 3 follow-up (daemon-global behavior unchanged).
+        // The agent browser's master switch (the IDE's "Agent browser"
+        // setting), daemon-wide. Turning it off is always allowed and closes a
+        // running browser; turning it on needs the per-boot token, as raising
+        // trust does, so another process on the socket cannot switch it on.
+        if (p.browserEnabled !== undefined && this.browserdManager) {
+          if (!p.browserEnabled) {
+            this.browserdManager.setBrowserEnabled(false);
+            void this.browserdManager.stop().catch(() => undefined);
+          } else if (this.hasBootToken(req.params)) {
+            this.browserdManager.setBrowserEnabled(true);
+          } else {
+            console.error('[sundayd] daemon/configure: agent browser not turned on (no valid boot token)');
+          }
+        }
+        // sandboxMode is accepted for forward-compat (daemon-global behavior unchanged).
         return trustApplied === undefined ? { ok: true as const } : { ok: true as const, trustApplied };
       }
       case 'daemon/set-workspace-trust': {

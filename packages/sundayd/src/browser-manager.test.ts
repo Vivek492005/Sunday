@@ -67,6 +67,25 @@ describe('resolveBrowserdCommand', () => {
     }
   });
 
+  it('finds the desktop app\'s bundled browserd.cjs beside sundayd, before the workspace package', async () => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'browserd-resolve-'));
+    try {
+      const modDir = path.join(tmp, 'a', 'b');
+      const cjs = path.join(modDir, 'browserd.cjs');
+      const cliJs = path.join(tmp, 'browserd', 'dist', 'cli.js');
+      await fs.mkdir(path.dirname(cliJs), { recursive: true });
+      await fs.mkdir(modDir, { recursive: true });
+      await fs.writeFile(cliJs, '// fake');
+      await fs.writeFile(cjs, '// fake');
+      const cmd = resolveBrowserdCommand(modDir);
+      expect(cmd.command).toBe(process.execPath);
+      expect(cmd.args).toEqual([cjs]);
+      expect(cmd.source).toBe('bundled with the desktop app');
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
   it('throws when nothing is discoverable', async () => {
     const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'browserd-resolve-'));
     const savedPath = process.env.PATH;
