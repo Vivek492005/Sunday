@@ -189,6 +189,18 @@ SHA-256 for every file). It runs on the user's machine only, with the
 | Whisper `tiny` (OpenAI) | weights as released by OpenAI | MIT, Copyright (c) 2022 OpenAI | Turning a voice recording into text |
 | int8 ONNX export `Xenova/whisper-tiny` (encoder, decoder, tokenizer, generation config) | commit `5332fcc3` | Apache-2.0 (model card) | The model files Sunday loads |
 
+## Agent browser runtime
+
+The desktop IDE ships these in `resources/browser-runtime/`, copied at build
+time by `packages/sunday-ide/scripts/copy-browser-runtime.mjs`. They drive a
+browser that is already installed (Chrome or Edge); no browser is bundled or
+downloaded.
+
+| Component | Version | License | Used for |
+|---|---|---|---|
+| `playwright-core` | 1.66.0 | Apache-2.0, Copyright (c) Microsoft Corporation (its NOTICE file ships alongside) | Starting and driving the installed Chrome or Edge |
+| `axe-core` | 4.14.0 | MPL-2.0, Copyright (c) 2015 - 2026 Deque Systems, Inc.; unmodified source at https://github.com/dequelabs/axe-core | The accessibility scan (`browser_accessibility_scan`, `browser_verify_ui`); the MIT libraries it bundles are listed in its `LICENSE-3RD-PARTY.txt`, which ships alongside |
+
 ## Formerly vendored: Visual Studio Code (Code-OSS)
 
 Until December 2026 this repository also contained a full copy of the VS Code

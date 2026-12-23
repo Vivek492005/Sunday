@@ -44,6 +44,7 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   progressNotices: true,
   voiceInput: true,
   voiceLanguage: 'auto',
+  agentBrowser: false,
   // VS Code's defaults, except where Sunday already looked different
   // (sticky scroll on, smooth caret, bar cursor in the terminal).
   editorLineNumbers: 'on',

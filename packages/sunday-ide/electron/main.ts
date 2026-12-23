@@ -441,6 +441,7 @@ import {
   type AccountManagerDeps,
 } from './accountManager.js';
 import { LeagueService } from './leagueService.js';
+import { daemonBootToken, daemonRpc, setDaemonBrowserEnabled } from './daemonClient.js';
 
 const accountDeps: AccountManagerDeps = {
   streakDays: () => currentStreakDays(),
@@ -1601,6 +1602,8 @@ export interface SundaySettings {
   progressNotices?: boolean;
   /** Whisper language code for voice input, or "auto" to detect it. */
   voiceLanguage?: string;
+  /** Settings > Agent > Agent browser: the daemon may start Chrome or Edge for the agent. */
+  agentBrowser?: boolean;
 }
 
 export const DEFAULT_SETTINGS: SundaySettings = {
@@ -1646,6 +1649,9 @@ ipc.handle(
     // only the one that saved it.
     for (const w of BrowserWindow.getAllWindows()) {
       if (!w.isDestroyed()) w.webContents.send('sunday:settings-changed', next);
+    }
+    if (patch.agentBrowser !== undefined && (patch.agentBrowser === true) !== (current.agentBrowser === true)) {
+      await applyAgentBrowser(next.agentBrowser === true);
     }
     return next;
   },
@@ -2245,6 +2251,31 @@ let plainRun: ChildProcess | null = null;
 process.env.SUNDAY_EMBED_MODEL_DIR ??= app.isPackaged
   ? path.join(process.resourcesPath, 'embed-model')
   : path.join(app.getAppPath(), 'vendor', 'embed-model');
+
+// ---------------------------------------------------------------- agent browser
+// browserd (bundled as dist-electron/browserd.cjs, started by the daemon)
+// drives the Chrome or Edge already installed through playwright-core, and
+// scans pages with axe-core: both ship in resources/browser-runtime
+// (scripts/copy-browser-runtime.mjs). The daemon and browserd inherit these.
+const browserRuntimeDir = app.isPackaged
+  ? path.join(process.resourcesPath, 'browser-runtime')
+  : path.join(app.getAppPath(), 'vendor', 'browser-runtime');
+process.env.SUNDAY_PLAYWRIGHT_CORE ??= path.join(browserRuntimeDir, 'playwright-core');
+process.env.SUNDAY_AXE_CORE ??= path.join(browserRuntimeDir, 'axe-core');
+
+/**
+ * Settings > Agent > Agent browser, off until the user turns it on. The next
+ * daemon starts with it; a running one is told now (turning it on carries the
+ * boot token; turning it off also closes the browser).
+ */
+async function applyAgentBrowser(on: boolean): Promise<void> {
+  if (!setDaemonBrowserEnabled(on)) return;
+  try {
+    await daemonRpc('daemon/configure', { workspaceRoot: os.homedir(), browserEnabled: on, bootToken: daemonBootToken() }, 15000);
+  } catch (e) {
+    console.error(`[agent browser] could not update the daemon: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
 
 function jsDebugEntry(): string {
   return app.isPackaged
@@ -3410,6 +3441,7 @@ if (!HEADLESS_MODE) {
     });
     installAppMenu();
     createWindow();
+    void readSettings().then((s) => applyAgentBrowser(s.agentBrowser === true));
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });

@@ -5,7 +5,10 @@ import path from 'node:path';
 
 export default defineConfig({
   plugins: [react()],
-  test: sharedTest,
+  // vendor/ holds copied third-party packages (language servers, the browser
+  // runtime), and dist-installer/ the packaged app with a copy of them; some
+  // carry *.spec.ts templates that are not Sunday tests.
+  test: { ...sharedTest, exclude: [...sharedTest.exclude, 'vendor/**', 'dist-installer/**'] },
   base: './',
   resolve: {
     alias: {

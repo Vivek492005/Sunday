@@ -168,6 +168,26 @@ await build({
   logLevel: 'info',
 });
 
+// The agent browser (packages/browserd), started by the daemon, which finds
+// browserd.cjs beside its own bundle. playwright-core and axe-core stay
+// outside: they ship in resources/browser-runtime (copy-browser-runtime.mjs)
+// and are found through SUNDAY_PLAYWRIGHT_CORE and SUNDAY_AXE_CORE.
+const browserdVersion = createRequire(import.meta.url)(path.join(root, '..', 'browserd', 'package.json')).version;
+await build({
+  entryPoints: [path.join(root, '..', 'browserd', 'src', 'cli.ts')],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node18',
+  outfile: path.join(root, 'dist-electron', 'browserd.cjs'),
+  external: ['electron', 'playwright-core', 'playwright', 'axe-core'],
+  banner: {
+    js: `var __sundayPtfu = require('node:url').pathToFileURL;\nvar __sundayImportMetaUrl = __sundayPtfu(__filename).href;`,
+  },
+  define: { 'import.meta.url': '__sundayImportMetaUrl', SUNDAY_BROWSERD_VERSION: JSON.stringify(browserdVersion) },
+  logLevel: 'info',
+});
+
 // Bundle the extension host — loaded by main.ts in --sunday-extension-host mode.
 await build({
   entryPoints: [path.join(root, 'electron', 'extHost', 'host.ts')],

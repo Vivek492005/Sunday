@@ -15,6 +15,7 @@ export const SECTIONS = [
   'Language',
   'Terminal',
   'Window',
+  'Agent',
   'Voice',
   'Personal',
   'Privacy',
@@ -113,6 +114,7 @@ export const SETTINGS_DEFS: SettingDef[] = [
   { key: 'streakReminders', label: 'Streak reminders', hint: 'At most one reminder a day, only when today would break your streak.', section: 'Personal', control: 'toggle' },
   { key: 'progressNotices', label: 'Quest and badge notices', hint: 'A short notice when you finish a daily quest or earn a badge. Only after you have used the agent this session, so plain editing is never interrupted.', section: 'Personal', control: 'toggle' },
 
+  { key: 'agentBrowser', label: 'Agent browser', hint: 'Lets the agent open web pages, take screenshots and check accessibility in Google Chrome or Microsoft Edge on this computer, with a profile of its own. Sunday downloads no browser. Addresses on your local network are blocked; this computer\'s own pages (localhost) open.', section: 'Agent', control: 'toggle' },
   { key: 'voiceInput', label: 'Voice input', hint: 'A microphone button beside the agent\'s and Sunday Chat\'s message box. Your words become text on this computer; the recording is not kept or sent anywhere.', section: 'Voice', control: 'toggle' },
   { key: 'voiceLanguage', label: 'Voice language', hint: 'The language you speak. Auto-detect guesses it each time; choosing yours avoids mix-ups on short phrases.', section: 'Voice', control: 'select', options: opts(['auto', 'Auto-detect'], ['en', 'English'], ['hi', 'Hindi'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['pt', 'Portuguese'], ['it', 'Italian'], ['ja', 'Japanese'], ['zh', 'Chinese'], ['ko', 'Korean'], ['ru', 'Russian'], ['ar', 'Arabic']) },
   { key: 'checkForUpdatesOnStartup', label: 'Check for updates on startup', hint: 'Once, 30 seconds after launch. Sends only your platform and version. Off means no automatic network request.', section: 'Privacy', control: 'toggle', vscode: 'update.mode' },

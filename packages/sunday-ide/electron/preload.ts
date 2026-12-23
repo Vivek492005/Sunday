@@ -529,6 +529,8 @@ export interface SundaySettings {
   voiceInput: boolean;
   /** Whisper language code, or "auto" to detect it each time. */
   voiceLanguage: string;
+  /** The agent may open pages in Chrome or Edge on this computer (off until turned on). */
+  agentBrowser: boolean;
   // ---- VS Code's essential settings (applied live; see Settings) ----
   editorLineNumbers: 'on' | 'off' | 'relative';
   editorRenderWhitespace: 'none' | 'boundary' | 'selection' | 'trailing' | 'all';
@@ -1146,6 +1148,8 @@ export interface SecurityStatusOut {
 
 export interface BrowserOpenOut {
   ok: boolean;
+  url?: string;
+  title?: string;
   needsApproval?: boolean;
   origin?: string;
 }

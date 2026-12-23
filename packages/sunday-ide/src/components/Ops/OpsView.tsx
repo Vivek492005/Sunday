@@ -9,6 +9,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useIde } from '../../state/ideStore';
 import { opsService, type SessionSummary } from '../../services/opsService';
+import { settingsService } from '../../services/settingsService';
 import { gitService } from '../../services/gitService';
 import { DesignModeSection } from './DesignMode';
 import { SessionReplay } from './SessionReplay';
@@ -694,6 +695,14 @@ function BrowserPanel() {
   const [a11y, setA11y] = useState<Awaited<ReturnType<typeof opsService.browserA11yScan>> | null>(null);
   const [matrix, setMatrix] = useState<Awaited<ReturnType<typeof opsService.browserViewportMatrix>> | null>(null);
   const [captured, setCaptured] = useState<{ label: string; png: string }[]>([]);
+  const [opened, setOpened] = useState<{ url: string; title: string } | null>(null);
+  // The daemon refuses every browser call while Settings > Agent > Agent browser is off.
+  const browserOff = !!error && /browser is disabled/i.test(error);
+
+  const turnOn = useCallback(async () => {
+    await settingsService.set({ agentBrowser: true });
+    setError(null);
+  }, []);
 
   const run = useCallback(
     async (kind: string, fn: () => Promise<void>) => {
@@ -716,9 +725,12 @@ function BrowserPanel() {
       return;
     }
     await run('open', async () => {
+      setOpened(null);
       const r = await opsService.browserOpen(url.trim());
       if (r.needsApproval) {
         setError(`New origin ${r.origin ?? ''} needs approval — approve it in the agent browser first, then retry.`);
+      } else if (r.ok) {
+        setOpened({ url: r.url ?? url.trim(), title: r.title ?? '' });
       }
     });
   }, [url, run]);
@@ -762,11 +774,19 @@ function BrowserPanel() {
 
   return (
     <div className="ops-panel">
-      <Err error={error} />
+      {browserOff ? (
+        <div className="ops-note ops-browser-off">
+          The agent browser is off.{' '}
+          <button className="sunday-btn ops-btn" onClick={() => void turnOn()}>
+            Turn it on
+          </button>
+        </div>
+      ) : (
+        <Err error={error} />
+      )}
       <div className="ops-note">
-        Browser-verified UI loop: open a page, capture screenshots, pixel-diff before/after a fix,
-        run an axe-core accessibility scan, or capture the mobile/tablet/desktop viewport matrix.
-        Requires the agent browser (browserd) — if it is offline the actions below report it honestly.
+        Open a page, capture screenshots, pixel-diff before/after a fix, run an axe-core accessibility scan,
+        or capture the mobile/tablet/desktop viewport matrix, in Google Chrome or Microsoft Edge on this computer.
       </div>
       <div className="ops-section">
         <h4>1 · Open page</h4>
@@ -784,6 +804,11 @@ function BrowserPanel() {
             {busy === 'open' ? 'Opening…' : 'Open'}
           </button>
         </div>
+        {opened && (
+          <div className="ops-result ops-browser-opened">
+            Opened {opened.title ? <b>{opened.title}</b> : 'the page'} <span className="dim mono">{opened.url}</span>
+          </div>
+        )}
       </div>
       <div className="ops-section">
         <h4>2 · Visual diff</h4>

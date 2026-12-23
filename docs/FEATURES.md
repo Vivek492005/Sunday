@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 38 · Tested 36 · Experimental 3 · Partial 2
+**Counts:** Beta 39 · Tested 36 · Experimental 2 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -486,6 +486,23 @@ Built in, as the REST Client extension does it in VS Code: .http and .rest files
   - Shows at most 5 MB of an answer and no binary bodies (images, files); redirects are followed without listing them, and the final URL is shown.
   - A request can reach any address, this computer and the local network included: it is sent only when you click Send Request or press Ctrl+Alt+R.
 
+### Agent browser
+
+The agent can open pages in a browser of its own: Chrome or Edge, already installed on the computer, driven by Playwright with a separate profile (Sunday downloads no browser). 17 browser_* tools (open, click, type, snapshot, screenshot, console, network, accessibility scan, visual diff, walkthrough and more), a live view in Ops > Browser with takeover, and a policy that blocks file:// and private and link-local addresses, also after redirects; localhost stays reachable for dev servers. Off by default: Settings > Agent > Agent browser in the desktop IDE, sunday.browser.enabled in VS Code.
+
+- **Package:** `packages/browserd`, `packages/sundayd`, `packages/sunday-ide`, `packages/ext-agent`
+- **Setting:** `sunday.browser.enabled` (default `false`)
+- **Tests:** [server.test.ts](../packages/browserd/src/server.test.ts), [policy.test.ts](../packages/browserd/src/policy.test.ts), [browser-tools.test.ts](../packages/sundayd/src/browser-tools.test.ts), [browserPanel.test.ts](../packages/ext-agent/src/browserPanel.test.ts), [eval.test.ts](../packages/eval/src/eval.test.ts) (eval task: browser-policy (real policy module)), [request-guard.test.ts](../packages/browserd/src/request-guard.test.ts), [request-guard.live.test.ts](../packages/browserd/src/request-guard.live.test.ts), [browser-runtime.test.ts](../packages/browserd/src/browser-runtime.test.ts), [playwright-driver.live.test.ts](../packages/browserd/src/playwright-driver.live.test.ts), [browser-manager.test.ts](../packages/sundayd/src/browser-manager.test.ts), [daemon-browser-switch.test.ts](../packages/sundayd/src/daemon-browser-switch.test.ts), [copy-browser-runtime.test.ts](../packages/sunday-ide/scripts/copy-browser-runtime.test.ts), [daemonClient.test.ts](../packages/sunday-ide/electron/daemonClient.test.ts)
+- **Eval tasks:** `browser-seeded-ui-bug`
+- **IDE feature-check:** "the Ops Browser tab says the agent browser is off, one click turns it on, and it is off again when turned off in Settings", "the agent browser opens a page on this computer in the installed Chrome or Edge, and its axe scan finds the unlabelled button and image", "two screenshots of the same page in the agent browser diff as unchanged"
+- **Gaps:**
+  - Needs Google Chrome or Microsoft Edge installed; without one, the tools say so and nothing is downloaded.
+  - Checked end to end on Windows only (dev and packaged app); macOS and Linux run the unit tests but have not opened a real page.
+  - The live tests in real Chrome (playwright-driver.live.test, request-guard.live.test) are opt-in (SUNDAY_BROWSER_LIVE=1, SUNDAY_PLAYWRIGHT_CORE) and do not run in CI.
+  - The 2 fps screencast rate is not verified.
+  - The browser eval task uses deterministic stubs, not a real browser.
+  - A page the guard cannot fetch first (for example behind a proxy the browser uses but Node.js does not) is refused rather than loaded unchecked. Loopback addresses stay reachable from any page, so local dev servers work.
+
 ### Policy gate
 
 Dangerous tool calls need approval, sub-agents are gated too, and destructive commands are classified and denied.
@@ -817,21 +834,6 @@ Speak your prompt through the Web Speech API in the chat panel.
 - **Package:** `packages/ui-chat`, `packages/ext-agent`
 - **Setting:** `sunday.voice.inputEnabled` (default `false`)
 - **Tests:** [voice.test.ts](../packages/ui-chat/src/voice.test.ts), [voice.test.ts](../packages/ext-agent/src/voice.test.ts)
-
-### Agent browser
-
-A managed Playwright browser with browser_* tools, a live view, takeover mode and a policy that blocks file:// and private IPs.
-
-- **Package:** `packages/browserd`, `packages/sundayd`, `packages/ext-agent`
-- **Setting:** `sunday.browser.enabled` (default `false`)
-- **Tests:** [server.test.ts](../packages/browserd/src/server.test.ts), [policy.test.ts](../packages/browserd/src/policy.test.ts), [browser-tools.test.ts](../packages/sundayd/src/browser-tools.test.ts), [browserPanel.test.ts](../packages/ext-agent/src/browserPanel.test.ts), [eval.test.ts](../packages/eval/src/eval.test.ts) (eval task: browser-policy (real policy module)), [request-guard.test.ts](../packages/browserd/src/request-guard.test.ts), [request-guard.live.test.ts](../packages/browserd/src/request-guard.live.test.ts)
-- **Eval tasks:** `browser-seeded-ui-bug`
-- **Gaps:**
-  - There are 17 browser_* tools, not 13 as the README says.
-  - The 2 fps screencast rate is not verified.
-  - The browser eval task uses deterministic stubs, not a real browser.
-  - The live test of the request guard in real Chrome (redirect chains, frames, images, fetch() to private addresses) needs Playwright and Chrome, so it runs only where SUNDAY_PLAYWRIGHT_CORE is set, not in CI.
-  - A page the guard cannot fetch first (for example behind a proxy the browser uses but Node.js does not) is refused rather than loaded unchecked. Loopback addresses stay reachable from any page, so local dev servers work.
 
 ### Session sync
 

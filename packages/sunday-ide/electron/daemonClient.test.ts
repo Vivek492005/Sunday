@@ -178,4 +178,21 @@ describe('daemonEnv', () => {
     const { daemonEnv } = await import('./daemonClient.js');
     expect(daemonEnv({ PATH: '/bin' }).ELECTRON_RUN_AS_NODE).toBe('1');
   });
+
+  it('turns the agent browser on only from Sunday\'s setting, never from an inherited variable', async () => {
+    const { daemonEnv } = await import('./daemonClient.js');
+    expect(daemonEnv({ PATH: '/bin', SUNDAY_BROWSER_ENABLED: '1' }).SUNDAY_BROWSER_ENABLED).toBeUndefined();
+    expect(daemonEnv({ PATH: '/bin', SUNDAY_BROWSER_ENABLED: '1' }, false).SUNDAY_BROWSER_ENABLED).toBeUndefined();
+    expect(daemonEnv({ PATH: '/bin' }, true).SUNDAY_BROWSER_ENABLED).toBe('1');
+  });
+
+  it('started the daemon with the browser off, and says the running daemon must be told of a change', async () => {
+    const { setDaemonBrowserEnabled } = await import('./daemonClient.js');
+    const opts = (spawnMock.mock.calls[0] as unknown[] | undefined)?.[2] as { env?: NodeJS.ProcessEnv } | undefined;
+    expect(opts?.env).toBeDefined();
+    expect(opts?.env?.SUNDAY_BROWSER_ENABLED).toBeUndefined();
+    // The fake daemon from the tests above is still running.
+    expect(setDaemonBrowserEnabled(true)).toBe(true);
+    expect(setDaemonBrowserEnabled(false)).toBe(true);
+  });
 });

@@ -95,6 +95,9 @@ const snap = async (name) => {
 // ---------------------------------------------------------------- fixtures
 const ws = mkdtempSync(join(tmpdir(), 'sunday-fc-ws-'));
 const home = mkdtempSync(join(tmpdir(), 'sunday-fc-home-'));
+// A real Windows profile always has these; Chrome hangs at launch without AppData\Local.
+mkdirSync(join(home, 'AppData', 'Local'), { recursive: true });
+mkdirSync(join(home, 'AppData', 'Roaming'), { recursive: true });
 // Error Lens writes problems after their line, and most checks read the editor's
 // text: it starts off here, and its own checks (5h) turn it on. Spell check too (5i),
 // and next-edit suggestions (5h2), which would take Tab in checks that type over a word.
@@ -3896,6 +3899,75 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
       15000,
     );
     record('a word match in Memory search carries no meaning mark', byWords, JSON.stringify(await rows()));
+  }
+
+  // Agent browser, from the Ops view's Browser tab, as a user would: it is
+  // off until turned on (the tab says so, and one click turns it on); then a
+  // page on this computer opens in the Chrome or Edge already installed
+  // (Sunday downloads no browser), the axe scan finds the page's unlabelled
+  // button and image, and two captures of the same page diff as unchanged.
+  // Turned off again, the tab says it is off.
+  {
+    const { createServer: createHttpServer } = await import('node:http');
+    const site = createHttpServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end('<!doctype html><html lang="en"><title>Sunday browser check</title><main><h1>Agent browser</h1><img src="data:,"><button></button></main></html>');
+    });
+    await new Promise((r) => site.listen(0, '127.0.0.1', r));
+    const siteUrl = `http://127.0.0.1:${site.address().port}/`;
+    const opsButton = (label) => `[...document.querySelectorAll('.ops-panel button')].find((b) => (b.textContent || '').trim().startsWith(${JSON.stringify(label)}))`;
+    const clickOps = (label) => evaluate(`(() => { const b = ${opsButton(label)}; if (!b) return false; b.click(); return true; })()`);
+    const offShown = `!!document.querySelector('.ops-browser-off')`;
+    const info = {};
+    try {
+      await evaluate(`[...document.querySelectorAll('.ops-tab')].find((t) => (t.textContent || '').trim() === 'Browser')?.click()`);
+      info.tab = await waitFor(`!!document.querySelector('.ops-panel .ops-input')`, 8000);
+      await evaluate(`(() => { const i = document.querySelector('.ops-panel .ops-input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(siteUrl)}); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      await clickOps('Open');
+      info.offFirst = await waitFor(offShown, 30000);
+      info.offText = await evaluate(`(document.querySelector('.ops-browser-off') || {}).textContent || ''`);
+      await clickOps('Turn it on');
+      info.offGone = await waitFor(`!(${offShown})`, 8000);
+      info.saved = (await evaluate('window.sunday.settings.get()'))?.agentBrowser === true;
+      await clickOps('Open');
+      info.opened = await waitFor(`((document.querySelector('.ops-browser-opened') || {}).textContent || '').includes('Sunday browser check')`, 90000);
+      info.openedText = await evaluate(`(document.querySelector('.ops-browser-opened') || {}).textContent || ''`);
+      info.error = await evaluate(`(document.querySelector('.ops-panel .ops-error, .ops-panel .error') || {}).textContent || ''`);
+      await clickOps('Run axe-core scan');
+      info.scanned = await waitFor(`(() => { const ids = [...document.querySelectorAll('.ops-panel .ops-table td.mono')].map((c) => c.textContent); return ids.includes('button-name') && ids.includes('image-alt'); })()`, 60000);
+      info.rules = await evaluate(`[...document.querySelectorAll('.ops-panel .ops-table td.mono')].map((c) => c.textContent).filter((t) => !t.startsWith('×'))`);
+      await clickOps('Capture A');
+      await waitFor(`!!(${opsButton('Diff (1 captured)')})`, 30000);
+      await clickOps('Capture B');
+      await waitFor(`!!(${opsButton('Diff (2 captured)')})`, 30000);
+      await clickOps('Diff (2 captured)');
+      info.diff = await waitFor(`[...document.querySelectorAll('.ops-panel .ops-result.mono')].some((r) => / pixels differ /.test(r.textContent || ''))`, 30000);
+      info.diffText = await evaluate(`([...document.querySelectorAll('.ops-panel .ops-result.mono')].find((r) => / pixels differ /.test(r.textContent || '')) || {}).textContent || ''`);
+      await snap('ops-agent-browser');
+      // Off again: the daemon closes the browser, and the tab says it is off.
+      await evaluate('window.sunday.settings.set({ agentBrowser: false })');
+      await clickOps('Open');
+      info.offAgain = await waitFor(offShown, 30000);
+    } finally {
+      site.close();
+      await evaluate('window.sunday.settings.set({ agentBrowser: false })').catch(() => undefined);
+    }
+    const unchanged = /^0\//.test(String(info.diffText).trim());
+    record(
+      'the Ops Browser tab says the agent browser is off, one click turns it on, and it is off again when turned off in Settings',
+      !!info.tab && !!info.offFirst && /The agent browser is off/.test(String(info.offText)) && !!info.offGone && info.saved && !!info.offAgain,
+      JSON.stringify({ offFirst: info.offFirst, offText: info.offText, offGone: info.offGone, saved: info.saved, offAgain: info.offAgain }),
+    );
+    record(
+      'the agent browser opens a page on this computer in the installed Chrome or Edge, and its axe scan finds the unlabelled button and image',
+      !!info.opened && !!info.scanned,
+      JSON.stringify({ opened: info.opened, openedText: info.openedText, error: info.error, rules: info.rules }),
+    );
+    record(
+      'two screenshots of the same page in the agent browser diff as unchanged',
+      !!info.diff && unchanged,
+      JSON.stringify({ diff: info.diff, diffText: info.diffText }),
+    );
   }
 
   // 12d. Multi-root workspace, driven like a user: File > Add Folder to

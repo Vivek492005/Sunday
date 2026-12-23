@@ -165,7 +165,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | REST Client | Beta | 3 | 4 |
 | MCP support | Tested | 7 | 1 |
 | Skills | Tested | 3 | — |
-| Agent browser | Experimental | 7 | 5 |
+| Agent browser | Beta | 13 | 6 |
 | Session sync | Experimental | 2 | — |
 | Usage dashboard | Tested | 3 | — |
 | Request budgets | Tested | 4 | 3 |

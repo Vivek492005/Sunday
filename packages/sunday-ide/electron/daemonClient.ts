@@ -54,9 +54,25 @@ function daemonBin(): string {
  * daemon then ignores every project's .sunday/mcp.json (fail closed) and a
  * cloned repository cannot start MCP server processes on its own.
  */
-export function daemonEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+/**
+ * The "Agent browser" setting, as the next daemon starts with it. main.ts sets
+ * it from settings; a running daemon is told through daemon/configure.
+ */
+let daemonBrowserEnabled = false;
+
+/** Records the setting; true when a daemon is running (or starting) and must be told too. */
+export function setDaemonBrowserEnabled(on: boolean): boolean {
+  daemonBrowserEnabled = on;
+  return daemonProc !== null;
+}
+
+export function daemonEnv(base: NodeJS.ProcessEnv, browserEnabled = false): NodeJS.ProcessEnv {
   const env = { ...base };
   delete env.SUNDAY_WORKSPACE_TRUSTED;
+  // The agent browser follows Sunday's own setting only, never a value
+  // inherited from whatever started the IDE.
+  delete env.SUNDAY_BROWSER_ENABLED;
+  if (browserEnabled) env.SUNDAY_BROWSER_ENABLED = '1';
   // Run the bundle as plain Node. In Electron's own main process (Electron
   // 45, Windows) piped stdin never delivers data and ends at once, so the
   // daemon saw "IDE closed the pipe" and exited before the first request:
@@ -217,7 +233,7 @@ function ensureDaemon(): Promise<void> {
     // full IDE, which spawns another, infinitely: the 100+ windows bug.)
     const proc = spawn(process.execPath, [bin, '--sundayd-daemon'], {
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...daemonEnv(process.env), [DAEMON_BOOT_TOKEN_ENV]: BOOT_TOKEN },
+      env: { ...daemonEnv(process.env, daemonBrowserEnabled), [DAEMON_BOOT_TOKEN_ENV]: BOOT_TOKEN },
     });
     daemonProc = proc;
     proc.stdout.on('data', onDaemonData);
