@@ -46,6 +46,24 @@ export function parseGitPorcelain(out: string): GitChanges {
 }
 
 /** Human label for a porcelain status letter. */
+/**
+ * What `git rev-parse --is-inside-work-tree --show-toplevel` says about a
+ * folder. Only git's own answer makes a folder "not a repository": a run that
+ * timed out or failed for another reason (a busy machine, a locked file) is
+ * "unknown", so Source Control keeps the repository it already showed
+ * instead of dropping it.
+ */
+export type RepoProbe = { kind: 'repo'; top: string } | { kind: 'not-repo' } | { kind: 'unknown'; error: string };
+
+export function classifyRepoProbe(run: { ok: boolean; stdout: string; stderr: string }): RepoProbe {
+  const [inside, top] = run.stdout.trim().split(/\r?\n/);
+  if (run.ok && inside === 'true' && top) return { kind: 'repo', top };
+  // Inside .git itself, or git said so.
+  if (run.ok && inside === 'false') return { kind: 'not-repo' };
+  if (/not a git repository/i.test(run.stderr)) return { kind: 'not-repo' };
+  return { kind: 'unknown', error: run.stderr.split(/\r?\n/)[0] || 'git did not answer in time' };
+}
+
 export function statusLabel(status: string): string {
   switch (status) {
     case 'M':

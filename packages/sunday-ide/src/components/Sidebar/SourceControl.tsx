@@ -41,7 +41,9 @@ export function SourceControl() {
     setError(null);
     try {
       const results = await Promise.all(folders.map(async (folder) => ({ folder, status: await gitService.status(folder) })));
-      setRepos(scmRepos(results, names));
+      setRepos((before) => scmRepos(results, names, before ?? []));
+      const silent = results.find((r) => r.status.unknown);
+      if (silent) setError(`git did not answer about ${silent.folder}: ${silent.status.error ?? 'no reply'}`);
       // The status bar shows the primary folder's branch.
       dispatch({ type: 'SET_BRANCH', branch: results[0]?.status.branch ?? null });
     } catch (err) {

@@ -22,10 +22,25 @@ export interface ScmRepo {
   status: GitStatusResult;
 }
 
-/** The repositories behind the folders, in folder order, each once. */
-export function scmRepos(results: readonly FolderStatus[], names: Readonly<Record<string, string>> = {}): ScmRepo[] {
+/**
+ * The repositories behind the folders, in folder order, each once. A folder
+ * git did not answer about (status.unknown) keeps the repository `previous`
+ * showed for it, so a slow git never makes a repository vanish.
+ */
+export function scmRepos(
+  results: readonly FolderStatus[],
+  names: Readonly<Record<string, string>> = {},
+  previous: readonly ScmRepo[] = [],
+): ScmRepo[] {
   const repos: ScmRepo[] = [];
-  for (const { folder, status } of results) {
+  for (const result of results) {
+    const { folder } = result;
+    let { status } = result;
+    if (status.unknown) {
+      const before = previous.find((r) => r.folders.some((f) => samePath(f, folder)));
+      if (!before) continue;
+      status = before.status;
+    }
     if (!status.isRepo) continue;
     const root = status.root ?? folder;
     const same = repos.find((r) => samePath(r.root, root));

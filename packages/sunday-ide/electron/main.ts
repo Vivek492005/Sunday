@@ -1582,7 +1582,7 @@ ipc.handle(
 // Raw git CLI — no new dependencies. Porcelain parsing lives in
 // src/services/gitParse.ts so it stays unit-testable.
 
-import { parseGitPorcelain, type GitFileChange } from '../src/services/gitParse.js';
+import { classifyRepoProbe, parseGitPorcelain, type GitFileChange } from '../src/services/gitParse.js';
 import { blameFile, fileLog, fileVersions, gitRunner, type Revision } from './gitHistory.js';
 import { serializeWorkspace } from '../src/services/workspaceFile.js';
 import { discoverTests, runTests, type TestServiceDeps } from './testService.js';
@@ -1594,10 +1594,11 @@ function gitRun(
   dirPath: string,
   args: string[],
   timeoutMs = 30000,
-): Promise<{ ok: boolean; stdout: string; stderr: string }> {
+): Promise<{ ok: boolean; stdout: string; stderr: string; missing?: boolean }> {
   return new Promise((resolve) => {
     execFile('git', ['-C', dirPath, ...args], { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
-      resolve({ ok: !err, stdout: stdout ?? '', stderr: (stderr ?? '').trim() });
+      const missing = (err as NodeJS.ErrnoException | null)?.code === 'ENOENT';
+      resolve({ ok: !err, stdout: stdout ?? '', stderr: (stderr ?? '').trim(), ...(missing ? { missing } : {}) });
     });
   });
 }
@@ -1614,15 +1615,27 @@ export interface GitStatusResult {
   staged: GitFileChange[];
   unstaged: GitFileChange[];
   error?: string;
+  /** git did not answer (it timed out or failed): whether this is a repository is not known. */
+  unknown?: boolean;
 }
 
 ipc.handle('sunday:git:status', async (_e, dirPath: string): Promise<GitStatusResult> => {
   if (!dirPath) return { isRepo: false, root: null, branch: null, staged: [], unstaged: [] };
-  const inside = await gitRun(dirPath, ['rev-parse', '--is-inside-work-tree', '--show-toplevel'], 5000);
-  const [isInside, top] = inside.stdout.trim().split(/\r?\n/);
-  if (!inside.ok || isInside !== 'true' || !top) {
-    return { isRepo: false, root: null, branch: null, staged: [], unstaged: [] };
+  // Only git's own answer makes a folder "not a repository": a run that timed
+  // out on a busy machine is tried once more, then reported as unknown, and
+  // Source Control keeps the repository it already showed.
+  const probe = async () => {
+    const run = await gitRun(dirPath, ['rev-parse', '--is-inside-work-tree', '--show-toplevel'], 15000);
+    return run.missing ? ({ kind: 'not-repo' } as const) : classifyRepoProbe(run);
+  };
+  let inside = await probe();
+  if (inside.kind === 'unknown') {
+    console.warn(`[git] no answer about ${dirPath} (${inside.error}); trying again`);
+    inside = await probe();
   }
+  if (inside.kind === 'unknown') return { isRepo: false, unknown: true, root: null, branch: null, staged: [], unstaged: [], error: inside.error };
+  if (inside.kind === 'not-repo') return { isRepo: false, root: null, branch: null, staged: [], unstaged: [] };
+  const top = inside.top;
   const [branchRes, statusRes] = await Promise.all([
     gitRun(dirPath, ['rev-parse', '--abbrev-ref', 'HEAD'], 5000),
     gitRun(dirPath, ['status', '--porcelain=v1', '-uall']),

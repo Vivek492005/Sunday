@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { parseGitPorcelain, statusLabel } from './gitParse';
+import { classifyRepoProbe, parseGitPorcelain, statusLabel } from './gitParse';
+
+describe('classifyRepoProbe', () => {
+  it("is a repository only on git's yes, and not one only on git's no", () => {
+    expect(classifyRepoProbe({ ok: true, stdout: 'true\nC:/code/app\n', stderr: '' })).toEqual({ kind: 'repo', top: 'C:/code/app' });
+    expect(classifyRepoProbe({ ok: false, stdout: '', stderr: 'fatal: not a git repository (or any of the parent directories): .git' })).toEqual({ kind: 'not-repo' });
+    expect(classifyRepoProbe({ ok: true, stdout: 'false\n', stderr: '' })).toEqual({ kind: 'not-repo' });
+  });
+
+  it('is unknown when git timed out or failed for another reason', () => {
+    expect(classifyRepoProbe({ ok: false, stdout: '', stderr: '' })).toEqual({ kind: 'unknown', error: 'git did not answer in time' });
+    expect(classifyRepoProbe({ ok: false, stdout: '', stderr: 'fatal: unable to access the index\nmore' })).toEqual({ kind: 'unknown', error: 'fatal: unable to access the index' });
+  });
+});
 
 describe('parseGitPorcelain', () => {
   it('parses staged, unstaged and untracked files', () => {

@@ -34,6 +34,28 @@ describe('scmRepos', () => {
     expect(r[0]).toMatchObject({ root: 'C:\\code\\mono', label: 'mono' });
   });
 
+  it('keeps the repository it showed for a folder git did not answer about', () => {
+    const before = scmRepos([
+      { folder: 'C:\\code\\app', status: repo('C:\\code\\app') },
+      { folder: 'D:\\lib', status: { ...repo('D:\\lib', 'dev'), staged: [{ path: 'a.txt', status: 'M', staged: true }] } },
+    ]);
+    const silent: GitStatusResult = { ...none, unknown: true, error: 'timed out' };
+    const after = scmRepos(
+      [
+        { folder: 'C:\\code\\app', status: repo('C:\\code\\app') },
+        { folder: 'D:\\lib', status: silent },
+      ],
+      {},
+      before,
+    );
+    expect(after.map((r) => [r.root, r.status.branch, r.status.staged.length])).toEqual([
+      ['C:\\code\\app', 'main', 0],
+      ['D:\\lib', 'dev', 1],
+    ]);
+    // Nothing shown before: an unanswered folder shows nothing, rather than a guess.
+    expect(scmRepos([{ folder: 'D:\\lib', status: silent }])).toEqual([]);
+  });
+
   it('leaves out folders that are not repositories', () => {
     expect(scmRepos([{ folder: 'C:\\notes', status: none }, { folder: 'D:\\lib', status: repo('D:\\lib') }]).map((x) => x.label)).toEqual(['lib']);
     expect(scmRepos([{ folder: 'C:\\notes', status: none }])).toEqual([]);

@@ -563,6 +563,8 @@ export interface GitStatusResult {
   staged: GitFileChange[];
   unstaged: GitFileChange[];
   error?: string;
+  /** git did not answer (it timed out or failed): whether this is a repository is not known. */
+  unknown?: boolean;
 }
 
 export interface OpenVsxExtension {
