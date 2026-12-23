@@ -754,7 +754,21 @@ export class HostedGatewayServer {
           status = 400;
           throw new ApiError(400, 'invalid_sync_blob', 'body.updated_at must be a short string');
         }
-        await this.syncStore.save(sessionUserId, blob, updatedAt);
+        const base = body.base_updated_at;
+        if (base !== undefined && base !== null && (typeof base !== 'string' || base.length > 64)) {
+          status = 400;
+          throw new ApiError(400, 'invalid_sync_blob', 'body.base_updated_at must be a short string or null');
+        }
+        const saved = this.syncStore.saveIfBase(sessionUserId, blob, updatedAt, base);
+        if (!saved.ok) {
+          status = 409;
+          throw new ApiError(
+            409,
+            'sync_conflict',
+            'another computer synced since base_updated_at: download, merge and upload again',
+            { updated_at: saved.current },
+          );
+        }
         status = 200;
         this.sendJson(res, 200, { ok: true, updated_at: updatedAt });
         return;

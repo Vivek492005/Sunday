@@ -135,6 +135,24 @@ describe('/sync/sessions', () => {
     expect(stored).toContain(JSON.stringify(blob).slice(1, -1));
   });
 
+  it('a conditional upload is refused with 409 after another computer uploaded', async () => {
+    const { base } = await startServer();
+    const token = sessionToken('cond-user');
+    const post = (body: Record<string, unknown>) => req(base, '/sync/sessions', { method: 'POST', token, body });
+    expect((await post({ blob: 'b1', updated_at: 't1', base_updated_at: null })).status).toBe(200);
+    const stale = await post({ blob: 'b2', updated_at: 't2', base_updated_at: null });
+    expect(stale.status).toBe(409);
+    expect(stale.json.error.code).toBe('sync_conflict');
+    expect(stale.json.updated_at).toBe('t1');
+    expect((await req(base, '/sync/sessions', { token })).json.blob).toBe('b1');
+    expect((await post({ blob: 'b3', updated_at: 't3', base_updated_at: 't1' })).status).toBe(200);
+    expect((await req(base, '/sync/sessions', { token })).json.blob).toBe('b3');
+    expect((await post({ blob: 'x', updated_at: 't', base_updated_at: 5 })).status).toBe(400);
+    expect((await post({ blob: 'x', updated_at: 't', base_updated_at: 'u'.repeat(65) })).status).toBe(400);
+    // Clients before 2026-12 send no base: still replaced.
+    expect((await post({ blob: 'b4', updated_at: 't4' })).status).toBe(200);
+  });
+
   it('GET returns 404 when the user never synced', async () => {
     const { base } = await startServer();
     const r = await req(base, '/sync/sessions', { token: sessionToken('fresh-user') });

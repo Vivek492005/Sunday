@@ -1,6 +1,6 @@
 // Unit tests for the SyncStore (D3): verbatim storage, 0600 files,
 // user-id sanitization (no path traversal), missing-user behavior.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -103,6 +103,38 @@ describe('SyncStore', () => {
     try {
       store.save('../../evil', 'x', 't');
       expect(store.pathFor('../../evil').startsWith(dir)).toBe(true);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('saveIfBase refuses a stale base and accepts the current one', () => {
+    const { store, cleanup } = tmpStore();
+    try {
+      expect(store.saveIfBase('u1', 'b1', 't1', null)).toEqual({ ok: true });
+      // Built on "no copy yet", but a copy exists now.
+      expect(store.saveIfBase('u1', 'b2', 't2', null)).toEqual({ ok: false, current: 't1' });
+      expect(store.saveIfBase('u1', 'b2', 't2', 'old')).toEqual({ ok: false, current: 't1' });
+      expect(store.load('u1')?.blob).toBe('b1');
+      expect(store.saveIfBase('u1', 'b3', 't3', 't1')).toEqual({ ok: true });
+      expect(store.load('u1')).toEqual({ blob: 'b3', updated_at: 't3' });
+      // No base (clients before 2026-12): replaced unconditionally.
+      expect(store.saveIfBase('u1', 'b4', 't4', undefined)).toEqual({ ok: true });
+      expect(store.load('u1')?.blob).toBe('b4');
+      // A first upload that expects a copy finds none.
+      expect(store.saveIfBase('u2', 'x', 't', 't0')).toEqual({ ok: false, current: null });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('writes through a temp file: no temp file is left behind', () => {
+    const { store, dir, cleanup } = tmpStore();
+    try {
+      store.save('u1', 'b1', 't1');
+      store.save('u1', 'b2', 't2');
+      expect(readdirSync(join(dir, 'sync'))).toEqual(['u1.json']);
+      expect(store.load('u1')?.blob).toBe('b2');
     } finally {
       cleanup();
     }

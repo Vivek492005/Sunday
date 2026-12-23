@@ -16,12 +16,15 @@
  * ============================================================================
  *
  * Storage: one JSON file per user under <dataDir>/sync/<safeUserId>.json,
- * mode 0600 (same posture as AccountsService's sessions.json). Only the
- * latest blob is kept — conflict resolution is last-writer-wins on
- * `updated_at` (the client confirms before overwriting on download).
+ * mode 0600 (same posture as AccountsService's sessions.json), written
+ * through a temp file and a rename so a crash never leaves half a blob.
+ * Only the latest blob is kept. An upload that names the copy it was built
+ * on (`base_updated_at`) is refused with 409 when another computer
+ * uploaded since; the client then downloads, merges and uploads again.
+ * Uploads without it (clients before 2026-12) still replace the copy.
  */
 
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
 import { defaultDataDir } from './accounts.js';
@@ -69,7 +72,35 @@ export class SyncStore {
       updated_at: updatedAt,
       saved_at: new Date().toISOString(),
     });
-    writeFileSync(this.pathFor(userId), record, { encoding: 'utf8', mode: 0o600 });
+    const file = this.pathFor(userId);
+    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      writeFileSync(tmp, record, { encoding: 'utf8', mode: 0o600 });
+      renameSync(tmp, file);
+    } catch (e) {
+      rmSync(tmp, { force: true });
+      throw e;
+    }
+  }
+
+  /**
+   * Save only when the stored copy is still the one the client built on:
+   * `base` is the updated_at it downloaded (null: it saw no copy). With
+   * `base` undefined the copy is replaced unconditionally (older clients).
+   * Check and write run without yielding, so two uploads cannot interleave.
+   */
+  saveIfBase(
+    userId: string,
+    blob: string,
+    updatedAt: string,
+    base: string | null | undefined,
+  ): { ok: true } | { ok: false; current: string | null } {
+    if (base !== undefined) {
+      const current = this.load(userId)?.updated_at ?? null;
+      if (current !== base) return { ok: false, current };
+    }
+    this.save(userId, blob, updatedAt);
+    return { ok: true };
   }
 
   /** Load the stored blob, or undefined when the user never synced. */
