@@ -37,6 +37,7 @@ import type { QuotaType } from './quota.js';
 import { getStreakBonus, parseStreakDays } from './streakBonus.js';
 import { UsageMeter } from './usage.js';
 import { MAX_SYNC_BLOB_BYTES, SyncStore } from './sync.js';
+import { LeagueError, LeagueStore } from './leagues.js';
 import { UpdateChecker, type UpdatePlatform } from './updates.js';
 import { AccountsService, defaultDataDir } from './accounts.js';
 import { AdminService, emailHash } from './admin-auth.js';
@@ -126,6 +127,8 @@ export class HostedGatewayServer {
    * see the security contract in sync.ts.
    */
   private readonly syncStore: SyncStore;
+  /** E.4: opt-in weekly leagues and squads (display name + weekly XP only; see leagues.ts). */
+  private readonly leagues: LeagueStore;
   private readonly accounts: AccountsService;
   /**
    * Separate admin login gateway (allowlist-based, SUNDAY_ADMIN_EMAILS).
@@ -166,6 +169,7 @@ export class HostedGatewayServer {
     this.quota = new DailyQuota(config.dailyQuota);
     this.usage = new UsageMeter();
     this.syncStore = new SyncStore(deps.dataDir);
+    this.leagues = new LeagueStore(deps.dataDir);
     // Phase 9.b: load plan templates once at startup. loadPlans() throws on
     // a missing file, bad JSON, or schema violations — fail closed: the
     // constructor throws, cli.ts prints the message and exits non-zero, so
@@ -683,6 +687,44 @@ export class HostedGatewayServer {
           quota_reset_after_ms: this.quota.msUntilReset(),
         });
         return;
+      }
+
+      // E.4: weekly leagues and squads. Session-auth only, opt-in: nothing
+      // is stored until the user joins, and then only a display name and
+      // this week's XP (see the contract in leagues.ts).
+      const leagueRoute = /^\/(leagues\/(?:me|join|xp|leave)|squads\/(?:create|join|leave))$/.exec(path);
+      if (leagueRoute) {
+        if (!sessionUserId) {
+          status = 401;
+          throw new ApiError(401, 'unauthorized', 'valid Sunday session token required');
+        }
+        const route = leagueRoute[1]!;
+        const wantMethod = route === 'leagues/me' ? 'GET' : 'POST';
+        if (method !== wantMethod) {
+          status = 405;
+          throw new ApiError(405, 'method_not_allowed', `use ${wantMethod} for /${route}`);
+        }
+        const body = method === 'POST' ? await this.parseJsonBody(req, 4096) : {};
+        try {
+          const uid = sessionUserId;
+          const result =
+            route === 'leagues/me' ? this.leagues.view(uid)
+            : route === 'leagues/join' ? this.leagues.join(uid, body.name)
+            : route === 'leagues/xp' ? this.leagues.reportXp(uid, body.week, body.xp)
+            : route === 'leagues/leave' ? this.leagues.leave(uid)
+            : route === 'squads/create' ? this.leagues.createSquad(uid, body.name)
+            : route === 'squads/join' ? this.leagues.joinSquad(uid, body.code)
+            : this.leagues.leaveSquad(uid);
+          status = 200;
+          this.sendJson(res, 200, result);
+          return;
+        } catch (e) {
+          if (e instanceof LeagueError) {
+            status = e.status;
+            throw new ApiError(e.status, e.code, e.message);
+          }
+          throw e;
+        }
       }
 
       // D3: end-to-end encrypted session sync. Session-auth only. The blob

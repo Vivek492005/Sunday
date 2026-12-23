@@ -40,6 +40,29 @@ curl http://127.0.0.1:8080/v1/chat/completions \
 **tool use is forbidden**. If the model emits tool calls anyway, those chunks
 are dropped; only text is returned.
 
+### Weekly leagues and squads (opt-in)
+
+Sunday session token only. Nothing is stored for a user who never joins;
+after joining, only the display name they choose and their XP for the week
+(capped at 3,395, a week at the IDE’s daily limits) are kept, in
+`leagues.json` in the data folder. `POST /leagues/leave` deletes both.
+
+| Method | Path | Body | Description |
+|---|---|---|---|
+| `GET` | `/leagues/me` | — | `{joined:false}`, or your tier, week, group standings and squad |
+| `POST` | `/leagues/join` | `{name}` | Join at Bronze (or rename) |
+| `POST` | `/leagues/xp` | `{week, xp}` | This week’s XP; `week` is the Monday (UTC) from `/leagues/me` |
+| `POST` | `/leagues/leave` | — | Delete your record and squad place |
+| `POST` | `/squads/create` | `{name}` | Make a squad (up to 10) and get its 8-letter invite code (A–Z without I and O, 2–9) |
+| `POST` | `/squads/join` | `{code}` | Join a squad by its code, in any case |
+| `POST` | `/squads/leave` | — | Leave your squad |
+
+Each Monday (UTC) a tier’s members are grouped 30 at a time in join order.
+In a group of six or more with any XP, the top three with XP move up and
+the bottom three move down. Squads see their combined weekly XP against a
+shared goal (300 per member) and who passed an XP milestone, never who did
+nothing. The XP is what the client reports, as with the streak bonus.
+
 ## Abuse controls
 
 1. **API key auth** — `Authorization: Bearer <secret>`. Compared in
@@ -84,6 +107,7 @@ file (`SUNDAY_HOSTED_CONFIG`, `{"keys":[{"id":"alice","secret":"…"}]}`).
 | `SUNDAY_HOSTED_ALLOWLIST` | — | IP/CIDR allowlist |
 | `SUNDAY_HOSTED_AUDIT_LOG` | `stdout` | Audit log file or `stdout` |
 | `SUNDAY_HOSTED_UPSTREAM_TIMEOUT_MS` | `120000` | Provider call timeout |
+| `SUNDAY_HOSTED_DATA_DIR` | `data/` in the package | Folder for accounts, sessions, sync blobs, leagues and `plans.json` (point it at a persistent disk) |
 | `SUNDAY_SESSION_SECRET` | *(required)* | HS256 secret for Sunday session JWTs (Phase 9.a); generate with `openssl rand -base64 48` |
 | `SUNDAY_ADMIN_KEY` | — | Admin key for `POST /admin/users/:id/plan` (Phase 9.b plan toggle for testing gating before billing exists). Unset = the endpoint 403s on every call (fail closed). Never logged. |
 

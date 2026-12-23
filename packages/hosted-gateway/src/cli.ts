@@ -51,6 +51,8 @@ Environment (see README.md):
   SUNDAY_HOSTED_ALLOWLIST     IP/CIDR allowlist, comma-separated (default: none)
   SUNDAY_HOSTED_AUDIT_LOG     audit log path or "stdout" (default stdout)
   SUNDAY_SESSION_SECRET       HS256 session-JWT secret (required)
+  SUNDAY_HOSTED_DATA_DIR      folder for accounts, sync, leagues and plans.json
+                            (default: data/ in the package)
   SUNDAY_ADMIN_KEY            admin key for POST /admin/users/:id/plan (plan toggle
                             for testing gating; unset = endpoint 403s, fail closed)
 
@@ -69,7 +71,8 @@ async function main(): Promise<void> {
   if (args.port !== undefined) config.port = args.port;
   if (args.host !== undefined) config.host = args.host;
 
-  const server = new HostedGatewayServer(config);
+  const dataDir = process.env.SUNDAY_HOSTED_DATA_DIR?.trim() || undefined;
+  const server = new HostedGatewayServer(config, { dataDir });
   await server.listen();
   const addr = server.address();
   console.log(`sunday-hosted-gateway listening on ${addr.host}:${addr.port}`);
