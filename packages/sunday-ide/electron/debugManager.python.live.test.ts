@@ -7,11 +7,12 @@
  * Skipped, with the reason printed, when no Python on PATH can import debugpy.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { DebugSession, findOnPath, normalizeDebugPath, type DebugEvent } from './debugManager.js';
+import { removeTempDir } from './tempDirCleanup.js';
 
 function pythonWithDebugpy(): string | null {
   for (const name of process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python']) {
@@ -43,10 +44,8 @@ writeFileSync(
   ].join('\n'),
 );
 
-afterAll(async () => {
-  await new Promise((r) => setTimeout(r, 500));
-  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-});
+// The debuggee and the adapter can take seconds to let go of the folder on Windows.
+afterAll(() => removeTempDir(dir), 30_000);
 
 function recorder(session: DebugSession) {
   const seen: DebugEvent[] = [];

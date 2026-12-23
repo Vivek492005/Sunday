@@ -6,12 +6,13 @@
  * macOS: Xcode's lldb-dap with clang); skipped, with the reason, elsewhere.
  */
 import { execFile } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { DebugSession, type DebugEvent } from './debugManager.js';
 import { findNativeDebugger, nativeLaunchArgs, planDebugBuild, runBuildStep, type NativeDebugger } from './nativeDebug.js';
+import { removeTempDir } from './tempDirCleanup.js';
 
 const run = (cmd: string, args: string[]): Promise<string | null> =>
   new Promise((resolve) => execFile(cmd, args, { timeout: 10_000, windowsHide: true }, (err, out) => resolve(err ? null : String(out))));
@@ -58,10 +59,8 @@ writeFileSync(
   ].join('\n'),
 );
 
-afterAll(async () => {
-  await new Promise((r) => setTimeout(r, 500));
-  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-});
+// The debuggee and the adapter can take seconds to let go of the folder on Windows.
+afterAll(() => removeTempDir(dir), 30_000);
 
 function recorder(session: DebugSession) {
   const seen: DebugEvent[] = [];

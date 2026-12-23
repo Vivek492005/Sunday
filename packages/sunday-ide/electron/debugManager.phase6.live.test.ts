@@ -3,12 +3,13 @@
  * when its condition holds, a logpoint prints without pausing, and watch /
  * Debug Console evaluation runs in the paused frame.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { DebugSession, type DebugEvent } from './debugManager.js';
+import { removeTempDir } from './tempDirCleanup.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serverEntry = path.resolve(here, '..', 'vendor', 'js-debug', 'src', 'dapDebugServer.js');
@@ -26,10 +27,8 @@ writeFileSync(
   ].join('\n'),
 );
 
-afterAll(async () => {
-  await new Promise((r) => setTimeout(r, 500));
-  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-});
+// The debuggee and the adapter can take seconds to let go of the folder on Windows.
+afterAll(() => removeTempDir(dir), 30_000);
 
 function recorder(session: DebugSession) {
   const seen: DebugEvent[] = [];
