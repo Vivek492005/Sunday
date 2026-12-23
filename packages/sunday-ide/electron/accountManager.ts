@@ -719,6 +719,67 @@ export async function getQuota(deps: AccountManagerDeps = {}): Promise<QuotaResu
   }
 }
 
+/** Result of one authenticated feature call (leagues, squads, …). */
+export type GatewayCallResult =
+  | { ok: true; body: unknown }
+  | { ok: false; error: string; signedOut: boolean; code?: string };
+
+/** Gateway feature routes this helper may call: lowercase path segments only. */
+const FEATURE_ROUTE = /^\/[a-z]+(?:\/[a-z]+)*$/;
+
+/**
+ * One authenticated JSON call to the Sunday gateway with the stored session
+ * (refreshed first when close to expiry). A 401 deletes the local session,
+ * as getQuota does. Never throws.
+ */
+export async function gatewayCall(
+  method: 'GET' | 'POST',
+  route: string,
+  body: Record<string, unknown> | undefined,
+  deps: AccountManagerDeps = {},
+): Promise<GatewayCallResult> {
+  if (!FEATURE_ROUTE.test(route)) return { ok: false, error: 'bad route', signedOut: false };
+  const ensured = await ensureFreshSession(deps);
+  if (ensured.status === 'signed-out') return { ok: false, error: 'not signed in', signedOut: true };
+  if (ensured.status === 'expired') return { ok: false, error: 'session expired', signedOut: true };
+
+  const fetchImpl = fetchFor(deps);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), GATEWAY_TIMEOUT_MS);
+  try {
+    const headers: Record<string, string> = { Authorization: `Bearer ${ensured.session.session_token}` };
+    if (method === 'POST') headers['Content-Type'] = 'application/json';
+    const res = await fetchImpl(`${gatewayFor(deps)}${route}`, {
+      method,
+      headers,
+      ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
+      signal: controller.signal,
+    });
+    if (res.status === 401) {
+      deleteStoredSession(deps.homeDir);
+      return { ok: false, error: 'session expired', signedOut: true };
+    }
+    let parsed: unknown = null;
+    try {
+      parsed = await res.json();
+    } catch {
+      parsed = null;
+    }
+    if (!res.ok) {
+      // The gateway's error shape: { error: { message, code } }.
+      const err = (parsed as { error?: { message?: unknown; code?: unknown } } | null)?.error;
+      const message = typeof err?.message === 'string' && err.message ? err.message.slice(0, 200) : `request failed (HTTP ${res.status})`;
+      const code = typeof err?.code === 'string' ? err.code.slice(0, 60) : undefined;
+      return { ok: false, error: message, signedOut: false, ...(code ? { code } : {}) };
+    }
+    return { ok: true, body: parsed };
+  } catch {
+    return { ok: false, error: 'could not reach Sunday (network error)', signedOut: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Sign out: best-effort gateway logout, best-effort Google token revocation
  * (access AND refresh — revoking only the access token would leave the

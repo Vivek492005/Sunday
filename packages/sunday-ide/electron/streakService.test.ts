@@ -219,6 +219,24 @@ describe('progress(): quests, XP and badges from the same activity', () => {
   });
 });
 
+describe('league week XP', () => {
+  const at = (iso: string) => () => new Date(iso);
+
+  it("weekXp() adds up this week's XP, including today's work not yet in the ledger", () => {
+    // Sunday's work belongs to the week before; Monday and Tuesday count.
+    createStreakService(dir, at('2026-12-20T10:00:00')).recordCommitMade();
+    createStreakService(dir, at('2026-12-21T10:00:00')).recordCommitMade();
+    const tue = createStreakService(dir, at('2026-12-22T10:00:00'));
+    tue.recordCommitMade();
+    const all = tue.weekXp('2026-12-20');
+    const week = tue.weekXp('2026-12-21');
+    expect(week).toBeGreaterThan(0);
+    expect(all).toBeGreaterThan(week);
+    expect(tue.weekXp('2026-12-22')).toBeLessThan(week);
+    expect(tue.weekXp('2026-12-23')).toBe(0);
+  });
+});
+
 describe('rank from Test Explorer results', () => {
   const root = path.resolve('/proj');
   const file = path.join(root, 'test_shop.py');

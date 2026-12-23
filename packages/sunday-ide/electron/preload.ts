@@ -424,6 +424,15 @@ export interface SundayAPI {
     /** Fires when a commit, agent task or test run changed the streak. */
     onChanged(cb: () => void): () => void;
   };
+  /** Opt-in weekly leagues and squads (electron/leagueService.ts). */
+  league: {
+    get(): Promise<LeagueStateOut>;
+    join(name: string): Promise<LeagueStateOut>;
+    leave(): Promise<LeagueStateOut>;
+    createSquad(name: string): Promise<LeagueStateOut>;
+    joinSquad(code: string): Promise<LeagueStateOut>;
+    leaveSquad(): Promise<LeagueStateOut>;
+  };
   memory: {
     list(limit?: number): Promise<MemoryRecordOut[]>;
     search(query: string, limit?: number): Promise<MemoryRecordOut[]>;
@@ -793,6 +802,43 @@ export interface RankOut {
   recent: Array<{ day: string; signal: 'bug-fixed' | 'first-pass' | 'regression'; points: number; test: string }>;
   comebackUntil: string | null;
 }
+
+/** One league group row (mirrors electron/leagueService.ts LeagueStanding). */
+export interface LeagueStandingOut {
+  name: string;
+  xp: number;
+  you: boolean;
+}
+
+/** The squad the user is in (mirrors LeagueSquad). */
+export interface LeagueSquadOut {
+  name: string;
+  code: string;
+  members: string[];
+  weekXp: number;
+  goal: number;
+  celebrations: string[];
+}
+
+/** A joined league as the user sees it (mirrors LeagueView). */
+export interface LeagueViewOut {
+  name: string;
+  tier: { index: number; name: string };
+  week: string;
+  weekEnds: string;
+  xp: number;
+  group: LeagueStandingOut[];
+  moveUp: number;
+  moveDown: number;
+  squad: LeagueSquadOut | null;
+}
+
+/** What the League tab shows (mirrors LeagueState). */
+export type LeagueStateOut =
+  | { state: 'signed-out'; error?: string }
+  | { state: 'not-joined'; error?: string }
+  | { state: 'joined'; view: LeagueViewOut; error?: string }
+  | { state: 'unavailable'; error: string };
 
 /** One Second Brain memory record (mirrors @sunday/skills LongTermMemory). */
 export interface MemoryRecordOut {
@@ -1453,6 +1499,14 @@ const api: SundayAPI = {
       ipcRenderer.on('sunday:streak-changed', listener);
       return () => ipcRenderer.removeListener('sunday:streak-changed', listener);
     },
+  },
+  league: {
+    get: () => ipcRenderer.invoke('sunday:league:get'),
+    join: (name: string) => ipcRenderer.invoke('sunday:league:join', name),
+    leave: () => ipcRenderer.invoke('sunday:league:leave'),
+    createSquad: (name: string) => ipcRenderer.invoke('sunday:league:squad-create', name),
+    joinSquad: (code: string) => ipcRenderer.invoke('sunday:league:squad-join', code),
+    leaveSquad: () => ipcRenderer.invoke('sunday:league:squad-leave'),
   },
   memory: {
     list: (limit?: number) => ipcRenderer.invoke('sunday:memory:list', limit),

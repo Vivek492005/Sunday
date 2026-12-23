@@ -18,6 +18,7 @@ import {
   signIn,
   SIGN_IN_UNAVAILABLE,
   getQuota,
+  gatewayCall,
   signOut,
   machineId,
   sessionFilePath,
@@ -386,5 +387,77 @@ describe('googleClientSecret', () => {
     expect(googleClientSecret({ SUNDAY_GOOGLE_CLIENT_SECRET: '  s3cret  ' })).toBe('s3cret');
     expect(googleClientSecret({ SUNDAY_GOOGLE_CLIENT_SECRET: '   ' })).toBeUndefined();
     expect(googleClientSecret({})).toBeUndefined();
+  });
+});
+
+// -- gatewayCall -----------------------------------------------------------------
+
+describe('gatewayCall', () => {
+  const gatewayUrl = 'https://gw.test';
+
+  it('POSTs JSON with the Bearer header and returns the body', async () => {
+    saveStoredSession(storedSession(), homeDir);
+    let headers: Record<string, string> = {};
+    const fetchImpl: HttpFetch & { calls: RecordedCall[] } = makeFetch(() => jsonResponse(200, { joined: true, name: 'Vivek' }));
+    const wrapped: HttpFetch = async (url, init) => {
+      headers = init.headers;
+      return fetchImpl(url, init);
+    };
+    const r = await gatewayCall('POST', '/leagues/join', { name: 'Vivek' }, { homeDir, gatewayUrl, fetchImpl: wrapped });
+    expect(r).toEqual({ ok: true, body: { joined: true, name: 'Vivek' } });
+    expect(fetchImpl.calls).toEqual([{ url: 'https://gw.test/leagues/join', method: 'POST', body: { name: 'Vivek' } }]);
+    expect(headers.Authorization).toMatch(/^Bearer .+\..+\..+$/);
+    expect(headers['Content-Type']).toBe('application/json');
+  });
+
+  it('GETs without a body', async () => {
+    saveStoredSession(storedSession(), homeDir);
+    const fetchImpl = makeFetch(() => jsonResponse(200, { joined: false }));
+    const r = await gatewayCall('GET', '/leagues/me', undefined, { homeDir, gatewayUrl, fetchImpl });
+    expect(r).toEqual({ ok: true, body: { joined: false } });
+    expect(fetchImpl.calls).toEqual([{ url: 'https://gw.test/leagues/me', method: 'GET', body: undefined }]);
+  });
+
+  it('makes no request when signed out', async () => {
+    const fetchImpl = makeFetch(() => jsonResponse(200, {}));
+    const r = await gatewayCall('GET', '/leagues/me', undefined, { homeDir, gatewayUrl, fetchImpl });
+    expect(r).toEqual({ ok: false, error: 'not signed in', signedOut: true });
+    expect(fetchImpl.calls).toHaveLength(0);
+  });
+
+  it('refuses a route that is not a plain path, without a request', async () => {
+    saveStoredSession(storedSession(), homeDir);
+    const fetchImpl = makeFetch(() => jsonResponse(200, {}));
+    for (const route of ['/leagues/../admin', 'https://evil.test/x', '/leagues/me?x=1', 'leagues/me', '/Leagues/me']) {
+      const r = await gatewayCall('GET', route, undefined, { homeDir, gatewayUrl, fetchImpl });
+      expect(r).toEqual({ ok: false, error: 'bad route', signedOut: false });
+    }
+    expect(fetchImpl.calls).toHaveLength(0);
+  });
+
+  it('a 401 deletes the local session', async () => {
+    saveStoredSession(storedSession(), homeDir);
+    const fetchImpl = makeFetch(() => jsonResponse(401, { error: { message: 'no', code: 'unauthorized' } }));
+    const r = await gatewayCall('GET', '/leagues/me', undefined, { homeDir, gatewayUrl, fetchImpl });
+    expect(r).toEqual({ ok: false, error: 'session expired', signedOut: true });
+    expect(fs.existsSync(sessionFilePath(homeDir))).toBe(false);
+  });
+
+  it("passes the gateway's error message and code through, and keeps the session", async () => {
+    saveStoredSession(storedSession(), homeDir);
+    const fetchImpl = makeFetch(() => jsonResponse(404, { error: { message: 'no squad with that code', code: 'squad_not_found' } }));
+    const r = await gatewayCall('POST', '/squads/join', { code: 'ZZZZ' }, { homeDir, gatewayUrl, fetchImpl });
+    expect(r).toEqual({ ok: false, error: 'no squad with that code', signedOut: false, code: 'squad_not_found' });
+    expect(fs.existsSync(sessionFilePath(homeDir))).toBe(true);
+    // A non-JSON error body still gives a plain message.
+    const bare: HttpFetch = async () => ({ ok: false, status: 502, json: async () => { throw new Error('not json'); } });
+    const r2 = await gatewayCall('GET', '/leagues/me', undefined, { homeDir, gatewayUrl, fetchImpl: bare });
+    expect(r2).toEqual({ ok: false, error: 'request failed (HTTP 502)', signedOut: false });
+  });
+
+  it('reports a network failure without throwing', async () => {
+    saveStoredSession(storedSession(), homeDir);
+    const r = await gatewayCall('GET', '/leagues/me', undefined, { homeDir, gatewayUrl, fetchImpl: failingFetch });
+    expect(r).toEqual({ ok: false, error: 'could not reach Sunday (network error)', signedOut: false });
   });
 });

@@ -8,9 +8,9 @@
  * exact shape into electron/preload.ts as the bridge's return type.
  */
 
-import type { ProgressOut } from '../../electron/preload';
+import type { LeagueStateOut, ProgressOut } from '../../electron/preload';
 
-export type { ProgressOut };
+export type { LeagueStateOut, ProgressOut };
 
 export interface StreakInfoOut {
   current: number;
@@ -95,4 +95,32 @@ export const streakService = {
       // Fire-and-forget by design (see above).
     }
   },
+};
+
+interface LeagueBridge {
+  get(): Promise<LeagueStateOut>;
+  join(name: string): Promise<LeagueStateOut>;
+  leave(): Promise<LeagueStateOut>;
+  createSquad(name: string): Promise<LeagueStateOut>;
+  joinSquad(code: string): Promise<LeagueStateOut>;
+  leaveSquad(): Promise<LeagueStateOut>;
+}
+
+function leagueBridge(): LeagueBridge {
+  const api = (window as unknown as { sunday?: { league?: LeagueBridge } }).sunday;
+  if (!api?.league) throw new Error('Sunday bridge unavailable: the league needs the Electron shell.');
+  return api.league;
+}
+
+/**
+ * Opt-in weekly leagues and squads (electron/leagueService.ts). Every call
+ * goes to the Sunday gateway only after the user acts in the League tab.
+ */
+export const leagueService = {
+  get: (): Promise<LeagueStateOut> => leagueBridge().get(),
+  join: (name: string): Promise<LeagueStateOut> => leagueBridge().join(name),
+  leave: (): Promise<LeagueStateOut> => leagueBridge().leave(),
+  createSquad: (name: string): Promise<LeagueStateOut> => leagueBridge().createSquad(name),
+  joinSquad: (code: string): Promise<LeagueStateOut> => leagueBridge().joinSquad(code),
+  leaveSquad: (): Promise<LeagueStateOut> => leagueBridge().leaveSquad(),
 };

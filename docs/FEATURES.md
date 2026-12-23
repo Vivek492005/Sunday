@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 35 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 36 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -409,8 +409,19 @@ A day counts when you commit, finish an agent task or edit for 30+ minutes (open
   - The evening reminder is unit-tested; it was not seen in a real-app run (it needs an evening and a streak of several days).
   - XP counts activity, not quality: an agent task is any finished agent turn, and a test run is any passing test task. Ranks count quality only from the Testing view's results; merged pull requests, reviews and agent changes kept are in the plan but not counted (Sunday does not see them), and tests run as tasks or in the terminal earn no rank points.
   - A rank-up notice is unit-tested; the real-app check sees the points and the Rank tab, not a rank reached (that needs 100 points in one run of checks).
-  - Weekly leagues and squad goals need a server shared between users and are not built.
   - Quests and badges are in the desktop IDE only; the VS Code extension shows the streak.
+
+### Weekly leagues and squads (opt-in)
+
+The Progress panel's League tab: off until you join with a display name, then each week you are ranked by XP with up to 30 people in your tier (Bronze to Legendary); in groups of six or more the top 3 move up and the bottom 3 move down. Squads of up to 10 join with an 8-letter invite code and share one weekly XP goal, with milestones celebrated and no one ranked inside the squad. Only the display name and this week's XP total are sent, and only after joining; Leave league deletes the record. Needs a Sunday account.
+
+- **Package:** `packages/sunday-ide`, `packages/hosted-gateway`, `packages/ext-agent`
+- **Tests:** [leagues.test.ts](../packages/hosted-gateway/src/leagues.test.ts), [leagues.routes.test.ts](../packages/hosted-gateway/src/leagues.routes.test.ts), [leagueService.test.ts](../packages/sunday-ide/electron/leagueService.test.ts), [leagueText.test.ts](../packages/sunday-ide/src/components/Streak/leagueText.test.ts), [accountManager.test.ts](../packages/sunday-ide/electron/accountManager.test.ts), [progress.test.ts](../packages/ext-agent/src/engagement/progress.test.ts)
+- **IDE feature-check:** "signed out, the League tab says a Sunday account is needed and what joining would share, and asks the server nothing", "joining the league sends only the display name and this week's XP: the server keeps the name, the tier and the same XP the tab shows", "a squad made in the tab shows an invite code; a friend who joins with it typed in lower case shows in the group and the squad, with the combined XP and their 100 XP milestone", "leaving the squad works, and a wrong invite code shows the server's reason", "Leave league asks once more, then the server deletes the record"
+- **Gaps:**
+  - Checked against the hosted gateway started on this PC. The live gateway (Render) runs older code: leagues work for users only after it is redeployed.
+  - The XP is the IDE's own count, as the streak length is: the server caps it at the most a week can earn (3,395) but cannot verify it. With two PCs, the higher of their counts is kept, not the sum.
+  - A week rolls over at Monday 00:00 UTC; standings are shown when the League tab opens (no live updates), and squads have no shared heatmap.
 
 ### Terminal integration
 

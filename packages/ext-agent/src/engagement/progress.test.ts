@@ -126,6 +126,20 @@ describe('ProgressStore', () => {
     expect(snap.xpTotal).toBe(0);
   });
 
+  it('adds up the XP from a given day to today, for a league week', () => {
+    const store = new ProgressStore(dir, () => NOW);
+    const before = addDaysKey(TODAY, -3);
+    const monday = addDaysKey(TODAY, -2);
+    const tuesday = addDaysKey(TODAY, -1);
+    store.snapshot({ [before]: day({ commits: 5 }), [monday]: day({ commits: 1 }), [tuesday]: day({ aiTasks: 2 }), [TODAY]: day({ testsRun: 1 }) }, 0);
+    const xp = (d: string, a: Partial<DayActivity>): number => dayProgress(d, day(a)).xp;
+    expect(store.xpSince(monday)).toBe(xp(monday, { commits: 1 }) + xp(tuesday, { aiTasks: 2 }) + xp(TODAY, { testsRun: 1 }));
+    expect(store.xpSince(TODAY)).toBe(xp(TODAY, { testsRun: 1 }));
+    // A day after today, or a malformed key, counts nothing.
+    expect(store.xpSince(addDaysKey(TODAY, 1))).toBe(0);
+    expect(store.xpSince('last monday')).toBe(0);
+  });
+
   it('survives a damaged ledger file', () => {
     fs.writeFileSync(path.join(dir, 'progress.json'), '{not json');
     const snap = new ProgressStore(dir, () => NOW).snapshot({ [TODAY]: day({ commits: 1 }) }, 0);

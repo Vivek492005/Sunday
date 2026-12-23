@@ -1,6 +1,6 @@
 # 🎮 Sunday Engagement Master Plan
 
-**Version:** 3.0 | **Date:** 2026-10-08 | **Status:** E.1, E.2 and E.3 built (ranks from Testing view results, 2026-12-23)
+**Version:** 3.0 | **Date:** 2026-10-08 | **Status:** E.1, E.2 and E.3 built (ranks from Testing view results, 2026-12-23); E.4 built (opt-in leagues and squads, 2026-12-23; live after the gateway redeploy)
 **Research:** Duolingo, LeetCode, GitHub, Codewars, Habitica
 
 ---
@@ -132,7 +132,7 @@ LeetCode daily challenge jaisa — roz 3 naye quests:
 
 ## Mechanic 5: 👥 Squad Goals (celebration-only)
 
-**Status:** ⬜ Planned (social phase)
+**Status:** ✅ Built (2026-12-23): squads of up to 10 by invite code on the hosted gateway, one weekly XP goal, milestone celebrations only. Not built: squad heatmap, git-synced squads without an account.
 
 - 10 logon tak ki squad, invite link se join
 - Shared weekly goal: "Team se 50 commits"
@@ -166,7 +166,7 @@ LeetCode daily challenge jaisa — roz 3 naye quests:
 
 ## Mechanic 7: 🏁 Weekly Leagues
 
-**Status:** ⬜ Planned (backend chahiye)
+**Status:** ✅ Built (2026-12-23): opt-in League tab, groups of 30 per tier on the hosted gateway, top/bottom 3 move in groups of six or more. Ranked by the week's XP (from shipped work); only the display name and that total leave the PC.
 
 Duolingo ka sabse powerful feature:
 - Har Monday, ~30 users ki league (similar activity level)
@@ -202,7 +202,7 @@ XP → streak display, league ranking, achievement progress, rank advancement.
 | **E.1** | 🔥 Streaks + Bonus Limits | ✅ Built |
 | **E.2** | 📊 Heatmap + ⚔️ Quests + 🏆 Day-1 Achievements | ✅ Built |
 | **E.3** | 🏅 Ranks + 🏆 Rare Badges | ✅ Built (ranks count Testing view results only) |
-| **E.4** | 👥 Squads + 🏁 Leagues (backend) | ⬜ Planned |
+| **E.4** | 👥 Squads + 🏁 Leagues (backend) | ✅ Built (needs the gateway redeploy to go live) |
 
 **Har phase:** implement → test → commit → push → CI green → next phase.
 

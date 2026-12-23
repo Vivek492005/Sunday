@@ -371,6 +371,7 @@ import {
   recordCommitMade,
   recordTestsRan,
   recordTestOutcomes,
+  streakWeekXp,
   streakActivity,
   startStreakVacation,
   markStreakRiskShown,
@@ -389,6 +390,7 @@ ipc.handle('sunday:streak:get', async () => getStreakInfo());
 /** Tell the window the streak changed, so the flame updates at once (not on its 60 s poll). */
 function notifyStreakChanged(): void {
   mainWindow?.webContents.send('sunday:streak-changed');
+  scheduleLeagueReport();
 }
 ipc.handle('sunday:streak:note-edit', async () => {
   noteEditActivity();
@@ -431,10 +433,12 @@ import {
   signOut as accountSignOut,
   getAccountStatus,
   getQuota as getAccountQuota,
+  gatewayCall,
   googleClientSecret,
   configureDaemonWithSession,
   type AccountManagerDeps,
 } from './accountManager.js';
+import { LeagueService } from './leagueService.js';
 
 const accountDeps: AccountManagerDeps = {
   streakDays: () => currentStreakDays(),
@@ -466,6 +470,33 @@ ipc.handle('sunday:account:sign-out', async () => {
   notifyAccountChanged();
 });
 ipc.handle('sunday:account:quota', async () => getAccountQuota(accountDeps));
+
+// ---------------------------------------------------------------- leagues (E.4)
+// Opt-in weekly leagues and squads (electron/leagueService.ts). Nothing is
+// sent until the user joins from the League tab; then only the display name
+// they typed and this week's XP total. Ranks and activity stay on this PC.
+const leagues = new LeagueService({
+  call: (method, route, body) => gatewayCall(method, route, body, accountDeps),
+  weekXp: (week) => streakWeekXp(week),
+});
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+ipc.handle('sunday:league:get', async () => leagues.get());
+ipc.handle('sunday:league:join', async (_e, name: unknown) => leagues.join(str(name)));
+ipc.handle('sunday:league:leave', async () => leagues.leave());
+ipc.handle('sunday:league:squad-create', async (_e, name: unknown) => leagues.createSquad(str(name)));
+ipc.handle('sunday:league:squad-join', async (_e, code: unknown) => leagues.joinSquad(str(code)));
+ipc.handle('sunday:league:squad-leave', async () => leagues.leaveSquad());
+
+let leagueReportTimer: NodeJS.Timeout | null = null;
+/** After work changed the XP, report this week's total once things settle (joined PCs only). */
+function scheduleLeagueReport(): void {
+  if (leagueReportTimer) clearTimeout(leagueReportTimer);
+  leagueReportTimer = setTimeout(() => {
+    leagueReportTimer = null;
+    void leagues.report().catch(() => undefined);
+  }, 30_000);
+  leagueReportTimer.unref?.();
+}
 
 /** Can the built-in agent answer? Signed in, or the user's own provider key. */
 ipc.handle('sunday:agent:access', async (): Promise<AgentAccess> => agentAccess());

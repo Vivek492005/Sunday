@@ -20,7 +20,8 @@
 // native dialog cannot be clicked by automation.
 
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHmac, randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
@@ -436,6 +437,41 @@ const gatewayPort = existsSync(gatewayPortFile) ? readFileSync(gatewayPortFile, 
 for (const k of ['OPENROUTER_API_KEY', 'GROQ_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OLLAMA_BASE_URL']) delete env[k];
 env.SUNDAY_API_URL = `http://127.0.0.1:${gatewayPort}`;
 env.SUNDAY_API_TOKEN = 'fc-local-test-token';
+// Weekly leagues (E.4) talk to the real hosted gateway (packages/hosted-gateway),
+// started here on 127.0.0.1 with its own data folder and a session secret made
+// for this run. The League checks sign in by writing the session it would issue.
+const hostedCli = join(IDE, '..', 'hosted-gateway', 'dist', 'cli.js');
+const hostedData = join(home, 'hosted-gateway');
+const hostedAudit = join(home, 'hosted-audit.log');
+const hostedSecret = randomBytes(32).toString('hex');
+let hostedUrl = '';
+if (!SMOKE && existsSync(hostedCli)) {
+  mkdirSync(hostedData, { recursive: true });
+  copyFileSync(join(IDE, '..', 'hosted-gateway', 'data', 'plans.json'), join(hostedData, 'plans.json'));
+  const hostedPort = await freePort();
+  const henv = { ...process.env, SUNDAY_HOSTED_KEYS: 'fc:fc-local-key', SUNDAY_SESSION_SECRET: hostedSecret, SUNDAY_HOSTED_DATA_DIR: hostedData, SUNDAY_HOSTED_AUDIT_LOG: hostedAudit };
+  for (const k of ['OPENROUTER_API_KEY', 'GROQ_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'SUNDAY_ADMIN_KEY']) delete henv[k];
+  const hosted = spawn(process.execPath, [hostedCli, '--port', String(hostedPort), '--host', '127.0.0.1'], { env: henv, stdio: ['ignore', 'pipe', 'pipe'] });
+  process.on('exit', () => hosted.kill());
+  let hostedOut = '';
+  hosted.stdout.on('data', (d) => { hostedOut += d; });
+  hosted.stderr.on('data', (d) => { hostedOut += d; });
+  for (let i = 0; i < 200 && !hostedOut.includes('listening on'); i++) await sleep(50);
+  if (hostedOut.includes('listening on')) {
+    hostedUrl = `http://127.0.0.1:${hostedPort}`;
+    env.SUNDAY_GATEWAY_URL = hostedUrl;
+  } else {
+    console.log(`hosted gateway did not start: ${hostedOut.slice(0, 300)}`);
+  }
+}
+/** A session token as the hosted gateway issues it (HS256, this run's secret). */
+const mintSession = (sub) => {
+  const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const h = b({ alg: 'HS256', typ: 'JWT' });
+  const p = b({ sub, iat: now, exp: now + 7200 });
+  return `${h}.${p}.${createHmac('sha256', hostedSecret).update(`${h}.${p}`, 'utf8').digest('base64url')}`;
+};
 // Chromium crashes at startup (0x80000003) if these folders do not exist yet.
 for (const d of [env.APPDATA, env.LOCALAPPDATA, env.XDG_CONFIG_HOME]) mkdirSync(d, { recursive: true });
 // A packaged app carries its own code, so it takes no app-folder argument.
@@ -3524,6 +3560,105 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
         events: [...p.querySelectorAll('[data-rank-event]')].map((e) => e.dataset.rankEvent + ':' + ((e.querySelector('.test') || {}).textContent || '')) }; })()`);
     tabTops.push(await tabBarTop());
     await snap('06d-rank');
+    // League (E.4): opt-in, against the real hosted gateway. Signed out first.
+    await clickAt('[data-progress-tab="league"]');
+    const leagueState = () => evaluate(`(document.querySelector('.sunday-streak-panel [data-league-state]') || { dataset: {} }).dataset.leagueState || ''`);
+    const leagueAsked = () => (existsSync(hostedAudit) ? readFileSync(hostedAudit, 'utf8').split('\n').filter((l) => /"path":"\/(leagues|squads)\//.test(l)).length : 0);
+    await waitFor(`!!document.querySelector('.sunday-streak-panel [data-league-state]')`, 8000);
+    const signedOutState = await leagueState();
+    const signedOutText = await evaluate(`(document.querySelector('.sunday-streak-panel [data-league-state]') || {}).textContent || ''`);
+    tabTops.push(await tabBarTop());
+    await snap('06e-league-signed-out');
+    record(
+      'signed out, the League tab says a Sunday account is needed and what joining would share, and asks the server nothing',
+      !!hostedUrl && signedOutState === 'signed-out' && signedOutText.includes('need a Sunday account') && signedOutText.includes('the display name you choose') && leagueAsked() === 0,
+      JSON.stringify({ hostedUrl: !!hostedUrl || `not started (${existsSync(hostedCli) ? 'start failed' : 'build packages/hosted-gateway first'})`, signedOutState, asked: leagueAsked() }),
+    );
+    // Sign in the way the gateway would (a session it issues), then reopen the tab.
+    const sessionFile = join(home, '.sunday-ide', 'session.json');
+    const leagueUser = 'fc-league-user';
+    const leagueFile = () => { try { return JSON.parse(readFileSync(join(hostedData, 'leagues.json'), 'utf8')); } catch { return null; } };
+    const reopenLeague = async () => {
+      await clickAt('[data-progress-tab="rank"]');
+      await waitFor(`!document.querySelector('.sunday-streak-panel [data-league-state]')`, 3000);
+      await clickAt('[data-progress-tab="league"]');
+    };
+    if (hostedUrl) {
+      mkdirSync(dirname(sessionFile), { recursive: true });
+      writeFileSync(sessionFile, JSON.stringify({
+        session_token: mintSession(leagueUser), refresh_token: 'fc-refresh', plan: 'free', updated_at: new Date().toISOString(),
+        user: { id: leagueUser, email: '', display_name: 'Checker', avatar_url: '' },
+      }));
+    }
+    await reopenLeague();
+    const notJoined = await waitFor(`(document.querySelector('.sunday-streak-panel [data-league-state]') || { dataset: {} }).dataset.leagueState === 'not-joined'`, 8000);
+    await clickAt('[data-league-name]');
+    await page.send('Input.insertText', { text: 'Fc Checker' });
+    await clickAt('[data-league-join]');
+    const joinedNow = await waitFor(`(document.querySelector('.sunday-streak-panel [data-league-state]') || { dataset: {} }).dataset.leagueState === 'joined'`, 10000);
+    const readLeague = () => evaluate(`(() => { const p = document.querySelector('.sunday-streak-panel'); const t = p.querySelector('[data-league-tier]');
+      return { tier: t ? t.dataset.leagueTier : null, xp: Number(((t && t.querySelector('.unit')) || {}).textContent?.match(/\\d+/)?.[0] ?? -1),
+        rows: [...p.querySelectorAll('[data-league-row]')].map((r) => r.dataset.leagueRow + ':' + ((r.querySelector('.name') || {}).textContent || '') + ':' + ((r.querySelector('.xp') || {}).textContent || '')),
+        squad: (p.querySelector('[data-squad]') || { dataset: {} }).dataset.squad || '', code: (p.querySelector('[data-squad-code]') || { dataset: {} }).dataset.squadCode || '',
+        squadXp: Number((p.querySelector('[data-squad-xp]') || { dataset: {} }).dataset.squadXp ?? -1),
+        squadText: ((p.querySelector('[data-squad-xp]') || {}).textContent || ''),
+        cheers: [...p.querySelectorAll('[data-squad-cheer]')].map((c) => c.textContent),
+        error: ((p.querySelector('[data-league-error]') || {}).textContent || '') }; })()`);
+    const joined = await readLeague();
+    const stored = leagueFile()?.members?.[leagueUser] ?? null;
+    await snap('06f-league-joined');
+    record(
+      "joining the league sends only the display name and this week's XP: the server keeps the name, the tier and the same XP the tab shows",
+      notJoined && joinedNow && joined.tier === 'Bronze' && joined.xp > 0 && JSON.stringify(joined.rows) === JSON.stringify([`you:Fc Checkeryou:${joined.xp} XP`])
+        && !!stored && stored.name === 'Fc Checker' && stored.xp === joined.xp && JSON.stringify(Object.keys(stored).sort()) === JSON.stringify(['name', 'order', 'squad', 'tier', 'week', 'xp']),
+      JSON.stringify({ notJoined, joinedNow, joined, stored }),
+    );
+    // A squad: made in the tab, joined by a friend with the invite code typed in lower case.
+    await clickAt('[data-squad-name]');
+    await page.send('Input.insertText', { text: 'Night owls' });
+    await clickAt('[data-squad-create]');
+    await waitFor(`!!document.querySelector('.sunday-streak-panel [data-squad-code]')`, 8000);
+    const made = await readLeague();
+    let friendOk = false;
+    if (hostedUrl && made.code) {
+      const friend = mintSession('fc-friend');
+      const post = (path, body) => fetch(`${hostedUrl}${path}`, { method: 'POST', headers: { authorization: `Bearer ${friend}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.status);
+      const week = leagueFile()?.week;
+      friendOk = (await post('/leagues/join', { name: 'Asha' })) === 200 && (await post('/leagues/xp', { week, xp: 120 })) === 200 && (await post('/squads/join', { code: made.code.toLowerCase() })) === 200;
+    }
+    await reopenLeague();
+    await waitFor(`document.querySelectorAll('.sunday-streak-panel [data-league-row]').length === 2`, 8000);
+    const together = await readLeague();
+    await snap('06g-league-squad');
+    const wantRows = [`you:Fc Checkeryou:${joined.xp} XP`, 'other:Asha:120 XP'].sort((a, b) => Number(b.split(':')[2].split(' ')[0]) - Number(a.split(':')[2].split(' ')[0]));
+    record(
+      'a squad made in the tab shows an invite code; a friend who joins with it typed in lower case shows in the group and the squad, with the combined XP and their 100 XP milestone',
+      /^[A-HJ-NP-Z2-9]{8}$/.test(made.code) && friendOk && together.squad === 'in' && JSON.stringify(together.rows) === JSON.stringify(wantRows)
+        && together.squadXp === joined.xp + 120 && together.squadText.includes('Fc Checker, Asha') && JSON.stringify(together.cheers).includes('Asha passed 100 XP this week'),
+      JSON.stringify({ code: made.code, friendOk, together }),
+    );
+    // Leave the squad; a wrong invite code shows the server's reason.
+    await evaluate(`[...document.querySelectorAll('.sunday-streak-panel button')].find((b) => b.textContent.trim() === 'Leave squad')?.click()`);
+    const leftSquad = await waitFor(`(document.querySelector('.sunday-streak-panel [data-squad]') || { dataset: {} }).dataset.squad === 'none'`, 8000);
+    await clickAt('[data-squad-join-code]');
+    await page.send('Input.insertText', { text: 'zzzz2222' });
+    await clickAt('[data-squad-join]');
+    const shownError = await waitFor(`((document.querySelector('.sunday-streak-panel [data-league-error]') || {}).textContent || '').includes('no squad has that invite code')`, 8000);
+    record("leaving the squad works, and a wrong invite code shows the server's reason", leftSquad && shownError, JSON.stringify(await readLeague()));
+    // Leave the league: one more click to confirm, then the record is gone from the server.
+    await clickAt('[data-league-leave]');
+    const asked = await waitFor(`(document.querySelector('.sunday-streak-panel [data-league-leave]') || { dataset: {} }).dataset.leagueLeave === 'confirm'`, 3000);
+    const confirmText = await evaluate(`((document.querySelector('.sunday-streak-panel [data-league-leave]') || {}).textContent || '').trim()`);
+    await clickAt('[data-league-leave]');
+    const leftLeague = await waitFor(`(document.querySelector('.sunday-streak-panel [data-league-state]') || { dataset: {} }).dataset.leagueState === 'not-joined'`, 8000);
+    const afterLeave = leagueFile();
+    record(
+      'Leave league asks once more, then the server deletes the record',
+      asked && confirmText === 'Leave and delete my record' && leftLeague && !!afterLeave && !(leagueUser in (afterLeave.members || {})) && ('fc-friend' in (afterLeave.members || {})),
+      JSON.stringify({ asked, confirmText, leftLeague, members: Object.keys(afterLeave?.members || {}) }),
+    );
+    // Signed out again for the checks that follow.
+    rmSync(sessionFile, { force: true });
     const wantPoints = rankRunDone ? 30 : 0;
     const wantEvents = rankRunDone ? ['first-pass:test_tax_free', 'bug-fixed:test_discount_on_purpose'] : [];
     record(
@@ -3531,7 +3666,7 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
       rank.rank === 'novice' && rank.text === `Novice${wantPoints} points` && rank.toNext === 100 - wantPoints && JSON.stringify(rank.events) === JSON.stringify(wantEvents),
       JSON.stringify({ ...rank, rankRunDone }),
     );
-    record('switching Streak, Quests, Badges and Rank keeps the tab bar in place', tabTops.length === 4 && tabTops[0] > 0 && tabTops.every((t) => t === tabTops[0]), JSON.stringify(tabTops));
+    record('switching Streak, Quests, Badges, Rank and League keeps the tab bar in place', tabTops.length === 5 && tabTops[0] > 0 && tabTops.every((t) => t === tabTops[0]), JSON.stringify(tabTops));
     await key('Escape', 'Escape', 27);
     const closed = await waitFor(`!document.querySelector('.sunday-streak-panel')`, 3000);
     record('Esc closes the streak panel', closed);

@@ -4,8 +4,10 @@
  * Tabs over the real engagement state from the main process (ext-agent
  * engine): Streak (current and longest streak, freezes, the next
  * request-bonus milestone, a 12-week heatmap, vacation mode), Quests (the
- * day's three quests and XP), Badges and Rank (proficiency, from the Test
- * Explorer's results). Every number comes from ~/.sunday/engagement.
+ * day's three quests and XP), Badges, Rank (proficiency, from the Test
+ * Explorer's results) and League (opt-in weekly league and squads, the only
+ * tab that talks to Sunday's server; see LeagueView.tsx). Every local number
+ * comes from ~/.sunday/engagement.
  *
  * Design rule from the engagement plan: reward shipped work, not app opens.
  * The heatmap weighs commits, merged PRs and agent tasks over editing time,
@@ -13,17 +15,19 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { streakService, type ActivityDayOut, type ProgressOut, type StreakInfoOut } from '../../services/streakService';
+import { LeagueView } from './LeagueView';
 import './streak.css';
 
-/** Open the panel; `detail.tab` may pick 'quests', 'badges' or 'rank'. */
+/** Open the panel; `detail.tab` may pick 'quests', 'badges', 'rank' or 'league'. */
 export const SHOW_STREAK_PANEL_EVENT = 'sunday:show-streak-panel';
 
-type Tab = 'streak' | 'quests' | 'badges' | 'rank';
+type Tab = 'streak' | 'quests' | 'badges' | 'rank' | 'league';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'streak', label: 'Streak' },
   { id: 'quests', label: 'Quests' },
   { id: 'badges', label: 'Badges' },
   { id: 'rank', label: 'Rank' },
+  { id: 'league', label: 'League' },
 ];
 
 const METRIC_LABEL: Record<string, [string, string]> = {
@@ -185,6 +189,8 @@ export function StreakPanel() {
           <BadgesView progress={progress} />
         ) : tab === 'rank' ? (
           <RankView progress={progress} />
+        ) : tab === 'league' ? (
+          <LeagueView />
         ) : !info ? (
           <div className="sunday-streak-body">Streak data is not available.</div>
         ) : (

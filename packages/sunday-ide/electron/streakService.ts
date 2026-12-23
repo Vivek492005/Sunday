@@ -117,6 +117,8 @@ export interface StreakService {
   progress(): ProgressInfo;
   /** Fold one Test Explorer run in `root` into the rank. */
   recordTestOutcomes(root: string, tests: readonly RankTestResult[]): void;
+  /** XP earned from `since` (a YYYY-MM-DD day) to today: a league week's total. */
+  weekXp(since: string): number;
 }
 
 /**
@@ -274,6 +276,15 @@ export function createStreakService(baseDir?: string, now: () => Date = () => ne
         // Decorative: a failed rank update never affects the test run.
       }
     },
+    weekXp(since: string): number {
+      try {
+        // Fold the retained activity into the ledger first, then sum it.
+        progressStore.snapshot(activityStore.load(), refreshStreak(streakStore, activityStore, now()).longest);
+        return progressStore.xpSince(since);
+      } catch {
+        return 0;
+      }
+    },
   };
 }
 
@@ -293,6 +304,7 @@ export const markStreakRiskShown: StreakService['markRiskShown'] = singleton.mar
 export const currentStreakBonus: StreakService['currentBonus'] = singleton.currentBonus;
 export const streakProgress: StreakService['progress'] = singleton.progress;
 export const recordTestOutcomes: StreakService['recordTestOutcomes'] = singleton.recordTestOutcomes;
+export const streakWeekXp: StreakService['weekXp'] = singleton.weekXp;
 /** Current streak length in days (0 on any error). */
 export function currentStreakDays(): number {
   return singleton.getStreakInfo().current;

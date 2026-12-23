@@ -333,4 +333,19 @@ export class ProgressStore {
       return zeroSnapshot(today);
     }
   }
+
+  /**
+   * XP earned on `since` and every later day up to today, from the ledger.
+   * Call snapshot() first so the retained activity is folded in. Used for a
+   * league week (E.4): the weekly total is the only number that leaves the PC.
+   */
+  xpSince(since: string): number {
+    if (!DAY_KEY.test(since)) return 0;
+    const today = localDayKey(this.now());
+    let xp = 0;
+    for (const [day, p] of Object.entries(this.load().days)) {
+      if (day >= since && day <= today) xp += p.xp;
+    }
+    return xp;
+  }
 }
