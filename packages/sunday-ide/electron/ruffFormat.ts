@@ -50,12 +50,36 @@ export async function findRuff(
 /** Environment names that look like credentials; a formatter never needs them. */
 const SECRET_NAME = /(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIALS?)$/i;
 
-/** The parent environment without credential-shaped variables or Sunday's own. */
-export function formatterEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+/**
+ * PATH with its absolute folders only. A relative entry ("." or "bin") and,
+ * on Linux and macOS, an empty one are resolved against the working folder
+ * of whatever starts a program by bare name, and the programs Sunday starts
+ * work in the project folder: Pyright starts `python` and the Bash server
+ * `cmd.exe` or `bash` that way, so such an entry would start a program the
+ * project contains. On Windows an absolute folder has a drive (C:\) or is a
+ * share (\\server\); "\bin" would depend on the current drive.
+ */
+export function absolutePathValue(value: string, platform: NodeJS.Platform): string {
+  const win = platform === 'win32';
+  const sep = win ? ';' : ':';
+  return value
+    .split(sep)
+    .filter((entry) => {
+      const dir = entry.trim().replace(/^"(.*)"$/, '$1');
+      return win ? /^[a-zA-Z]:[\\/]/.test(dir) || /^[\\/]{2}[^\\/]/.test(dir) : dir.startsWith('/');
+    })
+    .join(sep);
+}
+
+/**
+ * The parent environment without credential-shaped variables or Sunday's
+ * own, and with PATH's absolute folders only (absolutePathValue).
+ */
+export function formatterEnv(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(env)) {
     if (v === undefined || SECRET_NAME.test(k) || /^SUNDAY_/i.test(k) || k === 'ELECTRON_RUN_AS_NODE') continue;
-    out[k] = v;
+    out[k] = /^path$/i.test(k) ? absolutePathValue(v, platform) : v;
   }
   return out;
 }

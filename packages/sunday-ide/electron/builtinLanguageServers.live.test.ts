@@ -5,13 +5,15 @@
  * small throwaway projects. Uses the renderer's own protocol helpers for the
  * parts the client must get right (JSX language ids, answering requests).
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { bashServerConfiguration, builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
+import { findOnPath } from './detectedLanguageServers.js';
 import { sendLspMessage, setLspMessageListener, startLspServer, stopAllLspServers, stopLspServer } from './lspManager.js';
 import {
   CLIENT_CAPABILITIES,
@@ -175,7 +177,7 @@ class TestClient {
 type Key = 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte' | 'yaml' | 'dockerfile' | 'tailwind' | 'compose' | 'bash' | 'mdx' | 'astro' | 'prisma';
 const LANG_SERVERS = fileURLToPath(new URL('../vendor/lang-servers', import.meta.url));
 
-function start(key: Key, root: string, extraEnv: Record<string, string> = {}): { client: TestClient; init: Record<string, unknown> } {
+function start(key: Key, root: string, extraEnv: Record<string, string> = {}, parentEnv: NodeJS.ProcessEnv = process.env): { client: TestClient; init: Record<string, unknown> } {
   const spec = builtinServerByKey(key)!;
   const res = resolveBuiltinLaunch(spec, {
     packageDir: (pkg) => findPackageDir(pkg, (p) => req.resolve.paths(p) ?? [], existsSync),
@@ -188,8 +190,8 @@ function start(key: Key, root: string, extraEnv: Record<string, string> = {}): {
   });
   if (!res.ok) throw new Error(res.error);
   if (process.env.SUNDAY_TEST_LSP_BUNDLES === '1' && ['html', 'css', 'json'].includes(key)) expect(res.launch.args[0]).toMatch(/dist-electron[\\/]lsp[\\/]/);
-  // As main does: no credentials.
-  const opts = res.launch.cleanEnv ? { baseEnv: formatterEnv(process.env) } : {};
+  // As main does: no credentials, and PATH's absolute folders only.
+  const opts = res.launch.cleanEnv ? { baseEnv: formatterEnv(parentEnv) } : {};
   const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, root, { ...res.launch.env, ...extraEnv }, opts);
   if (!started.ok) throw new Error(started.error);
   return { client: new TestClient(`builtin:${key}`, root), init: res.launch.initializationOptions };
@@ -269,6 +271,58 @@ describe('built-in Python server (Pyright)', () => {
     expect(err?.range.start.line).toBe(3);
     expect(err?.message).toMatch(/"int" is not assignable to declared type "str"/);
   }, 90_000);
+
+  // Pyright starts `python` by bare name, in the project folder. A relative PATH entry (".")
+  // would make that a python.exe the project contains; Sunday gives servers PATH's absolute
+  // folders only (formatterEnv). Two stand-ins only write a marker file each: one in the
+  // project, one in an absolute folder right after "." on PATH, so the test sees which one
+  // Pyright started (it starts Python more than once, sometimes after the first diagnostics).
+  const isFile = (p: string): boolean => {
+    try {
+      return statSync(p).isFile();
+    } catch {
+      return false;
+    }
+  };
+  const gcc = process.platform === 'win32' ? findOnPath('gcc', { path: process.env.PATH ?? '', pathext: process.env.PATHEXT, platform: process.platform, isFile }) : null;
+  it.skipIf(!gcc)('a relative PATH entry never makes Pyright start a python.exe the project contains (Windows, needs gcc)', async () => {
+    const standIn = (dir: string, marker: string): void => {
+      const src = path.join(dir, 'stand-in.c');
+      writeFileSync(src, `#include <stdio.h>\nint main(void){FILE*f=fopen(${JSON.stringify(marker)},"w");if(f){fputs("ran",f);fclose(f);}return 1;}\n`);
+      execFileSync(gcc!, [src, '-o', path.join(dir, 'python.exe')], { windowsHide: true });
+    };
+    const run = async (asBefore: boolean): Promise<{ project: boolean; onPath: boolean; typeError: boolean }> => {
+      const text = 'label: str = 1\n';
+      const root = project({ 'app.py': text });
+      const projectMarker = path.join(root, 'project-python-ran.txt');
+      standIn(root, projectMarker);
+      const absDir = project({});
+      const pathMarker = path.join(absDir, 'path-python-ran.txt');
+      standIn(absDir, pathMarker);
+      const parent: NodeJS.ProcessEnv = { ...process.env };
+      const pathKey = Object.keys(parent).find((k) => /^path$/i.test(k)) ?? 'PATH';
+      const dotted = `.;${absDir};${parent[pathKey] ?? ''}`;
+      parent[pathKey] = dotted;
+      // A Pyright the earlier tests started would be reused (same key): start a new one.
+      stopLspServer('builtin:python');
+      await new Promise((r) => setTimeout(r, 500));
+      // asBefore: PATH reaches the server as it is, the relative entry included.
+      const { client, init } = start('python', root, asBefore ? { [pathKey]: dotted } : {}, parent);
+      await initialize(client, root, init);
+      const uri = await client.open(path.join(root, 'app.py'), 'python', text);
+      const [diags] = await client.diagnosticsFor([uri]);
+      // Wait for the stand-in that must run: the project's as before, the one on PATH now.
+      const expected = asBefore ? projectMarker : pathMarker;
+      for (let i = 0; i < 240 && !existsSync(expected); i++) await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, 1500));
+      stopLspServer('builtin:python');
+      await new Promise((r) => setTimeout(r, 500));
+      return { project: existsSync(projectMarker), onPath: existsSync(pathMarker), typeError: diags.some((d) => /is not assignable to declared type "str"/.test(d.message)) };
+    };
+    // As before: the project's python.exe runs. This shows the test can see it.
+    expect((await run(true)).project).toBe(true);
+    expect(await run(false)).toEqual({ project: false, onPath: true, typeError: true });
+  }, 240_000);
 });
 
 /** Apply a server's WorkspaceEdit to files on disk (as Sunday applies it to models). */

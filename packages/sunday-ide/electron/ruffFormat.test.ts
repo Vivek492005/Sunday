@@ -3,7 +3,7 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import { FORMAT_ON_SAVE_WAIT_MS } from '../src/services/saveParticipants.js';
-import { findRuff, formatterEnv, locateRuff, RUFF_MISSING_MESSAGE, RUFF_TIMEOUT_MS, ruffErrorMessage, ruffFormat, type RuffRunDeps } from './ruffFormat.js';
+import { absolutePathValue, findRuff, formatterEnv, locateRuff, RUFF_MISSING_MESSAGE, RUFF_TIMEOUT_MS, ruffErrorMessage, ruffFormat, type RuffRunDeps } from './ruffFormat.js';
 
 const winEnv = (files: string[], pathValue = 'C:\\Tools;C:\\Python\\Scripts') => ({
   platform: 'win32' as const,
@@ -64,6 +64,23 @@ describe('formatterEnv', () => {
       DB_PASSWORD: 'x',
     });
     expect(Object.keys(env).sort()).toEqual(['HOME', 'PATH', 'RUFF_CACHE_DIR']);
+  });
+
+  it("keeps PATH's absolute folders only, whatever the variable's case", () => {
+    expect(formatterEnv({ Path: '.;C:\\Python313;bin;C:\\Windows\\System32;', HOME: 'h' }, 'win32')).toEqual({ Path: 'C:\\Python313;C:\\Windows\\System32', HOME: 'h' });
+    expect(formatterEnv({ PATH: '/usr/bin::.:./node_modules/.bin:/bin' }, 'linux')).toEqual({ PATH: '/usr/bin:/bin' });
+  });
+});
+
+describe('absolutePathValue', () => {
+  it('Windows: a drive or a share; never ".", a relative folder, "\\bin" or "C:bin"', () => {
+    expect(absolutePathValue('C:\\a;"C:\\Program Files\\b";\\\\srv\\tools;.;..\\x;tools;\\bin;C:bin;;D:/c', 'win32')).toBe(
+      'C:\\a;"C:\\Program Files\\b";\\\\srv\\tools;D:/c',
+    );
+  });
+  it('Linux and macOS: "/..." only; an empty entry means the working folder, so it goes too', () => {
+    expect(absolutePathValue('/usr/local/bin::/usr/bin:.:bin:', 'darwin')).toBe('/usr/local/bin:/usr/bin');
+    expect(absolutePathValue('', 'linux')).toBe('');
   });
 });
 

@@ -48,7 +48,7 @@ function service(over: Partial<ConstructorParameters<typeof PrettierService>[0]>
     bundledPrettier: '/res/lang-servers/node_modules/prettier/index.mjs',
     allowedFile: path.join(dir, 'prettier-allowed-folders.json'),
     execPath: '/app/sunday',
-    env: { PATH: '/bin', GITHUB_TOKEN: 'secret', SUNDAY_BOOT_TOKEN: 'boot', HOME: '/home/u' },
+    env: { PATH: `${BIN}${path.delimiter}.`, GITHUB_TOKEN: 'secret', SUNDAY_BOOT_TOKEN: 'boot', HOME: '/home/u' },
     spawn: (command, args, options) => {
       const child = new FakeChild();
       children.push(child);
@@ -59,6 +59,9 @@ function service(over: Partial<ConstructorParameters<typeof PrettierService>[0]>
     ...over,
   });
 }
+
+/** An absolute folder on this platform. */
+const BIN = process.platform === 'win32' ? 'C:\\bin' : '/bin';
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sunday-prettier-svc-'));
@@ -80,7 +83,8 @@ describe('PrettierService', () => {
     expect(spawned[0].env.ELECTRON_RUN_AS_NODE).toBe('1');
     expect(spawned[0].env.GITHUB_TOKEN).toBeUndefined();
     expect(spawned[0].env.SUNDAY_BOOT_TOKEN).toBeUndefined();
-    expect(spawned[0].env.PATH).toBe('/bin');
+    // PATH's absolute folders only: a relative entry would resolve in the project folder.
+    expect(spawned[0].env.PATH).toBe(BIN);
     const [r1, r2] = children[0].requests;
     expect(r1).toMatchObject({ filePath: '/p/a.js', text: 'x', bundled: '/res/lang-servers/node_modules/prettier/index.mjs', allowCode: false });
     // Replies are matched by id, in any order.
