@@ -17,6 +17,7 @@ import {
   type SnapshotResult,
   type AxNode,
 } from './driver.js';
+import { axeScriptPath, launchInstalledBrowser, playwrightSpecifier } from './browser-runtime.js';
 import { BrowserPolicyError, type BrowserPolicy } from './policy.js';
 import { createRequestGuard, type GuardRoute } from './request-guard.js';
 
@@ -161,9 +162,17 @@ export class PlaywrightDriver implements Driver {
     this.evalAllowed = evalAllowed;
   }
 
-  /** Load playwright lazily — the ONLY place the module is touched. */
+  /**
+   * Load playwright-core lazily — the ONLY place the module is touched. The
+   * desktop app names its shipped copy in SUNDAY_PLAYWRIGHT_CORE.
+   */
   private async loadPlaywright(): Promise<any> {
-    return (await import('playwright')) as any;
+    const specifier = playwrightSpecifier();
+    try {
+      return (await import(specifier)) as any;
+    } catch (err) {
+      throw new DriverError(`playwright: could not load playwright-core (${specifier}): ${(err as Error)?.message ?? err}`);
+    }
   }
 
   private async ensureLaunched(): Promise<void> {
@@ -177,30 +186,21 @@ export class PlaywrightDriver implements Driver {
       // Requests a service worker makes never reach context.route, so the
       // request guard could not see them.
       serviceWorkers: 'block',
+      // A browser that cannot start says so within a minute, instead of
+      // after Playwright's default three.
+      timeout: 60_000,
       args: this.opts.args ?? [],
     };
     if (this.videoDir) {
       // Video recording is a context-launch option (no mid-session enable).
       baseOpts.recordVideo = { dir: this.videoDir };
     }
-    // Prefer the user's installed Chrome/Chromium (keeps installs small);
-    // fall back to playwright's bundled chromium.
-    const attempts: Array<Record<string, unknown>> = [{ channel: 'chrome' }, { channel: 'chromium' }, {}];
-    let lastErr: unknown;
-    for (const attempt of attempts) {
-      try {
-        this.ctx = await chromium.launchPersistentContext(userDataDir, { ...baseOpts, ...attempt });
-        break;
-      } catch (err) {
-        lastErr = err;
-        if (!('channel' in attempt)) throw err; // bundled chromium failed too — give up
-      }
-    }
-    if (!this.ctx) {
-      throw new DriverError(
-        `playwright: could not launch any chromium: ${(lastErr as Error)?.message ?? lastErr}`,
-      );
-    }
+    // The Chrome or Edge already on this computer: Sunday downloads no browser.
+    const launched = await launchInstalledBrowser((channel) =>
+      chromium.launchPersistentContext(userDataDir, { ...baseOpts, channel }),
+    );
+    if (!launched.ok) throw new DriverError(launched.message);
+    this.ctx = launched.value;
     this.videoActive = this.videoDir !== undefined;
     if (this.opts.policy) {
       const guard = createRequestGuard({
@@ -373,17 +373,19 @@ export class PlaywrightDriver implements Driver {
     let axeSource: string;
     try {
       const require = createRequire(import.meta.url);
-      axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+      axeSource = readFileSync(axeScriptPath(process.env, (id) => require.resolve(id)), 'utf8');
     } catch (e) {
       throw new DriverError(`a11y_scan: could not load axe-core: ${(e as Error).message}`);
     }
     let raw: any;
     try {
+      // Both run as script text through the debugging protocol, not as a
+      // <script> tag, so a page's Content-Security-Policy cannot block axe.
+      // (A string passed to evaluate() is an expression: a function written as
+      // a string would come back uncalled, so the scan calls itself.)
+      await page.evaluate(`${axeSource}\n;0`);
       raw = await page.evaluate(
-        `(src) => {
-          const s = document.createElement('script');
-          s.textContent = src;
-          document.documentElement.appendChild(s);
+        `(() => {
           if (typeof axe === 'undefined') throw new Error('axe failed to initialize');
           return axe.run(document, { resultTypes: ['violations'] }).then((r) => ({
             violations: r.violations.map((v) => ({
@@ -395,13 +397,13 @@ export class PlaywrightDriver implements Driver {
             })),
             passes: r.passes.length,
           }));
-        }`,
-        axeSource,
+        })()`,
       );
     } catch (e) {
       throw new DriverError(`a11y_scan failed: ${(e as Error).message}`);
     }
-    return { violations: raw.violations ?? [], passes: raw.passes ?? 0 };
+    if (!raw || !Array.isArray(raw.violations)) throw new DriverError('a11y_scan failed: axe returned no result');
+    return { violations: raw.violations, passes: raw.passes ?? 0 };
   }
 
   /** F11: resize the page viewport (viewport-matrix captures). */

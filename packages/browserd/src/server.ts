@@ -21,9 +21,19 @@ import { BrowserPolicy, BrowserPolicyError, type BrowserPolicyOptions } from './
 import { BrowserRpcError, BrowserTransport } from './transport.js';
 import { visualDiff } from './visual-diff.js';
 
-const require = createRequire(import.meta.url);
-const pkg = require('../package.json') as { version?: string };
-export const BROWSERD_VERSION: string = pkg.version ?? '0.0.1';
+/** Set at build time when browserd is bundled (Sunday's desktop app), where ../package.json is not beside it. */
+declare const SUNDAY_BROWSERD_VERSION: string | undefined;
+
+function readVersion(): string {
+  if (typeof SUNDAY_BROWSERD_VERSION === 'string') return SUNDAY_BROWSERD_VERSION;
+  try {
+    const pkg = createRequire(import.meta.url)('../package.json') as { version?: string };
+    return pkg.version ?? '0.0.1';
+  } catch {
+    return '0.0.1';
+  }
+}
+export const BROWSERD_VERSION: string = readVersion();
 
 export interface BrowserdConfig extends BrowserPolicyOptions {
   workspaceRoot?: string;
