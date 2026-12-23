@@ -19,7 +19,9 @@ writeFileSync(script, "require('node:fs').writeFileSync(process.argv[2], JSON.st
 
 async function namesSeenBy(key: string, opts: Parameters<typeof startLspServer>[5]): Promise<string[]> {
   const out = path.join(dir, `${key}.json`);
-  expect(startLspServer(key, process.execPath, [script, out], dir, { SUNDAY_EXTRA_FOR_SERVER: '1' }, opts).ok).toBe(true);
+  // Not run in `dir`: on Windows a process's working folder cannot be removed
+  // until it exits, and afterAll removes `dir` right after stopping it.
+  expect(startLspServer(key, process.execPath, [script, out], tmpdir(), { SUNDAY_EXTRA_FOR_SERVER: '1' }, opts).ok).toBe(true);
   for (let i = 0; i < 100 && !existsSync(out); i++) await new Promise((r) => setTimeout(r, 50));
   return JSON.parse(readFileSync(out, 'utf8')) as string[];
 }
