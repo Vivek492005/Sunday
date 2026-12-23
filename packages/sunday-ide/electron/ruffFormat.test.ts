@@ -62,13 +62,24 @@ describe('formatterEnv', () => {
       SUNDAY_HOME: '/x',
       ELECTRON_RUN_AS_NODE: '1',
       DB_PASSWORD: 'x',
-    });
+    }, 'linux');
     expect(Object.keys(env).sort()).toEqual(['HOME', 'PATH', 'RUFF_CACHE_DIR']);
   });
 
   it("keeps PATH's absolute folders only, whatever the variable's case", () => {
-    expect(formatterEnv({ Path: '.;C:\\Python313;bin;C:\\Windows\\System32;', HOME: 'h' }, 'win32')).toEqual({ Path: 'C:\\Python313;C:\\Windows\\System32', HOME: 'h' });
+    expect(formatterEnv({ Path: '.;C:\\Python313;bin;C:\\Windows\\System32;', HOME: 'h' }, 'win32')).toEqual({
+      Path: 'C:\\Python313;C:\\Windows\\System32',
+      HOME: 'h',
+      NoDefaultCurrentDirectoryInExePath: '1',
+    });
     expect(formatterEnv({ PATH: '/usr/bin::.:./node_modules/.bin:/bin' }, 'linux')).toEqual({ PATH: '/usr/bin:/bin' });
+  });
+
+  it('on Windows, turns off the search of the current folder for programs, once, whatever the machine has', () => {
+    const win = formatterEnv({ Path: 'C:\\Windows', NODEFAULTCURRENTDIRECTORYINEXEPATH: '' }, 'win32');
+    expect(win).toEqual({ Path: 'C:\\Windows', NoDefaultCurrentDirectoryInExePath: '1' });
+    // macOS and Linux never search the current folder (with absolute PATH folders only).
+    expect(formatterEnv({ PATH: '/usr/bin' }, 'darwin')).toEqual({ PATH: '/usr/bin' });
   });
 });
 

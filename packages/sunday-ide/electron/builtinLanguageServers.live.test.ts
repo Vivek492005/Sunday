@@ -177,7 +177,14 @@ class TestClient {
 type Key = 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte' | 'yaml' | 'dockerfile' | 'tailwind' | 'compose' | 'bash' | 'mdx' | 'astro' | 'prisma';
 const LANG_SERVERS = fileURLToPath(new URL('../vendor/lang-servers', import.meta.url));
 
-function start(key: Key, root: string, extraEnv: Record<string, string> = {}, parentEnv: NodeJS.ProcessEnv = process.env): { client: TestClient; init: Record<string, unknown> } {
+function start(
+  key: Key,
+  root: string,
+  extraEnv: Record<string, string> = {},
+  parentEnv: NodeJS.ProcessEnv = process.env,
+  /** The whole environment to give the server, in place of main's cleaned one. */
+  asIsEnv?: Record<string, string>,
+): { client: TestClient; init: Record<string, unknown> } {
   const spec = builtinServerByKey(key)!;
   const res = resolveBuiltinLaunch(spec, {
     packageDir: (pkg) => findPackageDir(pkg, (p) => req.resolve.paths(p) ?? [], existsSync),
@@ -191,7 +198,7 @@ function start(key: Key, root: string, extraEnv: Record<string, string> = {}, pa
   if (!res.ok) throw new Error(res.error);
   if (process.env.SUNDAY_TEST_LSP_BUNDLES === '1' && ['html', 'css', 'json'].includes(key)) expect(res.launch.args[0]).toMatch(/dist-electron[\\/]lsp[\\/]/);
   // As main does: no credentials, and PATH's absolute folders only.
-  const opts = res.launch.cleanEnv ? { baseEnv: formatterEnv(parentEnv) } : {};
+  const opts = asIsEnv ? { baseEnv: asIsEnv } : res.launch.cleanEnv ? { baseEnv: formatterEnv(parentEnv) } : {};
   const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, root, { ...res.launch.env, ...extraEnv }, opts);
   if (!started.ok) throw new Error(started.error);
   return { client: new TestClient(`builtin:${key}`, root), init: res.launch.initializationOptions };
@@ -285,7 +292,7 @@ describe('built-in Python server (Pyright)', () => {
     }
   };
   const gcc = process.platform === 'win32' ? findOnPath('gcc', { path: process.env.PATH ?? '', pathext: process.env.PATHEXT, platform: process.platform, isFile }) : null;
-  it.skipIf(!gcc)('a relative PATH entry never makes Pyright start a python.exe the project contains (Windows, needs gcc)', async () => {
+  it.skipIf(!gcc)("Pyright never starts a python.exe the project contains, through a relative PATH entry or Windows' search of the current folder (Windows, needs gcc)", async () => {
     const standIn = (dir: string, marker: string): void => {
       const src = path.join(dir, 'stand-in.c');
       writeFileSync(src, `#include <stdio.h>\nint main(void){FILE*f=fopen(${JSON.stringify(marker)},"w");if(f){fputs("ran",f);fclose(f);}return 1;}\n`);
@@ -299,15 +306,18 @@ describe('built-in Python server (Pyright)', () => {
       const absDir = project({});
       const pathMarker = path.join(absDir, 'path-python-ran.txt');
       standIn(absDir, pathMarker);
-      const parent: NodeJS.ProcessEnv = { ...process.env };
+      // The setting that stops Windows searching the current folder must come from
+      // Sunday, not from the machine running the test (some have it): without it here.
+      const parent: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^NoDefaultCurrentDirectoryInExePath$/i.test(k)));
       const pathKey = Object.keys(parent).find((k) => /^path$/i.test(k)) ?? 'PATH';
       const dotted = `.;${absDir};${parent[pathKey] ?? ''}`;
       parent[pathKey] = dotted;
       // A Pyright the earlier tests started would be reused (same key): start a new one.
       stopLspServer('builtin:python');
       await new Promise((r) => setTimeout(r, 500));
-      // asBefore: PATH reaches the server as it is, the relative entry included.
-      const { client, init } = start('python', root, asBefore ? { [pathKey]: dotted } : {}, parent);
+      // asBefore: the environment reaches the server as it is, the relative PATH entry included.
+      const asIs = Object.fromEntries(Object.entries(parent).filter((e): e is [string, string] => e[1] !== undefined));
+      const { client, init } = start('python', root, {}, parent, asBefore ? asIs : undefined);
       await initialize(client, root, init);
       const uri = await client.open(path.join(root, 'app.py'), 'python', text);
       const [diags] = await client.diagnosticsFor([uri]);

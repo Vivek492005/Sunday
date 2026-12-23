@@ -74,13 +74,23 @@ export function absolutePathValue(value: string, platform: NodeJS.Platform): str
 /**
  * The parent environment without credential-shaped variables or Sunday's
  * own, and with PATH's absolute folders only (absolutePathValue).
+ *
+ * On Windows it also sets NoDefaultCurrentDirectoryInExePath: a program
+ * that starts another by bare name ("python") looks in its current folder
+ * before PATH unless that variable is set, and the servers and formatters
+ * run with the project folder as their current folder, so a python.exe the
+ * project contains would run in place of the real one. The variable must
+ * be in the environment of the program that does the lookup, so it is set
+ * here, whatever the machine running Sunday has.
  */
 export function formatterEnv(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(env)) {
     if (v === undefined || SECRET_NAME.test(k) || /^SUNDAY_/i.test(k) || k === 'ELECTRON_RUN_AS_NODE') continue;
+    if (/^NoDefaultCurrentDirectoryInExePath$/i.test(k)) continue;
     out[k] = /^path$/i.test(k) ? absolutePathValue(v, platform) : v;
   }
+  if (platform === 'win32') out.NoDefaultCurrentDirectoryInExePath = '1';
   return out;
 }
 
