@@ -780,6 +780,18 @@ export interface ProgressOut {
     need: number;
   }>;
   agentUsedThisSession: boolean;
+  rank: RankOut;
+}
+
+/** Proficiency rank (mirrors ext-agent/src/engagement/rank.ts RankSnapshot). */
+export interface RankOut {
+  points: number;
+  rank: { index: number; id: string; title: string; min: number };
+  next: { index: number; id: string; title: string; min: number } | null;
+  toNext: number;
+  progress: number;
+  recent: Array<{ day: string; signal: 'bug-fixed' | 'first-pass' | 'regression'; points: number; test: string }>;
+  comebackUntil: string | null;
 }
 
 /** One Second Brain memory record (mirrors @sunday/skills LongTermMemory). */

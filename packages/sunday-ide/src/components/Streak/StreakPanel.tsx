@@ -1,11 +1,11 @@
 /**
  * StreakPanel — opened from the 🔥 status-bar pill (or the command palette).
  *
- * Three tabs over the real engagement state from the main process
- * (ext-agent engine): Streak (current and longest streak, freezes, the next
+ * Tabs over the real engagement state from the main process (ext-agent
+ * engine): Streak (current and longest streak, freezes, the next
  * request-bonus milestone, a 12-week heatmap, vacation mode), Quests (the
- * day's three quests and XP) and Badges. Nothing here is invented: every
- * number comes from ~/.sunday/engagement.
+ * day's three quests and XP), Badges and Rank (proficiency, from the Test
+ * Explorer's results). Every number comes from ~/.sunday/engagement.
  *
  * Design rule from the engagement plan: reward shipped work, not app opens.
  * The heatmap weighs commits, merged PRs and agent tasks over editing time,
@@ -15,14 +15,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { streakService, type ActivityDayOut, type ProgressOut, type StreakInfoOut } from '../../services/streakService';
 import './streak.css';
 
-/** Open the panel; `detail.tab` may pick 'quests' or 'badges'. */
+/** Open the panel; `detail.tab` may pick 'quests', 'badges' or 'rank'. */
 export const SHOW_STREAK_PANEL_EVENT = 'sunday:show-streak-panel';
 
-type Tab = 'streak' | 'quests' | 'badges';
+type Tab = 'streak' | 'quests' | 'badges' | 'rank';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'streak', label: 'Streak' },
   { id: 'quests', label: 'Quests' },
   { id: 'badges', label: 'Badges' },
+  { id: 'rank', label: 'Rank' },
 ];
 
 const METRIC_LABEL: Record<string, [string, string]> = {
@@ -182,6 +183,8 @@ export function StreakPanel() {
           <QuestsView progress={progress} />
         ) : tab === 'badges' ? (
           <BadgesView progress={progress} />
+        ) : tab === 'rank' ? (
+          <RankView progress={progress} />
         ) : !info ? (
           <div className="sunday-streak-body">Streak data is not available.</div>
         ) : (
@@ -351,6 +354,54 @@ function BadgesView({ progress }: { progress: ProgressOut | null }) {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+const SIGNAL_LABEL = { 'bug-fixed': 'Fixed', 'first-pass': 'New test', regression: 'Broke' } as const;
+
+function RankView({ progress }: { progress: ProgressOut | null }) {
+  const r = progress?.rank;
+  if (!r) return <div className="sunday-streak-body">Rank is not available.</div>;
+  return (
+    <div className="sunday-streak-body">
+      <div className="sunday-streak-hero">
+        <div className="sunday-rank-title" data-rank={r.rank.id}>
+          {r.rank.title}
+          <span className="unit">
+            {r.points} {r.points === 1 ? 'point' : 'points'}
+          </span>
+        </div>
+        <div className="sunday-rank-bar" aria-hidden="true">
+          <span style={{ width: `${Math.round(r.progress * 100)}%` }} />
+        </div>
+        <div className="sunday-streak-sub" data-rank-next={r.next ? r.toNext : 0}>
+          {r.next ? `${r.toNext} to ${r.next.title}` : 'Top rank'}
+          {r.comebackUntil ? ` · New points count double until ${prettyDay(r.comebackUntil)}` : ''}
+        </div>
+      </div>
+      <div className="sunday-badge-group">
+        <div className="label">Recent</div>
+        {r.recent.length === 0 ? (
+          <div className="sunday-streak-sub">Nothing yet. Run your tests in the Testing view.</div>
+        ) : (
+          <div className="sunday-rank-recent">
+            {r.recent.slice(0, 8).map((e, i) => (
+              <div key={`${e.day}:${e.test}:${i}`} className={`row ${e.signal}`} data-rank-event={e.signal}>
+                <span className="pts">{e.points > 0 ? `+${e.points}` : e.points}</span>
+                <span className="what">{SIGNAL_LABEL[e.signal]}</span>
+                <span className="test" title={e.test}>{e.test}</span>
+                <span className="day">{prettyDay(e.day)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="sunday-progress-note">
+        Points come from the Testing view: +20 when a failing test passes, +10 for a new test that passes on its first
+        run, −2 when a passing test fails, each up to a daily limit. A folder&apos;s first run only records its tests.
+        Thirty days without points take 10%; ninety take a rank.
+      </div>
     </div>
   );
 }

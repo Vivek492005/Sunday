@@ -212,3 +212,31 @@ button.sb-item.sunday-streak-pill:hover { background: rgba(255, 255, 255, 0.08);
 .sunday-toast-stack > * { pointer-events: auto; }
 .sunday-toast-stack .sunday-streak-toast { position: static; }
 .sunday-streak-toast.progress { border-color: color-mix(in srgb, var(--sunday-accent) 55%, transparent); }
+
+/* Rank tab. */
+.sunday-rank-title {
+  font-size: 26px;
+  font-weight: 700;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.sunday-rank-title .unit { font-size: 13px; font-weight: 500; color: var(--sunday-fg-dim); }
+.sunday-rank-bar { height: 6px; border-radius: 3px; background: var(--sunday-hover); overflow: hidden; margin: 4px 0 2px; }
+.sunday-rank-bar span { display: block; height: 100%; background: var(--sunday-accent); }
+.sunday-rank-recent { display: flex; flex-direction: column; }
+.sunday-rank-recent .row {
+  display: grid;
+  grid-template-columns: 40px 64px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 2px;
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--sunday-border);
+}
+.sunday-rank-recent .row:last-child { border-bottom: none; }
+.sunday-rank-recent .pts { font-weight: 700; color: var(--sunday-ok); text-align: right; }
+.sunday-rank-recent .row.regression .pts { color: var(--sunday-danger); }
+.sunday-rank-recent .what { color: var(--sunday-fg-dim); }
+.sunday-rank-recent .test { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--sunday-mono); }
+.sunday-rank-recent .day { color: var(--sunday-fg-faint); font-size: 11.5px; }

@@ -133,7 +133,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Agent chat in the desktop IDE | Beta | 3 | 3 |
 | Sunday Chat window | Beta | 5 | 2 |
 | Agent modes | Tested | 4 | 2 |
-| Coding streaks | Beta | 6 | 5 |
+| Coding streaks | Beta | 7 | 6 |
 | Best-of-N attempts | Tested | 3 | — |
 | One-prompt swarm | Tested | 2 | 2 |
 | Scheduled tasks | Tested | 2 | — |

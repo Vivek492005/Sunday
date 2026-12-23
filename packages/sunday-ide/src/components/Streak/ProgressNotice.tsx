@@ -1,6 +1,6 @@
 /**
- * ProgressNotice — a short notice when a daily quest is done or a badge is
- * earned. Follows the engagement plan's two modes: nothing shows until the
+ * ProgressNotice — a short notice when a daily quest is done, a badge is
+ * earned or a rank is reached. Follows the engagement plan's two modes: nothing shows until the
  * agent has been used this session (plain editing is never interrupted),
  * and "Quest and badge notices" in Settings > Personal turns it off.
  *
@@ -15,6 +15,9 @@ import { newProgressNotices, noticesAllowed, type ProgressNoticeItem } from './p
 
 /** How long a notice stays before it goes by itself. */
 const NOTICE_MS = 10_000;
+
+const NOTICE_TAB = { quest: 'quests', badge: 'badges', rank: 'rank' } as const;
+const NOTICE_BUTTON = { quest: 'Show quests', badge: 'Show badges', rank: 'Show rank' } as const;
 
 export function ProgressNotice() {
   const noticesOn = useSetting('progressNotices');
@@ -66,11 +69,11 @@ export function ProgressNotice() {
         onClick={() => {
           setQueue([]);
           window.dispatchEvent(
-            new CustomEvent(SHOW_STREAK_PANEL_EVENT, { detail: { tab: current.kind === 'badge' ? 'badges' : 'quests' } }),
+            new CustomEvent(SHOW_STREAK_PANEL_EVENT, { detail: { tab: NOTICE_TAB[current.kind] } }),
           );
         }}
       >
-        {current.kind === 'badge' ? 'Show badges' : 'Show quests'}
+        {NOTICE_BUTTON[current.kind]}
       </button>
       <button className="sunday-btn ghost" aria-label="Dismiss" onClick={() => setQueue((q) => q.slice(1))}>
         ✕

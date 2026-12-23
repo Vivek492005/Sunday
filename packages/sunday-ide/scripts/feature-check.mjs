@@ -610,6 +610,8 @@ const clickRail = (title) =>
 // ---------------------------------------------------------------- run
 let exitCode = 1;
 try {
+  // Set when the rank's second test run (8e) passed: 12c then expects its points.
+  let rankRunDone = false;
   const mainTarget = await findTarget(MAIN_PORT, () => true);
   main = await connect(mainTarget.webSocketDebuggerUrl);
   const pageTarget = await findTarget(RENDERER_PORT, (t) => t.type === 'page');
@@ -2333,6 +2335,32 @@ try {
     const opened = await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes('test_shop.py')
       && [...document.querySelectorAll('.sunday-statusbar .sb-item')].some((e) => (e.textContent || '').trim().startsWith('Ln 10,'))`, 8000);
     record("Testing: a test's name opens its file at the test", opened, String(await evaluate(`[...document.querySelectorAll('.sunday-statusbar .sb-item')].map((e) => e.textContent).join(' | ')`)));
+
+    // Rank: the run above was this folder's first, its baseline. Fix the
+    // failing test and add one, as a user would, then run again: +20 for
+    // the fix and +10 for the new test (the Rank tab is checked in 12c).
+    writeFileSync(join(ws, 'test_shop.py'), [
+      'def total(prices):',
+      '    return sum(prices)',
+      '',
+      'def test_total():',
+      '    assert total([1, 2]) == 3',
+      '',
+      'def test_empty():',
+      '    assert total([]) == 0',
+      '',
+      'def test_discount_on_purpose():',
+      '    assert total([10]) == 10',
+      '',
+      'def test_tax_free():',
+      '    assert total([1]) == 1',
+      '',
+    ].join('\n'));
+    await clickAt('.sunday-testing-root button[aria-label="Find Tests Again"]');
+    const foundNew = await waitFor(`!!document.querySelector('.sunday-test-case[data-name="test_tax_free"]')`, 30000);
+    await clickAt('.sunday-testing-root button[aria-label="Run All Tests"]');
+    rankRunDone = foundNew && (await waitFor(`${tStatus} === 'pytest · 4 passed'`, 60000));
+    record('Testing: after fixing the failing test and adding one, Find Tests Again lists it and Run All shows four passed', rankRunDone, JSON.stringify(await evaluate(tStatus)));
   } else if (!SMOKE) {
     console.log('NOTE  Testing check skipped: no Python with pytest on PATH');
   }
@@ -3488,7 +3516,22 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
     await snap('06c-badges');
     record('the Badges tab shows First commit, Hello agent and Test pilot as earned',
       ['first-commit', 'hello-agent', 'test-pilot'].every((id) => badges.includes(id)), JSON.stringify(badges));
-    record('switching Streak, Quests and Badges keeps the tab bar in place', tabTops.length === 3 && tabTops[0] > 0 && tabTops.every((t) => t === tabTops[0]), JSON.stringify(tabTops));
+    // Rank: points from the Testing view's runs (8e), none without them.
+    await clickAt('[data-progress-tab="rank"]');
+    await waitFor(`!!document.querySelector('.sunday-streak-panel [data-rank]')`, 5000);
+    const rank = await evaluate(`(() => { const p = document.querySelector('.sunday-streak-panel'); const r = p.querySelector('[data-rank]');
+      return { rank: r ? r.dataset.rank : null, text: (r ? r.textContent : '').trim(), toNext: Number((p.querySelector('[data-rank-next]') || { dataset: {} }).dataset.rankNext),
+        events: [...p.querySelectorAll('[data-rank-event]')].map((e) => e.dataset.rankEvent + ':' + ((e.querySelector('.test') || {}).textContent || '')) }; })()`);
+    tabTops.push(await tabBarTop());
+    await snap('06d-rank');
+    const wantPoints = rankRunDone ? 30 : 0;
+    const wantEvents = rankRunDone ? ['first-pass:test_tax_free', 'bug-fixed:test_discount_on_purpose'] : [];
+    record(
+      'the Rank tab shows the points from the Testing view: +20 for the fixed test, +10 for the new one, and how far the next rank is',
+      rank.rank === 'novice' && rank.text === `Novice${wantPoints} points` && rank.toNext === 100 - wantPoints && JSON.stringify(rank.events) === JSON.stringify(wantEvents),
+      JSON.stringify({ ...rank, rankRunDone }),
+    );
+    record('switching Streak, Quests, Badges and Rank keeps the tab bar in place', tabTops.length === 4 && tabTops[0] > 0 && tabTops.every((t) => t === tabTops[0]), JSON.stringify(tabTops));
     await key('Escape', 'Escape', 27);
     const closed = await waitFor(`!document.querySelector('.sunday-streak-panel')`, 3000);
     record('Esc closes the streak panel', closed);

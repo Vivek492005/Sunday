@@ -370,6 +370,7 @@ import {
   recordAgentTaskCompleted,
   recordCommitMade,
   recordTestsRan,
+  recordTestOutcomes,
   streakActivity,
   startStreakVacation,
   markStreakRiskShown,
@@ -1805,7 +1806,14 @@ ipc.handle('sunday:tests:run', async (_e, root: unknown, framework: unknown, onl
     only && typeof only === 'object' && typeof (only as { file?: unknown }).file === 'string' && path.isAbsolute((only as { file: string }).file)
       ? { file: (only as { file: string }).file, name: typeof (only as { name?: unknown }).name === 'string' ? (only as { name: string }).name : undefined }
       : undefined;
-  return runTests(root, framework as TestFramework, await testDeps(), sel);
+  const result = await runTests(root, framework as TestFramework, await testDeps(), sel);
+  // Proficiency rank: a test that goes from failing to passing, or a new
+  // test that passes, earns points (electron/streakService.ts).
+  if (result.tests.length > 0) {
+    recordTestOutcomes(root, result.tests);
+    notifyStreakChanged();
+  }
+  return result;
 });
 
 // Notebooks (electron/notebookKernel.ts): each open .ipynb gets its own Python

@@ -35,6 +35,8 @@ import {
 } from '../../ext-agent/src/engagement/activity.js';
 import { getStreakBonus } from '../../ext-agent/src/engagement/streakBonusTiers.js';
 import { ProgressStore, zeroSnapshot, type ProgressSnapshot } from '../../ext-agent/src/engagement/progress.js';
+import { RankStore, testKey as rankTestKey, zeroRankSnapshot, type RankSnapshot } from '../../ext-agent/src/engagement/rank.js';
+import path from 'node:path';
 
 export type { StreakInfo };
 
@@ -46,6 +48,29 @@ export interface ProgressInfo extends ProgressSnapshot {
    * never interrupted. The panel shows everything either way.
    */
   agentUsedThisSession: boolean;
+  /** Proficiency rank, from Test Explorer results (~/.sunday/engagement/rank.json). */
+  rank: RankSnapshot;
+}
+
+/** One Test Explorer result, as the rank needs it. */
+export interface RankTestResult {
+  file: string;
+  name: string;
+  status: string;
+}
+
+/**
+ * The key a test is remembered by: its folder and its file relative to it,
+ * case-folded on Windows, so the same test matches however the path was
+ * spelt.
+ */
+export function rankKeyFor(root: string, t: Pick<RankTestResult, 'file' | 'name'>, platform: NodeJS.Platform = process.platform): { root: string; key: string } {
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  const fold = (s: string): string => (platform === 'win32' ? s.replace(/\\/g, '/').toLowerCase() : s);
+  const abs = p.resolve(root);
+  const rel = p.relative(abs, p.resolve(abs, t.file));
+  const r = fold(abs);
+  return { root: r, key: rankTestKey(r, fold(rel), t.name) };
 }
 
 /** One day of the activity heatmap (oldest first). */
@@ -90,6 +115,8 @@ export interface StreakService {
   currentBonus(): number;
   /** Today's quests, XP and badges (~/.sunday/engagement/progress.json). */
   progress(): ProgressInfo;
+  /** Fold one Test Explorer run in `root` into the rank. */
+  recordTestOutcomes(root: string, tests: readonly RankTestResult[]): void;
 }
 
 /**
@@ -120,6 +147,7 @@ export function createStreakService(baseDir?: string, now: () => Date = () => ne
   const activityStore = new ActivityStore(baseDir, now);
   const editTracker = new EditActivityTracker(activityStore);
   const progressStore = new ProgressStore(baseDir, now);
+  const rankStore = new RankStore(baseDir, now);
   let agentUsed = false;
   // The engine credits a day only when refreshStreak runs on that day after
   // the activity. Refresh right after recording, so a commit at 23:59 just
@@ -234,9 +262,16 @@ export function createStreakService(baseDir?: string, now: () => Date = () => ne
     progress(): ProgressInfo {
       try {
         const longest = refreshStreak(streakStore, activityStore, now()).longest;
-        return { ...progressStore.snapshot(activityStore.load(), longest), agentUsedThisSession: agentUsed };
+        return { ...progressStore.snapshot(activityStore.load(), longest), agentUsedThisSession: agentUsed, rank: rankStore.snapshot() };
       } catch {
-        return { ...zeroSnapshot(localDayKey(now())), agentUsedThisSession: agentUsed };
+        return { ...zeroSnapshot(localDayKey(now())), agentUsedThisSession: agentUsed, rank: zeroRankSnapshot() };
+      }
+    },
+    recordTestOutcomes(root: string, tests: readonly RankTestResult[]): void {
+      try {
+        rankStore.recordTestRun(tests.map((t) => ({ ...rankKeyFor(root, t), status: t.status })));
+      } catch {
+        // Decorative: a failed rank update never affects the test run.
       }
     },
   };
@@ -257,6 +292,7 @@ export const startStreakVacation: StreakService['startVacation'] = singleton.sta
 export const markStreakRiskShown: StreakService['markRiskShown'] = singleton.markRiskShown;
 export const currentStreakBonus: StreakService['currentBonus'] = singleton.currentBonus;
 export const streakProgress: StreakService['progress'] = singleton.progress;
+export const recordTestOutcomes: StreakService['recordTestOutcomes'] = singleton.recordTestOutcomes;
 /** Current streak length in days (0 on any error). */
 export function currentStreakDays(): number {
   return singleton.getStreakInfo().current;

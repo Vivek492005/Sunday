@@ -1,5 +1,5 @@
 /**
- * What a quest or badge notice says, and when one may show. Pure, so the
+ * What a quest, badge or rank notice says, and when one may show. Pure, so the
  * two-mode rule from the engagement plan is unit-tested: notices only after
  * the agent has been used this session, never at startup, and never for
  * something that was already done.
@@ -8,11 +8,11 @@ import type { ProgressOut } from '../../services/streakService';
 
 export interface ProgressNoticeItem {
   key: string;
-  kind: 'quest' | 'badge';
+  kind: 'quest' | 'badge' | 'rank';
   text: string;
 }
 
-/** Quests finished and badges earned between two snapshots. */
+/** Quests finished, badges earned and a rank reached between two snapshots. */
 export function newProgressNotices(prev: ProgressOut | null, next: ProgressOut): ProgressNoticeItem[] {
   // The first snapshot is the baseline: nothing is announced at startup.
   if (!prev) return [];
@@ -29,6 +29,12 @@ export function newProgressNotices(prev: ProgressOut | null, next: ProgressOut):
     if (a.earnedOn && !earnedBefore.has(a.id)) {
       out.push({ key: `badge:${a.id}`, kind: 'badge', text: `Badge earned: ${a.title}. ${a.description}.` });
     }
+  }
+  // Only a rank gained: dropping one after a long break is never announced.
+  if (next.rank.rank.index > prev.rank.rank.index) {
+    const up = next.rank;
+    const after = up.next ? ` ${up.toNext} points to ${up.next.title}.` : '';
+    out.push({ key: `rank:${up.rank.id}`, kind: 'rank', text: `Rank up: ${up.rank.title}.${after}` });
   }
   return out;
 }

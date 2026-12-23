@@ -1,6 +1,6 @@
 # 🎮 Sunday Engagement Master Plan
 
-**Version:** 3.0 | **Date:** 2026-10-08 | **Status:** E.1 and E.2 built; E.3 rare badges built, ranks waiting on quality signals (2026-12-17)
+**Version:** 3.0 | **Date:** 2026-10-08 | **Status:** E.1, E.2 and E.3 built (ranks from Testing view results, 2026-12-23)
 **Research:** Duolingo, LeetCode, GitHub, Codewars, Habitica
 
 ---
@@ -100,7 +100,7 @@ GitHub ke green squares jaisa, IDE ke andar:
 
 ## Mechanic 3: 🏅 Proficiency Ranks
 
-**Status:** ⏸ Waiting: needs quality signals Sunday does not record yet (tests passing first try, agent changes kept)
+**Status:** ✅ Built (2026-12-23) from the Testing view's results: a failing test that passes (+20), a new test passing first time (+10), a passing test that fails (−2), each capped per day; a folder's first run is a baseline. 30 idle days take 10%, 90 a rank; the first week back doubles. PRs merged without rework, kept agent changes and review approvals are not counted yet: Sunday does not see them.
 
 Codewars style (8 kyu → 8 dan), hamare ranks:
 ```
@@ -201,7 +201,7 @@ XP → streak display, league ranking, achievement progress, rank advancement.
 |---|---|---|
 | **E.1** | 🔥 Streaks + Bonus Limits | ✅ Built |
 | **E.2** | 📊 Heatmap + ⚔️ Quests + 🏆 Day-1 Achievements | ✅ Built |
-| **E.3** | 🏅 Ranks + 🏆 Rare Badges | 🟡 Rare badges built; ranks waiting on quality signals |
+| **E.3** | 🏅 Ranks + 🏆 Rare Badges | ✅ Built (ranks count Testing view results only) |
 | **E.4** | 👥 Squads + 🏁 Leagues (backend) | ⬜ Planned |
 
 **Har phase:** implement → test → commit → push → CI green → next phase.

@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createStreakService, activityLevel, type StreakService } from './streakService.js';
+import { createStreakService, activityLevel, rankKeyFor, type StreakService } from './streakService.js';
 import {
   StreakStore,
   refreshStreak,
@@ -216,5 +216,50 @@ describe('progress(): quests, XP and badges from the same activity', () => {
     svc.recordCommitMade();
     svc.progress();
     expect(fs.existsSync(path.join(dir, 'progress.json'))).toBe(true);
+  });
+});
+
+describe('rank from Test Explorer results', () => {
+  const root = path.resolve('/proj');
+  const file = path.join(root, 'test_shop.py');
+
+  it('starts at Novice with no points', () => {
+    const r = svc.progress().rank;
+    expect(r.rank.title).toBe('Novice');
+    expect(r.points).toBe(0);
+    expect(r.toNext).toBe(100);
+  });
+
+  it("a folder's first run is a baseline; then a fixed test and a new passing test earn points", () => {
+    svc.recordTestOutcomes(root, [
+      { file, name: 'test_total', status: 'passed' },
+      { file, name: 'test_discount', status: 'failed' },
+    ]);
+    expect(svc.progress().rank.points).toBe(0);
+    svc.recordTestOutcomes(root, [
+      { file, name: 'test_total', status: 'passed' },
+      { file, name: 'test_discount', status: 'passed' },
+      { file, name: 'test_new', status: 'passed' },
+    ]);
+    const r = svc.progress().rank;
+    expect(r.points).toBe(30);
+    expect(r.recent.map((e) => [e.signal, e.test])).toEqual([
+      ['first-pass', 'test_new'],
+      ['bug-fixed', 'test_discount'],
+    ]);
+    expect(fs.existsSync(path.join(dir, 'rank.json'))).toBe(true);
+  });
+
+  it('a single-test run counts against the same remembered result', () => {
+    svc.recordTestOutcomes(root, [{ file, name: 'test_discount', status: 'failed' }]);
+    svc.recordTestOutcomes(root, [{ file, name: 'test_discount', status: 'passed' }]);
+    expect(svc.progress().rank.points).toBe(20);
+  });
+
+  it('matches a test however its path is spelt on Windows', () => {
+    const a = rankKeyFor('C:\\Proj', { file: 'C:\\Proj\\Tests\\a.test.ts', name: 'adds' }, 'win32');
+    const b = rankKeyFor('c:/proj/', { file: 'tests/A.test.ts', name: 'adds' }, 'win32');
+    expect(a).toEqual(b);
+    expect(rankKeyFor('c:/proj', { file: 'tests/a.test.ts', name: 'Adds' }, 'win32').key).not.toBe(a.key);
   });
 });
