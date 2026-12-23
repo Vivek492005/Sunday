@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0",
+    "@types/node": "^22.20.8",
     "typescript": "^5.6.0",
     "vitest": "^5.0.5"
   },
@@ -21,6 +21,6 @@
     "@huggingface/tokenizers": "0.2.0",
     "onnxruntime-web": "1.31.1",
     "tree-sitter-wasms": "^0.1.13",
-    "web-tree-sitter": "^0.25.10"
+    "web-tree-sitter": "^0.27.3"
   }
 }
