@@ -150,7 +150,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Inline edit (Ctrl+I) | Tested | 1 | — |
 | Code actions | Tested | 1 | — |
 | Smart mentions | Tested | 2 | 2 |
-| Next-edit suggestions | Experimental | 1 | — |
+| Next-edit suggestions | Beta | 2 | 3 |
 | Commit message generation | Tested | 1 | — |
 | Design-to-code | Tested | 1 | 2 |
 | Artifacts | Tested | 2 | 1 |

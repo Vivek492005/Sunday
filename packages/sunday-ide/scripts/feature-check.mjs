@@ -96,9 +96,10 @@ const snap = async (name) => {
 const ws = mkdtempSync(join(tmpdir(), 'sunday-fc-ws-'));
 const home = mkdtempSync(join(tmpdir(), 'sunday-fc-home-'));
 // Error Lens writes problems after their line, and most checks read the editor's
-// text: it starts off here, and its own checks (5h) turn it on. Spell check too (5i).
+// text: it starts off here, and its own checks (5h) turn it on. Spell check too (5i),
+// and next-edit suggestions (5h2), which would take Tab in checks that type over a word.
 mkdirSync(join(home, '.sunday-ide'), { recursive: true });
-writeFileSync(join(home, '.sunday-ide', 'settings.json'), JSON.stringify({ errorLens: false, spellCheck: false }, null, 2));
+writeFileSync(join(home, '.sunday-ide', 'settings.json'), JSON.stringify({ errorLens: false, spellCheck: false, nextEditSuggestions: false }, null, 2));
 const fakeLsLog = join(home, 'fake-ls.log');
 // More temporary folders made by single checks; removed with the others.
 const extraTemp = [];
@@ -1610,6 +1611,90 @@ try {
     const fresh = await waitFor(`(${lnCol}).trim() === 'Ln 1, Col 1'`, 8000);
     record("the status bar shows the cursor of the file just opened, not the last file's", fresh && before !== 'Ln 1, Col 1',
       JSON.stringify({ before, after: String(await evaluate(lnCol)) }));
+  }
+
+  // 5h2. Next-edit suggestions (off for the other checks): type over a name, and
+  // Tab renames its next places one by one, skipping strings and comments; Esc
+  // dismisses; off in Settings nothing is suggested. The saved file is the proof.
+  if (!SMOKE) {
+    const WORD = process.platform === 'darwin' ? 1 : CTRL;
+    const N_SHIFT = 8;
+    const nextFile = join(ws, 'fc_next.js');
+    writeFileSync(nextFile, 'const price = 2;\nconst tax = price * 0.1;\nconsole.log(price + tax, "price"); // price stays in text\n');
+    const hint = `((document.querySelector('.monaco-editor .sunday-nextedit-hint') || {}).textContent || '').replace(/\\u00a0/g, ' ')`;
+    /** Select the second word of a line (Ctrl+Right twice, then Ctrl+Shift+Left) and type over it letter by letter. */
+    const typeOverSecondWord = async (downs, word) => {
+      await key('Home', 'Home', 36, CTRL);
+      for (let i = 0; i < downs; i++) await key('ArrowDown', 'ArrowDown', 40);
+      await key('Home', 'Home', 36);
+      await key('ArrowRight', 'ArrowRight', 39, WORD);
+      await key('ArrowRight', 'ArrowRight', 39, WORD);
+      await key('ArrowLeft', 'ArrowLeft', 37, WORD | N_SHIFT);
+      for (const ch of word) {
+        await page.send('Input.insertText', { text: ch });
+        await sleep(80);
+      }
+    };
+    // Typing a name often opens Monaco's completion list, which takes Tab; the
+    // hint must stay hidden while it is open. Close it with Esc, as a user would.
+    const hintShown = `!!document.querySelector('.monaco-editor .sunday-nextedit-hint')`;
+    const closeList = async () => {
+      await sleep(900);
+      const open = !!(await evaluate(`!!document.querySelector('.monaco-editor .suggest-widget.visible')`));
+      const hidden = open ? !(await evaluate(hintShown)) : true;
+      if (open) await key('Escape', 'Escape', 27);
+      return { open, hidden };
+    };
+    const n0 = (await evaluate('window.sunday.settings.get()')) || {};
+    /** Waits (up to 6 s) for the file on disk to be exactly `text`. */
+    const savedAs = async (text) => {
+      for (let i = 0; i < 40; i++) {
+        if (readFileSync(nextFile, 'utf8') === text) return true;
+        await sleep(150);
+      }
+      return false;
+    };
+    await evaluate('window.sunday.settings.set({ nextEditSuggestions: true, autoSave: false, editorFormatOnSave: false })');
+    await openByName('fc_next.js');
+    await clickAt('.monaco-editor .view-lines');
+    await typeOverSecondWord(0, 'cost');
+    const list1 = await closeList();
+    const firstHint = await waitFor(`(${hint}).includes('→ cost')`, 8000);
+    const firstHintText = String(await evaluate(hint));
+    await snap('02g-next-edit');
+    await key('Tab', 'Tab', 9, 0, '\t');
+    const secondHint = await waitFor(`(${hint}).includes('→ cost')`, 5000);
+    await sleep(300);
+    await key('Tab', 'Tab', 9, 0, '\t');
+    const noMore = await waitFor(`!document.querySelector('.monaco-editor .sunday-nextedit-hint')`, 5000);
+    await key('s', 'KeyS', 83, CTRL);
+    const renamedText = 'const cost = 2;\nconst tax = cost * 0.1;\nconsole.log(cost + tax, "price"); // price stays in text\n';
+    const renamed = await savedAs(renamedText);
+    record('next edit: after "price" is typed over as "cost", Tab renames its next two places in turn, and the string and the comment keep "price"',
+      list1.hidden && !!firstHint && !!secondHint && !!noMore && renamed,
+      JSON.stringify({ list: list1, firstHint: !!firstHint, firstHintText: firstHintText.trim(), secondHint: !!secondHint, noMore: !!noMore, saved: readFileSync(nextFile, 'utf8') }));
+
+    // Esc dismisses: "tax" typed over as "vat" on line 2, Esc, line 3 keeps "tax".
+    await typeOverSecondWord(1, 'vat');
+    const list2 = await closeList();
+    const escHint = await waitFor(`(${hint}).includes('→ vat')`, 8000);
+    await key('Escape', 'Escape', 27);
+    const escGone = await waitFor(`!document.querySelector('.monaco-editor .sunday-nextedit-hint')`, 3000);
+    // Off in Settings: "vat" typed over as "fee" suggests nothing.
+    await evaluate('window.sunday.settings.set({ nextEditSuggestions: false })');
+    await typeOverSecondWord(1, 'fee');
+    await closeList();
+    await sleep(1500);
+    const offQuiet = !(await evaluate(hintShown));
+    await key('s', 'KeyS', 83, CTRL);
+    const escText = 'const cost = 2;\nconst fee = cost * 0.1;\nconsole.log(cost + tax, "price"); // price stays in text\n';
+    const escSaved = await savedAs(escText);
+    record('next edit: Esc dismisses the suggestion and the other places stay as they were; off in Settings, nothing is suggested',
+      list2.hidden && !!escHint && !!escGone && offQuiet && escSaved,
+      JSON.stringify({ list: list2, escHint: !!escHint, escGone: !!escGone, offQuiet, saved: readFileSync(nextFile, 'utf8') }));
+    const restore = { nextEditSuggestions: false };
+    for (const k of ['autoSave', 'editorFormatOnSave']) if (k in n0) restore[k] = n0[k];
+    await evaluate(`window.sunday.settings.set(${JSON.stringify(restore)})`);
   }
 
   // 5i. Sunday Essentials, built in: spell check (off for the other checks, which

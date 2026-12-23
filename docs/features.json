@@ -1511,20 +1511,31 @@
     {
       "id": "next-edit",
       "name": "Next-edit suggestions",
-      "status": "experimental",
-      "summary": "After a rename, offers the next occurrence as a CodeLens (a heuristic; no model involved).",
+      "status": "beta",
+      "summary": "Desktop IDE: type over a name to rename one place of it; when you pause or leave the line, the next place the old name still stands is marked with \"→ newName  Tab\". Tab renames it there and moves on to the next (when it is off screen, the first Tab goes there), Esc dismisses; while the completion list is open the mark waits, since the list takes Tab. Strings and comments are skipped, using the editor's own tokens; no model is involved. Settings > Editor > Next-edit suggestions turns it off. The VS Code extension offers the same as a CodeLens after a one-step rename (sunday.nextEdit.enabled, off by default).",
       "packages": [
+        "packages/sunday-ide",
         "packages/ext-agent"
       ],
       "evidence": {
         "tests": [
+          "packages/sunday-ide/src/services/nextEditCore.test.ts",
           "packages/ext-agent/src/nextEdit.test.ts"
+        ],
+        "checks": [
+          "next edit: after \"price\" is typed over as \"cost\", Tab renames its next two places in turn, and the string and the comment keep \"price\"",
+          "next edit: Esc dismisses the suggestion and the other places stay as they were; off in Settings, nothing is suggested"
         ]
       },
       "flag": {
         "name": "sunday.nextEdit.enabled",
         "default": false
-      }
+      },
+      "gaps": [
+        "A text match, not a language server rename: another variable with the same name in another scope is offered too, and places in other files are not. F2 (Rename Symbol) stays the exact rename where a language server runs.",
+        "Strings and comments are told apart with Monaco's tokens; in files over 5,000 lines each line is read on its own, so a line inside a multi-line comment can be taken for code.",
+        "One place per Tab: there is no \"rename all the rest\" command."
+      ]
     },
     {
       "id": "commit-message-generation",

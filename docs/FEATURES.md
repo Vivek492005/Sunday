@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 37 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 38 · Tested 36 · Experimental 3 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -423,6 +423,19 @@ The Progress panel's League tab: off until you join with a display name, then ea
   - The XP is the IDE's own count, as the streak length is: the server caps it at the most a week can earn (3,395) but cannot verify it. With two PCs, the higher of their counts is kept, not the sum.
   - A week rolls over at Monday 00:00 UTC; standings are shown when the League tab opens (no live updates), and squads have no shared heatmap.
 
+### Next-edit suggestions
+
+Desktop IDE: type over a name to rename one place of it; when you pause or leave the line, the next place the old name still stands is marked with "→ newName  Tab". Tab renames it there and moves on to the next (when it is off screen, the first Tab goes there), Esc dismisses; while the completion list is open the mark waits, since the list takes Tab. Strings and comments are skipped, using the editor's own tokens; no model is involved. Settings > Editor > Next-edit suggestions turns it off. The VS Code extension offers the same as a CodeLens after a one-step rename (sunday.nextEdit.enabled, off by default).
+
+- **Package:** `packages/sunday-ide`, `packages/ext-agent`
+- **Setting:** `sunday.nextEdit.enabled` (default `false`)
+- **Tests:** [nextEditCore.test.ts](../packages/sunday-ide/src/services/nextEditCore.test.ts), [nextEdit.test.ts](../packages/ext-agent/src/nextEdit.test.ts)
+- **IDE feature-check:** "next edit: after "price" is typed over as "cost", Tab renames its next two places in turn, and the string and the comment keep "price"", "next edit: Esc dismisses the suggestion and the other places stay as they were; off in Settings, nothing is suggested"
+- **Gaps:**
+  - A text match, not a language server rename: another variable with the same name in another scope is offered too, and places in other files are not. F2 (Rename Symbol) stays the exact rename where a language server runs.
+  - Strings and comments are told apart with Monaco's tokens; in files over 5,000 lines each line is read on its own, so a line inside a multi-line comment can be taken for code.
+  - One place per Tab: there is no "rename all the rest" command.
+
 ### Voice input on this computer (desktop IDE)
 
 A microphone button beside the agent panel's and Sunday Chat's message box. Click, speak (up to 30 s), click again: OpenAI's whisper-tiny, shipped inside Sunday (about 43 MB), turns the recording into text on this computer and puts it at the cursor. Esc cancels. Nothing is recorded to disk or sent anywhere; the model gateway is not called. Settings > Voice turns it off and sets the language (auto-detect or one of 12). Only Sunday's own windows may use the microphone; the camera and any web page's microphone are refused.
@@ -796,14 +809,6 @@ Pauses the agent when it repeats the same call, the same failure, or spends with
   - Changes to the sunday.loopGuard.* settings apply when the agent restarts, not to a running agent.
 
 ## Experimental
-
-### Next-edit suggestions
-
-After a rename, offers the next occurrence as a CodeLens (a heuristic; no model involved).
-
-- **Package:** `packages/ext-agent`
-- **Setting:** `sunday.nextEdit.enabled` (default `false`)
-- **Tests:** [nextEdit.test.ts](../packages/ext-agent/src/nextEdit.test.ts)
 
 ### Voice input
 

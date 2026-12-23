@@ -70,6 +70,7 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   schemaDownloads: true,
   tailwindEnabled: true,
   errorLens: true,
+  nextEditSuggestions: true,
   spellCheck: true,
   spellWords: '',
   rainbowCsv: true,

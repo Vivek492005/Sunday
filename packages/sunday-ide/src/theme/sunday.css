@@ -710,6 +710,11 @@ body {
 .monaco-editor .sunday-errorlens { margin-left: 3em; font-style: italic; opacity: 0.85; pointer-events: none; }
 .monaco-editor .sunday-errorlens-error { color: var(--vscode-editorError-foreground, var(--sunday-danger)); }
 .monaco-editor .sunday-errorlens-warning { color: var(--vscode-editorWarning-foreground, var(--sunday-accent)); }
+/* Next-edit suggestions (services/nextEdit.ts): the next place to rename, what Tab writes there, and the places after it. */
+.monaco-editor .sunday-nextedit-old { text-decoration: underline dotted var(--sunday-accent); text-underline-offset: 3px; }
+.monaco-editor .sunday-nextedit-more { text-decoration: underline dotted var(--sunday-fg-faint); text-underline-offset: 3px; }
+.monaco-editor .sunday-nextedit-hint { color: var(--sunday-accent); font-style: italic; opacity: 0.9; pointer-events: none; }
+.monaco-editor .sunday-nextedit-jump { margin-left: 2em; }
 .monaco-editor .sunday-errorlens-info { color: var(--vscode-editorInfo-foreground, var(--sunday-fg-dim)); }
 /* Bookmarks: a ribbon in the glyph margin (its own lane, next to breakpoints). */
 .monaco-editor .sunday-bookmark::before { content: ''; position: absolute; left: 50%; transform: translateX(-50%); top: 3px; width: 8px; height: calc(100% - 6px); background: var(--sunday-accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); }

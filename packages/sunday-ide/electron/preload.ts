@@ -566,6 +566,7 @@ export interface SundaySettings {
   tailwindEnabled: boolean;
   /** Error Lens: each line's most serious problem after the line's end. */
   errorLens: boolean;
+  nextEditSuggestions: boolean;
   /** Spell check comments, strings, Markdown and text. */
   spellCheck: boolean;
   /** Words spell check accepts, separated by commas. */

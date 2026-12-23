@@ -13,6 +13,7 @@ import { registerPrettierFormatter } from '../../services/prettierFormat';
 import { formattingOnSave } from '../../services/formatterRegistry';
 import { eslintFixAll, registerEslint } from '../../services/eslintEditor';
 import { attachErrorLens } from '../../services/errorLens';
+import { attachNextEdit } from '../../services/nextEdit';
 import { registerSpellCheck } from '../../services/spellEditor';
 import { attachEditorExtras, registerPathCompletion, TODO_SEARCH } from '../../services/editorExtras';
 import { settingsService } from '../../services/settingsService';
@@ -613,6 +614,8 @@ export function EditorArea() {
     attachBlameDecoration(editor);
     // Settings > Error Lens: each line's most serious problem after its end.
     attachErrorLens(editor);
+    // Next-edit suggestions: after a rename by typing, Tab renames the next place.
+    attachNextEdit(editor);
     // Merge conflict blocks: the two sides coloured.
     attachMergeDecorations(editor);
     // REST Client: Ctrl+Alt+R sends the request under the cursor in a .http file.
