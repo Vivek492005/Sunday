@@ -13,6 +13,8 @@ import { registerPrettierFormatter } from '../../services/prettierFormat';
 import { formattingOnSave } from '../../services/formatterRegistry';
 import { eslintFixAll, registerEslint } from '../../services/eslintEditor';
 import { attachErrorLens } from '../../services/errorLens';
+import { registerSpellCheck } from '../../services/spellEditor';
+import { settingsService } from '../../services/settingsService';
 import { registerStylelint, stylelintFixAll } from '../../services/stylelintEditor';
 import { attachBlameDecoration } from '../../services/blameDecoration';
 import { attachMergeDecorations, registerMergeConflicts } from '../../services/mergeConflictUi';
@@ -484,6 +486,14 @@ export function EditorArea() {
     registerPrettierFormatter(monaco);
     registerEslint(monaco, { activeModel: () => editorRef.current?.getModel() ?? null });
     registerStylelint(monaco, { activeModel: () => editorRef.current?.getModel() ?? null });
+    const spellApi = window.sunday?.spell;
+    if (spellApi) {
+      registerSpellCheck(monaco, {
+        check: (filePath, text, languageId, words, folder) => spellApi.check(filePath, text, languageId, words, folder),
+        folder: () => rootFolderRef.current ?? '',
+        saveWords: (words) => settingsService.set({ spellWords: words }),
+      });
+    }
     registerMergeConflicts();
     void reloadExtensionContributions();
     const editor = monaco.editor.create(hostRef.current, {

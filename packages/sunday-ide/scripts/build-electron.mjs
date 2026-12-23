@@ -112,6 +112,19 @@ await build({
   logLevel: 'info',
 });
 
+// The spell-check worker, started by electron/spellService.ts; it imports
+// Sunday's cspell-lib from the lang-servers folder at run time.
+await build({
+  entryPoints: [path.join(root, 'electron', 'spellWorker.ts')],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node18',
+  outfile: path.join(root, 'dist-electron', 'spell-worker.cjs'),
+  external: ['electron'],
+  logLevel: 'info',
+});
+
 // The Stylelint worker, started by electron/stylelintService.ts the same way.
 await build({
   entryPoints: [path.join(root, 'electron', 'stylelintWorker.ts')],

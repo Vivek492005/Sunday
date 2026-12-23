@@ -67,6 +67,8 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   schemaDownloads: true,
   tailwindEnabled: true,
   errorLens: true,
+  spellCheck: true,
+  spellWords: '',
   gitBlameStatusBar: true,
   gitBlameEditorDecoration: false,
   editorMouseWheelZoom: false,

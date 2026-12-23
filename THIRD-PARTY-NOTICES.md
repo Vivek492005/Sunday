@@ -27,7 +27,7 @@ toolchain. Each keeps its own license; none of them is modified.
 The full license texts ship inside each package (`LICENSE` in its folder
 under `node_modules`, or under `vendor/js-debug/` for js-debug).
 
-## Vue, Svelte, YAML, Dockerfile, Tailwind CSS and Compose language servers, and Prettier
+## Vue, Svelte, YAML, Dockerfile, Tailwind CSS and Compose language servers, Prettier and spell check
 
 Installed by `packages/sunday-ide/scripts/fetch-lang-servers.mjs` with
 `npm ci` from a pinned lockfile (`scripts/lang-servers/package-lock.json`,
@@ -45,7 +45,12 @@ archive as `resources/lang-servers`. The Vue and Svelte servers run on the TypeS
 | `@microsoft/compose-language-service` | 1.0.0 | MIT, Copyright (c) Microsoft Corporation | Docker Compose completion of ports and volumes, next to the YAML server |
 | `prettier` | 3.10.3 | MIT, Copyright (c) James Long and contributors | Format Document and format-on-save for web files, run in a worker process (`electron/prettierFormat.ts`) |
 | `prettier` (3.3.3, inside `svelte-language-server`), `prettier-plugin-svelte` | per lockfile | MIT | Formatting `.svelte` files |
+| `cspell-lib` (with `@cspell/cspell-bundled-dicts` and the `cspell-*` libraries) | 10.7.0 | MIT, Copyright (c) 2017 Jason Dent | Spell check of comments, strings, Markdown and text, run in a worker process (`electron/spellRunner.ts`) |
+| `@cspell/dict-en_us`, `@cspell/dict-software-terms` and the other bundled `@cspell/dict-*` dictionaries | per lockfile | MIT, Street Side Software and contributors, except the two below | The English and programming-term word lists |
+| `@cspell/dict-en-common-misspellings` | 2.2.10 | CC-BY-SA-4.0, Street Side Software; built from Wikipedia's "Lists of common misspellings" (CC-BY-SA, Wikipedia contributors) and crate-ci/typos' word list (MIT). Shipped unmodified; its LICENSE and README ship with it | Common misspellings and their corrections ("recieve" → "receive") |
+| `@cspell/dict-django` | 4.1.8 | WTFPL, Copyright (c) 2017-2020 Renaud Canarduck | Django terms |
 | Their other dependencies (152 packages in all) | per lockfile | 143 MIT, 4 ISC (`@emmetio/html-matcher`, `minimatch`, `semver`, `yaml`), 2 Apache-2.0 (`aria-query`, `axobject-query`), 1 BSD-2-Clause (`entities`), 2 BSD-3-Clause (`fast-uri`, `source-map-js`) | Used inside those servers |
+| Spell check's other dependencies (88 packages) | per lockfile | 84 MIT, 2 ISC (`ini`, a second `yaml`), 1 BSD-2-Clause (`esprima`), 1 BSD-3-Clause (`smol-toml`) | Used inside cspell |
 
 ## Ruff (Python formatter)
 

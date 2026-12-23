@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 25 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 26 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -103,6 +103,19 @@ Each line's most serious problem is written after the line's end in the colour o
 - **Gaps:**
   - Lines of a long file are decorated all at once, not only the visible ones; files with thousands of problems have not been measured.
   - There is no per-severity setting (VS Code's extension lets you hide information, say); it is all or nothing.
+
+### Spell check
+
+Unknown words in comments, strings, Markdown and plain text get an information squiggle, as the Code Spell Checker extension gives them: cspell 10.7 with its English, programming-term and common-misspelling dictionaries ships with Sunday and runs in a worker process, so typing never waits for it. camelCase and snake_case names are checked word by word. Ctrl+. offers up to five suggestions (also right after typing, while a word is still where the last check found it) (the first is the preferred fix) and "Add to your words", which saves the word in Settings > Spell check: your words. A project's cspell.json (or .cspell.json and the like) adds its words and ignoreWords, read as JSON data only: no config file runs and no remote dictionary is fetched. Error Lens leaves these to their squiggle. Settings > Spell check turns it off.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [spellProblems.test.ts](../packages/sunday-ide/src/services/spellProblems.test.ts), [spellEditor.test.ts](../packages/sunday-ide/src/services/spellEditor.test.ts), [spellRunner.test.ts](../packages/sunday-ide/electron/spellRunner.test.ts), [spellService.test.ts](../packages/sunday-ide/electron/spellService.test.ts)
+- **IDE feature-check:** "Spell check: unknown words in a Markdown note are underlined; off in Settings, the squiggles go", "Spell check: Ctrl+. changes a word to the suggestion, or adds it to your words (then it is accepted)"
+- **Gaps:**
+  - English only: there are no dictionaries for other languages, and no setting to pick one.
+  - A project's cspell.json is read from the first workspace folder only, and only its words and ignoreWords; its other settings (languages, patterns, dictionaries, overrides) are not used.
+  - Each change checks the whole file again (after a short pause); files over 500,000 characters are not checked.
+  - Adds about 12 MB to the installer (cspell and its dictionaries).
 
 ### Language servers found on PATH (Rust, Go, C/C++, Java and more)
 

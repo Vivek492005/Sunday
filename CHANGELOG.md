@@ -11,6 +11,7 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 ## Unreleased
 
 ### Added (desktop IDE)
+- **Spell check, built in.** Unknown words in comments, strings, Markdown and plain text get a blue squiggle (camelCase names are checked word by word), from English, programming-term and common-misspelling dictionaries shipped with Sunday (cspell, about 12 MB). Ctrl+. changes a word to a suggestion or adds it to your words (Settings > Spell check: your words); a project's `cspell.json` words count too, read as data only. Settings > Spell check turns it off.
 - **Error Lens, built in.** Each line's most serious problem is written after the line's end, in the colour of its squiggle, so it reads without hovering; on the cursor's line it takes the place of the git blame text. Settings > Error Lens turns it off.
 - **Tailwind CSS IntelliSense, built in.** In a Tailwind project, class attributes and `@apply` get every Tailwind class as you type, and hover shows the CSS a class makes, from the project's own config. Its server loads the project's tailwindcss and config, so it starts only once you allow the folder ("Tailwind CSS: allow?" in the status bar), and without Sunday's credentials in its environment. Settings > Tailwind CSS turns it off.
 - **Docker Compose completion.** In compose files Microsoft's Compose service runs next to the YAML server and completes port and volume formats; it is told what the YAML server already does, so errors and descriptions are not shown twice.

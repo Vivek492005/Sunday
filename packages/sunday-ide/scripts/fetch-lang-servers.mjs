@@ -10,6 +10,8 @@
 //   - @tailwindcss/language-server 0.16.0 (MIT): Tailwind class completion, hover and checks,
 //     run next to the other servers, only in a folder the user allowed (it loads the project's tailwindcss)
 //   - @microsoft/compose-language-service 1.0.0 (MIT): Docker Compose completion, next to the YAML server
+//   - cspell-lib 10.7.0 (MIT), with its bundled dictionaries: spell check (electron/spellRunner.ts);
+//     one of them, @cspell/dict-en-common-misspellings, is CC-BY-SA-4.0, shipped unmodified
 // Neither gets its own TypeScript (peer dependencies are left out): Vue is told
 // where Sunday's is (tsdk), Svelte finds it through NODE_PATH.
 // Runs before build and test; does nothing when the pinned copy is already there.
@@ -35,6 +37,7 @@ export const ENTRIES = [
   'node_modules/dockerfile-language-server-nodejs/bin/docker-langserver',
   'node_modules/@tailwindcss/language-server/bin/tailwindcss-language-server',
   'node_modules/@microsoft/compose-language-service/bin/docker-compose-langserver',
+  'node_modules/cspell-lib/dist/lib/index.js',
 ];
 
 /** The stamp names the exact manifest and lockfile the folder was installed from. */

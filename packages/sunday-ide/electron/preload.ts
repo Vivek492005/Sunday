@@ -35,6 +35,8 @@ export type { PrettierFormatResult } from './prettierRunner.js';
 import type { PrettierFormatResult } from './prettierRunner.js';
 export type { EslintResult, EslintProblem, EslintFix } from './eslintRunner.js';
 export type { LintResult, LintProblem, LintFix } from './lintTypes.js';
+export type { SpellResult, SpellIssue } from './spellRunner.js';
+import type { SpellResult } from './spellRunner.js';
 import type { LintResult } from './lintTypes.js';
 import type { EslintResult } from './eslintRunner.js';
 export type { WebProject } from './webProject.js';
@@ -293,6 +295,10 @@ export interface SundayAPI {
     /** Starts a new Stylelint worker, so changed configs are read again. */
     stylelintRestart(): Promise<boolean>;
   };
+  spell: {
+    /** Spell-checks a file's text with Sunday's cspell (no project code runs). */
+    check(filePath: string, text: string, languageId: string, words: string[], folder: string): Promise<SpellResult>;
+  };
   notebook: {
     /** Runs one cell in the notebook's own Python process (started on first use). */
     run(notebookPath: string, cellId: string, code: string): Promise<NotebookRunResult>;
@@ -501,6 +507,10 @@ export interface SundaySettings {
   tailwindEnabled: boolean;
   /** Error Lens: each line's most serious problem after the line's end. */
   errorLens: boolean;
+  /** Spell check comments, strings, Markdown and text. */
+  spellCheck: boolean;
+  /** Words spell check accepts, separated by commas. */
+  spellWords: string;
   /** Status bar: who last changed the cursor's line (git blame). */
   gitBlameStatusBar: boolean;
   /** Editor: the same, faded after the cursor's line. */
@@ -1253,6 +1263,9 @@ const api: SundayAPI = {
     stylelintAllow: (folder) => ipcRenderer.invoke('sunday:lint:stylelintAllow', folder),
     stylelintForget: () => ipcRenderer.invoke('sunday:lint:stylelintForget'),
     stylelintRestart: () => ipcRenderer.invoke('sunday:lint:stylelintRestart'),
+  },
+  spell: {
+    check: (filePath, text, languageId, words, folder) => ipcRenderer.invoke('sunday:spell:check', filePath, text, languageId, words, folder),
   },
   workspace: {
     pick: () => ipcRenderer.invoke('sunday:workspace:pick'),

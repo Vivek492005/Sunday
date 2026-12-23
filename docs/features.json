@@ -220,6 +220,33 @@
       ]
     },
     {
+      "id": "spell-check",
+      "name": "Spell check",
+      "status": "beta",
+      "summary": "Unknown words in comments, strings, Markdown and plain text get an information squiggle, as the Code Spell Checker extension gives them: cspell 10.7 with its English, programming-term and common-misspelling dictionaries ships with Sunday and runs in a worker process, so typing never waits for it. camelCase and snake_case names are checked word by word. Ctrl+. offers up to five suggestions (also right after typing, while a word is still where the last check found it) (the first is the preferred fix) and \"Add to your words\", which saves the word in Settings > Spell check: your words. A project's cspell.json (or .cspell.json and the like) adds its words and ignoreWords, read as JSON data only: no config file runs and no remote dictionary is fetched. Error Lens leaves these to their squiggle. Settings > Spell check turns it off.",
+      "packages": [
+        "packages/sunday-ide"
+      ],
+      "evidence": {
+        "tests": [
+          "packages/sunday-ide/src/services/spellProblems.test.ts",
+          "packages/sunday-ide/src/services/spellEditor.test.ts",
+          "packages/sunday-ide/electron/spellRunner.test.ts",
+          "packages/sunday-ide/electron/spellService.test.ts"
+        ],
+        "checks": [
+          "Spell check: unknown words in a Markdown note are underlined; off in Settings, the squiggles go",
+          "Spell check: Ctrl+. changes a word to the suggestion, or adds it to your words (then it is accepted)"
+        ]
+      },
+      "gaps": [
+        "English only: there are no dictionaries for other languages, and no setting to pick one.",
+        "A project's cspell.json is read from the first workspace folder only, and only its words and ignoreWords; its other settings (languages, patterns, dictionaries, overrides) are not used.",
+        "Each change checks the whole file again (after a short pause); files over 500,000 characters are not checked.",
+        "Adds about 12 MB to the installer (cspell and its dictionaries)."
+      ]
+    },
+    {
       "id": "language-servers-on-path",
       "name": "Language servers found on PATH (Rust, Go, C/C++, Java and more)",
       "status": "beta",

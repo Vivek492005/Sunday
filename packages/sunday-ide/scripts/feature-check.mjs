@@ -95,9 +95,9 @@ const snap = async (name) => {
 const ws = mkdtempSync(join(tmpdir(), 'sunday-fc-ws-'));
 const home = mkdtempSync(join(tmpdir(), 'sunday-fc-home-'));
 // Error Lens writes problems after their line, and most checks read the editor's
-// text: it starts off here, and its own checks (5h) turn it on.
+// text: it starts off here, and its own checks (5h) turn it on. Spell check too (5i).
 mkdirSync(join(home, '.sunday-ide'), { recursive: true });
-writeFileSync(join(home, '.sunday-ide', 'settings.json'), JSON.stringify({ errorLens: false }, null, 2));
+writeFileSync(join(home, '.sunday-ide', 'settings.json'), JSON.stringify({ errorLens: false, spellCheck: false }, null, 2));
 const fakeLsLog = join(home, 'fake-ls.log');
 // More temporary folders made by single checks; removed with the others.
 const extraTemp = [];
@@ -1551,6 +1551,58 @@ try {
     const fresh = await waitFor(`(${lnCol}).trim() === 'Ln 1, Col 1'`, 8000);
     record("the status bar shows the cursor of the file just opened, not the last file's", fresh && before !== 'Ln 1, Col 1',
       JSON.stringify({ before, after: String(await evaluate(lnCol)) }));
+  }
+
+  // 5i. Sunday Essentials, built in: spell check (off for the other checks, which
+  // read the editor's text; its own checks turn it on).
+  if (!SMOKE) {
+    const xText = `[...document.querySelectorAll('.monaco-editor .view-line')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((l) => (l.textContent || '').replace(/\\u00a0/g, ' ')).join('\\n')`;
+    const clickPoint = async (pt) => {
+      if (!pt) return false;
+      for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+      await sleep(200);
+      return true;
+    };
+    const infoLines = `new Set([...document.querySelectorAll('.monaco-editor .squiggly-info')].map((e) => Math.round(e.getBoundingClientRect().top))).size`;
+    const quickFix = async (word, rowText, mark) => {
+      await clickPoint(await wordPoint(word, word));
+      await key('.', 'Period', 190, CTRL);
+      const row = `[...document.querySelectorAll('.action-widget .monaco-list-row')].find((r) => (r.textContent || '').includes(${JSON.stringify(rowText)}))`;
+      const listed = await waitFor(`!!(${row})`, 10000);
+      const list = String(await evaluate(`(document.querySelector('.action-widget') || {}).textContent || 'no quick-fix list'`)).slice(0, 200);
+      if (listed) {
+        await evaluate(`(() => { const r = ${row}; if (r) r.setAttribute('data-fc-${mark}', '1'); })()`);
+        await clickAt(`[data-fc-${mark}]`);
+      } else await key('Escape', 'Escape', 27);
+      return { listed, list };
+    };
+    writeFileSync(join(ws, 'fc_spell.md'), '# Notes\n\nWe recieve the data from the frobnicator.\n');
+
+    // Spell check: unknown words get a squiggle; off in Settings they go.
+    await evaluate('window.sunday.settings.set({ spellCheck: true })');
+    await openByName('fc_spell.md');
+    const twoTypos = await waitFor(`${infoLines} === 1 && document.querySelectorAll('.monaco-editor .squiggly-info').length >= 2`, 30000);
+    const typoCount = await evaluate(`document.querySelectorAll('.monaco-editor .squiggly-info').length`);
+    await snap('02g-spell-check');
+    await evaluate('window.sunday.settings.set({ spellCheck: false })');
+    const spellOff = await waitFor(`document.querySelectorAll('.monaco-editor .squiggly-info').length === 0`, 10000);
+    await evaluate('window.sunday.settings.set({ spellCheck: true })');
+    const spellBack = await waitFor(`document.querySelectorAll('.monaco-editor .squiggly-info').length >= 2`, 20000);
+    record('Spell check: unknown words in a Markdown note are underlined; off in Settings, the squiggles go',
+      twoTypos && spellOff && spellBack, JSON.stringify({ typoCount, spellOff, spellBack }));
+
+    // Ctrl+. offers the dictionary's word; another word goes into your words.
+    const change = await quickFix('recieve', 'Change to "receive"', 'spfix');
+    const changed = change.listed && (await waitFor(`${xText}.includes('We receive the data')`, 8000));
+    const add = await quickFix('frobnicator', 'Add "frobnicator" to your words', 'spadd');
+    const added = add.listed && (await waitFor(`document.querySelectorAll('.monaco-editor .squiggly-info').length === 0`, 15000));
+    const saved = String(((await evaluate('window.sunday.settings.get()')) || {}).spellWords || '');
+    record('Spell check: Ctrl+. changes a word to the suggestion, or adds it to your words (then it is accepted)',
+      changed && added && /\bfrobnicator\b/.test(saved),
+      JSON.stringify({ change: change.listed ? changed : change.list, add: add.listed ? added : add.list, saved }));
+    await clickAt('.monaco-editor .view-lines');
+    await key('s', 'KeyS', 83, CTRL);
+    await evaluate(`window.sunday.settings.set({ spellCheck: false, spellWords: '' })`);
   }
 
   // 6. Search across files

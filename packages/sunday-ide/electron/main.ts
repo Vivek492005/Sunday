@@ -2556,6 +2556,30 @@ ipc.handle('sunday:lint:stylelintRestart', () => {
 });
 app.on('before-quit', () => stylelintService?.dispose());
 
+// Spell check: Sunday's own cspell-lib in a worker process (electron/spellService.ts).
+let spellService: SpellService | null = null;
+function spell(): SpellService {
+  const langServers = app.isPackaged ? path.join(process.resourcesPath, 'lang-servers') : path.join(app.getAppPath(), 'vendor', 'lang-servers');
+  spellService ??= new SpellService({
+    workerPath: path.join(__dirname, 'spell-worker.cjs'),
+    libPath: path.join(langServers, 'node_modules', 'cspell-lib', 'dist', 'lib', 'index.js'),
+  });
+  return spellService;
+}
+ipc.handle(
+  'sunday:spell:check',
+  async (_e, filePath: unknown, text: unknown, languageId: unknown, words: unknown, folder: unknown): Promise<SpellResult> => {
+    if (typeof filePath !== 'string' || !path.isAbsolute(filePath) || typeof text !== 'string' || typeof languageId !== 'string') {
+      return { kind: 'error', error: 'not a file to check' };
+    }
+    if (text.length > 500_000 || !/^[a-z]+$/.test(languageId)) return { kind: 'checked', issues: [] };
+    const list = Array.isArray(words) ? words.filter((w): w is string => typeof w === 'string').slice(0, 5000) : [];
+    const root = typeof folder === 'string' && path.isAbsolute(folder) ? folder : undefined;
+    return spell().check({ filePath, text, languageId, words: list, folder: root });
+  },
+);
+app.on('before-quit', () => spellService?.dispose());
+
 // ---------------------------------------------------------------- Go Live
 //
 // A static server for the open folder (electron/liveServer.ts) and one
@@ -3038,6 +3062,7 @@ import { findRuff, ruffFormat, type RuffFormatResult } from './ruffFormat.js';
 import { PrettierService, type PrettierFormatResult } from './prettierFormat.js';
 import { EslintService, type EslintResult } from './eslintService.js';
 import { StylelintService } from './stylelintService.js';
+import { SpellService, type SpellResult } from './spellService.js';
 import { stylelintConfigStamp } from './stylelintRunner.js';
 import type { LintResult } from './lintTypes.js';
 import { cmdUnsafeArg, ensureNodeShim } from './builtinNodeShim.js';

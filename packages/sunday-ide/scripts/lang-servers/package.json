@@ -7,6 +7,7 @@
     "@microsoft/compose-language-service": "1.0.0",
     "@tailwindcss/language-server": "0.16.0",
     "@vue/language-server": "2.2.12",
+    "cspell-lib": "10.7.0",
     "dockerfile-language-server-nodejs": "0.15.0",
     "prettier": "3.10.3",
     "svelte": "5.62.0",
