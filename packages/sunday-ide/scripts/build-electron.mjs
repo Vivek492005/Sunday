@@ -125,6 +125,19 @@ await build({
   logLevel: 'info',
 });
 
+// The markdownlint worker, started by electron/markdownlintService.ts; it
+// imports Sunday's markdownlint from the lang-servers folder at run time.
+await build({
+  entryPoints: [path.join(root, 'electron', 'markdownlintWorker.ts')],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node18',
+  outfile: path.join(root, 'dist-electron', 'markdownlint-worker.cjs'),
+  external: ['electron'],
+  logLevel: 'info',
+});
+
 // The Stylelint worker, started by electron/stylelintService.ts the same way.
 await build({
   entryPoints: [path.join(root, 'electron', 'stylelintWorker.ts')],

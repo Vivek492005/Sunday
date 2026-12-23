@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  bashServerConfiguration,
   BUILTIN_SERVERS,
   builtinServerByKey,
   builtinServerForLanguage,
@@ -54,6 +55,7 @@ describe('resolveBuiltinLaunch', () => {
         command: '/electron',
         args: [path.join(pkgs['typescript-language-server'], 'lib', 'cli.mjs'), '--stdio'],
         env: { ELECTRON_RUN_AS_NODE: '1' },
+        cleanEnv: true,
         initializationOptions: {
           tsserver: { path: path.join(pkgs.typescript, 'lib') },
           preferences: { providePrefixAndSuffixTextForRename: false },
@@ -105,6 +107,7 @@ describe('Vue and Svelte servers (vendor/lang-servers)', () => {
         command: '/electron',
         args: [vueEntry, '--stdio'],
         env: { ELECTRON_RUN_AS_NODE: '1' },
+        cleanEnv: true,
         initializationOptions: { typescript: { tsdk: path.join(pkgs.typescript, 'lib') }, vue: { hybridMode: false } },
       },
     });
@@ -140,7 +143,7 @@ describe('YAML and Dockerfile servers (vendor/lang-servers)', () => {
     for (const [key, entry] of [['yaml', yamlEntry], ['dockerfile', dockerEntry]] as const) {
       expect(resolveBuiltinLaunch(builtinServerByKey(key)!, withVendor())).toEqual({
         ok: true,
-        launch: { command: '/electron', args: [entry, '--stdio'], env: { ELECTRON_RUN_AS_NODE: '1' }, initializationOptions: {} },
+        launch: { command: '/electron', args: [entry, '--stdio'], env: { ELECTRON_RUN_AS_NODE: '1' }, cleanEnv: true, initializationOptions: {} },
       });
     }
   });
@@ -168,12 +171,12 @@ describe('companion servers (Tailwind CSS, Docker Compose)', () => {
     expect(builtinServerForLanguage('markdown')).toBeUndefined();
   });
 
-  it('Tailwind runs project code: no credentials in its environment, and only in an allowed folder', () => {
+  it('Tailwind runs project code only in an allowed folder; no server gets credentials', () => {
     const tw = resolveBuiltinLaunch(builtinServerByKey('tailwind')!, withVendor());
     expect(tw).toMatchObject({ ok: true, launch: { args: [twEntry, '--stdio'], cleanEnv: true } });
     const co = resolveBuiltinLaunch(builtinServerByKey('compose')!, withVendor());
     expect(co).toMatchObject({ ok: true, launch: { args: [coEntry, '--stdio'] } });
-    expect(co.ok && co.launch.cleanEnv).toBeFalsy();
+    expect(co.ok && co.launch.cleanEnv).toBe(true);
 
     const folder = path.resolve(path.sep === '\\' ? 'C:\\proj' : '/proj');
     const spec = builtinServerByKey('tailwind');
@@ -238,5 +241,83 @@ describe('packaged paths', () => {
     );
     expect(found).toBe(pkgs.pyright);
     expect(() => findPackageDir('missing', () => [root], () => false)).toThrow('package not found: missing');
+  });
+});
+
+describe('Bash, MDX, Astro and Prisma servers (vendor/lang-servers)', () => {
+  const vendorDir = path.join(path.sep === '\\' ? 'C:\\' : '/', 'res', 'lang-servers');
+  const entries = {
+    bash: path.join(vendorDir, 'node_modules', 'bash-language-server', 'out', 'cli.js'),
+    mdx: path.join(vendorDir, 'node_modules', '@mdx-js', 'language-server', 'lib', 'index.js'),
+    astro: path.join(vendorDir, 'sunday', 'sunday-astro-server.cjs'),
+    prisma: path.join(vendorDir, 'sunday', 'sunday-prisma-server.cjs'),
+  };
+  const withVendor = (extra: string[] = Object.values(entries)) => deps({ langServersDir: vendorDir, exists: (p) => files.has(p) || extra.includes(p) });
+
+  it('answers for shell scripts, MDX, Astro and Prisma files', () => {
+    expect(builtinServerForLanguage('shell')?.key).toBe('bash');
+    expect(builtinServerForLanguage('mdx')?.key).toBe('mdx');
+    expect(builtinServerForLanguage('astro')?.key).toBe('astro');
+    expect(builtinServerForLanguage('prisma')?.key).toBe('prisma');
+  });
+
+  it("run from the vendor folder on Electron's Node, without credentials", () => {
+    const bash = resolveBuiltinLaunch(builtinServerByKey('bash')!, withVendor());
+    expect(bash).toEqual({
+      ok: true,
+      launch: { command: '/electron', args: [entries.bash, 'start'], env: { ELECTRON_RUN_AS_NODE: '1' }, cleanEnv: true, initializationOptions: {} },
+    });
+    const mdx = resolveBuiltinLaunch(builtinServerByKey('mdx')!, withVendor());
+    expect(mdx).toMatchObject({ ok: true, launch: { args: [entries.mdx, '--stdio'], cleanEnv: true, initializationOptions: {} } });
+  });
+
+  it("Astro and Prisma start through Sunday's scripts; Astro on the TypeScript Sunday ships", () => {
+    const astro = resolveBuiltinLaunch(builtinServerByKey('astro')!, withVendor());
+    expect(astro).toMatchObject({
+      ok: true,
+      launch: { args: [entries.astro, '--stdio'], cleanEnv: true, initializationOptions: { typescript: { tsdk: path.join(pkgs.typescript, 'lib') } } },
+    });
+    const prisma = resolveBuiltinLaunch(builtinServerByKey('prisma')!, withVendor());
+    expect(prisma).toMatchObject({ ok: true, launch: { args: [entries.prisma, '--stdio'], cleanEnv: true, initializationOptions: {} } });
+  });
+
+  it('ask before project code runs (optional): they start either way, and never block', () => {
+    for (const key of ['astro', 'prisma']) {
+      const spec = builtinServerByKey(key)!;
+      expect(spec.optionalProjectCode).toBe(true);
+      // The gate that blocks a start is for servers that must run project code (Tailwind).
+      expect(projectCodeGate(spec, path.resolve('proj'), () => false)).toBeNull();
+    }
+    for (const key of ['bash', 'mdx']) expect(builtinServerByKey(key)!.optionalProjectCode).toBeFalsy();
+  });
+
+  it('says how to install them when the vendor folder is missing', () => {
+    expect(resolveBuiltinLaunch(builtinServerByKey('prisma')!, withVendor([]))).toEqual({
+      ok: false,
+      error: 'built-in prisma server is not installed (@prisma/language-server; scripts/fetch-lang-servers.mjs)',
+    });
+  });
+});
+
+describe('bashServerConfiguration', () => {
+  it('never uses explainshell, and gives shellcheck and shfmt by absolute path', () => {
+    const found: Record<string, string> = { shellcheck: '/usr/bin/shellcheck', shfmt: '/usr/local/bin/shfmt' };
+    expect(bashServerConfiguration((b) => found[b] ?? null, 'linux')).toEqual({
+      bashIde: {
+        explainshellEndpoint: '',
+        shellcheckPath: '/usr/bin/shellcheck',
+        shfmt: { path: '/usr/local/bin/shfmt' },
+        backgroundAnalysisMaxFiles: 500,
+        globPattern: '**/*@(.sh|.inc|.bash|.command)',
+      },
+    });
+  });
+
+  it('turns a tool off when it is missing, or is not an .exe on Windows', () => {
+    const win = bashServerConfiguration((b) => (b === 'shellcheck' ? 'C:\\tools\\shellcheck.exe' : 'C:\\npm\\shfmt.cmd'), 'win32').bashIde;
+    expect(win.shellcheckPath).toBe('C:\\tools\\shellcheck.exe');
+    expect(win.shfmt).toEqual({ path: '' });
+    const none = bashServerConfiguration(() => null, 'darwin').bashIde;
+    expect([none.shellcheckPath, none.shfmt, none.explainshellEndpoint]).toEqual(['', { path: '' }, '']);
   });
 });

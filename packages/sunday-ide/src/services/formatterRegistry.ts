@@ -23,7 +23,7 @@ export interface DocumentFormatter {
   ): Promise<Monaco.languages.TextEdit[] | null> | Monaco.languages.TextEdit[] | null;
 }
 
-export const FORMATTER_PRIORITY = { prettier: 30, ruff: 20, languageServer: 10 } as const;
+export const FORMATTER_PRIORITY = { prettier: 30, sqlFormatter: 25, ruff: 20, languageServer: 10 } as const;
 
 interface LanguageEntry {
   formatters: DocumentFormatter[];

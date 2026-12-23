@@ -14,6 +14,17 @@
  *   Actions, Docker Compose, Kubernetes...) for errors, hover and completion.
  * - Dockerfile: `dockerfile-language-server-nodejs` (MIT), the server of VS
  *   Code's Docker extension.
+ * - Shell scripts: `bash-language-server` (MIT), the server of the Bash IDE
+ *   extension. shellcheck and shfmt are used when installed (found on PATH);
+ *   explainshell is never asked, so nothing is sent anywhere.
+ * - MDX: `@mdx-js/language-server` (MIT), the server of the MDX extension.
+ *   It runs no project code (built-in syntax extensions only).
+ * - Astro: `@astrojs/language-server` (MIT), the server of Astro's own
+ *   extension, on Sunday's TypeScript. Prisma: `@prisma/language-server`
+ *   (Apache-2.0), the server of Prisma's extension. Both can load the
+ *   project's code (Astro: Prettier and framework plugins; Prisma: its
+ *   prisma.config.ts), so they start everywhere but load it only in a folder
+ *   the user allowed (Sunday's start scripts in scripts/lang-servers/sunday).
  *
  * Companions run next to a language's own server, for some files only
  * (lspProtocol.ts says which): Tailwind CSS IntelliSense's server
@@ -41,7 +52,11 @@ export type BuiltinServerKey =
   | 'yaml'
   | 'dockerfile'
   | 'tailwind'
-  | 'compose';
+  | 'compose'
+  | 'bash'
+  | 'mdx'
+  | 'astro'
+  | 'prisma';
 
 export interface BuiltinServerSpec {
   /** Stable key; also the LSP process key (prefixed with "builtin:"). */
@@ -68,6 +83,11 @@ export interface BuiltinServerSpec {
   companion?: boolean;
   /** Loads the project's own code: started only in a folder the user allowed. */
   runsProjectCode?: boolean;
+  /**
+   * Can load the project's own code (plugins, a config script): starts in any
+   * folder, and loads it only in one the user allowed (SUNDAY_PROJECT_CODE=1).
+   */
+  optionalProjectCode?: boolean;
 }
 
 export const BUILTIN_SERVERS: readonly BuiltinServerSpec[] = [
@@ -164,7 +184,65 @@ export const BUILTIN_SERVERS: readonly BuiltinServerSpec[] = [
     args: ['--stdio'],
     companion: true,
   },
+  {
+    key: 'bash',
+    languages: ['shell'],
+    pkg: 'bash-language-server',
+    entry: 'out/cli.js',
+    vendor: 'node_modules/bash-language-server/out/cli.js',
+    args: ['start'],
+  },
+  {
+    key: 'mdx',
+    languages: ['mdx'],
+    pkg: '@mdx-js/language-server',
+    entry: 'lib/index.js',
+    vendor: 'node_modules/@mdx-js/language-server/lib/index.js',
+    args: ['--stdio'],
+  },
+  {
+    key: 'astro',
+    languages: ['astro'],
+    pkg: '@astrojs/language-server',
+    entry: 'bin/nodeServer.js',
+    vendor: 'sunday/sunday-astro-server.cjs',
+    args: ['--stdio'],
+    optionalProjectCode: true,
+  },
+  {
+    key: 'prisma',
+    languages: ['prisma'],
+    pkg: '@prisma/language-server',
+    entry: 'dist/bin.js',
+    vendor: 'sunday/sunday-prisma-server.cjs',
+    args: ['--stdio'],
+    optionalProjectCode: true,
+  },
 ];
+
+/**
+ * What the Bash server is told (its workspace/configuration section): never
+ * explainshell (it would send the command under the cursor to a web
+ * service), and shellcheck and shfmt by absolute path (found on PATH's
+ * absolute folders) or not at all. Windows needs an .exe: a .cmd cannot be
+ * started directly.
+ */
+export function bashServerConfiguration(find: (bin: string) => string | null, platform: NodeJS.Platform): { bashIde: Record<string, unknown> } {
+  const tool = (bin: string): string => {
+    const found = find(bin);
+    if (!found) return '';
+    return platform === 'win32' && !/\.exe$/i.test(found) ? '' : found;
+  };
+  return {
+    bashIde: {
+      explainshellEndpoint: '',
+      shellcheckPath: tool('shellcheck'),
+      shfmt: { path: tool('shfmt') },
+      backgroundAnalysisMaxFiles: 500,
+      globPattern: '**/*@(.sh|.inc|.bash|.command)',
+    },
+  };
+}
 
 /** A language's own built-in server (never a companion). */
 export function builtinServerForLanguage(languageId: string): BuiltinServerSpec | undefined {
@@ -266,7 +344,7 @@ export interface BuiltinLaunch {
   command: string;
   args: string[];
   env: Record<string, string>;
-  /** Start it without Sunday's credentials in its environment (it runs project code). */
+  /** Start it without Sunday's credentials in its environment (every built-in server). */
   cleanEnv?: boolean;
   /** Sent in the LSP initialize request. */
   initializationOptions: Record<string, unknown>;
@@ -316,7 +394,7 @@ export function resolveBuiltinLaunch(
   const env: Record<string, string> = { ELECTRON_RUN_AS_NODE: '1' };
   // TypeScript, Vue and Svelte all use the TypeScript that ships with Sunday.
   let tsLib = '';
-  if (spec.key === 'typescript' || spec.key === 'vue' || spec.key === 'svelte') {
+  if (spec.key === 'typescript' || spec.key === 'vue' || spec.key === 'svelte' || spec.key === 'astro') {
     try {
       tsLib = path.join(unpackedPath(deps.packageDir('typescript')), 'lib');
     } catch {
@@ -328,6 +406,7 @@ export function resolveBuiltinLaunch(
   }
   if (spec.key === 'vue') initializationOptions.typescript = { tsdk: tsLib };
   if (spec.key === 'vue') initializationOptions.vue = { hybridMode: false };
+  if (spec.key === 'astro') initializationOptions.typescript = { tsdk: tsLib };
   // The Svelte server requires 'typescript' itself: point Node at the folder
   // that holds Sunday's (the packaged lang-servers folder has none of its own).
   if (spec.key === 'svelte') env.NODE_PATH = path.dirname(path.dirname(tsLib));
@@ -348,7 +427,9 @@ export function resolveBuiltinLaunch(
       command: deps.execPath,
       args: [script, ...spec.args],
       env,
-      ...(spec.runsProjectCode ? { cleanEnv: true } : {}),
+      // No built-in server gets Sunday's credentials: none needs them, and
+      // some read the project's files and settings.
+      cleanEnv: true,
       initializationOptions,
     },
   };

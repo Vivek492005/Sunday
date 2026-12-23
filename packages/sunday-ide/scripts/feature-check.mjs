@@ -1763,6 +1763,208 @@ try {
     await key('z', 'KeyZ', 90, CTRL);
     await key('z', 'KeyZ', 90, CTRL);
     await key('s', 'KeyS', 83, CTRL);
+
+    // 5j. Sunday Essentials, part 2: Emmet, SQL, markdownlint, EditorConfig, and
+    // the Bash, MDX, Astro and Prisma servers (built in, nothing to install).
+    const B_ALT = 1;
+    const B_SHIFT = 8;
+    const overlayB = `((document.querySelector('.monaco-editor-overlaymessage') || {}).textContent || '')`;
+    const lspNow = `(() => { const b = document.querySelector('.sb-lsp'); return b ? b.dataset.state + '|' + b.textContent + '|' + b.title : 'none'; })()`;
+    const quickOpen = async (query, name) => {
+      await clickAt('.monaco-editor .view-lines');
+      await key('p', 'KeyP', 80, CTRL);
+      await waitFor(`!!document.querySelector('.sunday-quick-pick input')`, 5000);
+      await page.send('Input.insertText', { text: query });
+      const found = await waitFor(`(document.querySelector('.sunday-quick-pick [data-pick-id]') || {}).textContent?.startsWith(${JSON.stringify(name)})`, 8000);
+      await key('Enter', 'Enter', 13, 0, '\r');
+      return found && (await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes(${JSON.stringify(name)})`, 8000));
+    };
+    const suggestUntil = async (rowPattern, tries = 3) => {
+      for (let i = 0; i < tries; i++) {
+        if (await waitFor(`${SUGGEST_ROWS}.some((r) => ${rowPattern}.test(r.textContent || ''))`, i === 0 ? 4000 : 8000)) return true;
+        await key('Escape', 'Escape', 27);
+        await key(' ', 'Space', 32, CTRL);
+      }
+      return false;
+    };
+    const hoverSquiggleUntil = async (cls, text, timeoutMs = 45000) => {
+      const deadline = Date.now() + timeoutMs;
+      let last = '';
+      while (Date.now() < deadline) {
+        const box = await evaluate(`(() => { const el = document.querySelector('.monaco-editor .${cls}');
+          if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + Math.min(r.width / 2, 30), y: r.y + r.height / 2 }; })()`);
+        if (box) {
+          await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+          await sleep(150);
+          await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
+          await sleep(1200);
+          last = (await evaluate(`[...document.querySelectorAll('.monaco-hover')].map((h) => h.textContent || '').join(' | ')`)) || '';
+          if (last.includes(text)) return { ok: true, last };
+        }
+        await sleep(700);
+      }
+      return { ok: false, last: last.slice(0, 200) };
+    };
+    writeFileSync(join(ws, 'fc_emmet.html'), '\n');
+    writeFileSync(join(ws, 'fc_q.sql'), 'create table users (id int, email text);\nselect id,email from users where id=1;\n');
+    writeFileSync(join(ws, 'fc_bad.sql'), 'select (a from t;\n');
+    writeFileSync(join(ws, 'fc_lint.md'), '#Title\n\nSome text   \n');
+    mkdirSync(join(ws, 'fc_ec'), { recursive: true });
+    writeFileSync(join(ws, 'fc_ec', '.editorconfig'), 'root = true\n\n[*.txt]\nindent_style = tab\nend_of_line = crlf\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n');
+    writeFileSync(join(ws, 'fc_ec', 'fc_ec_notes.txt'), 'a  \nb');
+    writeFileSync(join(ws, 'fc_run.sh'), 'greet() {\n  echo hi\n}\n\ngreet world\n');
+    writeFileSync(join(ws, 'fc_post.mdx'), '# Hello\n\nSee [the notes](./fc_sp)\n');
+    writeFileSync(join(ws, 'fc_page.astro'), '---\nconst n: number = "x";\n---\n<p>{n}</p>\n');
+    mkdirSync(join(ws, 'fc_db'), { recursive: true });
+    writeFileSync(join(ws, 'fc_db', 'fc_users.prisma'), 'datasource db {\n  provider = "sqlite"\n}\n\nmodel User {\n  id Int @id\n  posts Post[]\n}\n');
+    mkdirSync(join(ws, 'fc_db2'), { recursive: true });
+    writeFileSync(join(ws, 'fc_db2', 'fc_posts.prisma'), 'datasource db {\n  provider = "sqlite"\n}\n\nmodel Post {\n  id Int @id\n  title String @default("")\n}\n');
+    const s5j = (await evaluate('window.sunday.settings.get()')) || {};
+    await evaluate('window.sunday.settings.set({ autoSave: false, editorFormatOnSave: false, filesTrimTrailingWhitespace: false, filesInsertFinalNewline: false })');
+
+    // Emmet: an abbreviation in HTML is offered and expands; off in Settings it is not offered.
+    await openByName('fc_emmet.html');
+    await clickAt('.monaco-editor .view-lines');
+    await key('Home', 'Home', 36, CTRL);
+    await page.send('Input.insertText', { text: 'ul>li*2' });
+    const emmetOffered = await suggestUntil(/ul>li\*2/);
+    await snap('02k-emmet');
+    if (emmetOffered) await key('Enter', 'Enter', 13, 0, '\r');
+    const emmetExpanded = emmetOffered && (await waitFor(`(${xText}.match(/<li><\\/li>/g) || []).length === 2 && ${xText}.includes('<ul>')`, 8000));
+    const emmetText = String(await evaluate(xText)).slice(0, 80);
+    await key('Escape', 'Escape', 27);
+    await evaluate('window.sunday.settings.set({ emmet: false })');
+    await key('End', 'End', 35, CTRL);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    await page.send('Input.insertText', { text: 'ol>li' });
+    await key(' ', 'Space', 32, CTRL);
+    await sleep(2500);
+    const emmetOffWhenOff = !(await evaluate(`${SUGGEST_ROWS}.some((r) => /ol>li/.test(r.textContent || ''))`));
+    await key('Escape', 'Escape', 27);
+    await evaluate('window.sunday.settings.set({ emmet: true })');
+    record('Emmet: ul>li*2 in an HTML file is offered and expands to a list; off in Settings it is not offered',
+      emmetExpanded && emmetOffWhenOff, JSON.stringify({ emmetOffered, emmetExpanded, emmetText, emmetOffWhenOff }));
+    await key('s', 'KeyS', 83, CTRL);
+
+    // SQL: Shift+Alt+F formats with sql-formatter; completion offers the file's own columns.
+    await openByName('fc_q.sql');
+    await clickAt('.monaco-editor .view-lines');
+    await key('F', 'KeyF', 70, B_SHIFT | B_ALT);
+    const sqlFormatted = await waitFor(`/^create table users \\(id int, email text\\);\\n\\nselect\\n\\s+id,\\n\\s+email\\nfrom\\n\\s+users\\nwhere\\n\\s+id = 1;/.test(${xText})`, 10000);
+    const sqlText = String(await evaluate(xText)).slice(0, 120);
+    await snap('02l-sql-formatted');
+    await key('End', 'End', 35, CTRL);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    await page.send('Input.insertText', { text: 'select users.' });
+    const columnsOffered = await suggestUntil(/^email|email/);
+    const sqlRows = String(await evaluate(`${SUGGEST_ROWS}.slice(0, 4).map((r) => r.textContent).join(' | ')`));
+    await key('Escape', 'Escape', 27);
+    record('SQL: Shift+Alt+F formats the file, and completion offers the columns the file declares (no database needed)',
+      sqlFormatted && columnsOffered, JSON.stringify({ sqlFormatted, sqlText, columnsOffered, sqlRows }));
+    await key('s', 'KeyS', 83, CTRL);
+    await openByName('fc_bad.sql');
+    await clickAt('.monaco-editor .view-lines');
+    await key('F', 'KeyF', 70, B_SHIFT | B_ALT);
+    const sqlRefused = await waitFor(`${overlayB}.includes('SQL: not formatted: Parse error')`, 8000);
+    const sqlUnchanged = String(await evaluate(xText)).startsWith('select (a from t;');
+    record('SQL: a file sql-formatter cannot parse is left alone, with the reason next to the cursor',
+      sqlRefused && sqlUnchanged, JSON.stringify({ overlay: String(await evaluate(overlayB)).slice(0, 120), sqlUnchanged }));
+    await key('Escape', 'Escape', 27);
+
+    // markdownlint: problems are underlined with their rule; "Fix all" fixes them in one step; off in Settings, gone.
+    const warnLines = `new Set([...document.querySelectorAll('.monaco-editor .squiggly-warning')].map((e) => Math.round(e.getBoundingClientRect().top))).size`;
+    await openByName('fc_lint.md');
+    const mdlShown = await waitFor(`${warnLines} === 2`, 20000);
+    const mdlHover = await hoverSquiggleUntil('squiggly-warning', 'MD0', 30000);
+    await snap('02m-markdownlint');
+    const mdlFix = await quickFix('Title', 'Fix all markdownlint problems in this file', 'mdlfix');
+    const mdlFixed = mdlFix.listed && (await waitFor(`${xText} === '# Title\\n\\nSome text\\n'`, 8000));
+    const mdlClean = mdlFixed && (await waitFor(`${warnLines} === 0`, 15000));
+    await clickAt('.monaco-editor .view-lines');
+    await key('z', 'KeyZ', 90, CTRL);
+    const mdlUndone = await waitFor(`${xText}.startsWith('#Title')`, 5000);
+    record('markdownlint: problems in a Markdown file are underlined with their rule, and "Fix all markdownlint problems" fixes them in one undoable step',
+      mdlShown && mdlHover.ok && mdlFixed && mdlClean && mdlUndone,
+      JSON.stringify({ mdlShown, hover: mdlHover.last.slice(0, 120), fix: mdlFix.listed ? mdlFixed : mdlFix.list, mdlClean, mdlUndone }));
+    const mdlBack = await waitFor(`${warnLines} === 2`, 15000);
+    await evaluate('window.sunday.settings.set({ markdownlint: false })');
+    const mdlOff = await waitFor(`document.querySelectorAll('.monaco-editor .squiggly-warning').length === 0`, 10000);
+    await evaluate('window.sunday.settings.set({ markdownlint: true })');
+    const mdlOn = await waitFor(`${warnLines} === 2`, 15000);
+    record('markdownlint: off in Settings its squiggles go, and on again they come back', mdlBack && mdlOff && mdlOn, JSON.stringify({ mdlBack, mdlOff, mdlOn }));
+    await key('s', 'KeyS', 83, CTRL);
+
+    // EditorConfig: the folder's .editorconfig gives tabs, and CRLF, trimmed lines and a final newline on save.
+    const ecFile = join(ws, 'fc_ec', 'fc_ec_notes.txt');
+    const ecOpened = await quickOpen('fc_ec_notes', 'fc_ec_notes.txt');
+    await sleep(800);
+    await clickAt('.monaco-editor .view-lines');
+    await key('End', 'End', 35, CTRL);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    await key('Tab', 'Tab', 9, 0, '\t');
+    await page.send('Input.insertText', { text: 'c' });
+    await key('s', 'KeyS', 83, CTRL);
+    let ecDisk = '';
+    const ecSaved = await (async () => {
+      for (let i = 0; i < 20; i++) {
+        ecDisk = readFileSync(ecFile, 'utf8');
+        if (ecDisk === 'a\r\nb\r\n\tc\r\n') return true;
+        await sleep(400);
+      }
+      return false;
+    })();
+    record("EditorConfig: a folder's .editorconfig gives a file tabs, and on save CRLF line endings, trimmed lines and a final newline",
+      ecOpened && ecSaved, JSON.stringify({ ecOpened, ecDisk }));
+
+    // Bash: F12 on a call goes to the function (bash-language-server, built in).
+    await openByName('fc_run.sh');
+    const bashUp = await waitFor(`(${lspNow}).startsWith('server|{ }|Language server: Bash Language Server')`, 30000);
+    let bashDef = false;
+    for (let i = 0; i < 4 && !bashDef; i++) {
+      await clickPoint(await wordPoint('greet world', 'greet'));
+      await key('F12', 'F12', 123);
+      bashDef = await waitFor(`${lnColX}.startsWith('Ln 1,')`, 4000);
+    }
+    record('Bash: F12 on a function call goes to its definition (built-in server)', bashUp && bashDef, JSON.stringify({ status: await evaluate(lspNow), ln: await evaluate(lnColX) }));
+
+    // MDX: a link's path completion lists the folder's files, read through Sunday. The folder
+    // holds about 70 entries and the list shows a dozen, so the link starts the name, as a user types it.
+    await openByName('fc_post.mdx');
+    const mdxUp = await waitFor(`(${lspNow}).startsWith('server|{ }|Language server: MDX Language Server')`, 30000);
+    await clickPoint(await wordPoint('See [the notes]', 'notes'));
+    await key('End', 'End', 35);
+    await key('ArrowLeft', 'ArrowLeft', 37);
+    await key(' ', 'Space', 32, CTRL);
+    const mdxPaths = await suggestUntil(/fc_spell\.md/);
+    if (!mdxPaths) await sleep(1500);
+    const mdxRows = String(await evaluate(`${SUGGEST_ROWS}.slice(0, 4).map((r) => r.textContent).join(' | ')`));
+    await key('Escape', 'Escape', 27);
+    record("MDX: a link's path completion lists the folder's files (built-in server)", mdxUp && mdxPaths, JSON.stringify({ status: await evaluate(lspNow), mdxRows }));
+
+    // Astro: a TypeScript error in the frontmatter; the status bar asks before loading the project's plugins.
+    await openByName('fc_page.astro');
+    const astroUp = await waitFor(`(${lspNow}).startsWith('server|{ }|Language server: Astro Language Server')`, 30000);
+    const astroHover = await hoverErrorUntil("Type 'string' is not assignable to type 'number'", 60000);
+    const astroAsks = await waitFor(`((document.querySelector('.sunday-statusbar .sb-projectcode') || {}).textContent || '') === 'Astro plugins: allow?'`, 10000);
+    await snap('02n-astro');
+    record("Astro: a type error in the frontmatter is underlined and hover says why; the status bar asks before loading the project's plugins (built-in server)",
+      astroUp && astroHover.ok && astroAsks, JSON.stringify({ status: await evaluate(lspNow), hover: astroHover.last.slice(0, 160), astroAsks }));
+
+    // Prisma: an unknown type is underlined with the reason; Shift+Alt+F lines a model up.
+    const prismaOpened = await quickOpen('fc_users', 'fc_users.prisma');
+    const prismaUp = await waitFor(`(${lspNow}).startsWith('server|{ }|Language server: Prisma Language Server')`, 30000);
+    const prismaHover = await hoverErrorUntil('is neither a built-in type', 60000);
+    await snap('02o-prisma');
+    await quickOpen('fc_posts', 'fc_posts.prisma');
+    await sleep(800);
+    await clickAt('.monaco-editor .view-lines');
+    await key('F', 'KeyF', 70, B_SHIFT | B_ALT);
+    const prismaFormatted = await waitFor(`${xText}.includes('  id    Int    @id\\n  title String @default("")')`, 15000);
+    record('Prisma: an unknown type is underlined and hover says why, and Shift+Alt+F lines a model up (built-in server)',
+      prismaOpened && prismaUp && prismaHover.ok && prismaFormatted,
+      JSON.stringify({ status: await evaluate(lspNow), hover: prismaHover.last.slice(0, 160), prismaFormatted, text: String(await evaluate(xText)).slice(0, 120) }));
+    await key('s', 'KeyS', 83, CTRL);
+    await evaluate(`window.sunday.settings.set(${JSON.stringify({ autoSave: s5j.autoSave ?? false, editorFormatOnSave: s5j.editorFormatOnSave ?? false, filesTrimTrailingWhitespace: s5j.filesTrimTrailingWhitespace ?? false, filesInsertFinalNewline: s5j.filesInsertFinalNewline ?? false })})`);
   }
 
   // 6. Search across files

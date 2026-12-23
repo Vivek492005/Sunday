@@ -7,7 +7,20 @@
  * Monaco language id → built-in server key. Must match BUILTIN_SERVERS in
  * electron/builtinLanguageServers.ts (a test checks they agree).
  */
-export type BuiltinKey = 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte' | 'yaml' | 'dockerfile';
+export type BuiltinKey =
+  | 'typescript'
+  | 'python'
+  | 'html'
+  | 'css'
+  | 'json'
+  | 'vue'
+  | 'svelte'
+  | 'yaml'
+  | 'dockerfile'
+  | 'bash'
+  | 'mdx'
+  | 'astro'
+  | 'prisma';
 
 export const BUILTIN_SERVER_FOR_LANGUAGE: Readonly<Record<string, BuiltinKey>> = {
   typescript: 'typescript',
@@ -22,6 +35,10 @@ export const BUILTIN_SERVER_FOR_LANGUAGE: Readonly<Record<string, BuiltinKey>> =
   svelte: 'svelte',
   yaml: 'yaml',
   dockerfile: 'dockerfile',
+  shell: 'bash',
+  mdx: 'mdx',
+  astro: 'astro',
+  prisma: 'prisma',
 };
 
 export type ServerChoice =
@@ -151,6 +168,8 @@ export interface ServerRequestContext {
   folders: readonly LspWorkspaceFolder[];
   /** Defaults to DEFAULT_SERVER_SETTINGS. */
   settings?: ServerSettings;
+  /** Sections the main process decided for this server (Bash: its tool paths); they win. */
+  configuration?: Record<string, unknown>;
 }
 
 /** The folders added and removed between two workspace folder lists (by URI). */
@@ -194,8 +213,11 @@ export type ServerRequestReply = { result: unknown } | { error: { code: number; 
  * answers: Pyright, for example, asks for workspace/configuration before it
  * analyses anything, so an unanswered request means no diagnostics at all.
  */
-/** Settings sections whose servers need an object, never null (see below). */
-const OBJECT_SETTING_SECTIONS = new Set(['css', 'scss', 'less', 'html', 'javascript']);
+/**
+ * Settings sections whose servers need an object, never null (see below).
+ * The Prisma server reads `settings.enableDiagnostics` and exits on null.
+ */
+const OBJECT_SETTING_SECTIONS = new Set(['css', 'scss', 'less', 'html', 'javascript', 'prisma']);
 
 /**
  * Sunday's answer for one workspace/configuration section; null means "use
@@ -260,7 +282,11 @@ export function replyToServerRequest(
       const items = (params as { items?: { section?: unknown }[] } | undefined)?.items;
       return {
         result: Array.isArray(items)
-          ? items.map((i) => configurationSection(i?.section, ctx.settings))
+          ? items.map((i) =>
+              typeof i?.section === 'string' && ctx.configuration && Object.hasOwn(ctx.configuration, i.section)
+                ? ctx.configuration[i.section]
+                : configurationSection(i?.section, ctx.settings),
+            )
           : [],
       };
     }
@@ -336,6 +362,10 @@ export const CLIENT_CAPABILITIES = {
 
 /** Built-in servers that run next to a language's own server, for some files only. */
 export type CompanionKey = 'tailwind' | 'compose';
+
+/** Built-in servers that ask before loading the project's code (Tailwind to start at all; Astro and Prisma for plugins and config). */
+export type ProjectCodeKey = 'tailwind' | 'astro' | 'prisma';
+export const PROJECT_CODE_KEYS: readonly ProjectCodeKey[] = ['tailwind', 'astro', 'prisma'];
 
 /** What decides a folder's companions (read in the main process: lsp.projectFacts). */
 export interface ProjectFacts {

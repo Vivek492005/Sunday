@@ -1,6 +1,7 @@
 /**
  * Highlighting for languages Monaco does not ship: Vue and Svelte (their
- * templates are HTML, so they reuse Monaco's HTML tokenizer), TOML,
+ * templates are HTML, so they reuse Monaco's HTML tokenizer), Astro (HTML
+ * with a TypeScript --- fence), Prisma schemas, TOML,
  * Makefiles and .env files (small tokenizers here), and CSV/TSV (plain: Rainbow
  * CSV colours their columns). Errors and completion come from a language
  * server: Vue and Svelte ship built in, TOML uses taplo when found.
@@ -75,6 +76,43 @@ const dotenv: Monaco.languages.IMonarchLanguage = {
   },
 };
 
+const prisma: Monaco.languages.IMonarchLanguage = {
+  defaultToken: '',
+  keywords: ['model', 'enum', 'datasource', 'generator', 'type', 'view'],
+  typeKeywords: ['String', 'Int', 'BigInt', 'Float', 'Decimal', 'Boolean', 'DateTime', 'Json', 'Bytes', 'Unsupported'],
+  tokenizer: {
+    root: [
+      [/\/\/\/.*$/, 'comment.doc'],
+      [/\/\/.*$/, 'comment'],
+      [/@@?[A-Za-z_][\w.]*/, 'annotation'],
+      [/"([^"\\]|\\.)*"/, 'string'],
+      [/\b(true|false)\b/, 'keyword'],
+      [/-?\d+(\.\d+)?/, 'number'],
+      [/[A-Za-z_]\w*(?=\s*\()/, 'predefined'],
+      [/[A-Za-z_]\w*/, { cases: { '@keywords': 'keyword', '@typeKeywords': 'type', '@default': 'identifier' } }],
+      [/[{}()[\]]/, '@brackets'],
+      [/[?=,:]/, 'delimiter'],
+    ],
+  },
+};
+
+const prismaConf: Monaco.languages.LanguageConfiguration = {
+  comments: { lineComment: '//' },
+  brackets: [['{', '}'], ['[', ']'], ['(', ')']],
+  autoClosingPairs: [{ open: '{', close: '}' }, { open: '[', close: ']' }, { open: '(', close: ')' }, { open: '"', close: '"' }],
+};
+
+/**
+ * Astro: its template is HTML, and the --- fence at the top of the file holds
+ * TypeScript. Built from Monaco's own HTML tokenizer, which is left unchanged.
+ */
+function astroLanguage(html: Monaco.languages.IMonarchLanguage): Monaco.languages.IMonarchLanguage {
+  const tokenizer = { ...html.tokenizer };
+  tokenizer.root = [[/^---\s*$/, { token: 'comment', next: '@astroFrontmatter', nextEmbedded: 'typescript' }], ...html.tokenizer.root];
+  tokenizer.astroFrontmatter = [[/^---\s*$/, { token: 'comment', next: '@pop', nextEmbedded: '@pop' }], [/[^-]+|-/, '']];
+  return { ...html, tokenizer };
+}
+
 let done = false;
 
 export function registerExtraLanguages(monaco: typeof Monaco): void {
@@ -90,6 +128,16 @@ export function registerExtraLanguages(monaco: typeof Monaco): void {
       });
     });
   }
+  monaco.languages.register({ id: 'astro', extensions: ['.astro'], aliases: ['Astro'] });
+  monaco.languages.onLanguage('astro', () => {
+    void html().then((m) => {
+      monaco.languages.setMonarchTokensProvider('astro', astroLanguage(m.language));
+      monaco.languages.setLanguageConfiguration('astro', m.conf);
+    });
+  });
+  monaco.languages.register({ id: 'prisma', extensions: ['.prisma'], aliases: ['Prisma'] });
+  monaco.languages.setMonarchTokensProvider('prisma', prisma);
+  monaco.languages.setLanguageConfiguration('prisma', prismaConf);
   monaco.languages.register({ id: 'toml', extensions: ['.toml'], aliases: ['TOML'] });
   monaco.languages.setMonarchTokensProvider('toml', toml);
   monaco.languages.setLanguageConfiguration('toml', {

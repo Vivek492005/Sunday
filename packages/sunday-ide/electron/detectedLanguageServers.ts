@@ -56,7 +56,6 @@ export const DETECTABLE_SERVERS: readonly DetectableServerSpec[] = [
   { key: 'php', name: 'Intelephense', languages: ['php'], bins: ['intelephense'], args: ['--stdio'], install: NPM('intelephense') },
   { key: 'swift', name: 'SourceKit-LSP', languages: ['swift'], bins: ['sourcekit-lsp'], args: [],
     install: { any: 'install the Swift toolchain from swift.org (it includes sourcekit-lsp)' } },
-  { key: 'shell', name: 'Bash Language Server', languages: ['shell'], bins: ['bash-language-server'], args: ['start'], install: NPM('bash-language-server') },
   { key: 'toml', name: 'Taplo', languages: ['toml'], bins: ['taplo'], args: ['lsp', 'stdio'], install: NPM('@taplo/cli') },
   { key: 'lua', name: 'Lua Language Server', languages: ['lua'], bins: ['lua-language-server'], args: [],
     install: { darwin: 'brew install lua-language-server', any: 'download it from github.com/LuaLS/lua-language-server/releases and put its bin folder on PATH' } },

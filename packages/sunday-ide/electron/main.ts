@@ -2593,6 +2593,37 @@ ipc.handle(
 );
 app.on('before-quit', () => spellService?.dispose());
 
+// markdownlint: Sunday's own copy in a worker process (electron/markdownlintService.ts).
+function langServersDir(): string {
+  return app.isPackaged ? path.join(process.resourcesPath, 'lang-servers') : path.join(app.getAppPath(), 'vendor', 'lang-servers');
+}
+let markdownlintService: MarkdownlintService | null = null;
+function markdownlint(): MarkdownlintService {
+  markdownlintService ??= new MarkdownlintService({
+    workerPath: path.join(__dirname, 'markdownlint-worker.cjs'),
+    libPath: path.join(langServersDir(), 'node_modules', 'markdownlint', 'lib', 'markdownlint.mjs'),
+  });
+  return markdownlintService;
+}
+ipc.handle(
+  'sunday:markdownlint:lint',
+  async (_e, filePath: unknown, text: unknown, folder: unknown, fix: unknown): Promise<MarkdownlintResult> => {
+    if (typeof filePath !== 'string' || !path.isAbsolute(filePath) || typeof text !== 'string') {
+      return { kind: 'error', error: 'not a file to check' };
+    }
+    if (text.length > 1_000_000) return { kind: 'linted', errors: [] };
+    const root = typeof folder === 'string' && path.isAbsolute(folder) ? folder : undefined;
+    return markdownlint().lint(text, filePath, root, fix === true);
+  },
+);
+app.on('before-quit', () => markdownlintService?.dispose());
+
+// EditorConfig: the project's .editorconfig files, read as data (electron/editorConfig.ts).
+ipc.handle('sunday:editorconfig:get', async (_e, filePath: unknown): Promise<EditorConfigProps> => {
+  if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) return {};
+  return editorConfigFor(filePath, path.join(langServersDir(), 'node_modules', 'editorconfig', 'lib', 'index.js'));
+});
+
 // ---------------------------------------------------------------- Go Live
 //
 // A static server for the open folder (electron/liveServer.ts) and one
@@ -3004,7 +3035,7 @@ import {
 } from './lspManager.js';
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { builtinServerByKey, findPackageDir, isInTailwindProject, projectCodeGate, resolveBuiltinLaunch } from './builtinLanguageServers.js';
+import { bashServerConfiguration, builtinServerByKey, findPackageDir, isInTailwindProject, projectCodeGate, resolveBuiltinLaunch } from './builtinLanguageServers.js';
 import { FolderPermissions } from './toolWorker.js';
 import { formatterEnv } from './ruffFormat.js';
 import { lookup as dnsLookup } from 'node:dns/promises';
@@ -3076,6 +3107,8 @@ import { PrettierService, type PrettierFormatResult } from './prettierFormat.js'
 import { EslintService, type EslintResult } from './eslintService.js';
 import { StylelintService } from './stylelintService.js';
 import { SpellService, type SpellResult } from './spellService.js';
+import { MarkdownlintService, type MarkdownlintResult } from './markdownlintService.js';
+import { editorConfigFor, type EditorConfigProps } from './editorConfig.js';
 import { stylelintConfigStamp } from './stylelintRunner.js';
 import type { LintResult } from './lintTypes.js';
 import { cmdUnsafeArg, ensureNodeShim } from './builtinNodeShim.js';
@@ -3094,7 +3127,7 @@ ipc.handle('sunday:lsp:startUser', async (_e, languageId: string, cwd: string) =
 });
 // Built-in servers: the renderer names only a key; the command and script
 // come from builtinLanguageServers.ts, never from the renderer.
-ipc.handle('sunday:lsp:startBuiltin', (_e, key: string, cwd: string) => {
+ipc.handle('sunday:lsp:startBuiltin', async (_e, key: string, cwd: string) => {
   const res = resolveBuiltin(key);
   if (!res.ok) return res;
   // A server that loads the project's code runs only in a folder the user allowed.
@@ -3102,9 +3135,39 @@ ipc.handle('sunday:lsp:startBuiltin', (_e, key: string, cwd: string) => {
   if (waitFor !== null) {
     return { ok: false, ...(waitFor ? { needsAllow: waitFor } : {}), error: `${key} runs this project's code: not allowed yet` };
   }
+  const spec = builtinServerByKey(key);
+  const env = { ...res.launch.env };
+  // Astro and Prisma: running in any folder, loading its code only where allowed.
+  let offerAllow: string | undefined;
+  if (spec?.optionalProjectCode) {
+    const folder = typeof cwd === 'string' && path.isAbsolute(cwd) ? cwd : '';
+    const allowed = !!folder && projectCodeFolders(key).isAllowed(folder);
+    env.SUNDAY_PROJECT_CODE = allowed ? '1' : '0';
+    if (folder && !allowed) offerAllow = folder;
+  }
   const opts = res.launch.cleanEnv ? { baseEnv: formatterEnv(process.env) } : {};
-  const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, cwd, res.launch.env, opts);
-  return started.ok ? { ok: true, initializationOptions: res.launch.initializationOptions } : started;
+  const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, cwd, env, opts);
+  if (!started.ok) return started;
+  // The Bash server's settings: shellcheck and shfmt by absolute path, never explainshell.
+  // The saved PATH (Windows), so a shellcheck installed while Sunday is open counts.
+  let configuration: ReturnType<typeof bashServerConfiguration> | undefined;
+  if (key === 'bash') {
+    const pathValue = process.platform === 'win32' ? await freshWindowsPath() : (process.env.PATH ?? '');
+    const isFile = (p: string): boolean => {
+      try {
+        return statSync(p).isFile();
+      } catch {
+        return false;
+      }
+    };
+    configuration = bashServerConfiguration((bin) => findOnPathIn(bin, { path: pathValue, pathext: process.env.PATHEXT, platform: process.platform, isFile }), process.platform);
+  }
+  return {
+    ok: true,
+    initializationOptions: res.launch.initializationOptions,
+    ...(configuration ? { configuration } : {}),
+    ...(offerAllow ? { offerAllow } : {}),
+  };
 });
 // Built-in servers that load the project's code (Tailwind CSS): one list of
 // allowed folders each, in the user data folder.
@@ -3118,13 +3181,26 @@ function projectCodeFolders(key: string): FolderPermissions {
   return list;
 }
 const PROJECT_CODE_TEXT: Record<string, { name: string; what: string }> = {
+  astro: {
+    name: 'Astro plugins',
+    what: "Astro's language server loads the project's own Prettier and its Astro plugin, and the project's Svelte and Vue editor integrations, with your rights. Without them Astro files still get errors, completion and hover.",
+  },
+  prisma: {
+    name: 'Prisma config',
+    what: "Prisma's language server runs the project's prisma.config.ts with your rights, to find its schema files. Without it .prisma files still get errors, completion, hover and formatting.",
+  },
   tailwind: {
     name: 'Tailwind CSS',
     what: "Tailwind CSS IntelliSense loads the project's own tailwindcss package, its config (tailwind.config.js or the CSS that imports Tailwind) and its plugins with your rights, to suggest classes and show their CSS.",
   },
 };
+/** Built-in servers that load project code only in an allowed folder (Tailwind always; Astro and Prisma optionally). */
+function asksForProjectCode(key: unknown): key is string {
+  const spec = typeof key === 'string' ? builtinServerByKey(key) : undefined;
+  return !!(spec?.runsProjectCode || spec?.optionalProjectCode);
+}
 ipc.handle('sunday:lsp:allowProjectCode', async (_e, key: unknown, folder: unknown): Promise<boolean> => {
-  if (typeof key !== 'string' || !builtinServerByKey(key)?.runsProjectCode) return false;
+  if (!asksForProjectCode(key)) return false;
   if (typeof folder !== 'string' || !path.isAbsolute(folder)) return false;
   const text = PROJECT_CODE_TEXT[key] ?? { name: key, what: `${key} runs the project's code with your rights.` };
   const yes = await askToRunProjectCode(`Let this project's ${text.name} run?`, `${folder}\n\n${text.what} Allow it only if you trust this project.`);
@@ -3133,7 +3209,7 @@ ipc.handle('sunday:lsp:allowProjectCode', async (_e, key: unknown, folder: unkno
   return true;
 });
 ipc.handle('sunday:lsp:forgetProjectCode', (_e, key: unknown) => {
-  if (typeof key !== 'string' || !builtinServerByKey(key)?.runsProjectCode) return false;
+  if (!asksForProjectCode(key)) return false;
   projectCodeFolders(key).forget();
   return true;
 });

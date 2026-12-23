@@ -88,6 +88,8 @@ describe('replyToServerRequest', () => {
   it("gives VS Code's CSS/HTML servers an object, not null (they crash on null)", () => {
     const r = replyToServerRequest('workspace/configuration', { items: [{ section: 'css' }, { section: 'html' }, { section: 'gopls' }] }, ctx);
     expect(r).toEqual({ result: [{}, {}, null] });
+    // The Prisma server exits when its section is null.
+    expect(configurationSection('prisma')).toEqual({});
   });
 
   it('YAML: SchemaStore and Kubernetes CRDs follow the Download schemas setting', () => {
@@ -108,6 +110,16 @@ describe('replyToServerRequest', () => {
     expect(configurationSection('http', { schemaDownloads: false })).toEqual({ proxy: '', proxyStrictSSL: true });
     expect(configurationSection('http')).toEqual({ proxy: '', proxyStrictSSL: true });
     expect(configurationSection(42)).toBeNull();
+  });
+
+  it("prefers the server's own configuration for the sections it has (Bash: never explainshell)", () => {
+    const configuration = { bashIde: { explainshellEndpoint: '', shellcheckPath: '' } };
+    const items = { items: [{ section: 'bashIde' }, { section: 'css' }, { section: 'toString' }, {}] };
+    expect(replyToServerRequest('workspace/configuration', items, { ...ctx, configuration })).toEqual({
+      result: [{ explainshellEndpoint: '', shellcheckPath: '' }, {}, null, null],
+    });
+    // Without it, Sunday's defaults as before.
+    expect(replyToServerRequest('workspace/configuration', { items: [{ section: 'bashIde' }] }, ctx)).toEqual({ result: [null] });
   });
 
   it('answers workspace/configuration with one default per item', () => {

@@ -95,7 +95,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Feature | Status | Test files | Known gaps |
 |---|---|---|---|
 | Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 1 |
-| Built-in language servers (TypeScript, Python, HTML, CSS, JSON, Vue, Svelte, YAML, Dockerfile) | Beta | 17 | 10 |
+| Built-in language servers (TypeScript, Python, HTML, CSS, JSON, Vue, Svelte, YAML, Dockerfile, Bash, MDX, Astro, Prisma) | Beta | 17 | 13 |
 | ESLint with the project's own setup | Beta | 4 | 6 |
 | Stylelint with the project's own setup | Beta | 4 | 6 |
 | Tailwind CSS IntelliSense | Beta | 4 | 3 |
@@ -104,6 +104,10 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Rainbow CSV, indent rainbow, Better Comments and .env colours | Beta | 3 | 4 |
 | Bookmarks and TODOs | Beta | 1 | 3 |
 | Path completion | Beta | 1 | 2 |
+| Emmet | Beta | 1 | 2 |
+| SQL formatting and completion | Beta | 2 | 2 |
+| markdownlint | Beta | 3 | 2 |
+| EditorConfig | Beta | 2 | 2 |
 | Language servers found on PATH (Rust, Go, C/C++, Java and more) | Beta | 2 | 3 |
 | Run File (Ctrl+Alt+N) for ~22 languages | Beta | 2 | 3 |
 | Go Live and Run Dev Server (Sunday Preview) | Beta | 8 | 3 |

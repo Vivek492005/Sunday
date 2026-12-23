@@ -27,12 +27,12 @@ toolchain. Each keeps its own license; none of them is modified.
 The full license texts ship inside each package (`LICENSE` in its folder
 under `node_modules`, or under `vendor/js-debug/` for js-debug).
 
-## Vue, Svelte, YAML, Dockerfile, Tailwind CSS and Compose language servers, Prettier and spell check
+## Language servers, Prettier, spell check, markdownlint and EditorConfig
 
 Installed by `packages/sunday-ide/scripts/fetch-lang-servers.mjs` with
 `npm ci` from a pinned lockfile (`scripts/lang-servers/package-lock.json`,
 every package checked by its integrity hash) and shipped outside the app
-archive as `resources/lang-servers`. The Vue and Svelte servers run on the TypeScript Sunday ships.
+archive as `resources/lang-servers`. The Vue, Svelte and Astro servers run on the TypeScript Sunday ships.
 
 | Component | Version | License | Use |
 |---|---|---|---|
@@ -51,6 +51,22 @@ archive as `resources/lang-servers`. The Vue and Svelte servers run on the TypeS
 | `@cspell/dict-django` | 4.1.8 | WTFPL, Copyright (c) 2017-2020 Renaud Canarduck | Django terms |
 | Their other dependencies (152 packages in all) | per lockfile | 143 MIT, 4 ISC (`@emmetio/html-matcher`, `minimatch`, `semver`, `yaml`), 2 Apache-2.0 (`aria-query`, `axobject-query`), 1 BSD-2-Clause (`entities`), 2 BSD-3-Clause (`fast-uri`, `source-map-js`) | Used inside those servers |
 | Spell check's other dependencies (88 packages) | per lockfile | 84 MIT, 2 ISC (`ini`, a second `yaml`), 1 BSD-2-Clause (`esprima`), 1 BSD-3-Clause (`smol-toml`) | Used inside cspell |
+| `bash-language-server` | 5.8.1 | MIT (its package.json; author Mads Hartmann; the package ships no licence file), with its `tree-sitter-bash.wasm` parser | Symbols, go-to-definition, completion and hover in shell scripts; never asks explainshell (`bashIde.explainshellEndpoint` is kept empty) |
+| `@mdx-js/language-server` (with `@mdx-js/language-service`) | 0.7.2 | MIT, Copyright (c) 2022 Remco Haszing | Symbols and completion of headings and file links in `.mdx` files |
+| `@astrojs/language-server` | 2.17.5 | MIT, Copyright (c) 2023 The Astro Technology Company | Errors and hover in `.astro` files; the project's plugins load only in a folder the user allowed |
+| `@prisma/language-server` (with `@prisma/prisma-schema-wasm`, `@prisma/config`, `@prisma/schema-files-loader`) | 31.13.1 | Apache-2.0 (Prisma; no NOTICE file ships with these packages) | Errors and formatting in `.prisma` files; the project's `prisma.config.ts` runs only in a folder the user allowed |
+| `markdownlint` | 0.42.2 | MIT, Copyright (c) David Anson | Markdown checks and fixes, run in a worker process (`electron/markdownlintWorker.ts`) |
+| `editorconfig` | 4.0.3 | MIT, Copyright © 2012 EditorConfig Team | Reads a project's `.editorconfig` files (`electron/editorConfig.ts`) |
+| Their other dependencies (191 packages) | per lockfile | 176 MIT, 4 BlueOak-1.0.0 (`@isaacs/nonrecursive-glob-match`, `minimatch`, `graceful-fs`), 4 ISC (`fastq`, `fuzzy-search`, `github-slugger`, `glob-parent`), 3 Apache-2.0 (the Prisma packages above), 1 BSD-2-Clause AND MIT (`@mixmark-io/domino`), 1 BSD-2-Clause (`dotenv`), 1 BSD-3-Clause (`deepmerge-ts`), 1 0BSD (`tslib`) | Used inside those servers |
+
+## Emmet and SQL formatting (bundled into the IDE)
+
+| Component | Version | License | Use |
+|---|---|---|---|
+| `emmet-monaco-es` | 5.7.0 | MIT (its LICENSE gives the year, 2017, and no holder) | Emmet suggestions in the editor |
+| `emmet` (with `@emmetio/abbreviation`, `@emmetio/css-abbreviation`, `@emmetio/scanner`) | 2.4.11 | MIT, Copyright (c) 2020 Sergey Chikuyonok | Expands Emmet abbreviations |
+| `sql-formatter` | 15.10.1 | MIT, Copyright (c) 2016-2020 ZeroTurnaround LLC; (c) 2020-2021 George Leslie-Waksman and other contributors; (c) 2021-Present inferrinizzard and other contributors | Format Document for `.sql` files |
+| `nearley` (runtime only) | 2.20.1 | MIT, Copyright (c) 2014-2019 Kartik Chandra, Tim Radvan | The parser sql-formatter uses |
 
 ## Ruff (Python formatter)
 

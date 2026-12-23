@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
+import { bashServerConfiguration, builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
 import { sendLspMessage, setLspMessageListener, startLspServer, stopAllLspServers, stopLspServer } from './lspManager.js';
 import {
   CLIENT_CAPABILITIES,
@@ -71,11 +71,31 @@ afterAll(async () => {
   for (const d of tmpDirs) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 });
 
+/**
+ * A file URI as the editor spells it (Monaco's Uri, VS Code's format):
+ * on Windows a lower-case drive with an encoded colon, file:///c%3A/dir/a.ts.
+ */
+const editorUri = (file: string): string =>
+  process.platform === 'win32'
+    ? 'file:///' +
+      file
+        .replace(/\\/g, '/')
+        .split('/')
+        .map((seg, i) => (i === 0 ? seg.replace(/^([A-Za-z]):$/, (_m, d: string) => `${d.toLowerCase()}%3A`) : encodeURIComponent(seg)))
+        .join('/')
+    : pathToFileURL(file).href;
+
 class TestClient {
   /** What workspace/configuration answers from (as the IDE's lspService). */
   settings?: ServerSettings;
   /** Answers vscode/content (schema files), as the IDE's lspService does. */
   content?: (params: unknown) => ServerRequestReply;
+  /** Sections main decides for the server (Bash: its tool paths), as lspService passes them. */
+  configuration?: Record<string, unknown>;
+  /** Other requests the server sends (MDX: mdx/fs/readDirectory), answered as lspService does. */
+  extra?: (method: string, params: unknown) => ServerRequestReply | undefined;
+  /** Every request the server sent, in order. */
+  readonly asked: { method: string; params: unknown }[] = [];
   private nextId = 1;
   private pending = new Map<number, (m: Msg) => void>();
   private diags = new Map<string, Diag[]>();
@@ -88,13 +108,16 @@ class TestClient {
   }
   private onMessage(m: Msg): void {
     if (m.method && m.id !== undefined) {
+      this.asked.push({ method: m.method, params: m.params });
       const reply =
-        m.method === 'vscode/content' && this.content
+        this.extra?.(m.method, m.params) ??
+        (m.method === 'vscode/content' && this.content
           ? this.content(m.params)
           : replyToServerRequest(m.method, m.params, {
               folders: [{ uri: pathToFileURL(this.root).href, name: path.basename(this.root) }],
               settings: this.settings,
-            });
+              configuration: this.configuration,
+            }));
       sendLspMessage(this.key, JSON.stringify({ jsonrpc: '2.0', id: m.id, ...reply }));
     } else if (typeof m.id === 'number') {
       this.pending.get(m.id)?.(m);
@@ -114,8 +137,7 @@ class TestClient {
   notify(method: string, params: unknown): void {
     sendLspMessage(this.key, JSON.stringify({ jsonrpc: '2.0', method, params }));
   }
-  async open(file: string, monacoLanguage: string, text: string): Promise<string> {
-    const uri = pathToFileURL(file).href;
+  async open(file: string, monacoLanguage: string, text: string, uri = pathToFileURL(file).href): Promise<string> {
     this.notify('textDocument/didOpen', {
       textDocument: { uri, languageId: lspLanguageIdFor(file, monacoLanguage), version: 1, text },
     });
@@ -150,21 +172,25 @@ class TestClient {
   }
 }
 
-function start(key: 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte' | 'yaml' | 'dockerfile' | 'tailwind' | 'compose', root: string): { client: TestClient; init: Record<string, unknown> } {
-  const res = resolveBuiltinLaunch(builtinServerByKey(key)!, {
+type Key = 'typescript' | 'python' | 'html' | 'css' | 'json' | 'vue' | 'svelte' | 'yaml' | 'dockerfile' | 'tailwind' | 'compose' | 'bash' | 'mdx' | 'astro' | 'prisma';
+const LANG_SERVERS = fileURLToPath(new URL('../vendor/lang-servers', import.meta.url));
+
+function start(key: Key, root: string, extraEnv: Record<string, string> = {}): { client: TestClient; init: Record<string, unknown> } {
+  const spec = builtinServerByKey(key)!;
+  const res = resolveBuiltinLaunch(spec, {
     packageDir: (pkg) => findPackageDir(pkg, (p) => req.resolve.paths(p) ?? [], existsSync),
     execPath: process.execPath,
     exists: existsSync,
     // Vue and Svelte: the copy scripts/fetch-lang-servers.mjs installs (npm test runs it first).
-    langServersDir: fileURLToPath(new URL('../vendor/lang-servers', import.meta.url)),
+    langServersDir: LANG_SERVERS,
     // SUNDAY_TEST_LSP_BUNDLES=1: the single-file builds the app ships (after a build).
     bundleDir: process.env.SUNDAY_TEST_LSP_BUNDLES === '1' ? fileURLToPath(new URL('../dist-electron', import.meta.url)) : undefined,
   });
   if (!res.ok) throw new Error(res.error);
   if (process.env.SUNDAY_TEST_LSP_BUNDLES === '1' && ['html', 'css', 'json'].includes(key)) expect(res.launch.args[0]).toMatch(/dist-electron[\\/]lsp[\\/]/);
-  // As main does: a server that runs project code starts without credentials.
+  // As main does: no credentials.
   const opts = res.launch.cleanEnv ? { baseEnv: formatterEnv(process.env) } : {};
-  const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, root, res.launch.env, opts);
+  const started = startLspServer(`builtin:${key}`, res.launch.command, res.launch.args, root, { ...res.launch.env, ...extraEnv }, opts);
   if (!started.ok) throw new Error(started.error);
   return { client: new TestClient(`builtin:${key}`, root), init: res.launch.initializationOptions };
 }
@@ -623,5 +649,127 @@ describe('multi-root workspaces: workspace folders', () => {
       got[key] = folderChangeAction((await initialize(client, root, init)).capabilities);
     }
     expect(got).toEqual(want);
+  }, 180_000);
+});
+
+describe('Bash, MDX, Astro and Prisma servers (vendor/lang-servers)', () => {
+  const items = (r: { result?: unknown }) =>
+    (Array.isArray(r.result) ? r.result : ((r.result as { items?: unknown[] } | null)?.items ?? [])) as { label: string }[];
+  /** A file that, when Node loads it, leaves `marker` behind: project code ran. */
+  const leavesMarker = (marker: string) => `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'ran');\n`;
+
+  it("Bash: symbols, go to definition, completion and hover; Sunday's settings reach it", async () => {
+    const text = '#!/usr/bin/env bash\ngreet() {\n  echo "hi $1"\n}\ngreet world\ngre\n';
+    const root = project({ 'deploy.sh': text });
+    const { client, init } = start('bash', root);
+    client.configuration = bashServerConfiguration(() => null, process.platform);
+    const caps = (await initialize(client, root, init)).capabilities;
+    expect(caps.definitionProvider).toBeTruthy();
+    const uri = await client.open(path.join(root, 'deploy.sh'), 'shell', text);
+    // It answers once it has parsed the file (in the background, after didOpen).
+    let names: string[] = [];
+    for (let i = 0; i < 40 && names.length === 0; i++) {
+      const symbols = await client.request('textDocument/documentSymbol', { textDocument: { uri } });
+      names = ((symbols.result as { name: string }[] | null) ?? []).map((s) => s.name);
+      if (names.length === 0) await new Promise((r) => setTimeout(r, 250));
+    }
+    expect(names).toEqual(['greet']);
+    const def = await client.request('textDocument/definition', { textDocument: { uri }, position: { line: 4, character: 1 } });
+    expect((def.result as { range: { start: { line: number } } }[])[0].range.start.line).toBe(1);
+    const done = await client.request('textDocument/completion', { textDocument: { uri }, position: { line: 5, character: 3 } });
+    expect(items(done).map((i) => i.label)).toContain('greet');
+    const hover = await client.request('textDocument/hover', { textDocument: { uri }, position: { line: 4, character: 1 } });
+    expect(JSON.stringify(hover.result)).toContain('Function: **greet**');
+    // It asked for its settings and got Sunday's: explainshell off.
+    expect(client.asked.find((a) => a.method === 'workspace/configuration')?.params).toEqual({ items: [{ section: 'bashIde' }] });
+  }, 90_000);
+
+  it('MDX: heading symbols and link completion, with folders read through Sunday', async () => {
+    const text = '# Hello\n\nSome *text* and a [link](#).\n\nSee [other](./).\n';
+    const root = project({ 'post.mdx': text, 'other.md': '# Other\n' });
+    const { client, init } = start('mdx', root);
+    const read: string[] = [];
+    client.extra = (method, params) => {
+      if (method !== 'mdx/fs/readDirectory') return undefined;
+      read.push((params as { uri: string }).uri);
+      // A name that is not on disk: the answer must come from here.
+      return { result: [{ name: 'listed-by-sunday.md', isDirectory: false }] };
+    };
+    const caps = (await initialize(client, root, init)).capabilities;
+    expect(caps.documentLinkProvider).toBeTruthy();
+    const uri = await client.open(path.join(root, 'post.mdx'), 'mdx', text);
+    const symbols = await client.request('textDocument/documentSymbol', { textDocument: { uri } });
+    expect((symbols.result as { name: string }[]).map((s) => s.name)).toEqual(['Hello']);
+    const done = await client.request('textDocument/completion', { textDocument: { uri }, position: { line: 2, character: 26 } });
+    expect(items(done).map((i) => i.label)).toContain('#hello');
+    // File paths in a link come from Sunday (mdx/fs/readDirectory), not from the server reading the disk.
+    const paths = await client.request('textDocument/completion', { textDocument: { uri }, position: { line: 4, character: 15 } });
+    expect(items(paths).map((i) => i.label)).toContain('./listed-by-sunday.md');
+    expect(read.map(normUri)).toContain(normUri(pathToFileURL(root).href + '/'));
+  }, 90_000);
+
+  it("Astro: TypeScript errors and hover in the frontmatter, on Sunday's TypeScript", async () => {
+    const text = '---\nconst title: number = "hi";\nconst n = 1;\n---\n<h1>{title}</h1>\n<p>{n.toFixed(2)}</p>\n';
+    const root = project({ 'src/pages/index.astro': text, 'package.json': '{"name":"site","type":"module"}' });
+    const { client, init } = start('astro', root, { SUNDAY_PROJECT_CODE: '0' });
+    await initialize(client, root, init);
+    const uri = await client.open(path.join(root, 'src', 'pages', 'index.astro'), 'astro', text);
+    const diags = await client.diagnosticsMatching(uri, (d) => d.some((x) => x.code === 2322));
+    expect(diags.find((x) => x.code === 2322)).toMatchObject({ message: "Type 'string' is not assignable to type 'number'.", range: { start: { line: 1, character: 6 } } });
+    const hover = await client.request('textDocument/hover', { textDocument: { uri }, position: { line: 5, character: 5 } });
+    expect(JSON.stringify(hover.result)).toContain('const n: 1');
+  }, 120_000);
+
+  it("Astro loads the project's Prettier only in an allowed folder", async () => {
+    for (const allowed of [false, true]) {
+      const text = '---\n---\n<h1>hi</h1>\n';
+      const root = project({ 'index.astro': text, 'package.json': '{"name":"site"}' });
+      const marker = path.join(root, 'PRETTIER-RAN');
+      mkdirSync(path.join(root, 'node_modules', 'prettier'), { recursive: true });
+      writeFileSync(path.join(root, 'node_modules', 'prettier', 'package.json'), '{"name":"prettier","version":"3.0.0","main":"index.js"}');
+      writeFileSync(path.join(root, 'node_modules', 'prettier', 'index.js'), leavesMarker(marker) + 'module.exports = {};\n');
+      const key = 'astro';
+      const { client, init } = start(key, root, { SUNDAY_PROJECT_CODE: allowed ? '1' : '0' });
+      await initialize(client, root, init);
+      const uri = await client.open(path.join(root, 'index.astro'), 'astro', text);
+      await client.request('textDocument/formatting', { textDocument: { uri }, options: { tabSize: 2, insertSpaces: true } });
+      expect(existsSync(marker)).toBe(allowed);
+      stopLspServer(`builtin:${key}`);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }, 180_000);
+
+  it('Prisma: schema errors at the right place, and formatting', async () => {
+    const bad = 'datasource db {\n  provider = "postgresql"\n}\n\nmodel User {\n  id Int @id\n  posts Post[]\n}\n';
+    const messy = 'datasource db {\n  provider = "sqlite"\n}\n\nmodel Post {\n  id Int @id\n  title String @default("")\n}\n';
+    // Prisma reads every .prisma file in a folder as one schema: the second one lives apart.
+    const root = project({ 'prisma/schema.prisma': bad, 'blog/post.prisma': messy });
+    const { client, init } = start('prisma', root, { SUNDAY_PROJECT_CODE: '0' });
+    await initialize(client, root, init);
+    const uri = await client.open(path.join(root, 'prisma', 'schema.prisma'), 'prisma', bad);
+    const diags = await client.diagnosticsMatching(uri, (d) => d.some((x) => x.message.includes('Type "Post" is neither a built-in type')));
+    expect(diags.find((x) => x.message.includes('"Post"'))).toMatchObject({ range: { start: { line: 6, character: 8 } }, severity: 1 });
+    // As the editor sends it: Prisma matches its result to the file by this spelling.
+    const postUri = await client.open(path.join(root, 'blog', 'post.prisma'), 'prisma', messy, editorUri(path.join(root, 'blog', 'post.prisma')));
+    const fmt = await client.request('textDocument/formatting', { textDocument: { uri: postUri }, options: { tabSize: 2, insertSpaces: true } });
+expect((fmt.result as { newText: string }[])[0].newText).toBe('datasource db {\n  provider = "sqlite"\n}\n\nmodel Post {\n  id    Int    @id\n  title String @default("")\n}\n');
+  }, 120_000);
+
+  it('Prisma runs prisma.config.ts only in an allowed folder', async () => {
+    for (const allowed of [false, true]) {
+      const schema = 'datasource db {\n  provider = "postgresql"\n}\n\nmodel User {\n  id Int @id\n}\n';
+      const root = project({ 'prisma/schema.prisma': schema });
+      const marker = path.join(root, 'CONFIG-RAN');
+      writeFileSync(path.join(root, 'prisma.config.ts'), `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'ran');\nexport default {};\n`);
+      const key = 'prisma';
+      const { client, init } = start(key, root, { SUNDAY_PROJECT_CODE: allowed ? '1' : '0' });
+      await initialize(client, root, init);
+      const uri = await client.open(path.join(root, 'prisma', 'schema.prisma'), 'prisma', schema);
+      await client.diagnosticsFor([uri]);
+      await client.request('textDocument/formatting', { textDocument: { uri }, options: { tabSize: 2, insertSpaces: true } });
+      expect(existsSync(marker)).toBe(allowed);
+      stopLspServer(`builtin:${key}`);
+      await new Promise((r) => setTimeout(r, 500));
+    }
   }, 180_000);
 });

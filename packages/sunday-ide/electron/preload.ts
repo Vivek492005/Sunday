@@ -36,6 +36,10 @@ import type { PrettierFormatResult } from './prettierRunner.js';
 export type { EslintResult, EslintProblem, EslintFix } from './eslintRunner.js';
 export type { LintResult, LintProblem, LintFix } from './lintTypes.js';
 export type { SpellResult, SpellIssue } from './spellRunner.js';
+export type { MarkdownlintResult, MarkdownlintError } from './markdownlintRunner.js';
+export type { EditorConfigProps } from './editorConfig.js';
+import type { MarkdownlintResult } from './markdownlintRunner.js';
+import type { EditorConfigProps } from './editorConfig.js';
 import type { SpellResult } from './spellRunner.js';
 import type { LintResult } from './lintTypes.js';
 import type { EslintResult } from './eslintRunner.js';
@@ -152,12 +156,22 @@ export interface SundayAPI {
     startUser(languageId: string, cwd: string): Promise<{ ok: boolean; error?: string }>;
     /**
      * Start a server that ships with Sunday, by key (builtinLanguageServers.ts).
-     * One that runs project code answers `needsAllow` until the folder is allowed.
+     * One that runs project code answers `needsAllow` until the folder is allowed;
+     * one that only can (Astro, Prisma) starts, and answers `offerAllow`.
      */
     startBuiltin(
       key: string,
       cwd: string,
-    ): Promise<{ ok: boolean; error?: string; needsAllow?: string; initializationOptions?: Record<string, unknown> }>;
+    ): Promise<{
+      ok: boolean;
+      error?: string;
+      needsAllow?: string;
+      initializationOptions?: Record<string, unknown>;
+      /** Sections the server reads through workspace/configuration (Bash). */
+      configuration?: Record<string, unknown>;
+      /** Started without the project's code; the user may allow this folder (Astro, Prisma). */
+      offerAllow?: string;
+    }>;
     /** Asks the user (a dialog in main) whether a server may run this folder's code; true when allowed. */
     allowProjectCode(key: string, folder: string): Promise<boolean>;
     /** Forgets every folder allowed for that server. */
@@ -298,6 +312,14 @@ export interface SundayAPI {
   spell: {
     /** Spell-checks a file's text with Sunday's cspell (no project code runs). */
     check(filePath: string, text: string, languageId: string, words: string[], folder: string): Promise<SpellResult>;
+  };
+  markdownlint: {
+    /** markdownlint's problems for a Markdown file (or, with `fix`, its text with every fix); the project's .markdownlint.json(c) is read as data. */
+    lint(filePath: string, text: string, folder: string, fix: boolean): Promise<MarkdownlintResult>;
+  };
+  editorconfig: {
+    /** What the project's .editorconfig files set for this file (read as data). */
+    get(filePath: string): Promise<EditorConfigProps>;
   };
   notebook: {
     /** Runs one cell in the notebook's own Python process (started on first use). */
@@ -513,6 +535,14 @@ export interface SundaySettings {
   spellWords: string;
   /** CSV and TSV columns each in their own colour. */
   rainbowCsv: boolean;
+  /** Emmet abbreviations (ul>li*3) in HTML, CSS and JSX/TSX files. */
+  emmet: boolean;
+  /** markdownlint's checks in Markdown files, with quick fixes. */
+  markdownlint: boolean;
+  /** Indentation, line endings and save rules from the project's .editorconfig files. */
+  editorconfig: boolean;
+  /** The SQL dialect Format Document uses for .sql files. */
+  sqlDialect: string;
   /** Each indentation step of a line tinted. */
   indentRainbow: boolean;
   /** Comments starting with !, ?, TODO, * or a second marker coloured. */
@@ -1273,6 +1303,12 @@ const api: SundayAPI = {
     stylelintAllow: (folder) => ipcRenderer.invoke('sunday:lint:stylelintAllow', folder),
     stylelintForget: () => ipcRenderer.invoke('sunday:lint:stylelintForget'),
     stylelintRestart: () => ipcRenderer.invoke('sunday:lint:stylelintRestart'),
+  },
+  markdownlint: {
+    lint: (filePath, text, folder, fix) => ipcRenderer.invoke('sunday:markdownlint:lint', filePath, text, folder, fix),
+  },
+  editorconfig: {
+    get: (filePath) => ipcRenderer.invoke('sunday:editorconfig:get', filePath),
   },
   spell: {
     check: (filePath, text, languageId, words, folder) => ipcRenderer.invoke('sunday:spell:check', filePath, text, languageId, words, folder),

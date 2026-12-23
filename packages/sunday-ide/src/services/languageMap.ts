@@ -53,6 +53,8 @@ const EXTENSION_LANGUAGE: Record<string, string> = {
   gql: 'graphql',
   vue: 'vue',
   svelte: 'svelte',
+  astro: 'astro',
+  prisma: 'prisma',
   dockerfile: 'dockerfile',
   // More languages Monaco highlights (each needs its own server for smarts).
   hh: 'cpp',

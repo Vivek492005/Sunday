@@ -39,7 +39,8 @@ import {
   replyToServerRequest,
   schemaContentRequest,
   toMonacoCompletionKind,
-  type CompanionKey,
+  PROJECT_CODE_KEYS,
+  type ProjectCodeKey,
   type LspWorkspaceFolder,
   type ProjectFacts,
   type ServerChoice,
@@ -137,7 +138,16 @@ interface LspBridge {
   startBuiltin?(
     key: string,
     cwd: string,
-  ): Promise<{ ok: boolean; error?: string; needsAllow?: string; initializationOptions?: Record<string, unknown> }>;
+  ): Promise<{
+    ok: boolean;
+    error?: string;
+    needsAllow?: string;
+    initializationOptions?: Record<string, unknown>;
+    /** Sections the server reads through workspace/configuration (Bash). */
+    configuration?: Record<string, unknown>;
+    /** Started without the project's code; the user may allow this folder (Astro, Prisma). */
+    offerAllow?: string;
+  }>;
   allowProjectCode?(key: string, folder: string): Promise<boolean>;
   forgetProjectCode?(key: string): Promise<boolean>;
   projectFacts?(folder: string, root: string): Promise<ProjectFacts>;
@@ -192,6 +202,26 @@ const BUILTIN_NAMES: Record<string, string> = {
   dockerfile: 'Dockerfile Language Server',
   tailwind: 'Tailwind CSS',
   compose: 'Docker Compose',
+  bash: 'Bash Language Server',
+  mdx: 'MDX Language Server',
+  astro: 'Astro Language Server',
+  prisma: 'Prisma Language Server',
+};
+
+/** Built-in servers that ask before loading the project's code, and how the status bar names that code. */
+const PROJECT_CODE: Record<ProjectCodeKey, { name: string; title: (folder: string) => string }> = {
+  tailwind: {
+    name: 'Tailwind CSS',
+    title: (folder) => `This project uses Tailwind CSS, whose IntelliSense runs the project's own code. Click to decide whether ${folder} may run it.`,
+  },
+  astro: {
+    name: 'Astro plugins',
+    title: (folder) => `Astro files work without them. Click to decide whether ${folder} may load its own Prettier and editor plugins.`,
+  },
+  prisma: {
+    name: 'Prisma config',
+    title: (folder) => `Prisma files work without it. Click to decide whether ${folder} may run its prisma.config.ts.`,
+  },
 };
 
 /** Which language server answers for a language, for the status bar. */
@@ -321,18 +351,36 @@ async function resyncOpenModels(): Promise<void> {
   }
 }
 
-/** A companion server waiting for the user to allow the project's code, for this file. */
-export function projectCodeStatusFor(languageId: string, filePath: string): { key: CompanionKey; name: string; folder: string } | null {
-  for (const key of ['tailwind'] as const) {
+/** A folder's entries for the MDX server's mdx/fs/readDirectory request (file:// URIs only). */
+async function readDirectoryEntries(uri: string): Promise<{ name: string; isDirectory: boolean }[]> {
+  let dir: string;
+  try {
+    const u = monaco.Uri.parse(uri);
+    if (u.scheme !== 'file') return [];
+    dir = u.fsPath;
+  } catch {
+    return [];
+  }
+  try {
+    const entries = (await window.sunday?.fs.readDir(dir)) ?? [];
+    return entries.map((e) => ({ name: e.name, isDirectory: e.isDirectory }));
+  } catch {
+    return [];
+  }
+}
+
+/** A server waiting for the user to allow the project's code, for this file. */
+export function projectCodeStatusFor(languageId: string, filePath: string): { key: ProjectCodeKey; name: string; folder: string; title: string } | null {
+  for (const key of PROJECT_CODE_KEYS) {
     const client = clients.get(`builtin:${key}`);
     const folder = client?.waitingForAllow();
-    if (folder && client?.languageIds().includes(languageId) && filePath) return { key, name: BUILTIN_NAMES[key], folder };
+    if (folder && client?.languageIds().includes(languageId) && filePath) return { key, name: PROJECT_CODE[key].name, folder, title: PROJECT_CODE[key].title(folder) };
   }
   return null;
 }
 
-/** Asks the user (a dialog in main); once allowed, the server starts and the open files go to it. */
-export async function allowProjectCode(key: CompanionKey): Promise<void> {
+/** Asks the user (a dialog in main); once allowed, the server starts again with the project's code. */
+export async function allowProjectCode(key: ProjectCodeKey): Promise<void> {
   const client = clients.get(`builtin:${key}`);
   const folder = client?.waitingForAllow();
   const allow = bridge()?.allowProjectCode;
@@ -352,10 +400,22 @@ export function registerLspCommands(): void {
     hint: 'Ask again before a project’s Tailwind CSS runs',
     run: () => forgetProjectCode('tailwind'),
   });
+  registerCommand({
+    id: 'sunday.astro.forgetAllowedFolders',
+    title: 'Astro: Forget Folders Allowed to Load Plugins',
+    hint: 'Ask again before a project’s Prettier and editor plugins load',
+    run: () => forgetProjectCode('astro'),
+  });
+  registerCommand({
+    id: 'sunday.prisma.forgetAllowedFolders',
+    title: 'Prisma: Forget Folders Allowed to Run prisma.config.ts',
+    hint: 'Ask again before a project’s Prisma config runs',
+    run: () => forgetProjectCode('prisma'),
+  });
 }
 
 /** "Tailwind CSS: Forget Folders Allowed": its server stops; it asks again. */
-export async function forgetProjectCode(key: CompanionKey): Promise<void> {
+export async function forgetProjectCode(key: ProjectCodeKey): Promise<void> {
   await bridge()?.forgetProjectCode?.(key);
   restartClient(`builtin:${key}`);
   statusChanged();
@@ -492,6 +552,10 @@ class LspClient {
   private resolveReady!: () => void;
   /** The folder whose code it may not run yet (a server that runs project code). */
   private needsAllow: string | null = null;
+  /** The folder it started without the code of (Astro, Prisma); the user may allow it. */
+  private offerAllow: string | null = null;
+  /** Settings the server reads through workspace/configuration, from main (Bash). */
+  private configuration: Record<string, unknown> | undefined;
 
   constructor(
     private choice: ServerChoice,
@@ -512,7 +576,7 @@ class LspClient {
 
   /** The folder waiting for the user's permission, or null. */
   waitingForAllow(): string | null {
-    return this.disposed ? null : this.needsAllow;
+    return this.disposed ? null : (this.needsAllow ?? this.offerAllow);
   }
 
   /** A companion answers only for the documents it was given. */
@@ -543,6 +607,11 @@ class LspClient {
         return this.resolveReady();
       }
       initializationOptions = 'initializationOptions' in res ? res.initializationOptions : undefined;
+      this.configuration = 'configuration' in res ? res.configuration : undefined;
+      if ('offerAllow' in res && res.offerAllow) {
+        this.offerAllow = res.offerAllow;
+        statusChanged();
+      }
     } else if (this.choice.kind === 'detected') {
       const res = b.startDetected
         ? await b.startDetected(this.choice.detectedKey, rootPath)
@@ -673,8 +742,21 @@ class LspClient {
       void schemaContent(msg.params).then((reply) => bridge()?.send(this.key, JSON.stringify({ jsonrpc: '2.0', id, ...reply })));
       return;
     }
+    if (msg.method === 'mdx/fs/readDirectory' && msg.id !== undefined) {
+      // The MDX server lists a folder to complete links (FileEntry[]).
+      const id = msg.id;
+      const uri = (msg.params as { uri?: unknown } | undefined)?.uri;
+      void readDirectoryEntries(typeof uri === 'string' ? uri : '').then((result) =>
+        bridge()?.send(this.key, JSON.stringify({ jsonrpc: '2.0', id, result })),
+      );
+      return;
+    }
     if (msg.method && msg.id !== undefined) {
-      const reply = replyToServerRequest(msg.method, msg.params, { folders: workspaceFolderList, settings: serverSettings });
+      const reply = replyToServerRequest(msg.method, msg.params, {
+        folders: workspaceFolderList,
+        settings: serverSettings,
+        configuration: this.configuration,
+      });
       void bridge()?.send(this.key, JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...reply }));
       return;
     }

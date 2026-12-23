@@ -135,7 +135,7 @@ export function StatusBar() {
         {projectCode && (
           <button
             className="sb-item sb-btn sb-projectcode"
-            title={`This project uses ${projectCode.name}, whose IntelliSense runs the project's own code. Click to decide whether ${projectCode.folder} may run it.`}
+            title={projectCode.title}
             onClick={() => void allowProjectCode(projectCode.key)}
           >
             {`${projectCode.name}: allow?`}

@@ -19,7 +19,12 @@ import { settingsService } from '../../services/settingsService';
 import { registerStylelint, stylelintFixAll } from '../../services/stylelintEditor';
 import { attachBlameDecoration } from '../../services/blameDecoration';
 import { attachMergeDecorations, registerMergeConflicts } from '../../services/mergeConflictUi';
-import { applyIndentation, editorOptionsFor } from '../../services/editorOptions';
+import { editorOptionsFor } from '../../services/editorOptions';
+import { applyFileIndentation, forgetEditorConfig, loadEditorConfig, saveRulesFor } from '../../services/editorConfigEditor';
+import { isEditorConfigFile } from '../../services/editorConfigCore';
+import { registerEmmet } from '../../services/emmetSupport';
+import { registerMarkdownlint } from '../../services/markdownlintEditor';
+import { registerSqlSupport } from '../../services/sqlEditor';
 import { FORMAT_ON_SAVE_WAIT_MS, formatWithin, saveEdits } from '../../services/saveParticipants';
 import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '../../services/settingsService';
 import { monacoThemeName, themeById } from '../../theme/themes';
@@ -179,7 +184,9 @@ export function EditorArea() {
       previewsRef.current.delete(model.uri.toString());
     }
     modelsRef.current.set(path, { model, savedContent });
-    applyIndentation(model, currentSettings());
+    applyFileIndentation(model, path, currentSettings());
+    // The project's .editorconfig (Settings > Formatting), once main has read it.
+    void loadEditorConfig(model, path, currentSettings);
     model.onDidChangeContent(() => {
       const entry = modelsRef.current.get(path);
       if (!entry || entry.model !== model) return;
@@ -238,10 +245,17 @@ export function EditorArea() {
       }
     }
     if (model.isDisposed()) return;
+    // The settings, or the project's .editorconfig where it says otherwise.
+    const rules = await saveRulesFor(model.uri.scheme === 'file' ? model.uri.fsPath : null, s);
+    if (model.isDisposed()) return;
+    if (rules.eol && model.getEOL() !== (rules.eol === 'CRLF' ? '\r\n' : '\n')) {
+      // One undoable step, like VS Code's end-of-line switch.
+      model.pushEOL(rules.eol === 'CRLF' ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF);
+    }
     const skipLines = auto && active ? (ed.getSelections() ?? []).map((sel) => sel.positionLineNumber) : [];
     const edits = saveEdits(model.getLinesContent(), {
-      trimTrailingWhitespace: s.filesTrimTrailingWhitespace,
-      insertFinalNewline: s.filesInsertFinalNewline && !auto,
+      trimTrailingWhitespace: rules.trimTrailingWhitespace,
+      insertFinalNewline: rules.insertFinalNewline && !auto,
       languageId: model.getLanguageId(),
       eol: model.getEOL(),
       skipLines,
@@ -312,6 +326,10 @@ export function EditorArea() {
     }
     entry.savedContent = content;
     dispatch({ type: 'SET_DIRTY', path, dirty: entry.model.getValue() !== content });
+    // A saved .editorconfig applies again to every open file.
+    if (isEditorConfigFile(path)) {
+      for (const [p, e] of modelsRef.current) if (!e.model.isDisposed()) void loadEditorConfig(e.model, p, currentSettings);
+    }
     return true;
   };
 
@@ -495,6 +513,19 @@ export function EditorArea() {
         saveWords: (words) => settingsService.set({ spellWords: words }),
       });
     }
+    // Emmet abbreviations, SQL formatting and completion, markdownlint.
+    registerEmmet(monaco);
+    registerSqlSupport(monaco);
+    const markdownlintApi = window.sunday?.markdownlint;
+    if (markdownlintApi) {
+      registerMarkdownlint(monaco, {
+        host: {
+          lint: (filePath, text, folder, fix) => markdownlintApi.lint(filePath, text, folder, fix),
+          folder: () => rootFolderRef.current ?? '',
+        },
+        activeModel: () => editorRef.current?.getModel() ?? null,
+      });
+    }
     registerMergeConflicts();
     void reloadExtensionContributions();
     const editor = monaco.editor.create(hostRef.current, {
@@ -666,7 +697,7 @@ export function EditorArea() {
       const s = (ev as CustomEvent<SundaySettings>).detail;
       if (!s) return;
       editor.updateOptions(editorOptionsFor(s));
-      for (const { model } of modelsRef.current.values()) if (!model.isDisposed()) applyIndentation(model, s);
+      for (const [p, { model }] of modelsRef.current) if (!model.isDisposed()) applyFileIndentation(model, p, s);
       monaco.editor.setTheme(monacoThemeName(themeById(s.theme).id));
       lspSettingsRef.current = {
         servers: s.lspServers ?? {},
@@ -892,6 +923,7 @@ export function EditorArea() {
         lspCloseDocument(entry.model.uri.toString());
         entry.model.dispose();
         modelsRef.current.delete(path);
+        forgetEditorConfig(path);
       }
     }
   }, [state.openFiles]);
