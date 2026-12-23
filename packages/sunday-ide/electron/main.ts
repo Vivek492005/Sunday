@@ -854,8 +854,11 @@ ipc.handle('sunday:workspace:write', async (_e, file: unknown, folders: unknown,
 
 ipc.handle('sunday:git:branch', async (_e, dirPath: string): Promise<string | null> => {
   return new Promise((resolve) => {
+    // By its absolute path, as gitRunner does: never a git.exe the folder contains.
+    const git = programPath('git');
+    if (!git) return resolve(null);
     execFile(
-      'git',
+      git,
       ['-C', dirPath, 'rev-parse', '--abbrev-ref', 'HEAD'],
       { timeout: 5000 },
       (err, stdout) => {
@@ -1583,7 +1586,8 @@ ipc.handle(
 // src/services/gitParse.ts so it stays unit-testable.
 
 import { classifyRepoProbe, parseGitPorcelain, type GitFileChange } from '../src/services/gitParse.js';
-import { blameFile, fileLog, fileVersions, gitRunner, type Revision } from './gitHistory.js';
+import { blameFile, fileLog, fileVersions, GIT_NOT_FOUND, gitRunner, type Revision } from './gitHistory.js';
+import { programPath } from './programPath.js';
 import { serializeWorkspace } from '../src/services/workspaceFile.js';
 import { discoverTests, runTests, type TestServiceDeps } from './testService.js';
 import type { TestFramework } from './testRunners.js';
@@ -1596,7 +1600,9 @@ function gitRun(
   timeoutMs = 30000,
 ): Promise<{ ok: boolean; stdout: string; stderr: string; missing?: boolean }> {
   return new Promise((resolve) => {
-    execFile('git', ['-C', dirPath, ...args], { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    const git = programPath('git');
+    if (!git) return resolve({ ok: false, stdout: '', stderr: GIT_NOT_FOUND, missing: true });
+    execFile(git, ['-C', dirPath, ...args], { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       const missing = (err as NodeJS.ErrnoException | null)?.code === 'ENOENT';
       resolve({ ok: !err, stdout: stdout ?? '', stderr: (stderr ?? '').trim(), ...(missing ? { missing } : {}) });
     });

@@ -9,6 +9,8 @@
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 
+import { programPath } from './programPath.js';
+
 /**
  * The commit git blame reports for lines not committed yet. Their author is
  * "Not Committed Yet", or "External file (--contents)" in newer git, so
@@ -122,15 +124,26 @@ export interface GitResult {
   stderr: string;
 }
 
-/** Runs git in `cwd`, writing `input` to its stdin. Never rejects. */
+/**
+ * Runs git in `cwd`, writing `input` to its stdin. Never rejects. git is
+ * started by its absolute path (programPath): by bare name, Windows would
+ * first look for a git.exe in `cwd`, the repository.
+ */
 export type GitRun = (cwd: string, args: string[], input?: string) => Promise<GitResult>;
 
-export function gitRunner(spawn = nodeSpawn, timeoutMs = 20_000): GitRun {
+export const GIT_NOT_FOUND = 'git was not found on PATH: install Git, then reopen the folder.';
+
+export function gitRunner(spawn = nodeSpawn, timeoutMs = 20_000, findGit: () => string | null = () => programPath('git')): GitRun {
   return (cwd, args, input) =>
     new Promise((resolve) => {
+      const git = findGit();
+      if (!git) {
+        resolve({ code: null, stdout: '', stderr: GIT_NOT_FOUND });
+        return;
+      }
       let child: ChildProcess;
       try {
-        child = spawn('git', args, { cwd, windowsHide: true });
+        child = spawn(git, args, { cwd, windowsHide: true });
       } catch (err) {
         resolve({ code: null, stdout: '', stderr: String((err as Error)?.message ?? err) });
         return;

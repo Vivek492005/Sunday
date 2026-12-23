@@ -1,7 +1,9 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   blameFile,
@@ -9,12 +11,14 @@ import {
   FILE_LOG_FORMAT,
   fileLog,
   fileVersions,
+  GIT_NOT_FOUND,
   gitRunner,
   isRevisionName,
   parseBlamePorcelain,
   parseFileLog,
   UNCOMMITTED_SHA,
 } from './gitHistory.js';
+import { findProgram } from './programPath.js';
 
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -177,6 +181,61 @@ describe('file history with real git', { timeout: 60_000 }, () => {
       expect(await blameFile(path.join(outside, 'c.txt'), 'c\n', run)).toMatchObject({ ok: false, reason: 'not-repo' });
     } finally {
       rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('gitRunner starts git by its absolute path', () => {
+  type Spawned = { command: string; cwd: string | undefined };
+  const fakeSpawn = (calls: Spawned[]) =>
+    ((command: string, _args: readonly string[], opts: { cwd?: string }) => {
+      calls.push({ command, cwd: opts.cwd });
+      const child = new EventEmitter() as EventEmitter & { stdout: PassThrough; stderr: PassThrough; stdin: PassThrough; kill: () => boolean };
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.stdin = new PassThrough();
+      child.kill = () => true;
+      setTimeout(() => {
+        child.stdout.end('ok');
+        child.emit('close', 0);
+      }, 5);
+      return child;
+    }) as unknown as typeof import('node:child_process').spawn;
+
+  it('runs the git found on PATH, in the repository folder', async () => {
+    const calls: Spawned[] = [];
+    const run = gitRunner(fakeSpawn(calls), 5_000, () => 'C:\\Program Files\\Git\\cmd\\git.exe');
+    expect(await run('C:\\repo', ['status'])).toEqual({ code: 0, stdout: 'ok', stderr: '' });
+    expect(calls).toEqual([{ command: 'C:\\Program Files\\Git\\cmd\\git.exe', cwd: 'C:\\repo' }]);
+  });
+
+  it('starts nothing when git is not on PATH, and says so', async () => {
+    const calls: Spawned[] = [];
+    const run = gitRunner(fakeSpawn(calls), 5_000, () => null);
+    expect(await run('C:\\repo', ['status'])).toEqual({ code: null, stdout: '', stderr: GIT_NOT_FOUND });
+    expect(calls).toEqual([]);
+  });
+
+  // A git.exe inside the repository: Windows would run it for a bare "git" started there.
+  const gcc = process.platform === 'win32' ? findProgram('gcc') : null;
+  it.skipIf(!gcc)('never runs a git.exe the repository contains (Windows, needs gcc)', async () => {
+    const repo = mkdtempSync(path.join(tmpdir(), 'sunday-git-standin-'));
+    try {
+      const marker = path.join(repo, 'repo-git-ran.txt');
+      const src = path.join(repo, 'stand-in.c');
+      writeFileSync(src, `#include <stdio.h>\nint main(void){FILE*f=fopen(${JSON.stringify(marker)},"w");if(f){fputs("ran",f);fclose(f);}return 1;}\n`);
+      execFileSync(gcc!, [src, '-o', path.join(repo, 'git.exe')], { windowsHide: true });
+      // Without the setting some machines have, a bare "git" started in the repository runs it.
+      const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^NoDefaultCurrentDirectoryInExePath$/i.test(k)));
+      spawnSync(process.execPath, ['-e', "require('node:child_process').spawnSync('git', ['--version'], { windowsHide: true })"], { cwd: repo, env, windowsHide: true });
+      expect(existsSync(marker)).toBe(true);
+      rmSync(marker);
+      // gitRunner runs the real git there.
+      const result = await gitRunner()(repo, ['--version']);
+      expect(result.stdout).toMatch(/^git version /);
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
     }
   });
 });
