@@ -486,6 +486,12 @@ export class BrowserdManager {
   }
 
   private startGuarded(): Promise<ChildRpcClient> {
+    // A running child is reused. Without this every rpc() spawned a fresh
+    // browserd: the page opened by browser/open lived in one child, the next
+    // call asked another (an empty one, "no page open"), and the earlier
+    // children kept running until the daemon exited.
+    const live = this.rpcClient;
+    if (this.status === 'ready' && live && !live.isClosed) return Promise.resolve(live);
     if (this.startPromise) return this.startPromise;
     this.startPromise = this.doStart();
     const p = this.startPromise;

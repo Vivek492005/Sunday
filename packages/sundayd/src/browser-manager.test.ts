@@ -153,6 +153,17 @@ describe('BrowserdManager', () => {
     expect(crashing.getStatus()).toBe('ready');
   }, 30_000);
 
+  it('reuses the running browserd: later calls do not start another one', async () => {
+    const spawns: string[] = [];
+    const m = makeManager({ log: (msg: string) => (msg.startsWith('spawning browserd') ? spawns.push(msg) : undefined) });
+    await m.start();
+    await m.rpc('browser/ping');
+    await m.rpc('browser/ping');
+    await m.ensureReady();
+    expect(spawns).toHaveLength(1);
+    expect(m.getStatus()).toBe('ready');
+  });
+
   it('restart() recovers a ready manager', async () => {
     const m = makeManager();
     await m.start();
