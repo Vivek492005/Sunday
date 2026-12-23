@@ -237,5 +237,6 @@ describe('gitRunner starts git by its absolute path', () => {
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
-  });
+    // gcc and two processes: well past the 5 s default on a busy machine.
+  }, 60_000);
 });
