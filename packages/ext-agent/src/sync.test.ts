@@ -1,311 +1,154 @@
-// Tests for sync.ts (D3): crypto round-trip, wrong-passphrase failure,
-// envelope validation, upload/download orchestration (disabled path,
-// cancel paths, confirm gate, error paths). No network, no vscode — the
-// vscode shell is a thin wrapper over the tested orchestration.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+// Tests for the extension's sync commands. The encryption and the merge are
+// tested in packages/context/src/session-sync.test.ts; these cover the
+// command flow: disabled, signed out, cancelled, wrong passphrase, and the
+// difference between upload (both ways) and download (merge only).
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('vscode', () => ({
-  window: { showInputBox: vi.fn(), showWarningMessage: vi.fn(), showInformationMessage: vi.fn(), showErrorMessage: vi.fn() },
+  window: { showInputBox: vi.fn(), showInformationMessage: vi.fn(), showErrorMessage: vi.fn() },
   commands: { registerCommand: vi.fn() },
   workspace: { getConfiguration: () => ({ get: (_k: string, d: unknown) => d }) },
   extensions: { getExtension: () => undefined },
 }));
 
-import {
-  createFileSyncApplier,
-  createFileSyncDataSource,
-  decryptSyncPayload,
-  downloadSync,
-  encryptSyncPayload,
-  PBKDF2_ITERATIONS,
-  SYNC_BLOB_MAX_BYTES,
-  SYNC_DISABLED_MESSAGE,
-  SyncCryptoError,
-  uploadSync,
-  WrongPassphraseError,
-  type SyncOrchestrationDeps,
-  type SyncPayload,
-} from './sync.js';
+import { decryptSyncBlob, encryptSyncBlob, readSyncPayload, type SyncTransport } from '@sunday/context/dist/session-sync.js';
+import { SYNC_BLOB_MAX_BYTES, SYNC_DISABLED_MESSAGE, runSyncCommand, type SyncCommandDeps } from './sync.js';
 
-const payload: SyncPayload = {
-  version: 1,
-  exportedAt: '2026-10-08T05:30:00.000Z',
-  sessions: [],
-  memoriesMeta: [{ id: 'm1', project: 'p' }],
-  rules: ['always run tests'],
-};
+const FAST = 100_000;
+const memory = (id: string) => ({ id, text: `memory ${id}`, timestamp: 't', project: 'p', tags: [], source: 'manual' });
 
-function baseDeps(overrides: Partial<SyncOrchestrationDeps> = {}): SyncOrchestrationDeps {
+let home: string;
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'sunday-ext-sync-'));
+  mkdirSync(join(home, '.sunday', 'memory'), { recursive: true });
+  writeFileSync(join(home, '.sunday', 'memory', 'memories.jsonl'), JSON.stringify(memory('local')) + '\n');
+});
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+interface FakeGateway {
+  stored: { blob: string; updatedAt: string } | null;
+  puts: number;
+  transport: SyncTransport;
+}
+
+function gateway(stored: { blob: string; updatedAt: string } | null): FakeGateway {
+  const g: FakeGateway = {
+    stored,
+    puts: 0,
+    transport: {
+      get: async () => (g.stored ? { status: 200, blob: g.stored.blob, updatedAt: g.stored.updatedAt } : { status: 404 }),
+      put: async (blob: string, updatedAt: string, base: string | null) => {
+        g.puts++;
+        if ((g.stored?.updatedAt ?? null) !== base) return { status: 409 };
+        g.stored = { blob, updatedAt };
+        return { status: 200 };
+      },
+    },
+  };
+  return g;
+}
+
+function deps(g: FakeGateway, over: Partial<SyncCommandDeps> = {}): SyncCommandDeps {
   return {
     isEnabled: () => true,
-    promptPassphrase: async () => 'correct horse battery staple',
-    confirmDownload: async () => true,
-    dataSource: {
-      listSessions: async () => [],
-      listMemoriesMeta: async () => [{ id: 'm1' }],
-      listRules: async () => ['r1'],
-    },
-    applier: {
-      replaceMemoriesMeta: async () => undefined,
-      replaceRules: async () => undefined,
-    },
-    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({}) }),
-    gatewayUrl: 'https://gw.example.com',
+    includeSessions: () => false,
+    promptPassphrase: async () => 'a good passphrase',
     getToken: async () => 'session-token',
-    showInfo: () => undefined,
-    showError: () => undefined,
+    transportFor: () => g.transport,
+    home,
+    showInfo: vi.fn(),
+    showError: vi.fn(),
     log: () => undefined,
-    ...overrides,
+    iterations: FAST,
+    ...over,
   };
 }
 
-describe('encrypt/decrypt round-trip', () => {
-  it('decrypts what it encrypts', async () => {
-    const blob = await encryptSyncPayload(payload, 's3cret!');
-    const back = await decryptSyncPayload(blob, 's3cret!');
-    expect(back).toEqual(payload);
+const remoteBlob = (pass: string) =>
+  encryptSyncBlob(
+    { version: 2, exportedAt: 'r', memories: [memory('remote')], rules: '- [r1] Use pnpm\n', sessions: [], sessionsLeftOut: 0 },
+    pass,
+    FAST,
+  );
+
+describe('runSyncCommand', () => {
+  it('explains how to enable when disabled, without asking or calling anything', async () => {
+    const g = gateway(null);
+    const d = deps(g, { isEnabled: () => false, promptPassphrase: vi.fn() });
+    expect(await runSyncCommand('upload', d)).toBe('disabled');
+    expect(d.showInfo).toHaveBeenCalledWith(SYNC_DISABLED_MESSAGE);
+    expect(d.promptPassphrase).not.toHaveBeenCalled();
   });
 
-  it('uses PBKDF2-SHA256 with 100k iterations (envelope documents it)', async () => {
-    const blob = await encryptSyncPayload(payload, 'pw');
-    const env = JSON.parse(blob);
-    expect(env.v).toBe(1);
-    expect(env.kdf).toBe('pbkdf2-sha256');
-    expect(env.iterations).toBe(PBKDF2_ITERATIONS);
-    expect(PBKDF2_ITERATIONS).toBe(100_000);
-    expect(typeof env.salt).toBe('string');
-    expect(typeof env.iv).toBe('string');
-    expect(typeof env.data).toBe('string');
+  it('asks to sign in when there is no session token', async () => {
+    const d = deps(gateway(null), { getToken: async () => undefined });
+    expect(await runSyncCommand('upload', d)).toBe('failed');
+    expect(d.showError).toHaveBeenCalledWith(expect.stringContaining('Sign in'));
   });
 
-  it('produces different ciphertexts for the same input (random salt/iv)', async () => {
-    const a = await encryptSyncPayload(payload, 'pw');
-    const b = await encryptSyncPayload(payload, 'pw');
-    expect(a).not.toBe(b);
-    expect(await decryptSyncPayload(a, 'pw')).toEqual(payload);
-    expect(await decryptSyncPayload(b, 'pw')).toEqual(payload);
+  it('a dismissed or empty passphrase box cancels', async () => {
+    const g = gateway(null);
+    expect(await runSyncCommand('upload', deps(g, { promptPassphrase: async () => undefined }))).toBe('cancelled');
+    expect(await runSyncCommand('upload', deps(g, { promptPassphrase: async () => '' }))).toBe('cancelled');
+    expect(g.puts).toBe(0);
   });
 
-  it('wrong passphrase fails with WrongPassphraseError', async () => {
-    const blob = await encryptSyncPayload(payload, 'right');
-    await expect(decryptSyncPayload(blob, 'wrong')).rejects.toBeInstanceOf(WrongPassphraseError);
+  it('refuses a passphrase under 8 characters and says why', async () => {
+    const g = gateway(null);
+    const d = deps(g, { promptPassphrase: async () => 'short' });
+    expect(await runSyncCommand('upload', d)).toBe('failed');
+    expect(d.showError).toHaveBeenCalledWith(expect.stringContaining('at least 8 characters'));
+    expect(g.puts).toBe(0);
   });
 
-  it('tampered ciphertext fails authentication', async () => {
-    const blob = await encryptSyncPayload(payload, 'pw');
-    const env = JSON.parse(blob);
-    // Flip a byte in the ciphertext.
-    const data = Buffer.from(env.data, 'base64');
-    data[0] ^= 0xff;
-    env.data = data.toString('base64');
-    await expect(decryptSyncPayload(JSON.stringify(env), 'pw')).rejects.toBeInstanceOf(
-      WrongPassphraseError,
-    );
+  it('upload merges the account copy in, keeps local memories, then uploads', async () => {
+    const g = gateway({ blob: await remoteBlob('a good passphrase'), updatedAt: 'r' });
+    const d = deps(g);
+    expect(await runSyncCommand('upload', d)).toBe('synced');
+    const text = readFileSync(join(home, '.sunday', 'memory', 'memories.jsonl'), 'utf8');
+    expect(text).toContain('memory local');
+    expect(text).toContain('memory remote');
+    expect(readFileSync(join(home, '.sunday', 'rules.md'), 'utf8')).toBe('- [r1] Use pnpm\n');
+    expect(g.puts).toBe(1);
+    expect(d.showInfo).toHaveBeenCalledWith(expect.stringContaining('1 memories, 1 rules and 0 sessions added here'));
   });
 
-  it('rejects malformed envelopes', async () => {
-    await expect(decryptSyncPayload('not json', 'pw')).rejects.toBeInstanceOf(SyncCryptoError);
-    await expect(decryptSyncPayload('{"v":2}', 'pw')).rejects.toBeInstanceOf(SyncCryptoError);
+  it('download merges and uploads nothing', async () => {
+    const g = gateway({ blob: await remoteBlob('a good passphrase'), updatedAt: 'r' });
+    expect(await runSyncCommand('download', deps(g))).toBe('synced');
+    expect(g.puts).toBe(0);
+    expect(readFileSync(join(home, '.sunday', 'memory', 'memories.jsonl'), 'utf8')).toContain('memory remote');
   });
 
-  it('requires a passphrase', async () => {
-    await expect(encryptSyncPayload(payload, '')).rejects.toBeInstanceOf(SyncCryptoError);
-    await expect(decryptSyncPayload('{}', '')).rejects.toBeInstanceOf(SyncCryptoError);
+  it('a wrong passphrase changes nothing and uploads nothing', async () => {
+    const g = gateway({ blob: await remoteBlob('the real one'), updatedAt: 'r' });
+    const d = deps(g);
+    const before = readFileSync(join(home, '.sunday', 'memory', 'memories.jsonl'), 'utf8');
+    expect(await runSyncCommand('upload', d)).toBe('failed');
+    expect(d.showError).toHaveBeenCalledWith(expect.stringContaining('Wrong passphrase'));
+    expect(g.puts).toBe(0);
+    expect(readFileSync(join(home, '.sunday', 'memory', 'memories.jsonl'), 'utf8')).toBe(before);
   });
 
-  it('never embeds the passphrase in the blob', async () => {
-    const blob = await encryptSyncPayload(payload, 'super-secret-passphrase');
-    expect(blob).not.toContain('super-secret-passphrase');
-  });
-});
-
-describe('uploadSync', () => {
-  it('explains how to enable when disabled (no network, no prompt)', async () => {
-    const showInfo = vi.fn();
-    const fetchImpl = vi.fn();
-    const promptPassphrase = vi.fn();
-    const outcome = await uploadSync(
-      baseDeps({ isEnabled: () => false, showInfo, fetchImpl: fetchImpl as any, promptPassphrase }),
-    );
-    expect(outcome).toBe('disabled');
-    expect(showInfo).toHaveBeenCalledWith(SYNC_DISABLED_MESSAGE);
-    expect(SYNC_DISABLED_MESSAGE).toContain('sunday.sync.enabled');
-    expect(fetchImpl).not.toHaveBeenCalled();
-    expect(promptPassphrase).not.toHaveBeenCalled();
-  });
-
-  it('POSTs the encrypted blob with the session bearer token', async () => {
-    const seen: Array<{ url: string; init: any }> = [];
-    const fetchImpl = async (url: string, init: any) => {
-      seen.push({ url, init });
-      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  it('sends chat sessions only when "Include chat sessions" is on', async () => {
+    const dir = join(home, '.sunday', 'sessions');
+    mkdirSync(dir, { recursive: true });
+    const id = 's-1';
+    writeFileSync(join(dir, `${id}.json`), JSON.stringify({ id, updatedAt: '2026-12-20T10:00:00.000Z', messages: [] }));
+    const sent = async (on: boolean) => {
+      const g = gateway(null);
+      expect(await runSyncCommand('upload', deps(g, { includeSessions: () => on }))).toBe('synced');
+      const blob = g.stored?.blob ?? '';
+      return readSyncPayload(await decryptSyncBlob(blob, 'a good passphrase')).sessions.map((s) => s.id);
     };
-    const showInfo = vi.fn();
-    const outcome = await uploadSync(baseDeps({ fetchImpl: fetchImpl as any, showInfo }));
-    expect(outcome).toBe('uploaded');
-    expect(seen).toHaveLength(1);
-    expect(seen[0].url).toBe('https://gw.example.com/sync/sessions');
-    expect(seen[0].init.method).toBe('POST');
-    expect(seen[0].init.headers.authorization).toBe('Bearer session-token');
-    const body = JSON.parse(seen[0].init.body);
-    expect(typeof body.blob).toBe('string');
-    expect(typeof body.updated_at).toBe('string');
-    // The blob decrypts with the prompted passphrase.
-    expect(await decryptSyncPayload(body.blob, 'correct horse battery staple')).toMatchObject({
-      version: 1,
-      rules: ['r1'],
-    });
-    expect(showInfo).toHaveBeenCalled();
+    expect(await sent(false)).toEqual([]);
+    expect(await sent(true)).toEqual([id]);
   });
 
-  it('returns cancelled when the passphrase prompt is dismissed', async () => {
-    const fetchImpl = vi.fn();
-    const outcome = await uploadSync(
-      baseDeps({ promptPassphrase: async () => undefined, fetchImpl: fetchImpl as any }),
-    );
-    expect(outcome).toBe('cancelled');
-    expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it('fails gracefully when signed out', async () => {
-    const showError = vi.fn();
-    const outcome = await uploadSync(baseDeps({ getToken: async () => undefined, showError }));
-    expect(outcome).toBe('failed');
-    expect(showError).toHaveBeenCalled();
-  });
-
-  it('fails gracefully on HTTP errors', async () => {
-    const showError = vi.fn();
-    const outcome = await uploadSync(
-      baseDeps({
-        fetchImpl: (async () => ({ ok: false, status: 500, json: async () => ({}) })) as any,
-        showError,
-      }),
-    );
-    expect(outcome).toBe('failed');
-    expect(showError).toHaveBeenCalled();
-  });
-});
-
-describe('downloadSync', () => {
-  const serverBlob = (pw: string) =>
-    encryptSyncPayload(
-      { version: 1, exportedAt: '2026-10-07T00:00:00.000Z', sessions: [], memoriesMeta: [{ id: 's1' }], rules: ['synced-rule'] },
-      pw,
-    );
-
-  function downloadDeps(blob: string, overrides: Partial<SyncOrchestrationDeps> = {}) {
-    const applier = {
-      replaceMemoriesMeta: vi.fn(async () => undefined),
-      replaceRules: vi.fn(async () => undefined),
-    };
-    return {
-      deps: baseDeps({
-        fetchImpl: (async () => ({
-          ok: true,
-          status: 200,
-          json: async () => ({ blob, updated_at: '2026-10-07T00:00:00.000Z' }),
-        })) as any,
-        applier,
-        ...overrides,
-      }),
-      applier,
-    };
-  }
-
-  it('decrypts, confirms, and applies', async () => {
-    const { deps, applier } = downloadDeps(await serverBlob('correct horse battery staple'));
-    const showInfo = vi.fn();
-    const outcome = await downloadSync({ ...deps, showInfo });
-    expect(outcome).toBe('applied');
-    expect(applier.replaceRules).toHaveBeenCalledWith(['synced-rule']);
-    expect(applier.replaceMemoriesMeta).toHaveBeenCalledWith([{ id: 's1' }]);
-    expect(showInfo).toHaveBeenCalled();
-  });
-
-  it('explains how to enable when disabled', async () => {
-    const showInfo = vi.fn();
-    const { deps } = downloadDeps(await serverBlob('x'), { isEnabled: () => false, showInfo });
-    expect(await downloadSync(deps)).toBe('disabled');
-    expect(showInfo).toHaveBeenCalledWith(SYNC_DISABLED_MESSAGE);
-  });
-
-  it('wrong passphrase fails without applying', async () => {
-    const { deps, applier } = downloadDeps(await serverBlob('the-real-passphrase'));
-    const showError = vi.fn();
-    const outcome = await downloadSync({ ...deps, showError });
-    expect(outcome).toBe('failed');
-    expect(showError).toHaveBeenCalledWith(expect.stringContaining('Wrong passphrase'));
-    expect(applier.replaceRules).not.toHaveBeenCalled();
-  });
-
-  it('cancelled confirmation does not apply', async () => {
-    const { deps, applier } = downloadDeps(await serverBlob('correct horse battery staple'), {
-      confirmDownload: async () => false,
-    });
-    expect(await downloadSync(deps)).toBe('cancelled');
-    expect(applier.replaceRules).not.toHaveBeenCalled();
-  });
-
-  it('404 means no synced data yet', async () => {
-    const showInfo = vi.fn();
-    const outcome = await downloadSync(
-      baseDeps({
-        fetchImpl: (async () => ({ ok: false, status: 404, json: async () => ({}) })) as any,
-        showInfo,
-      }),
-    );
-    expect(outcome).toBe('empty');
-    expect(showInfo).toHaveBeenCalledWith(expect.stringContaining('No synced data'));
-  });
-});
-
-describe('file-backed data source / applier', () => {
-  const dirs: string[] = [];
-  afterEach(() => {
-    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
-  });
-
-  it('reads memories metadata and rules from ~/.sunday', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'sunday-sync-home-'));
-    dirs.push(home);
-    const { mkdirSync, writeFileSync } = await import('node:fs');
-    mkdirSync(join(home, '.sunday', 'memory'), { recursive: true });
-    writeFileSync(
-      join(home, '.sunday', 'memory', 'memories.jsonl'),
-      JSON.stringify({ id: 'm1', text: 'secret text', project: 'p', tags: ['t'], source: 'auto' }) + '\n',
-    );
-    writeFileSync(join(home, '.sunday', 'rules.md'), '- rule one\n- rule two\n');
-    const ds = createFileSyncDataSource(home);
-    expect(await ds.listSessions()).toEqual([]);
-    const meta = (await ds.listMemoriesMeta()) as any[];
-    expect(meta).toHaveLength(1);
-    expect(meta[0].id).toBe('m1');
-    expect(meta[0].text).toBeUndefined(); // metadata only
-    expect(await ds.listRules()).toEqual(['rule one', 'rule two']);
-  });
-
-  it('backs up before overwriting on apply', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'sunday-sync-home-'));
-    dirs.push(home);
-    const { mkdirSync, writeFileSync } = await import('node:fs');
-    mkdirSync(join(home, '.sunday', 'memory'), { recursive: true });
-    writeFileSync(join(home, '.sunday', 'memory', 'memories.jsonl'), '{"id":"old"}\n');
-    writeFileSync(join(home, '.sunday', 'rules.md'), '- old rule\n');
-    const applier = createFileSyncApplier(home);
-    await applier.replaceRules(['new rule']);
-    expect(readFileSync(join(home, '.sunday', 'rules.md'), 'utf8')).toContain('- new rule');
-    expect(readFileSync(join(home, '.sunday', 'rules.md.bak'), 'utf8')).toContain('- old rule');
-    await applier.replaceMemoriesMeta([{ id: 'm9' }]);
-    expect(readFileSync(join(home, '.sunday', 'memory', 'memories.jsonl.bak'), 'utf8')).toContain(
-      '"old"',
-    );
-  });
-
-  it('exposes the 5 MiB cap', () => {
+  it('keeps the 5 MiB cap', () => {
     expect(SYNC_BLOB_MAX_BYTES).toBe(5 * 1024 * 1024);
   });
 });

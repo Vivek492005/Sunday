@@ -403,7 +403,12 @@
         "sunday.sync.enabled": {
           "type": "boolean",
           "default": false,
-          "description": "Opt-in: end-to-end encrypted session sync (sunday.sync.upload / download). The encryption passphrase is asked each time and never stored. Default off."
+          "description": "Opt-in: end-to-end encrypted sync of your memories and learned rules (sunday.sync.upload / download). The passphrase is asked each time and never stored; the server keeps only ciphertext. A download adds what is missing here and never deletes. Default off."
+        },
+        "sunday.sync.includeSessions": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also sync chat sessions (newest first, up to 5 MiB), end-to-end encrypted like the rest. Default off."
         },
         "sunday.skills.registryUrl": {
           "type": "string",
