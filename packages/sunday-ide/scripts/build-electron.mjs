@@ -150,6 +150,24 @@ await build({
   logLevel: 'info',
 });
 
+// The speech worker, started by electron/voiceService.ts: whisper-tiny on
+// onnxruntime-web, which calls createRequire(import.meta.url), so it gets
+// the same import.meta shim as the main bundle.
+await build({
+  entryPoints: [path.join(root, 'electron', 'speechWorker.ts')],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node18',
+  outfile: path.join(root, 'dist-electron', 'speech-worker.cjs'),
+  external: ['electron'],
+  banner: {
+    js: `var __sundayPtfu = require('node:url').pathToFileURL;\nvar __sundayImportMetaUrl = __sundayPtfu(__filename).href;`,
+  },
+  define: { 'import.meta.url': '__sundayImportMetaUrl' },
+  logLevel: 'info',
+});
+
 // Bundle the extension host — loaded by main.ts in --sunday-extension-host mode.
 await build({
   entryPoints: [path.join(root, 'electron', 'extHost', 'host.ts')],

@@ -74,6 +74,11 @@ extraResources:
   # SUNDAY_EMBED_MODEL_DIR (electron/main.ts).
   - from: vendor/embed-model
     to: embed-model
+  # OpenAI whisper-tiny (MIT; int8 ONNX export by Xenova) for voice input,
+  # fetched pinned and SHA-256 checked by scripts/fetch-speech-model.mjs. It
+  # runs on the embed-model folder's WebAssembly runtime (electron/main.ts).
+  - from: vendor/speech-model
+    to: speech-model
 
 # Releases are created by .github/workflows/sunday-ide-release.yml, never by
 # electron-builder itself.
@@ -111,6 +116,9 @@ mac:
   identity: null
   hardenedRuntime: false
   artifactName: Sunday-mac.${ext}
+  # macOS asks the user before an app may record; this is the reason it shows.
+  extendInfo:
+    NSMicrophoneUsageDescription: Sunday uses the microphone only while you record a voice message. Your words become text on this computer; the recording is not kept or sent anywhere.
 
 dmg:
   artifactName: Sunday-mac.${ext}

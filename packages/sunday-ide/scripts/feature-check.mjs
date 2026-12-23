@@ -20,7 +20,7 @@
 // native dialog cannot be clicked by automation.
 
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHmac, randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -479,9 +479,30 @@ for (const d of [env.APPDATA, env.LOCALAPPDATA, env.XDG_CONFIG_HOME]) mkdirSync(
 // a covered window as hidden, Chromium stops drawing frames, and widgets that
 // appear on the next frame (signature help, hovers) never show. Checks only.
 const drawWhenCovered = ['--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows'];
+// Voice input: a sentence spoken by Windows' own text-to-speech becomes the
+// app's microphone (Chromium's fake capture device plays the file once per
+// recording). Elsewhere, and with --smoke, the voice checks are skipped.
+const VOICE_SENTENCE = 'Add a contact form to my portfolio site, then run the tests.';
+let voiceWav = null;
+if (!SMOKE && process.platform === 'win32') {
+  const wav = join(home, 'voice-sentence.wav');
+  const ps = [
+    'Add-Type -AssemblyName System.Speech',
+    '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
+    '$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)',
+    `$s.SetOutputToWaveFile('${wav.replace(/'/g, "''")}', $f)`,
+    `$s.Speak('${VOICE_SENTENCE}')`,
+    '$s.Dispose()',
+  ].join('; ');
+  try {
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 60000, windowsHide: true });
+    if (existsSync(wav) && statSync(wav).size > 16000) voiceWav = wav;
+  } catch { /* no voice installed: the voice checks say so */ }
+}
+const voiceArgs = voiceWav ? ['--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${voiceWav}%noloop`] : [];
 const appArgs = packaged
-  ? [`--inspect=${MAIN_PORT}`, `--remote-debugging-port=${RENDERER_PORT}`, ...drawWhenCovered]
-  : [`--inspect=${MAIN_PORT}`, '.', `--remote-debugging-port=${RENDERER_PORT}`, ...drawWhenCovered];
+  ? [`--inspect=${MAIN_PORT}`, `--remote-debugging-port=${RENDERER_PORT}`, ...drawWhenCovered, ...voiceArgs]
+  : [`--inspect=${MAIN_PORT}`, '.', `--remote-debugging-port=${RENDERER_PORT}`, ...drawWhenCovered, ...voiceArgs];
 if (packaged) console.log(`Checking packaged app: ${packaged}`);
 const app = spawn(exe, appArgs, {
   cwd: packaged ? dirname(exe) : IDE,
@@ -3103,6 +3124,67 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
     );
   }
 
+  // 11d2. Voice input in the agent panel: the microphone button records the
+  // fake microphone (Windows text-to-speech), whisper-tiny turns it into text
+  // on this computer, and the words land in the message box. Nothing reaches
+  // the model gateway. Esc cancels a recording; the camera stays refused.
+  if (voiceWav) {
+    const gatewayCalls = () => (existsSync(gatewayLog) ? readFileSync(gatewayLog, 'utf8').trim().split('\n').filter(Boolean).length : 0);
+    // Parenthesized: `===` binds tighter than `||`, so an unwrapped state would make every comparison truthy.
+    const state = `((document.querySelector('.sunday-agent-input-row .sunday-mic') || {}).dataset?.voiceState || '')`;
+    const hint = `(document.querySelector('.sunday-agent-hint') || {}).textContent || ''`;
+    const value = `(document.querySelector('.sunday-agent-input') || {}).value || ''`;
+    const micShown = await waitFor(`!!document.querySelector('.sunday-agent-input-row .sunday-mic')`, 10000);
+    await evaluate(`(() => { const i = document.querySelector('.sunday-agent-input'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(i, 'Please'); i.dispatchEvent(new Event('input', { bubbles: true })); i.setSelectionRange(6, 6); return true; })()`);
+    const callsBefore = gatewayCalls();
+    let info = { micShown: !!micShown };
+    if (micShown) {
+      await clickAt('.sunday-agent-input-row .sunday-mic');
+      const recording = await waitFor(`${state} === 'recording'`, 10000);
+      const listening = await evaluate(hint);
+      await sleep(6500);
+      await clickAt('.sunday-agent-input-row .sunday-mic');
+      const done = await waitFor(`${state} === 'idle' && (${value}).length > 'Please'.length`, 90000);
+      const text = await evaluate(value);
+      const focused = await evaluate(`document.activeElement === document.querySelector('.sunday-agent-input')`);
+      await snap('06h-voice-agent');
+      info = { ...info, recording: !!recording, listening, done: !!done, text, focused, gatewayCallsDuring: gatewayCalls() - callsBefore };
+    }
+    const words = String(info.text || '').toLowerCase();
+    record(
+      'the microphone button in the agent panel turns a spoken sentence into text at the cursor, on this computer: nothing goes to the model gateway',
+      !!info.recording && /^Listening 0:0\d/.test(String(info.listening)) && !!info.done && words.startsWith('please ')
+        && words.includes('contact form') && words.includes('portfolio') && info.focused === true && info.gatewayCallsDuring === 0,
+      JSON.stringify(info),
+    );
+
+    // Esc cancels: the box keeps what it had, and the hint says so.
+    const before = await evaluate(value);
+    await clickAt('.sunday-agent-input-row .sunday-mic');
+    const rec2 = await waitFor(`${state} === 'recording'`, 10000);
+    await sleep(800);
+    await key('Escape', 'Escape', 27);
+    const cancelled = await waitFor(`${state} === 'idle' && (${hint}).includes('Recording cancelled')`, 5000);
+    const after = await evaluate(value);
+    // The camera is never allowed, even to Sunday's own page.
+    const camera = await evaluate(`navigator.mediaDevices.getUserMedia({ video: true }).then((s) => { for (const t of s.getTracks()) t.stop(); return 'allowed'; }, (e) => e.name)`);
+    record(
+      "Esc cancels a voice recording and keeps the message box as it was; the camera is refused even to Sunday's own window",
+      !!rec2 && !!cancelled && after === before && camera === 'NotAllowedError',
+      JSON.stringify({ recording: !!rec2, cancelled: !!cancelled, unchanged: after === before, camera }),
+    );
+
+    // Settings > Voice input off removes the button; on brings it back.
+    await evaluate('window.sunday.settings.set({ voiceInput: false })');
+    const hidden = await waitFor(`!document.querySelector('.sunday-agent-input-row .sunday-mic')`, 5000);
+    await evaluate('window.sunday.settings.set({ voiceInput: true })');
+    const back = await waitFor(`!!document.querySelector('.sunday-agent-input-row .sunday-mic')`, 5000);
+    record('turning Voice input off in Settings removes the microphone button, and on brings it back', !!hidden && !!back, JSON.stringify({ hidden: !!hidden, back: !!back }));
+    await evaluate(`(() => { const i = document.querySelector('.sunday-agent-input'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  } else {
+    console.log('voice checks skipped: no Windows text-to-speech voice (or --smoke)');
+  }
+
   // 11e. Signed out with no key: the agent panel offers Sign in itself. No
   // setup steps, no environment variables. (The token is taken away in the
   // main process only; the running daemon keeps its own copy.)
@@ -3134,6 +3216,7 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
     } catch { /* recorded below */ }
     let chatInfo = { chatBtn: chatBtn !== false, target: !!chatTarget };
     let chatOk = false;
+    let chatVoice = null;
     if (chatTarget) {
       const ide = page;
       const chat = await connect(chatTarget.webSocketDebuggerUrl);
@@ -3154,6 +3237,22 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
         const wrote = existsSync(join(ws, 'agent-made.txt'));
         if (filesBefore !== null) writeFileSync(join(ws, 'agent-made.txt'), filesBefore);
         await snap('04c-sunday-chat');
+        if (voiceWav) {
+          // Voice input in Sunday Chat: the same local speech model, through the chat window's own bridge.
+          const st = `((document.querySelector('.sunday-chat-box .sunday-mic') || {}).dataset?.voiceState || '')`;
+          const mic = await waitFor(`!!document.querySelector('.sunday-chat-box .sunday-mic')`, 10000);
+          let v = { mic: !!mic };
+          if (mic) {
+            await clickAt('.sunday-chat-box .sunday-mic');
+            const rec = await waitFor(`${st} === 'recording'`, 10000);
+            await sleep(6500);
+            await clickAt('.sunday-chat-box .sunday-mic');
+            const got = await waitFor(`${st} === 'idle' && ((document.querySelector('.sunday-chat-input') || {}).value || '').length > 0`, 90000);
+            v = { ...v, rec: !!rec, got: !!got, text: await evaluate(`(document.querySelector('.sunday-chat-input') || {}).value || ''`) };
+            await snap('04d-sunday-chat-voice');
+          }
+          chatVoice = v;
+        }
         const wins = await main.send('Runtime.evaluate', { expression: `JSON.stringify(process.mainModule.require('electron').BrowserWindow.getAllWindows().map((w) => w.getTitle()))`, returnByValue: true });
         const titles = String(wins.result?.result?.value ?? '');
         chatOk = ready && iso.ide === 'undefined' && iso.chat === 'object' && /Sunday Chat/.test(titles) && answered && !!call
@@ -3166,6 +3265,10 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
       }
     }
     record('the title-bar Chat button opens Sunday Chat, a separate window with no IDE access, whose model gets no tools', chatOk, JSON.stringify(chatInfo));
+    if (voiceWav) {
+      const t = String(chatVoice?.text || '').toLowerCase();
+      record('the microphone in Sunday Chat puts the spoken sentence in its message box', !!chatVoice?.rec && !!chatVoice?.got && t.includes('portfolio'), JSON.stringify(chatVoice));
+    }
   }
 
   rest: {

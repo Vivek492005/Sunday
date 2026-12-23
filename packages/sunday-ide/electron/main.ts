@@ -8,7 +8,9 @@
  * daemonClient.ts spawns the daemon this way in the packaged app, where
  * process.execPath is the Electron binary (not Node.js).
  */
-import { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu, session, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { mediaPermission } from './mediaPermission.js';
+import { VoiceService } from './voiceService.js';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CHAT_PAGE, chatMessage, chatPageMatcher } from './chatWindow.js';
@@ -1365,6 +1367,41 @@ chatIpc.handle('sunday:chat:sign-in', async () => {
 });
 chatIpc.handle('sunday:chat:settings', async () => readSettings());
 
+// ---------------------------------------------------------------- voice input
+// whisper-tiny on this computer (vendor/speech-model, fetched pinned by
+// scripts/fetch-speech-model.mjs), in a worker process so a transcription
+// never blocks the IDE. It shares onnxruntime-web's WebAssembly with memory
+// search's model folder. The microphone is allowed only to Sunday's own
+// pages (mediaPermission.ts, set up when the app is ready).
+let voiceService: VoiceService | null = null;
+function voice(): VoiceService {
+  voiceService ??= new VoiceService({
+    workerPath: path.join(__dirname, 'speech-worker.cjs'),
+    modelDir: app.isPackaged ? path.join(process.resourcesPath, 'speech-model') : path.join(app.getAppPath(), 'vendor', 'speech-model'),
+    wasmDir: process.env.SUNDAY_EMBED_MODEL_DIR ?? (app.isPackaged ? path.join(process.resourcesPath, 'embed-model') : path.join(app.getAppPath(), 'vendor', 'embed-model')),
+  });
+  return voiceService;
+}
+/** macOS asks the user once before an app may record; elsewhere the OS settings decide. */
+async function voicePrepare(): Promise<boolean> {
+  if (process.platform !== 'darwin') return true;
+  try {
+    return await systemPreferences.askForMediaAccess('microphone');
+  } catch {
+    return false;
+  }
+}
+async function voiceTranscribe(samples: unknown) {
+  return voice().transcribe(samples, (await readSettings()).voiceLanguage);
+}
+ipc.handle('sunday:voice:status', async () => voice().status());
+ipc.handle('sunday:voice:prepare', async () => voicePrepare());
+ipc.handle('sunday:voice:transcribe', async (_e, samples: unknown) => voiceTranscribe(samples));
+chatIpc.handle('sunday:chat:voice-status', async () => voice().status());
+chatIpc.handle('sunday:chat:voice-prepare', async () => voicePrepare());
+chatIpc.handle('sunday:chat:transcribe', async (_e, samples: unknown) => voiceTranscribe(samples));
+app.on('before-quit', () => voiceService?.dispose());
+
 // F1: one-click "continue +N" budget resume (real).
 ipc.handle(
   'sunday:budget:continue',
@@ -1562,6 +1599,8 @@ export interface SundaySettings {
   streakReminders?: boolean;
   /** A notice when a daily quest is done or a badge is earned (after agent use). */
   progressNotices?: boolean;
+  /** Whisper language code for voice input, or "auto" to detect it. */
+  voiceLanguage?: string;
 }
 
 export const DEFAULT_SETTINGS: SundaySettings = {
@@ -3355,6 +3394,20 @@ app.on('before-quit', () => stopAllLspServers());
 
 if (!HEADLESS_MODE) {
   app.whenReady().then(() => {
+    // The microphone, for voice input: Sunday's own pages in its own windows
+    // only, audio only. Every other permission keeps Electron's answer.
+    session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+      const answer = mediaPermission(
+        {
+          permission,
+          mediaTypes: (details as { mediaTypes?: string[] }).mediaTypes,
+          requestingUrl: details.requestingUrl || contents.getURL(),
+          fromSundayWindow: contents === windowContents() || contents === chatContents(),
+        },
+        (url) => isAppPage(url) || isChatPage(url),
+      );
+      callback(answer !== 'deny');
+    });
     installAppMenu();
     createWindow();
     app.on('activate', () => {

@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 36 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 37 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -422,6 +422,19 @@ The Progress panel's League tab: off until you join with a display name, then ea
   - Checked against the hosted gateway started on this PC. The live gateway (Render) runs older code: leagues work for users only after it is redeployed.
   - The XP is the IDE's own count, as the streak length is: the server caps it at the most a week can earn (3,395) but cannot verify it. With two PCs, the higher of their counts is kept, not the sum.
   - A week rolls over at Monday 00:00 UTC; standings are shown when the League tab opens (no live updates), and squads have no shared heatmap.
+
+### Voice input on this computer (desktop IDE)
+
+A microphone button beside the agent panel's and Sunday Chat's message box. Click, speak (up to 30 s), click again: OpenAI's whisper-tiny, shipped inside Sunday (about 43 MB), turns the recording into text on this computer and puts it at the cursor. Esc cancels. Nothing is recorded to disk or sent anywhere; the model gateway is not called. Settings > Voice turns it off and sets the language (auto-detect or one of 12). Only Sunday's own windows may use the microphone; the camera and any web page's microphone are refused.
+
+- **Package:** `packages/sunday-ide`, `packages/context`
+- **Tests:** [local-speech.test.ts](../packages/context/src/local-speech.test.ts), [voice.live.test.ts](../packages/sunday-ide/electron/voice.live.test.ts), [voiceService.test.ts](../packages/sunday-ide/electron/voiceService.test.ts), [speechRunner.test.ts](../packages/sunday-ide/electron/speechRunner.test.ts), [mediaPermission.test.ts](../packages/sunday-ide/electron/mediaPermission.test.ts), [voiceRecorder.test.ts](../packages/sunday-ide/src/services/voiceRecorder.test.ts), [fetch-speech-model.test.ts](../packages/sunday-ide/scripts/fetch-speech-model.test.ts)
+- **IDE feature-check:** "the microphone button in the agent panel turns a spoken sentence into text at the cursor, on this computer: nothing goes to the model gateway", "Esc cancels a voice recording and keeps the message box as it was; the camera is refused even to Sunday's own window", "turning Voice input off in Settings removes the microphone button, and on brings it back", "the microphone in Sunday Chat puts the spoken sentence in its message box"
+- **Gaps:**
+  - Tested with sentences spoken by Windows text-to-speech, fed through a stand-in microphone; not yet with people speaking into a real microphone, in noisy rooms or with accents.
+  - whisper-tiny is the smallest Whisper model: English works best, other languages make more mistakes, and names or code words are often misheard. A sentence takes about 3 s on this PC.
+  - At most 30 s per recording, and the text appears when you stop (no words while you speak).
+  - macOS asks for microphone permission the first time; that prompt has not been tested on a Mac. The VS Code extension's chat still uses the Web Speech API (voice-input).
 
 ### Terminal integration
 

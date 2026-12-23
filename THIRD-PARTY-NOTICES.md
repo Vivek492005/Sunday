@@ -176,6 +176,19 @@ SHA-256 for every file). They run on the user's machine only.
 | `platform` | 1.3.6 | MIT | Used inside onnxruntime-web |
 | `guid-typescript` | 1.0.9 | ISC | Used inside onnxruntime-web |
 
+## Local speech model for voice input
+
+The desktop IDE ships a speech-to-text model in `resources/speech-model/`,
+fetched at build time by
+`packages/sunday-ide/scripts/fetch-speech-model.mjs` (pinned commit and
+SHA-256 for every file). It runs on the user's machine only, with the
+`onnxruntime-web` runtime and `@huggingface/tokenizers` listed above.
+
+| Component | Version | License | Used for |
+|---|---|---|---|
+| Whisper `tiny` (OpenAI) | weights as released by OpenAI | MIT, Copyright (c) 2022 OpenAI | Turning a voice recording into text |
+| int8 ONNX export `Xenova/whisper-tiny` (encoder, decoder, tokenizer, generation config) | commit `5332fcc3` | Apache-2.0 (model card) | The model files Sunday loads |
+
 ## Formerly vendored: Visual Studio Code (Code-OSS)
 
 Until December 2026 this repository also contained a full copy of the VS Code

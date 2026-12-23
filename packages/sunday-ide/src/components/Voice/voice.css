@@ -1,0 +1,47 @@
+/* The microphone button beside the agent panel's and Sunday Chat's message box. */
+.sunday-mic {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--sunday-radius);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sunday-fg-dim);
+  cursor: pointer;
+}
+.sunday-agent-input-row .sunday-mic {
+  width: 38px;
+  height: 38px;
+}
+.sunday-mic:hover:not(:disabled) {
+  color: var(--sunday-fg);
+  background: var(--sunday-hover);
+}
+.sunday-mic:focus-visible {
+  outline: 2px solid var(--sunday-accent);
+  outline-offset: 1px;
+}
+.sunday-mic:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sunday-mic.recording,
+.sunday-mic.recording:hover:not(:disabled) {
+  color: #fff;
+  background: var(--sunday-danger);
+  animation: sunday-mic-pulse 1.4s ease-in-out infinite;
+}
+.sunday-mic.working {
+  color: var(--sunday-accent);
+  opacity: 1;
+}
+@keyframes sunday-mic-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sunday-danger) 45%, transparent); }
+  50% { box-shadow: 0 0 0 5px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sunday-mic.recording { animation: none; }
+}

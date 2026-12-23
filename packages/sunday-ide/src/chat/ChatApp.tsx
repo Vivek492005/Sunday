@@ -7,6 +7,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import type { ChatAccess, ChatModels, SundayChatAPI } from '../../electron/chatPreload';
 import { Markdown } from '../components/Agent/markdown';
 import { enterToSend } from '../components/Agent/enterToSend';
+import { MicButton } from '../components/Voice/MicButton';
+import { insertTranscript } from '../services/voiceRecorder';
 import { SignInCard, needsSignIn } from '../components/Account/SignInCard';
 import { AGENT_MODELS } from '../services/agentService';
 import { applyThemeToDocument } from '../services/settingsService';
@@ -35,13 +37,40 @@ export function ChatApp() {
   const logRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const stickToEnd = useRef(true);
+  const [voiceOn, setVoiceOn] = useState(true);
+  /** Spoken words go where the cursor is; the box keeps focus so they can be edited before sending. */
+  const voiceCaret = useRef<number | null>(null);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const putSpoken = useCallback((text: string) => {
+    const el = boxRef.current;
+    setInput((cur) => {
+      const next = insertTranscript(cur, el?.selectionStart ?? cur.length, el?.selectionEnd ?? cur.length, text);
+      voiceCaret.current = next.caret;
+      return next.value;
+    });
+  }, []);
+  useEffect(() => {
+    const caret = voiceCaret.current;
+    const el = boxRef.current;
+    if (caret === null || !el) return;
+    voiceCaret.current = null;
+    el.focus();
+    el.setSelectionRange(caret, caret);
+  }, [input]);
 
   // Theme: the IDE's, and it follows changes made there.
   useEffect(() => {
     const b = bridge();
-    void b.settings().then((s) => applyThemeToDocument(s.theme)).catch(() => undefined);
+    void b
+      .settings()
+      .then((s) => {
+        applyThemeToDocument(s.theme);
+        setVoiceOn(s.voiceInput !== false);
+      })
+      .catch(() => undefined);
     return b.onSettings((s) => {
       applyThemeToDocument(s.theme);
+      setVoiceOn(s.voiceInput !== false);
       void b.models().then(setModels).catch(() => undefined);
     });
   }, []);
@@ -224,6 +253,7 @@ export function ChatApp() {
             }}
             autoFocus
           />
+          {voiceOn && <MicButton bridge={bridge().voice} onText={putSpoken} onNote={setVoiceNote} disabled={blocked || state.busy} />}
           {state.busy ? (
             <button type="button" className="sunday-chat-send stop" onClick={stop} disabled={state.stopping} title="Stop">
               Stop
@@ -240,12 +270,12 @@ export function ChatApp() {
             </button>
           )}
         </div>
-        <div className="sunday-chat-note">
-          {noLocalModel
+        <div className="sunday-chat-note" data-voice-note={voiceNote ? '' : undefined}>
+          {voiceNote ?? (noLocalModel
             ? 'Local-only is on, and no local model was found. Start Ollama, or turn Local-only off in the IDE\'s agent panel.'
             : models?.localOnly
               ? 'Local-only: answers come from a model on this computer.'
-              : 'Sunday can make mistakes. Check important facts.'}
+              : 'Sunday can make mistakes. Check important facts.')}
         </div>
       </footer>
     </div>

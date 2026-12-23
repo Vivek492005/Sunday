@@ -43,6 +43,9 @@ import {
 import './agent.css';
 import { useIde } from '../../state/ideStore';
 import { enterToSend } from './enterToSend';
+import { MicButton } from '../Voice/MicButton';
+import { insertTranscript } from '../../services/voiceRecorder';
+import { useSetting } from '../../services/useSetting';
 import { modelForLocalOnly, type LocalOnlySwitch } from './localOnlyModel';
 
 const SUGGESTIONS = [
@@ -61,6 +64,27 @@ export function AgentPanel() {
   const [model, setModel] = useState<string>(AGENT_MODELS[0].id);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const voiceOn = useSetting('voiceInput') !== false;
+  /** Spoken words go where the cursor is; the box keeps focus so they can be edited before sending. */
+  const voiceCaret = useRef<number | null>(null);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const putSpoken = useCallback((text: string) => {
+    const el = inputRef.current;
+    setInput((cur) => {
+      const next = insertTranscript(cur, el?.selectionStart ?? cur.length, el?.selectionEnd ?? cur.length, text);
+      voiceCaret.current = next.caret;
+      return next.value;
+    });
+  }, []);
+  useEffect(() => {
+    const caret = voiceCaret.current;
+    const el = inputRef.current;
+    if (caret === null || !el) return;
+    voiceCaret.current = null;
+    el.focus();
+    el.setSelectionRange(caret, caret);
+  }, [input]);
   /** Signed in or own key? Null until known; the Sign in card shows when neither. */
   const [access, setAccess] = useState<SignInAccess | null>(null);
   const refreshAccess = useCallback(() => {
@@ -553,6 +577,7 @@ export function AgentPanel() {
         )}
         <div className="sunday-agent-input-row">
           <textarea
+            ref={inputRef}
             className="sunday-agent-input"
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -561,6 +586,9 @@ export function AgentPanel() {
             rows={1}
             aria-label="Message Sunday Agent"
           />
+          {voiceOn && window.sunday?.voice && (
+            <MicButton bridge={window.sunday.voice} onText={putSpoken} onNote={setVoiceNote} disabled={sending} />
+          )}
           <button
             type="button"
             className="sunday-agent-send"
@@ -572,7 +600,7 @@ export function AgentPanel() {
             ➤
           </button>
         </div>
-        <div className="sunday-agent-hint">Enter to send · Shift+Enter for a new line</div>
+        <div className="sunday-agent-hint" data-voice-note={voiceNote ? '' : undefined}>{voiceNote ?? 'Enter to send · Shift+Enter for a new line'}</div>
       </div>
     </div>
   );

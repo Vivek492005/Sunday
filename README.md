@@ -155,6 +155,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Design-to-code | Tested | 1 | 2 |
 | Artifacts | Tested | 2 | 1 |
 | Voice input | Experimental | 2 | — |
+| Voice input on this computer (desktop IDE) | Beta | 7 | 4 |
 | Project templates | Tested | 2 | — |
 | Repo onboarding wizard | Tested | 2 | — |
 | PR automation | Tested | 1 | — |

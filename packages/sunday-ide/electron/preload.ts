@@ -3,6 +3,7 @@
  * over context isolation. No Node access leaks into the renderer.
  */
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
+import type { VoiceResult, VoiceStatus } from './voiceService.js';
 import { parseLspOwnsArg } from '../src/services/lspProtocol.js';
 import type { BreakpointSet, BreakpointSpec, DebugControl, DebugEvent, DebugVariable, EvaluateResult } from './debugManager.js';
 import type { TaskEvent, TaskList } from './taskRunner.js';
@@ -424,6 +425,14 @@ export interface SundayAPI {
     /** Fires when a commit, agent task or test run changed the streak. */
     onChanged(cb: () => void): () => void;
   };
+  /** Voice input: speech to text on this computer (electron/voiceService.ts). */
+  voice: {
+    status(): Promise<VoiceStatus>;
+    /** Asks the system for microphone access where it must (macOS); true when allowed. */
+    prepare(): Promise<boolean>;
+    /** 16 kHz mono samples, at most 30 s. */
+    transcribe(samples: Float32Array): Promise<VoiceResult>;
+  };
   /** Opt-in weekly leagues and squads (electron/leagueService.ts). */
   league: {
     get(): Promise<LeagueStateOut>;
@@ -516,6 +525,10 @@ export interface SundaySettings {
   streakReminders: boolean;
   /** A notice when a daily quest is done or a badge is earned (after agent use). */
   progressNotices: boolean;
+  /** Microphone button beside the agent's and Sunday Chat's message box. */
+  voiceInput: boolean;
+  /** Whisper language code, or "auto" to detect it each time. */
+  voiceLanguage: string;
   // ---- VS Code's essential settings (applied live; see Settings) ----
   editorLineNumbers: 'on' | 'off' | 'relative';
   editorRenderWhitespace: 'none' | 'boundary' | 'selection' | 'trailing' | 'all';
@@ -1499,6 +1512,11 @@ const api: SundayAPI = {
       ipcRenderer.on('sunday:streak-changed', listener);
       return () => ipcRenderer.removeListener('sunday:streak-changed', listener);
     },
+  },
+  voice: {
+    status: () => ipcRenderer.invoke('sunday:voice:status'),
+    prepare: () => ipcRenderer.invoke('sunday:voice:prepare'),
+    transcribe: (samples: Float32Array) => ipcRenderer.invoke('sunday:voice:transcribe', samples),
   },
   league: {
     get: () => ipcRenderer.invoke('sunday:league:get'),

@@ -4,6 +4,7 @@
  * and nothing in it can reach the IDE's files, terminal or agent tools.
  */
 import { contextBridge, ipcRenderer } from 'electron';
+import type { VoiceResult, VoiceStatus } from './voiceService.js';
 import type { SundaySettings } from './preload.js';
 
 export interface ChatReply {
@@ -45,6 +46,12 @@ export interface SundayChatAPI {
   onAccount(cb: () => void): () => void;
   settings(): Promise<SundaySettings>;
   onSettings(cb: (settings: SundaySettings) => void): () => void;
+  /** Voice input, as in the IDE window. */
+  voice: {
+    status(): Promise<VoiceStatus>;
+    prepare(): Promise<boolean>;
+    transcribe(samples: Float32Array): Promise<VoiceResult>;
+  };
 }
 
 const api: SundayChatAPI = {
@@ -69,6 +76,11 @@ const api: SundayChatAPI = {
     const listener = (_e: unknown, s: SundaySettings): void => cb(s);
     ipcRenderer.on('sunday:settings-changed', listener);
     return () => ipcRenderer.removeListener('sunday:settings-changed', listener);
+  },
+  voice: {
+    status: () => ipcRenderer.invoke('sunday:chat:voice-status'),
+    prepare: () => ipcRenderer.invoke('sunday:chat:voice-prepare'),
+    transcribe: (samples) => ipcRenderer.invoke('sunday:chat:transcribe', samples),
   },
 };
 
