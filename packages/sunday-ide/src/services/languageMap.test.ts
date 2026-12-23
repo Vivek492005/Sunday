@@ -69,6 +69,14 @@ describe('badgeForFile', () => {
     expect(badgeForFile('index.html')).toBe('<>');
   });
 
+  it("gives every built-in server's language its own badge, not the unknown-file dots", () => {
+    expect(badgeForFile('page.astro')).toBe('AST');
+    expect(badgeForFile('post.mdx')).toBe('MDX');
+    expect(badgeForFile('schema.prisma')).toBe('PRI');
+    expect(badgeForFile('run.sh')).toBe('SH');
+    expect(badgeForFile('notes.txt')).toBe('···');
+  });
+
   it('opens .http and .rest files as REST Client requests', () => {
     expect(languageForFile('api.http')).toBe('http');
     expect(languageForFile('api.rest')).toBe('http');

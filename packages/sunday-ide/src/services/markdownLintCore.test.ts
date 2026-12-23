@@ -27,12 +27,12 @@ describe('lintProblems', () => {
       startLineNumber: 3,
       startColumn: 10,
       endColumn: 13,
-      message: 'MD009/no-trailing-spaces: Trailing spaces [Expected: 0 or 2; Actual: 3]',
+      message: 'no-trailing-spaces: Trailing spaces [Expected: 0 or 2; Actual: 3]',
       link: 'https://x/md009.md',
       fixable: true,
     });
     // No range: the whole line; only the first two rule names in the message.
-    expect(p[0]).toMatchObject({ startColumn: 1, endColumn: 7, message: 'MD041/first-line-heading: First line should be a top-level heading', fixable: false });
+    expect(p[0]).toMatchObject({ startColumn: 1, endColumn: 7, message: 'first-line-heading: First line should be a top-level heading', fixable: false });
   });
 
   it('keeps a line number inside the file, and an empty line at least one column wide', () => {

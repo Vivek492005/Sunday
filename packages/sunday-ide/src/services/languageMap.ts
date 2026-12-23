@@ -199,6 +199,9 @@ export function badgeForFile(fileName: string): string {
     csv: 'CSV',
     tsv: 'TSV',
     graphql: 'GQL',
+    astro: 'AST',
+    mdx: 'MDX',
+    prisma: 'PRI',
     http: 'HTTP',
   };
   return map[lang] ?? '···';

@@ -1884,7 +1884,8 @@ try {
     await key('z', 'KeyZ', 90, CTRL);
     const mdlUndone = await waitFor(`${xText}.startsWith('#Title')`, 5000);
     record('markdownlint: problems in a Markdown file are underlined with their rule, and "Fix all markdownlint problems" fixes them in one undoable step',
-      mdlShown && mdlHover.ok && mdlFixed && mdlClean && mdlUndone,
+      // The rule id once (as the code), its name once (in the message): not MD018/no-...: ... markdownlint(MD018).
+      mdlShown && mdlHover.ok && (mdlHover.last.match(/MD018/g) || []).length === 1 && mdlHover.last.includes('no-missing-space-atx: No space after hash') && mdlFixed && mdlClean && mdlUndone,
       JSON.stringify({ mdlShown, hover: mdlHover.last.slice(0, 120), fix: mdlFix.listed ? mdlFixed : mdlFix.list, mdlClean, mdlUndone }));
     const mdlBack = await waitFor(`${warnLines} === 2`, 15000);
     await evaluate('window.sunday.settings.set({ markdownlint: false })');

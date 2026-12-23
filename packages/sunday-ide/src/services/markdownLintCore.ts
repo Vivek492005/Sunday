@@ -46,7 +46,9 @@ export function lintProblems(results: readonly MarkdownlintError[], lines: strin
         startColumn: col,
         endLineNumber: line,
         endColumn: Math.max(col + len, col + 1),
-        message: `${r.ruleNames.slice(0, 2).join('/')}: ${r.ruleDescription}${detail}`,
+        // The rule id is the diagnostic code (shown as markdownlint(MD018)); the message
+        // names the rule once more by its alias only, so the id is not said twice.
+        message: `${r.ruleNames[1] ? `${r.ruleNames[1]}: ` : ''}${r.ruleDescription}${detail}`,
         code: r.ruleNames[0],
         link: r.ruleInformation,
         fixable: !!r.fixInfo,
