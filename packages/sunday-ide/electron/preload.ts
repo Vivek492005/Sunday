@@ -28,6 +28,10 @@ import type { TestFramework } from './testRunners.js';
 export type { Discovered as TestDiscovery, RunResult as TestRunResult } from './testService.js';
 import type { Discovered as TestDiscovery, RunResult as TestRunResult } from './testService.js';
 import type { BlameLine, FileCommit, HistoryFailure as GitHistoryFailure, Revision } from './gitHistory.js';
+export type { ChangedFile, CommitDetails, GraphCommit, GraphFailure, GraphRef } from './gitGraph.js';
+import type { CommitDetails, GraphCommit, GraphFailure } from './gitGraph.js';
+export type { HttpSendRequest, HttpSendResult } from './httpClient.js';
+import type { HttpSendRequest, HttpSendResult } from './httpClient.js';
 /** Python formatting result: one type, defined next to the code that makes it. */
 export type { RuffFormatResult } from './ruffFormat.js';
 import type { RuffFormatResult } from './ruffFormat.js';
@@ -205,6 +209,15 @@ export interface SundayAPI {
     fileLog(filePath: string): Promise<{ ok: true; commits: FileCommit[] } | GitHistoryFailure>;
     /** A file's text at two revisions; a missing side is ''. */
     fileVersions(filePath: string, before: Revision | null, after: Revision | null): Promise<{ ok: true; before: string; after: string } | GitHistoryFailure>;
+    /** One page of the repository's commits on every branch, newest first. */
+    graph(folder: string, skip: number): Promise<{ ok: true; top: string; commits: GraphCommit[]; more: boolean } | GraphFailure>;
+    /** A commit's message, author and the files it changed. */
+    commitDetails(root: string, sha: string): Promise<{ ok: true; details: CommitDetails } | GraphFailure>;
+  };
+  /** REST Client: sends a request from a .http file (from the app, not the page). */
+  http: {
+    send(id: string, request: HttpSendRequest): Promise<HttpSendResult>;
+    cancel(id: string): Promise<void>;
   };
   settings: {
     get(): Promise<SundaySettings>;
@@ -469,6 +482,8 @@ export interface HybridSearchResult {
 export interface SundaySettings {
   /** A theme id from src/theme/themes.ts; unknown ids fall back to Sunday Dark. */
   theme: string;
+  /** 'sunday' (text badges) or 'material' (the built-in Material Icon Theme). */
+  fileIconTheme: string;
   editorFontSize: number;
   editorFontFamily: string;
   editorTabSize: number;
@@ -1189,6 +1204,12 @@ const api: SundayAPI = {
     blame: (filePath, contents) => ipcRenderer.invoke('sunday:git:blame', filePath, contents),
     fileLog: (filePath) => ipcRenderer.invoke('sunday:git:fileLog', filePath),
     fileVersions: (filePath, before, after) => ipcRenderer.invoke('sunday:git:fileVersions', filePath, before, after),
+    graph: (folder, skip) => ipcRenderer.invoke('sunday:git:graph', folder, skip),
+    commitDetails: (root, sha) => ipcRenderer.invoke('sunday:git:commitDetails', root, sha),
+  },
+  http: {
+    send: (id, request) => ipcRenderer.invoke('sunday:http:send', id, request),
+    cancel: (id) => ipcRenderer.invoke('sunday:http:cancel', id),
   },
   settings: {
     get: () => ipcRenderer.invoke('sunday:settings:get'),

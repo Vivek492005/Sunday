@@ -10,6 +10,7 @@ import cssWorker from 'monaco-editor/language/css/css.worker?worker';
 import htmlWorker from 'monaco-editor/language/html/html.worker?worker';
 import tsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
 import { THEMES, buildTheme, monacoThemeName } from '../theme/themes';
+import { BUNDLED_THEMES } from '../theme/bundledThemes';
 import { registerExtraLanguages } from './extraLanguages';
 
 self.MonacoEnvironment = {
@@ -29,7 +30,7 @@ export function ensureSundayTheme(): void {
   themeDefined = true;
   // Every built-in theme, generated from the same palette as the app chrome
   // and the terminal, so the three never drift apart.
-  for (const def of THEMES) monaco.editor.defineTheme(monacoThemeName(def.id), buildTheme(def).monaco);
+  for (const def of [...THEMES, ...BUNDLED_THEMES]) monaco.editor.defineTheme(monacoThemeName(def.id), buildTheme(def).monaco);
 }
 
 let languageConfigured = false;

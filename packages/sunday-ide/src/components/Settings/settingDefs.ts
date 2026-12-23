@@ -36,7 +36,8 @@ export interface SettingDef {
 const opts = (...pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }));
 
 export const SETTINGS_DEFS: SettingDef[] = [
-  { key: 'theme', label: 'Color theme', hint: 'Seven built-in themes. Ctrl+K Ctrl+T opens the picker with live preview.', section: 'Appearance', control: 'theme', vscode: 'workbench.colorTheme' },
+  { key: 'theme', label: 'Color theme', hint: 'Seven Sunday themes, plus Dracula and One Dark Pro. Ctrl+K Ctrl+T opens the picker with live preview.', section: 'Appearance', control: 'theme', vscode: 'workbench.colorTheme' },
+  { key: 'fileIconTheme', label: 'File icons', hint: "Icons next to files and folders in the Explorer and on editor tabs. Material is the Material Icon Theme (MIT), built in.", section: 'Appearance', control: 'select', options: opts(['sunday', 'Sunday (text badges)'], ['material', 'Material Icon Theme']), vscode: 'workbench.iconTheme' },
 
   { key: 'editorFontSize', label: 'Font size', hint: 'In pixels. Ctrl+mouse wheel changes it too when Mouse wheel zoom is on.', section: 'Editor', control: 'number', min: 8, max: 32, step: 0.5, vscode: 'editor.fontSize' },
   { key: 'editorFontFamily', label: 'Font family', hint: 'A CSS font list, first installed font wins.', section: 'Editor', control: 'text', vscode: 'editor.fontFamily' },

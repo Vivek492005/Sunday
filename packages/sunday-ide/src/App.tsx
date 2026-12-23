@@ -44,6 +44,7 @@ import { requestSearchReplace } from './services/searchService';
 import { WORKBENCH_ACTION_EVENT, runAction } from './services/workbench';
 import { LIVE_CHANGED_EVENT, isWebPage, lastDevServerUrl } from './services/liveService';
 import { outermostFolders, workspaceFilePicks, workspaceFolders } from './services/workspaceRoots';
+import { PANEL_SHOW_EVENT, isShowablePanelView, showPanelView } from './services/panelEvents';
 import { monaco } from './services/monacoSetup';
 import './theme/sunday.css';
 
@@ -206,6 +207,12 @@ function Shell() {
 
   // Register palette commands once.
   useEffect(() => {
+    registerCommand({
+      id: 'sunday.gitGraph',
+      title: 'Git: View Git Graph',
+      hint: 'Every branch and commit of the repository',
+      run: () => showPanelView('graph'),
+    });
     registerCommand({
       id: 'sunday.openFolder',
       title: 'Open Folder…',
@@ -565,6 +572,15 @@ function Shell() {
     window.addEventListener('sunday:terminal-show', onShow);
     return () => window.removeEventListener('sunday:terminal-show', onShow);
   }, []);
+  // Services (REST Client, Git Graph command) open a panel view by event.
+  useEffect(() => {
+    const onPanel = (e: Event) => {
+      const v = (e as CustomEvent<{ view?: unknown }>).detail?.view;
+      if (isShowablePanelView(v)) showPanel(v);
+    };
+    window.addEventListener(PANEL_SHOW_EVENT, onPanel);
+    return () => window.removeEventListener(PANEL_SHOW_EVENT, onPanel);
+  }, [showPanel]);
 
   /** Run > Start Debugging: the Run and Debug view, then its saved configuration. */
   const startDebug = (noDebug: boolean) => {
@@ -632,6 +648,7 @@ function Shell() {
     'view.debug': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'debug' }),
     'view.ops': () => dispatch({ type: 'SET_RAIL_VIEW', view: 'ops' }),
     'view.problems': () => showPanel('problems'),
+    'view.gitGraph': () => showPanel('graph'),
     'view.terminal': toggleTerminalPanel,
     'view.settings': () => dispatch({ type: 'SET_SETTINGS_OPEN', open: true }),
     'view.theme': () => ev(SHOW_THEME_PICKER_EVENT),

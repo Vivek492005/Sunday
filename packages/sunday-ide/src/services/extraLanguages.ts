@@ -8,6 +8,27 @@
  */
 import type * as Monaco from 'monaco-editor';
 
+/** REST Client files: ### separators, method and URL, headers, {{variables}}, JSON bodies. */
+const http: Monaco.languages.IMonarchLanguage = {
+  tokenizer: {
+    root: [
+      [/^\s*###.*$/, 'comment.doc'],
+      [/^\s*(?:#|\/\/).*$/, 'comment'],
+      [/^(@[\w.-]+)(\s*=\s*)(.*)$/, ['variable', 'delimiter', 'string']],
+      [/^(?:GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|TRACE|CONNECT)\b/, 'keyword'],
+      [/^https?:\/\/[^\s{]*/, 'string.link'],
+      [/^([A-Za-z][\w-]*)(\s*:)/, ['attribute.name', 'delimiter']],
+      [/\bHTTP\/\d(?:\.\d)?\b/, 'keyword'],
+      [/https?:\/\/[^\s{}]*/, 'string.link'],
+      [/\{\{[^}]*\}\}/, 'variable'],
+      [/"(?:[^"\\]|\\.)*"/, 'string'],
+      [/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/, 'number'],
+      [/\b(?:true|false|null)\b/, 'keyword'],
+      [/[{}[\],:]/, 'delimiter'],
+    ],
+  },
+};
+
 const toml: Monaco.languages.IMonarchLanguage = {
   defaultToken: '',
   tokenizer: {
@@ -153,4 +174,11 @@ export function registerExtraLanguages(monaco: typeof Monaco): void {
   monaco.languages.setLanguageConfiguration('dotenv', { comments: { lineComment: '#' }, autoClosingPairs: [{ open: '"', close: '"' }, { open: "'", close: "'" }, { open: '{', close: '}' }] });
   monaco.languages.register({ id: 'csv', extensions: ['.csv'], aliases: ['CSV'] });
   monaco.languages.register({ id: 'tsv', extensions: ['.tsv'], aliases: ['TSV'] });
+  monaco.languages.register({ id: 'http', extensions: ['.http', '.rest'], aliases: ['HTTP', 'REST Client'] });
+  monaco.languages.setMonarchTokensProvider('http', http);
+  monaco.languages.setLanguageConfiguration('http', {
+    comments: { lineComment: '#' },
+    brackets: [['{', '}'], ['[', ']']],
+    autoClosingPairs: [{ open: '{', close: '}' }, { open: '[', close: ']' }, { open: '"', close: '"' }],
+  });
 }

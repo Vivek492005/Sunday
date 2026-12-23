@@ -47,6 +47,8 @@ const EXTENSION_LANGUAGE: Record<string, string> = {
   toml: 'toml',
   csv: 'csv',
   env: 'dotenv',
+  http: 'http',
+  rest: 'http',
   tsv: 'tsv',
   sql: 'sql',
   graphql: 'graphql',
@@ -197,6 +199,7 @@ export function badgeForFile(fileName: string): string {
     csv: 'CSV',
     tsv: 'TSV',
     graphql: 'GQL',
+    http: 'HTTP',
   };
   return map[lang] ?? '···';
 }

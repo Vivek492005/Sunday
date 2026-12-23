@@ -2336,6 +2336,128 @@ try {
     console.log('NOTE  Testing check skipped: no Python with pytest on PATH');
   }
 
+  // Palette helper for the Batch 3 checks: type a command's title and run it.
+  const runCommand = async (title) => {
+    await key('P', 'KeyP', 80, CTRL | 8);
+    await waitFor(`document.activeElement === document.querySelector('.sunday-palette input')`, 5000);
+    await page.send('Input.insertText', { text: title });
+    await sleep(250);
+    await key('Enter', 'Enter', 13, 0, '\r');
+  };
+
+  // 8f. Git Graph, driven like a user: Command Palette > "Git: View Git Graph"
+  // opens a panel tab with every commit of every branch, newest first, with
+  // HEAD, branch and tag labels; a commit shows its message and files, and a
+  // file opens its diff for that commit.
+  if (!SMOKE) {
+    git('branch', 'fc-side', 'HEAD~2');
+    git('tag', 'fc-v1', 'HEAD~1');
+    const latest = git('log', '-1', '--format=%s').trim();
+    const total = Number(git('rev-list', '--all', '--count').trim());
+    await runCommand('View Git Graph');
+    const rows = `[...document.querySelectorAll('.sunday-graph .g-row[data-sha]')]`;
+    const listed = await waitFor(`!!document.querySelector('.sunday-panel-view.active[data-view="graph"]') && ${rows}.length === ${total}
+      && ((${rows}[0] || {}).querySelector?.('.g-subject') || {}).textContent === ${JSON.stringify(latest)}`, 15000);
+    const refs = String(await evaluate(`[...document.querySelectorAll('.sunday-graph .g-ref')].map((e) => e.className.replace('g-ref ', '') + ':' + (e.textContent || '').trim()).sort().join('|')`));
+    record(
+      'Git Graph (Command Palette) lists every commit of every branch, newest first, with HEAD, branch and tag labels',
+      listed && refs === 'branch:fc-side|head:main|tag:fc-v1',
+      JSON.stringify({ listed, total, shown: await evaluate(`${rows}.length`), refs }),
+    );
+    await clickText('.sunday-graph .g-row', 'Edit the timeline file');
+    const sideSha = git('rev-parse', 'fc-side').trim();
+    const files = await waitFor(`!!document.querySelector('.sunday-graph .g-meta[data-sha="${sideSha}"]')
+      && ((document.querySelector('.sunday-graph .g-meta') || {}).textContent || '').includes('fc@example.invalid')
+      && !!document.querySelector('.sunday-graph .g-file[data-file="tl_old.txt"]')`, 10000);
+    // A one-line message: its subject is in the row only, not said again in the details.
+    const subjectOnce = await evaluate(`(document.querySelector('.sunday-graph').textContent.match(/Edit the timeline file/g) || []).length === 1`);
+    await snap('08f-git-graph');
+    await clickAt('.sunday-graph .g-file[data-file="tl_old.txt"]');
+    const side = (s) => `[...document.querySelectorAll('.sunday-diff-modal .${s} .view-line')].map((l) => (l.textContent || '').replace(/\\u00a0/g, ' ')).join('|')`;
+    const graphDiff = await waitFor(`${side('original')}.includes('first version') && ${side('modified')}.includes('second version')`, 10000);
+    record(
+      "Git Graph: a commit opens its hash, email, parent and changed files without repeating its row, and a file opens its diff for that commit",
+      files && subjectOnce && graphDiff,
+      JSON.stringify({ files, subjectOnce, graphDiff }),
+    );
+    await key('Escape', 'Escape', 27);
+    await waitFor(`!document.querySelector('.sunday-diff-modal')`, 3000);
+  }
+
+  // 8g. REST Client, built in: "Send Request" above each request of a .http
+  // file sends it (from the app, not the page) and the Response tab shows the
+  // answer; {{$processEnv}} is refused and nothing is sent.
+  if (!SMOKE) {
+    const { createServer: createHttpServer } = await import('node:http');
+    const hits = [];
+    const api = createHttpServer((req, res) => {
+      hits.push(req.url);
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ path: req.url, check: req.headers['x-check'] ?? null }));
+    });
+    await new Promise((r) => api.listen(0, '127.0.0.1', r));
+    const port = api.address().port;
+    writeFileSync(join(ws, 'fc_api.http'), `@who = sunday
+
+### hello
+GET http://127.0.0.1:${port}/hello?name={{who}}
+X-Check: yes
+
+### env
+GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
+`);
+    await clickRail('Explorer');
+    await openByName('fc_api.http');
+    const lenses = `[...document.querySelectorAll('.monaco-editor .codelens-decoration a')].filter((a) => (a.textContent || '').includes('Send Request'))`;
+    const lensShown = await waitFor(`${lenses}.length === 2`, 10000);
+    const at = await evaluate(`(() => { const a = ${lenses}[0]; if (!a) return null; const r = a.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    if (at) for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+    const pre = `((document.querySelector('.sunday-http-pre') || {}).textContent || '')`;
+    const answered = await waitFor(`!!document.querySelector('.sunday-panel-view.active[data-view="http"]') && !!document.querySelector('.sunday-http [data-http-status="200"]')
+      && ${pre}.includes('"path": "/hello?name=sunday"') && ${pre}.includes('"check": "yes"')`, 15000);
+    await snap('08g-rest-client');
+    record(
+      'REST Client: "Send Request" above a request in a .http file sends it with its variables and headers, and the Response tab shows the answer',
+      lensShown && answered && hits.length === 1,
+      JSON.stringify({ lensShown, answered, hits, body: String(await evaluate(pre)).slice(0, 120) }),
+    );
+    const envAt = await wordPoint('/env?home', 'env');
+    if (envAt) for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: envAt.x, y: envAt.y, button: 'left', clickCount: 1 });
+    await key('r', 'KeyR', 82, CTRL | 1);
+    const refused = await waitFor(`((document.querySelector('.sunday-http-error') || {}).textContent || '').includes('does not put your environment variables')`, 8000);
+    await sleep(500);
+    record(
+      'REST Client: Ctrl+Alt+R sends the request at the cursor; {{$processEnv}} is refused with the reason, and nothing is sent',
+      refused && hits.length === 1 && !hits.some((h) => h.startsWith('/env')),
+      JSON.stringify({ refused, hits, error: String(await evaluate(`(document.querySelector('.sunday-http-error') || {}).textContent || ''`)).slice(0, 140) }),
+    );
+    api.close();
+  }
+
+  // 8h. Material file icons (Settings > File Icon Theme): Explorer rows and the
+  // active tab get the icon for their name or extension, every icon loads (in
+  // the packaged app too); back on Sunday's icons the badges return.
+  if (!SMOKE) {
+    await clickRail('Explorer');
+    await evaluate("window.sunday.settings.set({ fileIconTheme: 'material' })");
+    const imgs = `[...document.querySelectorAll('.sunday-tree-row img.sunday-file-icon[data-file-icon="material"]')]`;
+    const shown = await waitFor(`${imgs}.length >= 10 && ${imgs}.every((i) => i.complete && i.naturalWidth > 0) && !document.querySelector('.sunday-tree-row .file-badge')`, 15000);
+    const iconOf = (name) => evaluate(`(() => { const row = [...document.querySelectorAll('.sunday-tree-row')].find((r) => ((r.querySelector('.name') || {}).textContent || '').trim() === ${JSON.stringify(name)});
+      const img = row && row.querySelector('img.sunday-file-icon'); return img ? img.getAttribute('src').split('/').pop() : null; })()`);
+    const got = { Dockerfile: await iconOf('Dockerfile'), 'calc.py': await iconOf('calc.py'), 'fc_page.astro': await iconOf('fc_page.astro'), 'fc_api.http': await iconOf('fc_api.http') };
+    const want = { Dockerfile: 'docker.svg', 'calc.py': 'python.svg', 'fc_page.astro': 'astro.svg', 'fc_api.http': 'http.svg' };
+    const tabIcon = await evaluate(`(() => { const i = document.querySelector('.sunday-tab.active img.sunday-file-icon'); return i && i.complete && i.naturalWidth > 0 ? i.getAttribute('src').split('/').pop() : null; })()`);
+    await snap('08h-material-icons');
+    record(
+      'Material file icons: Explorer rows and the active tab get the icon for their name or extension, and every icon loads',
+      shown && JSON.stringify(got) === JSON.stringify(want) && tabIcon === 'http.svg',
+      JSON.stringify({ shown, count: await evaluate(`${imgs}.length`), got, tabIcon }),
+    );
+    await evaluate("window.sunday.settings.set({ fileIconTheme: 'sunday' })");
+    const back = await waitFor(`!document.querySelector('img.sunday-file-icon') && [...document.querySelectorAll('.sunday-tree-row .file-badge')].some((b) => (b.textContent || '').trim() === 'HTTP')`, 8000);
+    record("back on Sunday's own icons, every file shows its badge again (HTTP for a .http file)", back, String(back));
+  }
+
   // 9. Command palette opens, lists commands, closes
   await key('P', 'KeyP', 80, CTRL | 8);
   const paletteOpen = await waitFor(`document.querySelectorAll('.sunday-palette-item').length >= 5`);
@@ -2424,6 +2546,39 @@ try {
       JSON.stringify({ kept, savedTheme, oceanEditor, oceanTerm }),
     );
     await key('`', 'Backquote', 192, CTRL);
+  }
+
+  // 9c-2. Dracula and One Dark Pro ship with Sunday: the picker lists them with
+  // their authors; choosing one paints the editor and the chrome in its colours.
+  if (!SMOKE) {
+    const editorBg = `(() => { const el = document.querySelector('.monaco-editor .monaco-editor-background'); return el ? getComputedStyle(el).backgroundColor : null; })()`;
+    const accentVar = `getComputedStyle(document.documentElement).getPropertyValue('--sunday-accent').trim().toLowerCase()`;
+    const savedTheme = () => (existsSync(savedFile) ? JSON.parse(readFileSync(savedFile, 'utf8')).theme : undefined);
+    const choose = async (id) => {
+      await runCommand('Color Theme');
+      await waitFor(`!!document.querySelector('[data-theme-option="${id}"]')`, 5000);
+      const credit = String(await evaluate(`(document.querySelector('[data-theme-option="${id}"]') || {}).textContent || ''`));
+      for (let i = 0; i < 14 && (await evaluate(`document.querySelector('[data-theme-option][aria-selected="true"]')?.dataset.themeOption`)) !== id; i++) {
+        await key('ArrowDown', 'ArrowDown', 40);
+        await sleep(100);
+      }
+      await key('Enter', 'Enter', 13, 0, '\r');
+      const applied = await waitFor(`document.documentElement.dataset.theme === '${id}' && !document.querySelector('[data-theme-option]')`, 5000);
+      await sleep(300);
+      return { credit, applied, editor: await evaluate(editorBg), accent: await evaluate(accentVar), saved: savedTheme() };
+    };
+    const themeBefore = savedTheme() ?? 'sunday-dark';
+    const dracula = await choose('dracula');
+    await snap('09c-dracula');
+    const oneDark = await choose('one-dark-pro');
+    record(
+      "Dracula and One Dark Pro are in the theme picker with their authors' names; choosing one paints the editor and the chrome and is saved",
+      dracula.applied && dracula.credit.includes('Dracula Theme · dark') && dracula.editor === 'rgb(40, 42, 54)' && dracula.accent === '#bd93f9' && dracula.saved === 'dracula'
+        && oneDark.applied && oneDark.credit.includes('Binaryify · dark') && oneDark.editor === 'rgb(40, 44, 52)' && oneDark.accent === '#61afef' && oneDark.saved === 'one-dark-pro',
+      JSON.stringify({ dracula, oneDark }),
+    );
+    await evaluate(`window.sunday.settings.set({ theme: ${JSON.stringify(themeBefore)} })`);
+    await waitFor(`document.documentElement.dataset.theme === ${JSON.stringify(themeBefore)}`, 5000);
   }
 
   // 9d. Settings: Ctrl+, opens the settings window, Esc closes it.

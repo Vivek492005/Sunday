@@ -24,6 +24,7 @@ function bridge(): SundayAPI {
 
 export const DEFAULT_SETTINGS: SundaySettings = {
   theme: 'sunday-dark',
+  fileIconTheme: 'sunday',
   editorFontSize: 13.5,
   editorFontFamily: "'JetBrains Mono', 'Cascadia Code', ui-monospace, Menlo, Consolas, monospace",
   editorTabSize: 2,

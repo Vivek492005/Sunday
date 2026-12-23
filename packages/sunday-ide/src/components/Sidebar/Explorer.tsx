@@ -11,7 +11,7 @@ import { currentSettings } from '../../services/settingsService';
 import { binName, confirmAction } from '../../services/confirmDialog';
 import { useSetting } from '../../services/useSetting';
 import { isExcluded, parseExcludes } from '../../services/globExclude';
-import { badgeForFile } from '../../services/languageMap';
+import { FileIcon, FolderIcon, useFileIcons, type FileIcons } from '../FileIcon';
 import { folderLabel, rootOf, workspaceFolders } from '../../services/workspaceRoots';
 import {
   ExplorerIcon,
@@ -49,6 +49,7 @@ export function Explorer() {
   const [ctx, setCtx] = useState<{ x: number; y: number; node: TreeNode | null } | null>(null);
   // files.exclude: globs hidden from the tree (Settings > Files).
   const excludeText = useSetting('filesExclude');
+  const icons = useFileIcons();
   // Every workspace folder: the primary one first (multi-root when more).
   const roots = workspaceFolders(state.rootFolder, state.workspace.extraFolders);
   const rootsKey = roots.join('\n');
@@ -384,6 +385,7 @@ export function Explorer() {
             key={n.path}
             node={n}
             depth={0}
+            icons={icons}
             children={children}
             expanded={expanded}
             selected={selected}
@@ -496,6 +498,7 @@ function InlineInput({
 function TreeRow({
   node,
   depth,
+  icons,
   children,
   expanded,
   selected,
@@ -510,6 +513,7 @@ function TreeRow({
 }: {
   node: TreeNode;
   depth: number;
+  icons: FileIcons;
   children: Map<string, TreeNode[]>;
   expanded: Set<string>;
   selected: string | null;
@@ -545,9 +549,9 @@ function TreeRow({
           {node.isDirectory ? (isOpen ? <ChevronDown /> : <ChevronRight />) : null}
         </span>
         {node.isDirectory ? (
-          <ExplorerIcon size={15} color="var(--sunday-accent)" />
+          <FolderIcon icons={icons} name={node.name} open={isOpen} root={!!node.root} />
         ) : (
-          <span className="file-badge">{badgeForFile(node.name)}</span>
+          <FileIcon icons={icons} name={node.name} />
         )}
         {renaming === node.path ? (
           <InlineInput
@@ -577,6 +581,7 @@ function TreeRow({
             key={k.path}
             node={k}
             depth={depth + 1}
+            icons={icons}
             children={children}
             expanded={expanded}
             selected={selected}

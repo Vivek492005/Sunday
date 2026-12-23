@@ -83,6 +83,8 @@ export interface BuiltTheme {
   terminal: TerminalTheme;
 }
 
+import { BUNDLED_THEMES } from './bundledThemes.js';
+
 export const DEFAULT_THEME_ID = 'sunday-dark';
 
 export const THEMES: readonly ThemeDef[] = [
@@ -191,7 +193,7 @@ const themeListeners = new Set<() => void>();
 
 /** Replace the themes installed extensions add (after Sunday's own in every list). */
 export function setExtensionThemes(defs: readonly ThemeDef[]): void {
-  extensionThemes = defs.filter((d) => !THEMES.some((t) => t.id === d.id));
+  extensionThemes = defs.filter((d) => !THEMES.some((t) => t.id === d.id) && !BUNDLED_THEMES.some((t) => t.id === d.id));
   for (const fn of themeListeners) fn();
 }
 
@@ -212,9 +214,9 @@ export function monacoThemeName(id: string): string {
   return `sunday-x-${readable}-${h.toString(16).padStart(8, '0')}`;
 }
 
-/** Sunday's themes, then those of installed extensions. */
+/** Sunday's themes, the two that ship with it (Dracula, One Dark Pro), then those of installed extensions. */
 export function allThemes(): readonly ThemeDef[] {
-  return extensionThemes.length ? [...THEMES, ...extensionThemes] : THEMES;
+  return [...THEMES, ...BUNDLED_THEMES, ...extensionThemes];
 }
 
 /** Called whenever the extension themes change; returns the unsubscribe. */

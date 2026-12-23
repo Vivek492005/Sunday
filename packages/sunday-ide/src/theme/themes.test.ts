@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { THEMES, allThemes, buildTheme, contrastRatio, monacoThemeName, onThemesChanged, setExtensionThemes, themeById, DEFAULT_THEME_ID } from './themes';
 import type { ThemeDef } from './themes';
+import { BUNDLED_THEMES } from './bundledThemes';
 
 describe('theme registry', () => {
   it('has unique ids and the two original themes', () => {
@@ -108,9 +109,9 @@ describe('themes from extensions', () => {
     monaco: { base: 'vs-dark', rules: [{ token: 'keyword', foreground: 'ff5f87' }], colors: { 'editor.background': '#123456' } },
   };
 
-  it('are listed after Sunday\'s own and found by id', () => {
+  it('are listed after Sunday\'s own and the bundled themes, and found by id', () => {
     setExtensionThemes([night]);
-    expect(allThemes().map((t) => t.id)).toEqual([...THEMES.map((t) => t.id), night.id]);
+    expect(allThemes().map((t) => t.id)).toEqual([...THEMES.map((t) => t.id), ...BUNDLED_THEMES.map((t) => t.id), night.id]);
     expect(themeById(night.id).label).toBe('Night');
   });
 

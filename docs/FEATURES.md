@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 33 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 35 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -249,15 +249,27 @@ Settings has 40 of VS Code's settings, each found by its VS Code id (editor.rule
 
 ### Colour themes and theme picker
 
-Seven built-in themes (Sunday Dark, Light, Midnight, Ocean, Forest, Dawn, High Contrast) generated from one palette each, so the app chrome, the editor, the terminal and the scrollbars always match. Ctrl+K Ctrl+T or "Preferences: Color Theme" opens a picker: arrows preview live, Enter keeps, Esc restores. Settings shows a card per theme. Every theme is tested for WCAG contrast.
+Seven built-in themes (Sunday Dark, Light, Midnight, Ocean, Forest, Dawn, High Contrast) generated from one palette each, so the app chrome, the editor, the terminal and the scrollbars always match. Ctrl+K Ctrl+T or "Preferences: Color Theme" opens a picker: arrows preview live, Enter keeps, Esc restores. Settings shows a card per theme. Every theme is tested for WCAG contrast. Dracula (2.25.1) and One Dark Pro (3.20.7) are built in as well, with their authors' editor and terminal colours (both MIT, credited in the picker); Sunday only picks the accent its own chrome uses from each theme's signature colour.
 
 - **Package:** `packages/sunday-ide`
-- **Tests:** [themes.test.ts](../packages/sunday-ide/src/theme/themes.test.ts)
-- **IDE feature-check:** "Ctrl+K Ctrl+T previews a theme on chrome, editor and terminal; Esc restores", "choosing a theme with Enter applies it everywhere and saves it", "the theme picker stays readable while a light theme is previewed"
+- **Tests:** [themes.test.ts](../packages/sunday-ide/src/theme/themes.test.ts), [bundledThemes.test.ts](../packages/sunday-ide/src/theme/bundledThemes.test.ts)
+- **IDE feature-check:** "Ctrl+K Ctrl+T previews a theme on chrome, editor and terminal; Esc restores", "choosing a theme with Enter applies it everywhere and saves it", "the theme picker stays readable while a light theme is previewed", "Dracula and One Dark Pro are in the theme picker with their authors' names; choosing one paints the editor and the chrome and is saved"
 - **Gaps:**
   - Third-party themes come only from installed extensions' JSON theme files; .tmTheme files and a theme file of your own outside an extension are not read.
   - Some component CSS still has hard-coded colours that may look off in light themes (import, update and debug panels).
   - The window frame colour follows the saved theme only on the next launch.
+  - Dracula's comments are 3.0:1 against its background and One Dark Pro's 3.7:1, as their authors made them; Sunday's own themes keep all text at 4.5:1.
+
+### File icons (Material Icon Theme)
+
+Settings > Appearance > File Icon Theme: Material gives files, folders and editor tabs the Material Icon Theme's icons (5.41.0, MIT, 1,261 icons), chosen by VS Code's rules: file name, then extension (longest first), then language, with the light-theme variants on light themes. The icons are downloaded at build time by scripts/fetch-file-icons.mjs, checked against a pinned SHA-256 and shipped with their LICENSE; Sunday's own badges stay the default, and every language Sunday has a server for has its own badge.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [fetch-file-icons.test.ts](../packages/sunday-ide/scripts/fetch-file-icons.test.ts), [fileIconTheme.test.ts](../packages/sunday-ide/src/services/fileIconTheme.test.ts), [languageMap.test.ts](../packages/sunday-ide/src/services/languageMap.test.ts)
+- **IDE feature-check:** "Material file icons: Explorer rows and the active tab get the icon for their name or extension, and every icon loads", "back on Sunday's own icons, every file shows its badge again (HTTP for a .http file)"
+- **Gaps:**
+  - Material is the only icon theme besides Sunday's badges: icon themes from extensions are not read, and Material's own settings (folder colours, custom associations) are not there.
+  - Adds about 3.3 MB to the app.
 
 ### Themes, snippets, languages and syntax colours from extensions
 
@@ -412,15 +424,29 @@ Run commands after approval, optionally sandboxed; explain a failed command on r
 
 ### Git integration
 
-Status, diff and log tools for the agent; stage, unstage, commit and diff in the IDE. Git blame for the cursor's line (author and when, from the text being edited, so unsaved lines show as not committed yet) in the status bar, with the commit on hover and a click that shows the whole file before and after that commit; an optional faded decoration after the line (Settings > Source Control). Explorer > TIMELINE lists the commits that changed the open file, newest first and across renames, back to the commit that created it (not into the history of a file git thinks it was copied from); a commit opens the file before and after it. Merge conflicts in a file show Accept Current Change / Accept Incoming Change / Accept Both Changes above each block, as in VS Code, with the two sides coloured; accepting is one edit that Ctrl+Z undoes. In a multi-root workspace each repository gets its own section with its name, branch, changes and commit box, folded away with a click on its name; a folder opened inside a repository stages, diffs and opens files from the repository’s top folder.
+Status, diff and log tools for the agent; stage, unstage, commit and diff in the IDE. Git blame for the cursor's line (author and when, from the text being edited, so unsaved lines show as not committed yet) in the status bar, with the commit on hover and a click that shows the whole file before and after that commit; an optional faded decoration after the line (Settings > Source Control). Explorer > TIMELINE lists the commits that changed the open file, newest first and across renames, back to the commit that created it (not into the history of a file git thinks it was copied from); a commit opens the file before and after it. Merge conflicts in a file show Accept Current Change / Accept Incoming Change / Accept Both Changes above each block, as in VS Code, with the two sides coloured; accepting is one edit that Ctrl+Z undoes. In a multi-root workspace each repository gets its own section with its name, branch, changes and commit box, folded away with a click on its name; a folder opened inside a repository stages, diffs and opens files from the repository’s top folder. Git Graph (Command Palette > "Git: View Git Graph", or View > Git Graph) shows every commit of every branch in a panel tab, newest first, drawn as lanes with HEAD, branch and tag labels; a commit opens its full hash, author email, parents, the rest of its message and its changed files, and a file its diff in that commit. It reads 300 commits at a time, with "Load more", and asks which repository in a multi-root workspace.
 
 - **Package:** `packages/tools`, `packages/ext-agent`, `packages/sunday-ide`
-- **Tests:** [tools.test.ts](../packages/tools/src/tools.test.ts), [gitCommit.test.ts](../packages/ext-agent/src/gitCommit.test.ts), [gitParse.test.ts](../packages/sunday-ide/src/services/gitParse.test.ts), [gitHistory.test.ts](../packages/sunday-ide/electron/gitHistory.test.ts), [gitBlame.test.ts](../packages/sunday-ide/src/services/gitBlame.test.ts), [gitBlameDecoration.test.ts](../packages/sunday-ide/src/services/gitBlameDecoration.test.ts), [gitTimeline.test.ts](../packages/sunday-ide/src/services/gitTimeline.test.ts), [mergeConflicts.test.ts](../packages/sunday-ide/src/services/mergeConflicts.test.ts), [scmRepos.test.ts](../packages/sunday-ide/src/services/scmRepos.test.ts)
+- **Tests:** [tools.test.ts](../packages/tools/src/tools.test.ts), [gitCommit.test.ts](../packages/ext-agent/src/gitCommit.test.ts), [gitParse.test.ts](../packages/sunday-ide/src/services/gitParse.test.ts), [gitHistory.test.ts](../packages/sunday-ide/electron/gitHistory.test.ts), [gitBlame.test.ts](../packages/sunday-ide/src/services/gitBlame.test.ts), [gitBlameDecoration.test.ts](../packages/sunday-ide/src/services/gitBlameDecoration.test.ts), [gitTimeline.test.ts](../packages/sunday-ide/src/services/gitTimeline.test.ts), [mergeConflicts.test.ts](../packages/sunday-ide/src/services/mergeConflicts.test.ts), [scmRepos.test.ts](../packages/sunday-ide/src/services/scmRepos.test.ts), [gitGraph.test.ts](../packages/sunday-ide/electron/gitGraph.test.ts), [gitGraphLayout.test.ts](../packages/sunday-ide/src/services/gitGraphLayout.test.ts)
 - **Eval tasks:** `git-status`
-- **IDE feature-check:** "source control lists the modified file", "git stage and commit", "git blame: the status bar names who last changed the line, with the commit on hover", "git blame: a line typed in the editor is not committed yet", "git blame: a click shows what that commit changed in the file", "git blame: the editor decoration is off by default; turned on, it shows the line's author and commit after the line", "Timeline (Explorer) lists the open file's commits, newest first, across a rename (collapsed until opened)", "Timeline: a commit opens the file before and after it", "merge conflicts: Accept Current / Incoming / Both above the block, and both sides coloured", "merge conflicts: Accept Incoming Change keeps their side with no markers, and Ctrl+Z puts the block back", "Source Control shows each repository of the workspace in its own section, with its name and branch", "Staging a file in the second folder runs git in that repository", "A repository's section folds away and back with a click on its name", "git status from a folder inside a repository names the repository's top folder"
+- **IDE feature-check:** "source control lists the modified file", "git stage and commit", "git blame: the status bar names who last changed the line, with the commit on hover", "git blame: a line typed in the editor is not committed yet", "git blame: a click shows what that commit changed in the file", "git blame: the editor decoration is off by default; turned on, it shows the line's author and commit after the line", "Timeline (Explorer) lists the open file's commits, newest first, across a rename (collapsed until opened)", "Timeline: a commit opens the file before and after it", "merge conflicts: Accept Current / Incoming / Both above the block, and both sides coloured", "merge conflicts: Accept Incoming Change keeps their side with no markers, and Ctrl+Z puts the block back", "Source Control shows each repository of the workspace in its own section, with its name and branch", "Staging a file in the second folder runs git in that repository", "A repository's section folds away and back with a click on its name", "git status from a folder inside a repository names the repository's top folder", "Git Graph (Command Palette) lists every commit of every branch, newest first, with HEAD, branch and tag labels", "Git Graph: a commit opens its hash, email, parent and changed files without repeating its row, and a file opens its diff for that commit"
 - **Gaps:**
   - No push, pull, fetch, branch switching or stash in the IDE; use the terminal. Merge conflicts are resolved inline only: there is no three-way merge editor, and Source Control does not list conflicted files separately.
   - Blame shows the line under the cursor only (no gutter of every line), and works on files git tracks.
+  - Git Graph is for reading: no checkout, merge, cherry-pick, branch or tag actions from it. A commit's files are compared with its first parent only, and a history with more than 16 branches side by side draws only the first 16 lanes.
+
+### REST Client
+
+Built in, as the REST Client extension does it in VS Code: .http and .rest files are coloured and show "Send Request" above each request (requests split by ###); Ctrl+Alt+R sends the one at the cursor. The answer opens in a Response tab of the bottom panel with status, time, size, headers and a formatted body (JSON indented), and a request can be cancelled. File variables (@name = value, which may use each other), {{$guid}}, {{$randomInt}}, {{$timestamp}}, {{$datetime}} / {{$localDatetime}} and {{$dotenv NAME}} (from the .env next to the file, read only when used) work. Requests are sent from the app, not the page, so CORS does not apply; headers the HTTP client sets itself (Host, Content-Length) are listed as not sent.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [httpRequests.test.ts](../packages/sunday-ide/src/services/httpRequests.test.ts), [httpClient.test.ts](../packages/sunday-ide/electron/httpClient.test.ts), [languageMap.test.ts](../packages/sunday-ide/src/services/languageMap.test.ts)
+- **IDE feature-check:** "REST Client: "Send Request" above a request in a .http file sends it with its variables and headers, and the Response tab shows the answer", "REST Client: Ctrl+Alt+R sends the request at the cursor; {{$processEnv}} is refused with the reason, and nothing is sent"
+- **Gaps:**
+  - {{$processEnv}} is refused on purpose, so a request file from someone else cannot send your environment variables; use a .env file next to the .http file and {{$dotenv NAME}}.
+  - No environments (rest-client.environmentVariables), request history, cookies kept between requests, cURL import or Copy as cURL, GraphQL requests, or auth helpers (Digest, AWS, Azure AD).
+  - Shows at most 5 MB of an answer and no binary bodies (images, files); redirects are followed without listing them, and the final URL is shown.
+  - A request can reach any address, this computer and the local network included: it is sent only when you click Send Request or press Ctrl+Alt+R.
 
 ### Policy gate
 

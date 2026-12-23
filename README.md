@@ -112,7 +112,8 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Run File (Ctrl+Alt+N) for ~22 languages | Beta | 2 | 3 |
 | Go Live and Run Dev Server (Sunday Preview) | Beta | 8 | 3 |
 | VS Code's everyday settings | Beta | 2 | 2 |
-| Colour themes and theme picker | Beta | 1 | 3 |
+| Colour themes and theme picker | Beta | 2 | 4 |
+| File icons (Material Icon Theme) | Beta | 3 | 2 |
 | Themes, snippets, languages and syntax colours from extensions | Beta | 6 | 6 |
 | Menus, shortcuts and file commands | Beta | 3 | 3 |
 | Debugging: JavaScript (js-debug), Python (debugpy), and C, C++, Rust and Go (the installed debugger) | Beta | 13 | 5 |
@@ -158,7 +159,8 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | PR automation | Tested | 1 | — |
 | Terminal integration | Beta | 3 | 1 |
 | Terminal command generation | Tested | 2 | 1 |
-| Git integration | Beta | 9 | 2 |
+| Git integration | Beta | 11 | 3 |
+| REST Client | Beta | 3 | 4 |
 | MCP support | Tested | 7 | 1 |
 | Skills | Tested | 3 | — |
 | Agent browser | Experimental | 7 | 5 |

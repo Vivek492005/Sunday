@@ -1588,6 +1588,8 @@ ipc.handle(
 import { classifyRepoProbe, parseGitPorcelain, type GitFileChange } from '../src/services/gitParse.js';
 import { blameFile, fileLog, fileVersions, GIT_NOT_FOUND, gitRunner, type Revision } from './gitHistory.js';
 import { programPath } from './programPath.js';
+import { commitDetails, readGraph } from './gitGraph.js';
+import { sendHttpRequest, type HttpSendRequest } from './httpClient.js';
 import { serializeWorkspace } from '../src/services/workspaceFile.js';
 import { discoverTests, runTests, type TestServiceDeps } from './testService.js';
 import type { TestFramework } from './testRunners.js';
@@ -1726,6 +1728,47 @@ ipc.handle('sunday:git:fileVersions', async (_e, filePath: unknown, before: unkn
       : null;
   if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) return { ok: false, reason: 'error', error: 'No file' };
   return fileVersions(filePath, rev(before), rev(after), gitHistoryRun);
+});
+ipc.handle('sunday:git:graph', async (_e, folder: unknown, skip: unknown) => {
+  if (typeof folder !== 'string' || !path.isAbsolute(folder)) return { ok: false, notRepo: false, error: 'No folder' };
+  const from = typeof skip === 'number' && Number.isFinite(skip) && skip >= 0 ? skip : 0;
+  return readGraph(folder, gitHistoryRun, from);
+});
+ipc.handle('sunday:git:commitDetails', async (_e, root: unknown, sha: unknown) => {
+  if (typeof root !== 'string' || !path.isAbsolute(root) || typeof sha !== 'string') return { ok: false, notRepo: false, error: 'No commit' };
+  return commitDetails(root, sha, gitHistoryRun);
+});
+
+// REST Client: a request from a .http file is sent from here, as VS Code's
+// REST Client does, so the page's CORS rules do not apply. Only when the
+// person clicks Send Request; one request per id, cancellable.
+const httpInFlight = new Map<string, AbortController>();
+function asHttpRequest(v: unknown): HttpSendRequest | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  if (typeof r.method !== 'string' || typeof r.url !== 'string' || !Array.isArray(r.headers)) return null;
+  if (r.body !== undefined && typeof r.body !== 'string') return null;
+  const headers: [string, string][] = [];
+  for (const h of r.headers as unknown[]) {
+    if (!Array.isArray(h) || h.length !== 2 || typeof h[0] !== 'string' || typeof h[1] !== 'string') return null;
+    headers.push([h[0], h[1]]);
+  }
+  return { method: r.method, url: r.url, headers, body: r.body as string | undefined };
+}
+ipc.handle('sunday:http:send', async (_e, id: unknown, req: unknown) => {
+  const request = asHttpRequest(req);
+  if (typeof id !== 'string' || !id || id.length > 100 || !request) return { ok: false, error: 'Not a request', timeMs: 0 };
+  httpInFlight.get(id)?.abort();
+  const controller = new AbortController();
+  httpInFlight.set(id, controller);
+  try {
+    return await sendHttpRequest(request, { signal: controller.signal });
+  } finally {
+    if (httpInFlight.get(id) === controller) httpInFlight.delete(id);
+  }
+});
+ipc.handle('sunday:http:cancel', async (_e, id: unknown) => {
+  if (typeof id === 'string') httpInFlight.get(id)?.abort();
 });
 
 // Test Explorer (electron/testService.ts): list and run the folder's tests with

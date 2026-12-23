@@ -19,6 +19,7 @@ import { settingsService } from '../../services/settingsService';
 import { registerStylelint, stylelintFixAll } from '../../services/stylelintEditor';
 import { attachBlameDecoration } from '../../services/blameDecoration';
 import { attachMergeDecorations, registerMergeConflicts } from '../../services/mergeConflictUi';
+import { attachHttpClient, registerHttpClient } from '../../services/httpClientEditor';
 import { editorOptionsFor } from '../../services/editorOptions';
 import { applyFileIndentation, forgetEditorConfig, loadEditorConfig, saveRulesFor } from '../../services/editorConfigEditor';
 import { isEditorConfigFile } from '../../services/editorConfigCore';
@@ -28,6 +29,7 @@ import { registerSqlSupport } from '../../services/sqlEditor';
 import { FORMAT_ON_SAVE_WAIT_MS, formatWithin, saveEdits } from '../../services/saveParticipants';
 import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '../../services/settingsService';
 import { monacoThemeName, themeById } from '../../theme/themes';
+import { FileIcon, useFileIcons } from '../FileIcon';
 import { isEditableElement, sameFilePath, shouldFocusAfterReveal } from './revealFocus';
 import { hasUnsavedModels } from '../../services/unsaved';
 import { flushAllNotebooks, flushNotebook, setShownNotebook } from '../../services/notebookFlush';
@@ -161,6 +163,7 @@ function withoutPath(set: ReadonlySet<string>, p: string): Set<string> {
 
 export function EditorArea() {
   const { state, dispatch } = useIde();
+  const icons = useFileIcons();
   const hostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const modelsRef = useRef<Map<string, ModelEntry>>(new Map());
@@ -527,6 +530,7 @@ export function EditorArea() {
       });
     }
     registerMergeConflicts();
+    registerHttpClient();
     void reloadExtensionContributions();
     const editor = monaco.editor.create(hostRef.current, {
       theme: monacoThemeName(themeById(currentSettings().theme).id),
@@ -611,6 +615,8 @@ export function EditorArea() {
     attachErrorLens(editor);
     // Merge conflict blocks: the two sides coloured.
     attachMergeDecorations(editor);
+    // REST Client: Ctrl+Alt+R sends the request under the cursor in a .http file.
+    const httpClient = attachHttpClient(editor);
     // Rainbow CSV, indent rainbow, Better Comments, Bookmarks and "TODOs: Show All".
     const extras = attachEditorExtras(editor, {
       openAt: (file, line) => {
@@ -767,6 +773,7 @@ export function EditorArea() {
       window.removeEventListener('sunday:reveal-line', onReveal);
       window.removeEventListener('keydown', onDebugKey, true);
       extras.dispose();
+      httpClient.dispose();
       openerDisp.dispose();
       mouseDisp.dispose();
       stopRenameFocus();
@@ -1081,6 +1088,7 @@ export function EditorArea() {
               title={f.path}
             >
               {f.dirty && <span className="dirty-dot" title="Unsaved changes" />}
+              <FileIcon icons={icons} name={f.name} size={14} badge={false} />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.name}</span>
               <button
                 className="tab-close"

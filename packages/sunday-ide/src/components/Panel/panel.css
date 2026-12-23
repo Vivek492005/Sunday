@@ -329,3 +329,59 @@
   flex: 1; margin: 0; padding: 6px 10px; overflow: auto; font-family: var(--sunday-mono); font-size: 12px;
   white-space: pre-wrap; word-break: break-word; color: var(--sunday-fg);
 }
+
+
+/* Git Graph (GitGraphView.tsx). */
+.sunday-graph { display: flex; flex-direction: column; min-height: 100%; }
+.sunday-graph-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--sunday-border); position: sticky; top: 0; background: var(--sunday-bg-deep); z-index: 1; }
+.sunday-graph-bar select { max-width: 220px; }
+.sunday-graph-count { color: var(--sunday-fg-faint); margin-left: auto; }
+.sunday-graph-empty { padding: 10px 14px; color: var(--sunday-fg-faint); }
+.sunday-graph-list { padding: 2px 0 8px; }
+.sunday-graph .g-row {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 10px 0 6px;
+  background: none; border: 0; color: var(--sunday-fg-dim); font: inherit; text-align: left; cursor: pointer; white-space: nowrap;
+}
+.sunday-graph .g-row:hover { background: var(--sunday-hover); }
+.sunday-graph .g-row.open { background: var(--sunday-active); color: var(--sunday-fg); }
+.sunday-graph .g-lanes { flex: 0 0 auto; display: block; }
+.sunday-graph .g-subject { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--sunday-fg); }
+.sunday-graph .g-author { flex: 0 0 140px; overflow: hidden; text-overflow: ellipsis; }
+.sunday-graph .g-date { flex: 0 0 auto; color: var(--sunday-fg-faint); font-variant-numeric: tabular-nums; }
+.sunday-graph .g-sha { flex: 0 0 auto; font-family: var(--sunday-mono); color: var(--sunday-fg-faint); }
+.sunday-graph .g-ref { flex: 0 0 auto; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--sunday-border-strong); font-size: 11px; color: var(--sunday-fg); }
+.sunday-graph .g-ref.head { border-color: var(--sunday-accent); color: var(--sunday-accent-text, var(--sunday-accent)); font-weight: 600; }
+.sunday-graph .g-ref.tag { border-style: dashed; }
+.sunday-graph .g-ref.remote { color: var(--sunday-fg-dim); }
+.sunday-graph .g-details { padding: 6px 10px 10px; border-left: 2px solid var(--sunday-border-strong); margin-bottom: 4px; }
+.sunday-graph .g-message { margin: 0 0 6px; white-space: pre-wrap; font-family: inherit; color: var(--sunday-fg); }
+.sunday-graph .g-meta { color: var(--sunday-fg-faint); margin-bottom: 6px; }
+.sunday-graph .g-copy { margin-left: 6px; padding: 1px 8px; }
+.sunday-graph .g-files { list-style: none; margin: 0; padding: 0; }
+.sunday-graph .g-file { display: flex; gap: 8px; align-items: center; width: 100%; padding: 2px 4px; background: none; border: 0; color: var(--sunday-fg-dim); font: inherit; text-align: left; cursor: pointer; border-radius: 5px; }
+.sunday-graph .g-file:hover { background: var(--sunday-hover); color: var(--sunday-fg); }
+.sunday-graph .g-status { flex: 0 0 14px; font-family: var(--sunday-mono); font-weight: 700; }
+.sunday-graph .g-status.s-A { color: var(--sunday-ok); }
+.sunday-graph .g-status.s-D { color: var(--sunday-danger); }
+.sunday-graph .g-status.s-M, .sunday-graph .g-status.s-R, .sunday-graph .g-status.s-C, .sunday-graph .g-status.s-T { color: var(--sunday-accent-text, var(--sunday-accent)); }
+.sunday-graph-more { margin: 6px 12px; }
+
+/* REST Client response (HttpResponseView.tsx). */
+.sunday-http-empty { padding: 12px 14px; color: var(--sunday-fg-faint); }
+.sunday-http { display: flex; flex-direction: column; min-height: 100%; }
+.sunday-http-head { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--sunday-border); position: sticky; top: 0; background: var(--sunday-bg-deep); }
+.sunday-http-method { font-family: var(--sunday-mono); font-weight: 700; color: var(--sunday-accent-text, var(--sunday-accent)); }
+.sunday-http-url { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sunday-fg); font-family: var(--sunday-mono); }
+.sunday-http-status { font-weight: 700; padding: 1px 8px; border-radius: 6px; border: 1px solid currentColor; }
+.sunday-http-status.ok { color: var(--sunday-ok); }
+.sunday-http-status.redirect { color: var(--sunday-accent-text, var(--sunday-accent)); }
+.sunday-http-status.err { color: var(--sunday-danger); }
+.sunday-http-meta { color: var(--sunday-fg-faint); font-variant-numeric: tabular-nums; }
+.sunday-http-error { margin: 10px 12px; color: var(--sunday-danger); }
+.sunday-http-body { padding: 6px 12px 12px; }
+.sunday-http-note { color: var(--sunday-fg-faint); margin: 4px 0; }
+.sunday-http-pre { margin: 6px 0; font-family: var(--sunday-mono); font-size: 12px; color: var(--sunday-fg); white-space: pre-wrap; word-break: break-word; }
+.sunday-http-headers summary { cursor: pointer; color: var(--sunday-fg-dim); margin-top: 6px; }
+.sunday-http-headers table { border-collapse: collapse; margin-top: 4px; }
+.sunday-http-headers th { text-align: left; padding: 1px 12px 1px 0; color: var(--sunday-fg-dim); font-weight: 600; white-space: nowrap; vertical-align: top; }
+.sunday-http-headers td { padding: 1px 0; color: var(--sunday-fg); font-family: var(--sunday-mono); word-break: break-all; }

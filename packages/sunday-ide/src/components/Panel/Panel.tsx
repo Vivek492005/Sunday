@@ -11,10 +11,13 @@ import { useIde } from '../../state/ideStore';
 import { Terminal } from './Terminal';
 import { ProblemsView, problemCounts, useProblems } from './ProblemsView';
 import { TasksView } from './TasksView';
+import { GitGraphView } from './GitGraphView';
+import { HttpResponseView } from './HttpResponseView';
+import { useHttpExchange } from '../../services/httpResponses';
 import { takeTerminalRequests } from './terminalRequests';
 import './panel.css';
 
-export type PanelView = 'terminal' | 'problems' | 'tasks';
+export type PanelView = 'terminal' | 'problems' | 'tasks' | 'graph' | 'http';
 
 export interface PanelProps {
   open: boolean;
@@ -118,6 +121,8 @@ export function Panel({ open, onClose, view = 'terminal', onView }: PanelProps) 
     setPanel((p) => (p.activeId === id ? p : { ...p, activeId: id }));
   };
 
+  // The Response tab appears once a request from a .http file has been sent.
+  const exchange = useHttpExchange();
   return (
     <div
       className={`sunday-panel${open ? '' : ' sunday-panel-closed'}`}
@@ -130,6 +135,8 @@ export function Panel({ open, onClose, view = 'terminal', onView }: PanelProps) 
             ['terminal', 'Terminal'],
             ['problems', 'Problems'],
             ['tasks', 'Tasks'],
+            ['graph', 'Git Graph'],
+            ...(exchange || view === 'http' ? [['http', 'Response'] as [PanelView, string]] : []),
           ] as [PanelView, string][]).map(([id, label]) => (
             <button
               key={id}
@@ -177,6 +184,16 @@ export function Panel({ open, onClose, view = 'terminal', onView }: PanelProps) 
       {view === 'tasks' && (
         <div className="sunday-panel-body">
           <TasksView />
+        </div>
+      )}
+      {view === 'graph' && (
+        <div className="sunday-panel-body">
+          <GitGraphView active={open} />
+        </div>
+      )}
+      {view === 'http' && (
+        <div className="sunday-panel-body">
+          <HttpResponseView />
         </div>
       )}
 

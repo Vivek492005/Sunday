@@ -5,8 +5,8 @@
  * buttons, terminal ANSI colours) with sensible fallbacks; the theme's own
  * token colours and editor colours then go to Monaco unchanged.
  */
-import type { ContributedTheme, TokenColorRule } from '../../electron/extensionContributions';
-import type { MonacoThemeData, ThemeDef, ThemeKind, ThemePalette } from '../theme/themes';
+import type { ContributedTheme, TokenColorRule } from '../../electron/extensionContributions.js';
+import type { MonacoThemeData, ThemeDef, ThemeKind, ThemePalette } from '../theme/themes.js';
 
 interface Rgba {
   r: number;

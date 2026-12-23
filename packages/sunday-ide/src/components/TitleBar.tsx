@@ -107,6 +107,7 @@ export function TitleBar() {
       act('Sunday Ops', 'view.ops'),
       sep,
       act('Problems', 'view.problems'),
+      act('Git Graph', 'view.gitGraph'),
       act('Terminal', 'view.terminal'),
       act('Toggle Sidebar', 'view.sidebar'),
       sep,

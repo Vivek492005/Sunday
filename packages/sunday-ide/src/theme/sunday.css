@@ -357,6 +357,9 @@ body {
   text-align: center;
 }
 .sunday-tree-row .name { overflow: hidden; text-overflow: ellipsis; }
+/* Material Icon Theme icons (Settings > Appearance > File icons). */
+.sunday-file-icon { flex: 0 0 auto; display: block; object-fit: contain; }
+.sunday-tree-row .sunday-file-icon { margin: 0 7px; }
 
 .sunday-tree-rename {
   background: var(--sunday-bg);

@@ -68,6 +68,12 @@ describe('badgeForFile', () => {
     expect(badgeForFile('pkg.json')).toBe('{}');
     expect(badgeForFile('index.html')).toBe('<>');
   });
+
+  it('opens .http and .rest files as REST Client requests', () => {
+    expect(languageForFile('api.http')).toBe('http');
+    expect(languageForFile('api.rest')).toBe('http');
+    expect(badgeForFile('api.http')).toBe('HTTP');
+  });
 });
 
 describe('baseName', () => {
