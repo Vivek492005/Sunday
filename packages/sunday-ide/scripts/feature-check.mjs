@@ -1554,8 +1554,12 @@ try {
   }
 
   // 5i. Sunday Essentials, built in: spell check (off for the other checks, which
-  // read the editor's text; its own checks turn it on).
+  // read the editor's text; its own checks turn it on), Rainbow CSV, indent
+  // rainbow, Better Comments, .env colours, Bookmarks, "TODOs: Show All" and
+  // path completion.
   if (!SMOKE) {
+    const X_ALT = 1;
+    const X_SHIFT = 8;
     const xText = `[...document.querySelectorAll('.monaco-editor .view-line')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((l) => (l.textContent || '').replace(/\\u00a0/g, ' ')).join('\\n')`;
     const clickPoint = async (pt) => {
       if (!pt) return false;
@@ -1563,6 +1567,15 @@ try {
       await sleep(200);
       return true;
     };
+    const runPalette = async (title) => {
+      await clickAt('.monaco-editor .view-lines');
+      await key('P', 'KeyP', 80, CTRL | X_SHIFT);
+      await waitFor(`document.activeElement === document.querySelector('.sunday-palette input')`, 5000);
+      await page.send('Input.insertText', { text: title });
+      await sleep(300);
+      await key('Enter', 'Enter', 13, 0, '\r');
+    };
+    const lnColX = `(([...document.querySelectorAll('.sunday-statusbar .sb-item')].find((e) => /^Ln \\d+, Col \\d+$/.test((e.textContent || '').trim())) || {}).textContent || '').trim()`;
     const infoLines = `new Set([...document.querySelectorAll('.monaco-editor .squiggly-info')].map((e) => Math.round(e.getBoundingClientRect().top))).size`;
     const quickFix = async (word, rowText, mark) => {
       await clickPoint(await wordPoint(word, word));
@@ -1577,6 +1590,12 @@ try {
       return { listed, list };
     };
     writeFileSync(join(ws, 'fc_spell.md'), '# Notes\n\nWe recieve the data from the frobnicator.\n');
+    writeFileSync(join(ws, 'fc_data.csv'), 'name,age,city\nAda,36,London\n');
+    writeFileSync(join(ws, 'fc_extras.ts'), 'export function f(): number {\n  // ! check this first\n  // ? why here\n  // TODO: tidy up the loop\n  // * keep this\n  //// old code\n  if (Date.now() > 0) {\n    return 1;\n  }\n  return 0;\n}\n');
+    writeFileSync(join(ws, 'fc.env'), '# settings\nAPI_URL=https://example.com\nexport GREETING="Sun ${USER_NAME}"\n');
+    mkdirSync(join(ws, 'fc_assets'), { recursive: true });
+    writeFileSync(join(ws, 'fc_assets', 'logo.png'), '');
+    writeFileSync(join(ws, 'fc_page.html'), '<img src="">\n');
 
     // Spell check: unknown words get a squiggle; off in Settings they go.
     await evaluate('window.sunday.settings.set({ spellCheck: true })');
@@ -1603,6 +1622,147 @@ try {
     await clickAt('.monaco-editor .view-lines');
     await key('s', 'KeyS', 83, CTRL);
     await evaluate(`window.sunday.settings.set({ spellCheck: false, spellWords: '' })`);
+
+    // Rainbow CSV: each column its own colour; off in Settings, plain.
+    await openByName('fc_data.csv');
+    const csvShown = await waitFor(`['0', '1', '2'].every((i) => !!document.querySelector('.monaco-editor .sunday-csv-' + i))`, 10000);
+    const csvColours = await evaluate(`['0', '1', '2'].map((i) => { const e = document.querySelector('.monaco-editor .sunday-csv-' + i); return e ? getComputedStyle(e).color : ''; })`);
+    const csvLang = String(await evaluate(`((document.querySelector('.sunday-statusbar .sb-lang') || {}).textContent || '').trim()`));
+    await snap('02h-rainbow-csv');
+    await evaluate('window.sunday.settings.set({ rainbowCsv: false })');
+    const csvOff = await waitFor(`!document.querySelector('.monaco-editor [class*="sunday-csv-"]')`, 8000);
+    await evaluate('window.sunday.settings.set({ rainbowCsv: true })');
+    record('Rainbow CSV: each column of a CSV file in its own colour; off in Settings, plain',
+      csvShown && new Set(csvColours || []).size === 3 && csvLang === 'CSV' && csvOff,
+      JSON.stringify({ csvColours, csvLang, csvOff }));
+
+    // Indent rainbow and Better Comments in a TypeScript file.
+    await openByName('fc_extras.ts');
+    const bcTags = ['alert', 'query', 'todo', 'highlight', 'strike'];
+    const bcShown = await waitFor(`${JSON.stringify(bcTags)}.every((t) => !!document.querySelector('.monaco-editor .sunday-bc-' + t))`, 10000);
+    const bcLook = await evaluate(`(() => { const s = document.querySelector('.monaco-editor .sunday-bc-strike'); const a = document.querySelector('.monaco-editor .sunday-bc-alert'); const q = document.querySelector('.monaco-editor .sunday-bc-query');
+      return { strike: s ? getComputedStyle(s).textDecorationLine : '', alert: a ? getComputedStyle(a).color : '', query: q ? getComputedStyle(q).color : '' }; })()`);
+    const indentShown = await waitFor(`!!document.querySelector('.monaco-editor .sunday-indent-0') && !!document.querySelector('.monaco-editor .sunday-indent-1')`, 10000);
+    await snap('02i-better-comments-indent');
+    await evaluate('window.sunday.settings.set({ betterComments: false, indentRainbow: false })');
+    const extrasOff = await waitFor(`!document.querySelector('.monaco-editor [class*="sunday-bc-"]') && !document.querySelector('.monaco-editor [class*="sunday-indent-"]')`, 8000);
+    await evaluate('window.sunday.settings.set({ betterComments: true, indentRainbow: true })');
+    record('Better Comments and indent rainbow: ! ? TODO * and //// comments coloured, indentation tinted; off in Settings, both go',
+      bcShown && /line-through/.test(bcLook?.strike || '') && bcLook?.alert !== bcLook?.query && indentShown && extrasOff,
+      JSON.stringify({ bcShown, bcLook, indentShown, extrasOff }));
+
+    // Bookmarks: Ctrl+Alt+K marks a line, the mark moves with its line, Ctrl+Alt+. goes to it.
+    const marks = `document.querySelectorAll('.monaco-editor .sunday-bookmark').length`;
+    const savedMarks = `JSON.parse(localStorage.getItem('sunday.bookmarks.v1') || '[]').filter((b) => /fc_extras\\.ts$/.test(b.file)).map((b) => b.line).join(',')`;
+    // The colours just came back on: click once the lines are drawn again, and see the cursor got there.
+    await waitFor(`!!document.querySelector('.monaco-editor .sunday-indent-0')`, 8000);
+    let onLine8 = false;
+    for (let i = 0; i < 3 && !onLine8; i++) {
+      await clickPoint(await wordPoint('return 1', 'return'));
+      onLine8 = await waitFor(`${lnColX}.startsWith('Ln 8,')`, 2000);
+    }
+    await key('k', 'KeyK', 75, CTRL | X_ALT);
+    const marked = await waitFor(`${marks} === 1 && ${savedMarks} === '8'`, 5000);
+    // A breakpoint on the same line: both show, side by side in the glyph margin.
+    const glyphAt = await evaluate(`(() => {
+      const line = [...document.querySelectorAll('.monaco-editor .view-line')].find((l) => (l.textContent || '').replace(/\\u00a0/g, ' ').includes('return 1'));
+      const glyph = document.querySelector('.monaco-editor .margin .glyph-margin') || document.querySelector('.monaco-editor .margin');
+      if (!line || !glyph) return null;
+      const l = line.getBoundingClientRect(); const g = glyph.getBoundingClientRect();
+      return { x: g.left + 6, y: l.top + l.height / 2 }; })()`);
+    await clickPoint(glyphAt);
+    await waitFor(`!!document.querySelector('.monaco-editor .sunday-bp-glyph')`, 4000);
+    const sideBySide = await evaluate(`(() => { const b = document.querySelector('.monaco-editor .sunday-bookmark'); const p = document.querySelector('.monaco-editor .sunday-bp-glyph');
+      if (!b || !p) return { bookmark: !!b, breakpoint: !!p };
+      const r1 = b.getBoundingClientRect(); const r2 = p.getBoundingClientRect();
+      // Glyphs differ in height: compare their vertical centres, not their tops.
+      const mid = (r) => r.top + r.height / 2;
+      return { apart: r1.left >= r2.right - 1 || r2.left >= r1.right - 1, sameRow: Math.abs(mid(r1) - mid(r2)) < Math.max(r1.height, r2.height) / 2 }; })()`);
+    await snap('02j-bookmark-breakpoint');
+    await clickPoint(glyphAt);
+    await waitFor(`!document.querySelector('.monaco-editor .sunday-bp-glyph')`, 4000);
+    await clickPoint(await wordPoint('export function', 'export'));
+    await key('Home', 'Home', 36, CTRL);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    const moved = await waitFor(`${savedMarks} === '9'`, 5000);
+    await key('.', 'Period', 190, CTRL | X_ALT);
+    const went = await waitFor(`${lnColX}.startsWith('Ln 9,')`, 5000);
+    await snap('02j-bookmark');
+    await runPalette('Bookmarks: List');
+    const listed = await waitFor(`[...document.querySelectorAll('.sunday-quick-pick .sunday-palette-title')].some((e) => (e.textContent || '').trim() === 'fc_extras.ts:9')`, 5000);
+    await key('Escape', 'Escape', 27);
+    await clickAt('.monaco-editor .view-lines');
+    await key('z', 'KeyZ', 90, CTRL);
+    // The undo moves the mark back to line 8; click 'return 1' only once it is drawn there.
+    const undone = await waitFor(`${savedMarks} === '8'`, 5000);
+    let backOn8 = false;
+    for (let i = 0; i < 3 && undone && !backOn8; i++) {
+      await clickPoint(await wordPoint('return 1', 'return'));
+      backOn8 = await waitFor(`${lnColX}.startsWith('Ln 8,')`, 2000);
+    }
+    await key('k', 'KeyK', 75, CTRL | X_ALT);
+    const unmarked = await waitFor(`${marks} === 0 && ${savedMarks} === ''`, 5000);
+    record('Bookmarks: Ctrl+Alt+K marks a line, the mark moves with its line, Ctrl+Alt+. goes to it, "Bookmarks: List" lists it',
+      marked && moved && went && listed && unmarked,
+      JSON.stringify({ onLine8, marked, moved, went, listed, undone, backOn8, unmarked, now: await evaluate(savedMarks), ln: await evaluate(lnColX) }));
+    record('Bookmarks: a bookmark and a breakpoint on the same line show side by side in the glyph margin',
+      !!sideBySide?.apart && !!sideBySide?.sameRow, JSON.stringify(sideBySide));
+    await key('s', 'KeyS', 83, CTRL);
+
+    // TODOs: Show All lists the workspace's TODOs; picking one opens its line.
+    await openByName('fc_data.csv');
+    await runPalette('TODOs: Show All');
+    const todoRow = `[...document.querySelectorAll('.sunday-quick-pick .sunday-palette-item')].find((e) => (e.textContent || '').includes('TODO: tidy up the loop') && (e.textContent || '').includes('fc_extras.ts:4'))`;
+    const todoListed = await waitFor(`!!(${todoRow})`, 15000);
+    const todoList = String(await evaluate(`(document.querySelector('.sunday-quick-pick .sunday-palette-list') || {}).textContent || 'no list'`)).slice(0, 200);
+    if (todoListed) {
+      await evaluate(`(() => { const r = ${todoRow}; if (r) r.setAttribute('data-fc-todo', '1'); })()`);
+      await clickAt('[data-fc-todo]');
+    } else await key('Escape', 'Escape', 27);
+    const todoOpened = todoListed && (await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes('fc_extras.ts') && ${lnColX}.startsWith('Ln 4,')`, 8000));
+    record('"TODOs: Show All" lists every TODO of the workspace, and picking one opens its line',
+      todoOpened, todoListed ? JSON.stringify({ ln: await evaluate(lnColX) }) : todoList);
+
+    // .env files: Sunday's own colours (an export, a key, a ${VAR} in a value).
+    await openByName('fc.env');
+    const envLang = await waitFor(`((document.querySelector('.sunday-statusbar .sb-lang') || {}).textContent || '').trim() === 'Environment Variables'`, 8000);
+    // Monaco colours lines a moment after the file shows: wait until the key and the comment differ.
+    const envColour = (t) => `(() => { const s = [...document.querySelectorAll('.monaco-editor .view-line span span')].find((e) => (e.textContent || '').replace(/\\u00a0/g, ' ') === ${JSON.stringify(t)}); return s ? getComputedStyle(s).color : ''; })()`;
+    await waitFor(`${envColour('API_URL')} !== '' && ${envColour('API_URL')} !== ${envColour('# settings')}`, 8000);
+    const envTokens = await evaluate(`(() => { const spans = [...document.querySelectorAll('.monaco-editor .view-line span span')];
+      const colour = (t) => { const s = spans.find((e) => (e.textContent || '').replace(/\\u00a0/g, ' ') === t); return s ? getComputedStyle(s).color : ''; };
+      return { comment: colour('# settings'), key: colour('API_URL'), ref: colour('\${USER_NAME}'), keyword: colour('export') }; })()`);
+    record('.env files: comments, keys, export and ${VAR} references each get their own colour',
+      envLang && !!envTokens?.ref && !!envTokens?.key && !!envTokens?.keyword && new Set([envTokens.comment, envTokens.key, envTokens.ref]).size === 3,
+      JSON.stringify({ envLang, envTokens }));
+
+    // Path completion: a folder, then the file in it, in an HTML src.
+    await openByName('fc_page.html');
+    await clickPoint(await wordPoint('src=', 'src'));
+    await key('End', 'End', 35);
+    await key('ArrowLeft', 'ArrowLeft', 37);
+    await key('ArrowLeft', 'ArrowLeft', 37);
+    let folderRows = 0;
+    for (let i = 0; i < 3 && !folderRows; i++) {
+      await key(' ', 'Space', 32, CTRL);
+      if (await waitFor(`${SUGGEST_ROWS}.some((r) => /fc_assets\\//.test(r.textContent || ''))`, 8000)) folderRows = Number(await evaluate(`${SUGGEST_ROWS}.filter((r) => /fc_assets\\//.test(r.textContent || '')).length`));
+      else await key('Escape', 'Escape', 27);
+    }
+    if (folderRows) {
+      await evaluate(`(() => { const r = ${SUGGEST_ROWS}.find((r) => /fc_assets\\//.test(r.textContent || '')); if (r) r.setAttribute('data-fc-path', '1'); })()`);
+      await clickAt('[data-fc-path]');
+    }
+    const fileOffered = folderRows > 0 && (await waitFor(`${SUGGEST_ROWS}.some((r) => /logo\\.png/.test(r.textContent || ''))`, 8000));
+    if (fileOffered) await key('Enter', 'Enter', 13, 0, '\r');
+    const pathDone = await waitFor(`${xText}.includes('<img src="fc_assets/logo.png">')`, 5000);
+    record('Path completion: in an HTML src, a folder and then the file in it are offered, once each',
+      folderRows === 1 && fileOffered && pathDone,
+      JSON.stringify({ folderRows, fileOffered, text: String(await evaluate(xText)).slice(0, 80) }));
+    await key('Escape', 'Escape', 27);
+    await clickAt('.monaco-editor .view-lines');
+    await key('z', 'KeyZ', 90, CTRL);
+    await key('z', 'KeyZ', 90, CTRL);
+    await key('s', 'KeyS', 83, CTRL);
   }
 
   // 6. Search across files

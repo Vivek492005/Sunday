@@ -708,6 +708,41 @@ body {
 .monaco-editor .sunday-errorlens-error { color: var(--vscode-editorError-foreground, var(--sunday-danger)); }
 .monaco-editor .sunday-errorlens-warning { color: var(--vscode-editorWarning-foreground, var(--sunday-accent)); }
 .monaco-editor .sunday-errorlens-info { color: var(--vscode-editorInfo-foreground, var(--sunday-fg-dim)); }
+/* Bookmarks: a ribbon in the glyph margin (its own lane, next to breakpoints). */
+.monaco-editor .sunday-bookmark::before { content: ''; position: absolute; left: 50%; transform: translateX(-50%); top: 3px; width: 8px; height: calc(100% - 6px); background: var(--sunday-accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); }
+/* Indent rainbow: each indentation step faintly tinted (works on light and dark). */
+.monaco-editor .sunday-indent-0 { background: rgba(255, 255, 64, 0.07); }
+.monaco-editor .sunday-indent-1 { background: rgba(127, 255, 127, 0.07); }
+.monaco-editor .sunday-indent-2 { background: rgba(255, 127, 255, 0.07); }
+.monaco-editor .sunday-indent-3 { background: rgba(79, 236, 236, 0.07); }
+:root[data-theme-kind='light'] .monaco-editor .sunday-indent-0 { background: rgba(200, 160, 0, 0.09); }
+:root[data-theme-kind='light'] .monaco-editor .sunday-indent-1 { background: rgba(0, 150, 60, 0.08); }
+:root[data-theme-kind='light'] .monaco-editor .sunday-indent-2 { background: rgba(170, 0, 170, 0.07); }
+:root[data-theme-kind='light'] .monaco-editor .sunday-indent-3 { background: rgba(0, 130, 170, 0.08); }
+/* Rainbow CSV: each column in its own colour. */
+.monaco-editor .sunday-csv-0 { color: #e5c07b; }
+.monaco-editor .sunday-csv-1 { color: #61afef; }
+.monaco-editor .sunday-csv-2 { color: #98c379; }
+.monaco-editor .sunday-csv-3 { color: #c678dd; }
+.monaco-editor .sunday-csv-4 { color: #56b6c2; }
+.monaco-editor .sunday-csv-5 { color: #e06c75; }
+:root[data-theme-kind='light'] .monaco-editor .sunday-csv-0 { color: #8a6100; }
+:root[data-theme-kind='light'] .monaco-editor .sunday-csv-1 { color: #0b5cad; }
+:root[data-theme-kind='light'] .monaco-editor .sunday-csv-2 { color: #2f7a1f; }
+:root[data-theme-kind='light'] .monaco-editor .sunday-csv-3 { color: #8a2ca8; }
+:root[data-theme-kind='light'] .monaco-editor .sunday-csv-4 { color: #0a7480; }
+:root[data-theme-kind='light'] .monaco-editor .sunday-csv-5 { color: #b3262f; }
+/* Better comments: ! alert, ? question, TODO, * highlight, a doubled marker struck out. */
+.monaco-editor .sunday-bc-alert { color: #ff5f56; }
+.monaco-editor .sunday-bc-query { color: #4fa3e0; }
+.monaco-editor .sunday-bc-todo { color: #ff9f1a; }
+.monaco-editor .sunday-bc-highlight { color: #98c379; }
+.monaco-editor .sunday-bc-strike { color: #7f848e; text-decoration: line-through; }
+:root[data-theme-kind='light'] .monaco-editor .sunday-bc-alert { color: #c4231a; }
+:root[data-theme-kind='light'] .monaco-editor .sunday-bc-query { color: #0b62a8; }
+:root[data-theme-kind='light'] .monaco-editor .sunday-bc-todo { color: #a85a00; }
+:root[data-theme-kind='light'] .monaco-editor .sunday-bc-highlight { color: #2f7a1f; }
+:root[data-theme-kind='light'] .monaco-editor .sunday-bc-strike { color: #6a6f78; }
 
 /* ---------------- context menu ---------------- */
 

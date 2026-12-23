@@ -58,6 +58,10 @@ export const SETTINGS_DEFS: SettingDef[] = [
   { key: 'errorLens', label: 'Error Lens', hint: 'Show each line\'s most serious problem after the line\'s end, in its colour.', section: 'Editor', control: 'toggle' },
   { key: 'spellCheck', label: 'Spell check', hint: 'Underline unknown words in comments, strings, Markdown and text (English and programming-term dictionaries); Ctrl+. offers fixes. Error Lens leaves them to their squiggle.', section: 'Editor', control: 'toggle' },
   { key: 'spellWords', label: 'Spell check: your words', hint: 'Words to accept, separated by commas. "Add to your words" (Ctrl+.) adds here; a project\'s cspell.json adds its own.', section: 'Editor', control: 'text' },
+  { key: 'pathCompletion', label: 'Path completion', hint: 'Complete file and folder names in HTML src and href, CSS url() and Markdown links.', section: 'Editor', control: 'toggle' },
+  { key: 'betterComments', label: 'Better comments', hint: 'Colour comments that start with ! (alert), ? (question), TODO, * (highlight) or a second comment marker (struck out).', section: 'Editor', control: 'toggle' },
+  { key: 'indentRainbow', label: 'Indent rainbow', hint: 'Tint each indentation step of a line, so nesting is easy to follow.', section: 'Editor', control: 'toggle' },
+  { key: 'rainbowCsv', label: 'Rainbow CSV', hint: 'Show each column of CSV and TSV files in its own colour.', section: 'Editor', control: 'toggle' },
 
   { key: 'editorTabSize', label: 'Tab size', hint: 'Spaces per indent level, for files without their own indentation.', section: 'Formatting', control: 'number', min: 1, max: 8, step: 1, vscode: 'editor.tabSize' },
   { key: 'editorInsertSpaces', label: 'Insert spaces', hint: 'Tab inserts spaces instead of a tab character.', section: 'Formatting', control: 'toggle', vscode: 'editor.insertSpaces' },

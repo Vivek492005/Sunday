@@ -69,6 +69,9 @@ export const KEYBINDINGS: readonly Keybinding[] = [
   { action: 'edit.rename', keys: 'F2', title: 'Rename symbol', editorOwned: true },
   { action: 'edit.quickFix', keys: 'Ctrl+.', title: 'Quick fix', editorOwned: true },
   { action: 'view.theme', keys: 'Ctrl+K Ctrl+T', title: 'Color theme', editorOwned: true },
+  { action: 'bookmarks.toggle', keys: 'Ctrl+Alt+K', title: 'Bookmarks: toggle on the line', editorOwned: true },
+  { action: 'bookmarks.next', keys: 'Ctrl+Alt+.', title: 'Bookmarks: go to next', editorOwned: true },
+  { action: 'bookmarks.previous', keys: 'Ctrl+Alt+,', title: 'Bookmarks: go to previous', editorOwned: true },
 ];
 
 export interface ParsedKey {

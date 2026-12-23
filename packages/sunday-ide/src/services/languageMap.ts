@@ -45,6 +45,9 @@ const EXTENSION_LANGUAGE: Record<string, string> = {
   yml: 'yaml',
   yaml: 'yaml',
   toml: 'toml',
+  csv: 'csv',
+  env: 'dotenv',
+  tsv: 'tsv',
   sql: 'sql',
   graphql: 'graphql',
   gql: 'graphql',
@@ -110,7 +113,7 @@ const FILENAME_LANGUAGE: Record<string, string> = {
   rakefile: 'ruby',
   '.bashrc': 'shell',
   '.zshrc': 'shell',
-  '.env': 'ini',
+  '.env': 'dotenv',
 };
 
 let extensionFiles: FileLanguageTables | null = null;
@@ -138,7 +141,7 @@ export function languageForFile(filePath: string): string {
   const lower = baseName(filePath).toLowerCase();
   const byName = FILENAME_LANGUAGE[lower];
   if (byName) return byName;
-  if (lower.startsWith('.env.')) return 'ini';
+  if (lower.startsWith('.env.')) return 'dotenv';
   if (lower.startsWith('dockerfile.')) return 'dockerfile';
   const dot = lower.lastIndexOf('.');
   const own = dot === -1 ? undefined : EXTENSION_LANGUAGE[lower.slice(dot + 1)];
@@ -188,6 +191,9 @@ export function badgeForFile(fileName: string): string {
     vue: 'VUE',
     svelte: 'SV',
     makefile: 'MK',
+    dotenv: 'ENV',
+    csv: 'CSV',
+    tsv: 'TSV',
     graphql: 'GQL',
   };
   return map[lang] ?? '···';

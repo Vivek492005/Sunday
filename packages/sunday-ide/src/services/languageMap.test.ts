@@ -21,7 +21,11 @@ describe('languageForFile', () => {
     // Callers pass full paths: only the file name decides.
     expect(languageForFile('C:\\proj\\Dockerfile')).toBe('dockerfile');
     expect(languageForFile('/home/me/app/Makefile')).toBe('makefile');
-    expect(languageForFile('C:\\proj\\.env.local')).toBe('ini');
+    expect(languageForFile('C:\\proj\\.env.local')).toBe('dotenv');
+    expect(languageForFile('/proj/.env')).toBe('dotenv');
+    expect(languageForFile('/proj/prod.env')).toBe('dotenv');
+    expect(languageForFile('/proj/data/sales.csv')).toBe('csv');
+    expect(languageForFile('/proj/data/sales.tsv')).toBe('tsv');
     expect(languageForFile('/work/my.app/README')).toBe('plaintext');
     expect(languageForFile('/work/v1.2/src/main.py')).toBe('python');
   });
@@ -40,7 +44,7 @@ describe('major languages', () => {
       'Main.java': 'java', 'main.kt': 'kotlin', 'Program.cs': 'csharp', 'main.go': 'go', 'main.rs': 'rust', 'a.rb': 'ruby',
       'index.php': 'php', 'a.swift': 'swift', 'a.scala': 'scala', 'a.dart': 'dart', 'a.lua': 'lua', 'a.r': 'r', 'a.pl': 'perl',
       'a.ex': 'elixir', 'a.ps1': 'powershell', 'run.bat': 'bat', 'a.sql': 'sql', 'a.yml': 'yaml', 'Cargo.toml': 'toml',
-      'Makefile': 'makefile', 'Dockerfile.dev': 'dockerfile', '.env.local': 'ini', 'main.tf': 'hcl', 'a.proto': 'proto',
+      'Makefile': 'makefile', 'Dockerfile.dev': 'dockerfile', '.env.local': 'dotenv', 'main.tf': 'hcl', 'a.proto': 'proto',
     };
     for (const [file, lang] of Object.entries(cases)) expect([file, languageForFile(file)]).toEqual([file, lang]);
   });

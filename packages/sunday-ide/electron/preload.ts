@@ -511,6 +511,14 @@ export interface SundaySettings {
   spellCheck: boolean;
   /** Words spell check accepts, separated by commas. */
   spellWords: string;
+  /** CSV and TSV columns each in their own colour. */
+  rainbowCsv: boolean;
+  /** Each indentation step of a line tinted. */
+  indentRainbow: boolean;
+  /** Comments starting with !, ?, TODO, * or a second marker coloured. */
+  betterComments: boolean;
+  /** File names completed in HTML src/href, CSS url() and Markdown links. */
+  pathCompletion: boolean;
   /** Status bar: who last changed the cursor's line (git blame). */
   gitBlameStatusBar: boolean;
   /** Editor: the same, faded after the cursor's line. */

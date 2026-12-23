@@ -1,8 +1,9 @@
 /**
  * Highlighting for languages Monaco does not ship: Vue and Svelte (their
- * templates are HTML, so they reuse Monaco's HTML tokenizer), TOML and
- * Makefiles (small tokenizers here). Errors and completion come from a
- * language server: Vue and Svelte ship built in, TOML uses taplo when found.
+ * templates are HTML, so they reuse Monaco's HTML tokenizer), TOML,
+ * Makefiles and .env files (small tokenizers here), and CSV/TSV (plain: Rainbow
+ * CSV colours their columns). Errors and completion come from a language
+ * server: Vue and Svelte ship built in, TOML uses taplo when found.
  */
 import type * as Monaco from 'monaco-editor';
 
@@ -44,6 +45,36 @@ const makefile: Monaco.languages.IMonarchLanguage = {
   },
 };
 
+/**
+ * .env files: KEY=value lines, # comments, ${VAR} references, quoted values.
+ * A key is only a key at the start of its line (Monarch keeps a state across
+ * lines, so the value is not a state of its own: "a=b" in a value stays text).
+ */
+const dotenv: Monaco.languages.IMonarchLanguage = {
+  defaultToken: '',
+  tokenizer: {
+    root: [
+      [/^\s*#.*$/, 'comment'],
+      [/^(\s*)(export)(\s+)([A-Za-z_][\w.-]*)(\s*)(=)/, ['', 'keyword', '', 'variable', '', 'delimiter']],
+      [/^(\s*)([A-Za-z_][\w.-]*)(\s*)(=)/, ['', 'variable', '', 'delimiter']],
+      [/\s+#.*$/, 'comment'],
+      [/"/, 'string', '@dq'],
+      [/'[^']*'/, 'string'],
+      [/\$\{[^}]*\}|\$[A-Za-z_]\w*/, 'variable.predefined'],
+      [/[^\s#$"']+/, 'string'],
+      [/\s+/, ''],
+      [/./, 'string'],
+    ],
+    dq: [
+      [/\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*/, 'variable.predefined'],
+      [/\\./, 'string.escape'],
+      [/"/, 'string', '@pop'],
+      [/[^"\\$]+/, 'string'],
+      [/./, 'string'],
+    ],
+  },
+};
+
 let done = false;
 
 export function registerExtraLanguages(monaco: typeof Monaco): void {
@@ -69,4 +100,9 @@ export function registerExtraLanguages(monaco: typeof Monaco): void {
   monaco.languages.register({ id: 'makefile', filenames: ['Makefile', 'makefile', 'GNUmakefile'], extensions: ['.mk'], aliases: ['Makefile'] });
   monaco.languages.setMonarchTokensProvider('makefile', makefile);
   monaco.languages.setLanguageConfiguration('makefile', { comments: { lineComment: '#' } });
+  monaco.languages.register({ id: 'dotenv', filenames: ['.env'], aliases: ['Environment Variables', 'dotenv'] });
+  monaco.languages.setMonarchTokensProvider('dotenv', dotenv);
+  monaco.languages.setLanguageConfiguration('dotenv', { comments: { lineComment: '#' }, autoClosingPairs: [{ open: '"', close: '"' }, { open: "'", close: "'" }, { open: '{', close: '}' }] });
+  monaco.languages.register({ id: 'csv', extensions: ['.csv'], aliases: ['CSV'] });
+  monaco.languages.register({ id: 'tsv', extensions: ['.tsv'], aliases: ['TSV'] });
 }

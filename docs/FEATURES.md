@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 26 · Tested 36 · Experimental 4 · Partial 2
+**Counts:** Beta 29 · Tested 36 · Experimental 4 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -116,6 +116,42 @@ Unknown words in comments, strings, Markdown and plain text get an information s
   - A project's cspell.json is read from the first workspace folder only, and only its words and ignoreWords; its other settings (languages, patterns, dictionaries, overrides) are not used.
   - Each change checks the whole file again (after a short pause); files over 500,000 characters are not checked.
   - Adds about 12 MB to the installer (cspell and its dictionaries).
+
+### Rainbow CSV, indent rainbow, Better Comments and .env colours
+
+Built in, each with its own switch in Settings > Editor: CSV and TSV files show each column in its own colour (quoted fields with commas kept whole); each indentation step of a line is faintly tinted; line comments that start with !, ?, TODO, * or a doubled comment marker are coloured or struck out; and .env files (.env, .env.*, *.env) get their own colours for comments, keys, export and ${VAR} references instead of plain ini. Colours follow light and dark themes.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [editorExtrasCore.test.ts](../packages/sunday-ide/src/services/editorExtrasCore.test.ts), [extraLanguages.test.ts](../packages/sunday-ide/src/services/extraLanguages.test.ts), [languageMap.test.ts](../packages/sunday-ide/src/services/languageMap.test.ts)
+- **IDE feature-check:** "Rainbow CSV: each column of a CSV file in its own colour; off in Settings, plain", "Better Comments and indent rainbow: ! ? TODO * and //// comments coloured, indentation tinted; off in Settings, both go", ".env files: comments, keys, export and ${VAR} references each get their own colour"
+- **Gaps:**
+  - Better Comments colours line comments only, not block comments (/* */, docstrings).
+  - Indent rainbow tints steps but does not flag indentation that is not a multiple of the tab size, as the extension's error colour does.
+  - Rainbow CSV colours columns only: no column alignment, header hover or query language.
+  - Files of more than 20,000 lines get none of these colours.
+
+### Bookmarks and TODOs
+
+Ctrl+Alt+K bookmarks the cursor's line with a ribbon in the glyph margin (in its own lane, so a breakpoint on the same line shows next to it) that moves with its line as you type; Ctrl+Alt+. and Ctrl+Alt+, go to the next and previous bookmark, across files, wrapping around; "Bookmarks: List" and "Bookmarks: Clear All" are in the palette, as the Bookmarks extension gives them. "TODOs: Show All" searches the workspace (with the built-in ripgrep, honouring .gitignore) for TODO, FIXME, HACK, XXX and BUG and opens the one you pick at its line.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [editorExtrasCore.test.ts](../packages/sunday-ide/src/services/editorExtrasCore.test.ts)
+- **IDE feature-check:** "Bookmarks: Ctrl+Alt+K marks a line, the mark moves with its line, Ctrl+Alt+. goes to it, "Bookmarks: List" lists it", "Bookmarks: a bookmark and a breakpoint on the same line show side by side in the glyph margin", ""TODOs: Show All" lists every TODO of the workspace, and picking one opens its line"
+- **Gaps:**
+  - Bookmarks are kept in this computer's Sunday storage, not in the project, so they do not travel with it; they have no labels.
+  - A bookmark moves with edits made in Sunday; a file changed outside Sunday keeps its bookmarks at the old line numbers.
+  - The TODO list is a picker of the first 200 matches, not a tree view that updates as you type.
+
+### Path completion
+
+In HTML (and Vue and Svelte) src, href, srcset, poster and data attributes, CSS url() and @import, and Markdown links, the files and folders next to the file are offered as you type, as Path IntelliSense gives them: picking a folder lists what is in it next. .git and node_modules are left out; web and absolute paths (https:, /x, #x) are left alone. Settings > Path completion turns it off.
+
+- **Package:** `packages/sunday-ide`
+- **Tests:** [editorExtrasCore.test.ts](../packages/sunday-ide/src/services/editorExtrasCore.test.ts)
+- **IDE feature-check:** "Path completion: in an HTML src, a folder and then the file in it are offered, once each"
+- **Gaps:**
+  - Relative paths only: paths from the workspace root (/x), ~ and aliases such as @/ are not completed.
+  - JavaScript and TypeScript imports are not covered here (their language server completes those).
 
 ### Language servers found on PATH (Rust, Go, C/C++, Java and more)
 

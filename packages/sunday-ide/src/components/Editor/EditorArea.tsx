@@ -14,6 +14,7 @@ import { formattingOnSave } from '../../services/formatterRegistry';
 import { eslintFixAll, registerEslint } from '../../services/eslintEditor';
 import { attachErrorLens } from '../../services/errorLens';
 import { registerSpellCheck } from '../../services/spellEditor';
+import { attachEditorExtras, registerPathCompletion, TODO_SEARCH } from '../../services/editorExtras';
 import { settingsService } from '../../services/settingsService';
 import { registerStylelint, stylelintFixAll } from '../../services/stylelintEditor';
 import { attachBlameDecoration } from '../../services/blameDecoration';
@@ -579,6 +580,19 @@ export function EditorArea() {
     attachErrorLens(editor);
     // Merge conflict blocks: the two sides coloured.
     attachMergeDecorations(editor);
+    // Rainbow CSV, indent rainbow, Better Comments, Bookmarks and "TODOs: Show All".
+    const extras = attachEditorExtras(editor, {
+      openAt: (file, line) => {
+        dispatch({ type: 'OPEN_FILE', path: file });
+        // A file still loading is revealed once its text is in the editor.
+        window.dispatchEvent(new CustomEvent('sunday:reveal-line', { detail: { filePath: file, line } }));
+      },
+      root: () => rootFolderRef.current ?? '',
+      readDir: async (dir) => (await window.sunday?.fs.readDir(dir)) ?? [],
+      searchTodos: async (root) => (await window.sunday?.search.text(TODO_SEARCH.query, root, { ...TODO_SEARCH.options })) ?? [],
+    });
+    // File names in HTML src/href, CSS url() and Markdown links.
+    registerPathCompletion({ readDir: async (dir) => (await window.sunday?.fs.readDir(dir)) ?? [] });
 
     // Menu-driven find/replace (Edit menu → triggers Monaco's built-in widget).
     const onFind = () => editor.getAction('actions.find')?.run();
@@ -721,6 +735,7 @@ export function EditorArea() {
       window.removeEventListener(SETTINGS_APPLIED_EVENT, onSettings);
       window.removeEventListener('sunday:reveal-line', onReveal);
       window.removeEventListener('keydown', onDebugKey, true);
+      extras.dispose();
       openerDisp.dispose();
       mouseDisp.dispose();
       stopRenameFocus();
