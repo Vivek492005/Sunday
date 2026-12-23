@@ -4,6 +4,7 @@
 // starts it with SUNDAY_PROJECT_CODE=1 only in a folder the user allowed; until
 // then the server loads nothing from the project (its own isTrusted switch).
 'use strict';
+/* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS start script for a CommonJS server */
 const path = require('node:path');
 const base = path.join(__dirname, '..', 'node_modules', '@astrojs', 'language-server');
 require(path.join(base, 'dist', 'importPackage.js')).setIsTrusted(process.env.SUNDAY_PROJECT_CODE === '1');

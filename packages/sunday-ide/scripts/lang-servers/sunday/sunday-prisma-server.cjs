@@ -5,6 +5,7 @@
 // it, as it does when a project has none) and the schema still gets errors,
 // completion, hover and formatting.
 'use strict';
+/* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS start script for a CommonJS server */
 const path = require('node:path');
 const Module = require('node:module');
 if (process.env.SUNDAY_PROJECT_CODE !== '1') {
