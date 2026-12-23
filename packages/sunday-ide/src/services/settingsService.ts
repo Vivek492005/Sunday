@@ -43,6 +43,7 @@ export const DEFAULT_SETTINGS: SundaySettings = {
   streakReminders: true,
   progressNotices: true,
   voiceInput: true,
+  syncIncludeSessions: false,
   voiceLanguage: 'auto',
   agentBrowser: false,
   // VS Code's defaults, except where Sunday already looked different

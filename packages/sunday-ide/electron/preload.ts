@@ -433,6 +433,11 @@ export interface SundayAPI {
     /** 16 kHz mono samples, at most 30 s. */
     transcribe(samples: Float32Array): Promise<VoiceResult>;
   };
+  /** End-to-end encrypted sync with the Sunday account (electron/syncService.ts). */
+  sync: {
+    status(): Promise<SyncStatusOut>;
+    run(input: { passphrase: string; includeSessions: boolean }): Promise<SyncRunOut>;
+  };
   /** Opt-in weekly leagues and squads (electron/leagueService.ts). */
   league: {
     get(): Promise<LeagueStateOut>;
@@ -527,6 +532,8 @@ export interface SundaySettings {
   progressNotices: boolean;
   /** Microphone button beside the agent's and Sunday Chat's message box. */
   voiceInput: boolean;
+  /** Sync also uploads chat sessions (newest first, up to the 5 MiB copy). */
+  syncIncludeSessions: boolean;
   /** Whisper language code, or "auto" to detect it each time. */
   voiceLanguage: string;
   /** The agent may open pages in Chrome or Edge on this computer (off until turned on). */
@@ -850,6 +857,18 @@ export interface LeagueViewOut {
 }
 
 /** What the League tab shows (mirrors LeagueState). */
+/** Is there a synced copy on the account (mirrors electron/syncService.ts SyncStatus). */
+export type SyncStatusOut =
+  | { state: 'signed-out' }
+  | { state: 'no-copy' }
+  | { state: 'copy'; updatedAt: string }
+  | { state: 'unavailable'; error: string };
+
+/** One sync's outcome (mirrors SyncRunResult; counts only, no content). */
+export type SyncRunOut =
+  | { ok: true; summary: string; updatedAt: string }
+  | { ok: false; error: string; signedOut?: boolean };
+
 export type LeagueStateOut =
   | { state: 'signed-out'; error?: string }
   | { state: 'not-joined'; error?: string }
@@ -1522,6 +1541,10 @@ const api: SundayAPI = {
     status: () => ipcRenderer.invoke('sunday:voice:status'),
     prepare: () => ipcRenderer.invoke('sunday:voice:prepare'),
     transcribe: (samples: Float32Array) => ipcRenderer.invoke('sunday:voice:transcribe', samples),
+  },
+  sync: {
+    status: () => ipcRenderer.invoke('sunday:sync:status'),
+    run: (input: { passphrase: string; includeSessions: boolean }) => ipcRenderer.invoke('sunday:sync:run', input),
   },
   league: {
     get: () => ipcRenderer.invoke('sunday:league:get'),

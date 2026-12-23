@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 39 · Tested 36 · Experimental 2 · Partial 2
+**Counts:** Beta 40 · Tested 36 · Experimental 1 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -503,6 +503,21 @@ The agent can open pages in a browser of its own: Chrome or Edge, already instal
   - The browser eval task uses deterministic stubs, not a real browser.
   - A page the guard cannot fetch first (for example behind a proxy the browser uses but Node.js does not) is refused rather than loaded unchecked. Loopback addresses stay reachable from any page, so local dev servers work.
 
+### Session sync
+
+Memories (full text) and learned rules, and chat sessions only if you turn them on, encrypted on your computer (PBKDF2-SHA256, AES-256-GCM, key from your passphrase), stored on your Sunday account, and merged into your other computers without replacing anything. Desktop IDE: account menu > Sync with your account…; VS Code: Sunday: Sync commands.
+
+- **Package:** `packages/context`, `packages/hosted-gateway`, `packages/sunday-ide`, `packages/ext-agent`
+- **Setting:** `sunday.sync.enabled` (default `false`)
+- **Tests:** [session-sync.test.ts](../packages/context/src/session-sync.test.ts), [sync.test.ts](../packages/hosted-gateway/src/sync.test.ts), [me-sync.test.ts](../packages/hosted-gateway/src/me-sync.test.ts), [syncService.test.ts](../packages/sunday-ide/electron/syncService.test.ts), [sync.test.ts](../packages/ext-agent/src/sync.test.ts)
+- **IDE feature-check:** "Sync with your account: the first sync asks for the passphrase twice, and the server stores only ciphertext", "a wrong sync passphrase shows an error and changes nothing on this computer or on the server", "syncing again brings in a memory another computer uploaded, and this computer's memory keeps its full text"
+- **Gaps:**
+  - Merging only adds: a memory or rule deleted on one computer comes back at the next sync from another computer that still has it.
+  - Syncing is manual: each computer syncs when you press Sync now (desktop IDE) or run the command (VS Code).
+  - Chat sessions that arrive appear in History after Sunday restarts.
+  - Until the hosted gateway is redeployed, it ignores the conflict check, so two computers uploading at the same moment can still overwrite each other.
+  - A memory the agent saves during the moment a sync writes the memories file can be lost.
+
 ### Policy gate
 
 Dangerous tool calls need approval, sub-agents are gated too, and destructive commands are classified and denied.
@@ -834,14 +849,6 @@ Speak your prompt through the Web Speech API in the chat panel.
 - **Package:** `packages/ui-chat`, `packages/ext-agent`
 - **Setting:** `sunday.voice.inputEnabled` (default `false`)
 - **Tests:** [voice.test.ts](../packages/ui-chat/src/voice.test.ts), [voice.test.ts](../packages/ext-agent/src/voice.test.ts)
-
-### Session sync
-
-Sessions encrypted on your device (AES-GCM, key from your passphrase) and stored through the gateway.
-
-- **Package:** `packages/ext-agent`, `packages/hosted-gateway`
-- **Setting:** `sunday.sync.enabled` (default `false`)
-- **Tests:** [sync.test.ts](../packages/ext-agent/src/sync.test.ts), [sync.test.ts](../packages/hosted-gateway/src/sync.test.ts)
 
 ## Partial
 

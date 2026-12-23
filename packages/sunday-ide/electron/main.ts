@@ -441,6 +441,7 @@ import {
   type AccountManagerDeps,
 } from './accountManager.js';
 import { LeagueService } from './leagueService.js';
+import { runSync, syncStatus, type SyncCall } from './syncService.js';
 import { daemonBootToken, daemonRpc, setDaemonBrowserEnabled } from './daemonClient.js';
 
 const accountDeps: AccountManagerDeps = {
@@ -489,6 +490,17 @@ ipc.handle('sunday:league:leave', async () => leagues.leave());
 ipc.handle('sunday:league:squad-create', async (_e, name: unknown) => leagues.createSquad(str(name)));
 ipc.handle('sunday:league:squad-join', async (_e, code: unknown) => leagues.joinSquad(str(code)));
 ipc.handle('sunday:league:squad-leave', async () => leagues.leaveSquad());
+
+// ---------------------------------------------------------------- session sync
+// The account menu's "Sync with your account…" (electron/syncService.ts): the
+// passphrase arrives with each request and is dropped after the key is made.
+// A 5 MiB upload gets a minute instead of the usual 10 s.
+const syncCall: SyncCall = (method, route, body) => gatewayCall(method, route, body, accountDeps, 60_000);
+ipc.handle('sunday:sync:status', async () => syncStatus(syncCall));
+ipc.handle('sunday:sync:run', async (_e, input: unknown) => {
+  const i = (input && typeof input === 'object' ? input : {}) as { passphrase?: unknown; includeSessions?: unknown };
+  return runSync({ passphrase: i.passphrase, includeSessions: i.includeSessions }, { call: syncCall });
+});
 
 let leagueReportTimer: NodeJS.Timeout | null = null;
 /** After work changed the XP, report this week's total once things settle (joined PCs only). */

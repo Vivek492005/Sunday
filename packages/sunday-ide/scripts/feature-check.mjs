@@ -20,7 +20,7 @@
 // native dialog cannot be clicked by automation.
 
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHmac, randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -3861,6 +3861,138 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
     await key('Escape', 'Escape', 27);
     const closed = await waitFor(`!document.querySelector('.sunday-streak-panel')`, 3000);
     record('Esc closes the streak panel', closed);
+  }
+
+  // Session sync (D3), from the account menu, against the real hosted gateway
+  // started above. The first sync asks for the passphrase twice; the server
+  // holds only ciphertext; a memory another computer uploaded arrives here
+  // while this computer's memory keeps its full text; a wrong passphrase
+  // changes nothing, here or on the server.
+  {
+    const syncUser = 'fc-sync';
+    const sessionFile = join(home, '.sunday-ide', 'session.json');
+    const memFile = join(home, '.sunday', 'memory', 'memories.jsonl');
+    const mark = `fc-sync-${randomBytes(4).toString('hex')}`;
+    const localMem = { id: 'fc-sync-local', text: `Deploys go through the ${mark} pipeline`, timestamp: new Date().toISOString(), project: '', tags: ['deploy'], source: 'manual' };
+    const otherMem = { id: 'fc-sync-other', text: `Release notes live in ${mark}-notes.md`, timestamp: new Date().toISOString(), project: '', tags: [], source: 'manual' };
+    const memLines = () => (existsSync(memFile) ? readFileSync(memFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : []);
+    const token = hostedUrl ? mintSession(syncUser) : '';
+    const pass = 'correct horse battery';
+    const info = {};
+    const pwInputs = `document.querySelectorAll('.sunday-sync-dialog input[type=password]')`;
+    const typeAt = async (i, text) => {
+      const found = await evaluate(`(() => { const el = ${pwInputs}[${i}]; if (!el) return false; el.focus(); el.select(); return true; })()`);
+      if (found) await page.send('Input.insertText', { text });
+    };
+    const syncState = () => evaluate(`(document.querySelector('.sunday-sync-state') || { dataset: {} }).dataset.syncState || ''`);
+    const syncResult = () => evaluate(`(() => { const r = document.querySelector('.sunday-sync-result'); return r ? { ok: r.classList.contains('ok'), text: r.textContent.trim() } : null; })()`);
+    const openSync = async (want) => {
+      await evaluate(`window.dispatchEvent(new CustomEvent('sunday:account:changed'))`);
+      await waitFor(`!!document.querySelector('.sunday-account-chip')`, 8000);
+      await clickAt('.sunday-account-chip');
+      await waitFor(`!!document.querySelector('.sunday-account-menu .acct-sync')`, 3000);
+      await clickAt('.sunday-account-menu .acct-sync');
+      return waitFor(`(document.querySelector('.sunday-sync-state') || { dataset: {} }).dataset.syncState === ${JSON.stringify(want)}`, 10000);
+    };
+    // A second sync replaces the first result: wait until the button no
+    // longer says "Syncing…" and a result is shown.
+    const syncNowAndWait = async () => {
+      await clickAt('.sunday-sync-go');
+      await sleep(300);
+      await waitFor(`(() => { const b = document.querySelector('.sunday-sync-go'); return !!document.querySelector('.sunday-sync-result') && (!b || b.textContent.trim() === 'Sync now'); })()`, 60000);
+      return syncResult();
+    };
+    const closeSync = async () => {
+      await clickAt('.sunday-sync-cancel');
+      await waitFor(`!document.querySelector('.sunday-sync-dialog')`, 3000);
+    };
+    const serverCopy = async () => {
+      const r = await fetch(`${hostedUrl}/sync/sessions`, { headers: { authorization: `Bearer ${token}` } });
+      return r.status === 200 ? r.json() : { status: r.status };
+    };
+    // Later checks count the memories: put the folder back as it was.
+    const memDir = dirname(memFile);
+    const memBefore = existsSync(memFile) ? readFileSync(memFile, 'utf8') : null;
+    const memDirBefore = new Set(existsSync(memDir) ? readdirSync(memDir) : []);
+    try {
+      if (hostedUrl) {
+        mkdirSync(dirname(memFile), { recursive: true });
+        writeFileSync(memFile, memLines().filter((m) => !String(m.id).startsWith('fc-sync-')).map((m) => JSON.stringify(m)).concat(JSON.stringify(localMem)).join('\n') + '\n');
+        mkdirSync(dirname(sessionFile), { recursive: true });
+        writeFileSync(sessionFile, JSON.stringify({
+          session_token: token, refresh_token: 'fc-refresh', plan: 'free', updated_at: new Date().toISOString(),
+          user: { id: syncUser, email: '', display_name: 'Checker', avatar_url: '' },
+        }));
+        // 1. First sync: two passphrase fields; the server gets ciphertext only.
+        info.first = await openSync('no-copy');
+        info.fields = await evaluate(`${pwInputs}.length`);
+        await typeAt(0, pass);
+        await typeAt(1, pass);
+        await snap('09a-sync-first');
+        info.firstResult = await syncNowAndWait();
+        await snap('09b-sync-uploaded');
+        const copy1 = await serverCopy();
+        info.uploaded = typeof copy1.blob === 'string' && copy1.blob.length > 0;
+        info.plainOnServer = JSON.stringify(copy1).includes(mark);
+        await closeSync();
+        // 2. Another computer adds a memory to the account's copy.
+        const sync = await import(pathToFileURL(join(IDE, '..', 'context', 'dist', 'session-sync.js')).href);
+        const payload = sync.readSyncPayload(await sync.decryptSyncBlob(copy1.blob, pass));
+        info.firstHadText = payload.memories.some((m) => m.id === localMem.id && m.text === localMem.text);
+        const other = { version: 2, exportedAt: new Date().toISOString(), memories: [...payload.memories, otherMem], rules: payload.rules, sessions: [], sessionsLeftOut: 0 };
+        const blob2 = await sync.encryptSyncBlob(other, pass, sync.SYNC_MIN_ITERATIONS);
+        const put = await fetch(`${hostedUrl}/sync/sessions`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ blob: blob2, updated_at: new Date(Date.now() + 1000).toISOString(), base_updated_at: copy1.updated_at }),
+        });
+        info.otherUploaded = put.status === 200;
+        // 3. A wrong passphrase: an error, and nothing changes here or there.
+        const before = readFileSync(memFile, 'utf8');
+        const copyBefore = await serverCopy();
+        info.second = await openSync('copy');
+        info.fields2 = await evaluate(`${pwInputs}.length`);
+        await typeAt(0, 'not the passphrase');
+        info.wrongResult = await syncNowAndWait();
+        await snap('09c-sync-wrong-passphrase');
+        info.localUnchanged = readFileSync(memFile, 'utf8') === before;
+        info.serverUnchanged = (await serverCopy()).updated_at === copyBefore.updated_at;
+        // 4. The right passphrase: the other computer's memory arrives, ours keeps its text.
+        await typeAt(0, pass);
+        info.rightResult = await syncNowAndWait();
+        await snap('09d-sync-added');
+        const mems = memLines();
+        info.gotOther = mems.some((m) => m.id === otherMem.id && m.text === otherMem.text);
+        info.keptLocal = mems.some((m) => m.id === localMem.id && m.text === localMem.text);
+        await closeSync();
+      }
+    } catch (e) {
+      // A step that broke fails the checks below with its reason, not the run.
+      info.error = String(e?.message ?? e).slice(0, 200);
+    } finally {
+      rmSync(sessionFile, { force: true });
+      if (memBefore === null) rmSync(memFile, { force: true });
+      else writeFileSync(memFile, memBefore);
+      if (existsSync(memDir)) {
+        for (const f of readdirSync(memDir)) if (!memDirBefore.has(f)) rmSync(join(memDir, f), { recursive: true, force: true });
+      }
+      await evaluate(`window.dispatchEvent(new CustomEvent('sunday:account:changed'))`).catch(() => undefined);
+    }
+    record(
+      'Sync with your account: the first sync asks for the passphrase twice, and the server stores only ciphertext',
+      !!hostedUrl && !!info.first && info.fields === 2 && info.firstResult?.ok === true && info.uploaded && !info.plainOnServer && info.firstHadText,
+      JSON.stringify({ hostedUrl: !!hostedUrl, first: info.first, fields: info.fields, result: info.firstResult, uploaded: info.uploaded, plainOnServer: info.plainOnServer, firstHadText: info.firstHadText, error: info.error }),
+    );
+    record(
+      'a wrong sync passphrase shows an error and changes nothing on this computer or on the server',
+      !!info.second && info.fields2 === 1 && info.wrongResult?.ok === false && /passphrase/i.test(info.wrongResult?.text || '') && info.localUnchanged && info.serverUnchanged,
+      JSON.stringify({ second: info.second, fields: info.fields2, result: info.wrongResult, localUnchanged: info.localUnchanged, serverUnchanged: info.serverUnchanged, error: info.error }),
+    );
+    record(
+      "syncing again brings in a memory another computer uploaded, and this computer's memory keeps its full text",
+      info.otherUploaded && info.rightResult?.ok === true && info.gotOther && info.keptLocal,
+      JSON.stringify({ otherUploaded: info.otherUploaded, result: info.rightResult, gotOther: info.gotOther, keptLocal: info.keptLocal, error: info.error }),
+    );
   }
 
   // Sunday Ops: tabs carry no fake shortcut labels, and the palette opens the named tab.

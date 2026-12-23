@@ -737,6 +737,7 @@ export async function gatewayCall(
   route: string,
   body: Record<string, unknown> | undefined,
   deps: AccountManagerDeps = {},
+  timeoutMs: number = GATEWAY_TIMEOUT_MS,
 ): Promise<GatewayCallResult> {
   if (!FEATURE_ROUTE.test(route)) return { ok: false, error: 'bad route', signedOut: false };
   const ensured = await ensureFreshSession(deps);
@@ -745,7 +746,7 @@ export async function gatewayCall(
 
   const fetchImpl = fetchFor(deps);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), GATEWAY_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const headers: Record<string, string> = { Authorization: `Bearer ${ensured.session.session_token}` };
     if (method === 'POST') headers['Content-Type'] = 'application/json';

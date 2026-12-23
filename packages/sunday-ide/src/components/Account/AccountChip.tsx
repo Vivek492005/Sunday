@@ -4,7 +4,8 @@
  * Signed out: a "Sign in" button running the real Google OAuth loopback →
  * hosted-gateway flow (electron/accountManager.ts via accountService).
  * Signed in: avatar (initial-letter fallback), display name / email, plan
- * badge, and a click menu with today's quota + Sign out.
+ * badge, and a click menu with today's quota, "Sync with your account…"
+ * (components/Account/SyncDialog.tsx) and Sign out.
  *
  * Refreshes on mount and whenever `sunday:account:changed` fires anywhere
  * in the app; it dispatches that same event after its own sign-in/out so
@@ -16,6 +17,7 @@ import {
   type AccountStatusOut,
   type QuotaOut,
 } from '../../services/accountService';
+import { SyncDialog } from './SyncDialog';
 import './account.css';
 
 export function AccountChip() {
@@ -25,6 +27,7 @@ export function AccountChip() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [quota, setQuota] = useState<QuotaOut | null>(null);
   const [quotaLoading, setQuotaLoading] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async () => {
@@ -173,11 +176,22 @@ export function AccountChip() {
               <span className="dim">— / — requests today</span>
             )}
           </div>
+          <button
+            className="acct-sync"
+            disabled={busy}
+            onClick={() => {
+              setMenuOpen(false);
+              setSyncOpen(true);
+            }}
+          >
+            Sync with your account…
+          </button>
           <button className="signout" disabled={busy} onClick={() => void onSignOut()}>
             {busy ? 'Signing out…' : 'Sign out'}
           </button>
         </div>
       )}
+      {syncOpen && <SyncDialog onClose={() => setSyncOpen(false)} />}
     </div>
   );
 }
