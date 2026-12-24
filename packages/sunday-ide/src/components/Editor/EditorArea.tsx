@@ -32,7 +32,7 @@ import { SETTINGS_APPLIED_EVENT, currentSettings, type SundaySettings } from '..
 import { monacoThemeName, themeById } from '../../theme/themes';
 import { FileIcon, useFileIcons } from '../FileIcon';
 import { isEditableElement, sameFilePath, shouldFocusAfterReveal } from './revealFocus';
-import { hasUnsavedModels } from '../../services/unsaved';
+import { autoSaveOnSettingChange, hasUnsavedModels } from '../../services/unsaved';
 import { flushAllNotebooks, flushNotebook, setShownNotebook } from '../../services/notebookFlush';
 import { NotebookView } from '../Notebook/NotebookView';
 import {
@@ -177,6 +177,16 @@ export function EditorArea() {
    * reaches the language server.
    */
   const autoSaveTimer = useRef<number | null>(null);
+  /** Auto Save as last applied, to see it being turned on or off. */
+  const autoSaveOnRef = useRef(currentSettings().autoSave === true);
+  /** Auto Save: write every unsaved tab once the delay passes with no new edit. */
+  const scheduleAutoSaveRef = useRef(() => {
+    if (autoSaveTimer.current !== null) window.clearTimeout(autoSaveTimer.current);
+    autoSaveTimer.current = window.setTimeout(() => {
+      autoSaveTimer.current = null;
+      window.dispatchEvent(new CustomEvent('sunday:save-all', { detail: { auto: true } }));
+    }, Math.max(100, currentSettings().autoSaveDelay || 1000));
+  });
   const allowCloseRef = useRef(false);
   const trackModelRef = useRef<(path: string, model: monaco.editor.ITextModel, savedContent: string) => void>(
     () => undefined,
@@ -197,13 +207,7 @@ export function EditorArea() {
       dispatch({ type: 'SET_DIRTY', path, dirty: model.getValue() !== entry.savedContent });
       if (lspServerFor(model.getLanguageId())) scheduleLspSync(model);
       // Auto Save (File menu / setting): write once typing stops (Auto Save delay).
-      if (currentSettings().autoSave) {
-        if (autoSaveTimer.current !== null) window.clearTimeout(autoSaveTimer.current);
-        autoSaveTimer.current = window.setTimeout(() => {
-          autoSaveTimer.current = null;
-          window.dispatchEvent(new CustomEvent('sunday:save-all', { detail: { auto: true } }));
-        }, Math.max(100, currentSettings().autoSaveDelay || 1000));
-      }
+      if (currentSettings().autoSave) scheduleAutoSaveRef.current();
     });
   };
 
@@ -717,6 +721,15 @@ export function EditorArea() {
       configureLsp(l.servers, rootFolderRef.current ?? '', l.builtin, l.detect, lspWorkspaceRef.current);
       setLanguageServerSettings({ schemaDownloads: s.schemaDownloads !== false });
       setTailwindEnabled(s.tailwindEnabled !== false);
+      // Auto Save turned on with edits already typed: save them too.
+      const isOn = s.autoSave === true;
+      const action = autoSaveOnSettingChange(autoSaveOnRef.current, isOn, hasUnsavedModels(modelsRef.current));
+      autoSaveOnRef.current = isOn;
+      if (action === 'schedule') scheduleAutoSaveRef.current();
+      if (action === 'cancel' && autoSaveTimer.current !== null) {
+        window.clearTimeout(autoSaveTimer.current);
+        autoSaveTimer.current = null;
+      }
     };
     window.addEventListener(SETTINGS_APPLIED_EVENT, onSettings);
     setLanguageServerSettings({ schemaDownloads: currentSettings().schemaDownloads !== false });

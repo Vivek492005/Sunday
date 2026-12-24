@@ -14,3 +14,15 @@ export function hasUnsavedModels(models: ReadonlyMap<string, TrackedModel>): boo
   }
   return false;
 }
+
+/**
+ * What Auto Save must do when its setting changes. Turned on while files have
+ * edits not yet on disk: save them after the delay, since they were typed
+ * before it was on and no further keystroke may come to start the timer.
+ * Turned off: drop a save that has not happened yet.
+ */
+export function autoSaveOnSettingChange(wasOn: boolean, isOn: boolean, hasUnsaved: boolean): 'schedule' | 'cancel' | 'none' {
+  if (isOn && !wasOn) return hasUnsaved ? 'schedule' : 'none';
+  if (!isOn && wasOn) return 'cancel';
+  return 'none';
+}

@@ -16,6 +16,7 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ### Fixed (desktop IDE)
 - Stopping a language server that runs from a `.cmd` file (as npm installs servers on Windows) now ends the server itself, not only cmd.exe. Before, every restart after a folder or settings change left the old server running until Sunday quit.
+- Turning on Auto Save now also saves edits typed before it was on, after the Auto Save delay; before, they stayed unsaved until the next keystroke. Turning it off drops a save that was still waiting.
 
 ## 3.0.0 — 2026-12-24
 

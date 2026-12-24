@@ -3497,20 +3497,31 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
     await key('Escape', 'Escape', 27);
     record('Help > Keyboard Shortcuts lists the shortcuts', listed, `${n} shortcuts`);
 
-    // File > Auto Save: typing reaches disk without Ctrl+S
+    // File > Auto Save: edits reach disk without Ctrl+S. First an edit typed
+    // before it is turned on (turning it on saves that too: no keystroke may
+    // follow to start the timer), then one typed while it is on.
+    const onDisk = async (text) => {
+      for (let i = 0; i < 30; i++) {
+        if (readFileSync(join(ws, 'saved-as.txt'), 'utf8').includes(text)) return true;
+        await sleep(200);
+      }
+      return false;
+    };
+    await typeEditor('\nauto-before');
     await menu('File', 'Auto Save');
+    const savedOnTurnOn = await onDisk('auto-before');
     await typeEditor('\nauto-saved');
-    let autoSaved = false;
-    for (let i = 0; i < 30 && !autoSaved; i++) {
-      autoSaved = readFileSync(join(ws, 'saved-as.txt'), 'utf8').includes('auto-saved');
-      if (!autoSaved) await sleep(200);
-    }
+    const autoSaved = await onDisk('auto-saved');
     const fileTop = `[...document.querySelectorAll('.sunday-menu-item > button')].find((b) => b.textContent === 'File')`;
     await evaluate(`${fileTop}?.click()`);
     const checkedShown = await waitFor(`document.querySelector('[data-menu-label="Auto Save"]')?.getAttribute('aria-checked') === 'true'`, 3000);
     await evaluate(`document.querySelector('[data-menu-label="Auto Save"]')?.click()`); // turn it off again
     await sleep(300);
-    record('File > Auto Save saves after typing, and the menu shows it is on', autoSaved && checkedShown, JSON.stringify({ autoSaved, checkedShown }));
+    record(
+      'File > Auto Save saves what was typed before it was turned on and after, and the menu shows it is on',
+      savedOnTurnOn && autoSaved && checkedShown,
+      JSON.stringify({ savedOnTurnOn, autoSaved, checkedShown }),
+    );
 
     // Run File (Ctrl+Alt+N): compile and run with the installed toolchain in a new terminal.
     {
