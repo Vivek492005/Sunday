@@ -198,8 +198,8 @@ downloaded.
 
 | Component | Version | License | Used for |
 |---|---|---|---|
-| `playwright-core` | 1.66.0 | Apache-2.0, Copyright (c) Microsoft Corporation (its NOTICE file ships alongside) | Starting and driving the installed Chrome or Edge |
-| `axe-core` | 4.14.0 | MPL-2.0, Copyright (c) 2015 - 2026 Deque Systems, Inc.; unmodified source at https://github.com/dequelabs/axe-core | The accessibility scan (`browser_accessibility_scan`, `browser_verify_ui`); the MIT libraries it bundles are listed in its `LICENSE-3RD-PARTY.txt`, which ships alongside |
+| `playwright-core` | 1.66.1 | Apache-2.0, Copyright (c) Microsoft Corporation (its NOTICE file ships alongside) | Starting and driving the installed Chrome or Edge |
+| `axe-core` | 4.14.1 | MPL-2.0, Copyright (c) 2015 - 2026 Deque Systems, Inc.; unmodified source at https://github.com/dequelabs/axe-core | The accessibility scan (`browser_accessibility_scan`, `browser_verify_ui`); the MIT libraries it bundles are listed in its `LICENSE-3RD-PARTY.txt`, which ships alongside |
 
 ## Formerly vendored: Visual Studio Code (Code-OSS)
 
