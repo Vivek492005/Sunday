@@ -5,7 +5,8 @@
  *
  *   node scripts/check-release.mjs              repo only (CI runs this before a tag builds)
  *   node scripts/check-release.mjs --remote     also the GitHub About text
- *   node scripts/check-release.mjs --published  also: the latest GitHub release and the live site
+ *   node scripts/check-release.mjs --published  also: the latest GitHub release, the installer
+ *                                               sizes the site shows, and the live site
  *
  * Exits 1 and lists every mismatch. Network checks use public, unauthenticated
  * endpoints only.
@@ -57,6 +58,30 @@ export function checkRepo({ version, files }) {
   return problems;
 }
 
+/**
+ * The size the site shows next to a download link ("x64 · 243 MB", "Sunday-Setup.exe (243 MB)")
+ * must match that file in the release. MB here is what Windows Explorer and the GitHub release
+ * page show: 1,048,576 bytes. The sizes went stale for six releases (v2.2.0 to v2.8.0) because
+ * nothing compared them.
+ */
+export function checkSizes({ files, assets }) {
+  const bytes = new Map((assets ?? []).map((a) => [a.name, a.size]));
+  const problems = [];
+  for (const [path, text] of Object.entries(files)) {
+    // The first "NNN MB" after a download link, before the next download link.
+    const re = /releases\/latest\/download\/([\w.-]+)"((?:(?!releases\/latest\/download\/)[\s\S]){0,240}?)\b(\d+) MB\b/g;
+    for (const m of text.matchAll(re)) {
+      const [, name, , shown] = m;
+      if (!bytes.has(name)) { problems.push(`${path} shows a size for ${name}, which the release does not have`); continue; }
+      const actual = Math.round(bytes.get(name) / 1048576);
+      if (Math.abs(Number(shown) - actual) > Math.max(2, actual * 0.02)) {
+        problems.push(`${path} says ${name} is ${shown} MB; in the release it is ${actual} MB`);
+      }
+    }
+  }
+  return problems;
+}
+
 /** The GitHub About text must not name any other version (it said v1.0.0-beta.1 until 17 Dec 2026). */
 export function checkAbout(description, version) {
   const found = [...(description ?? '').matchAll(/\bv?(\d+\.\d+\.\d+(?:-[\w.]+)?)\b/g)].map((m) => m[1]);
@@ -87,6 +112,8 @@ async function main() {
     const latest = await getJson(`https://api.github.com/repos/${REPO}/releases/latest`);
     if (latest.tag_name !== `v${version}`) problems.push(`latest GitHub release is ${latest.tag_name}, not v${version}`);
     const names = new Set((latest.assets ?? []).map((a) => a.name));
+    const pages = Object.fromEntries(['landing/src', 'landing'].flatMap((d) => ['index.html', 'docs.html'].map((p) => [`${d}/${p}`, files[`${d}/${p}`] ?? ''])));
+    problems.push(...checkSizes({ files: pages, assets: latest.assets }));
     for (const f of ['Sunday-Setup.exe', 'Sunday-mac.dmg', 'Sunday-linux.AppImage', 'Sunday-linux.tar.gz', 'SHA256SUMS-desktop.txt']) {
       if (!names.has(f)) problems.push(`latest GitHub release has no ${f}`);
     }

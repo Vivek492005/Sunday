@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkAbout, checkRepo } from './check-release.mjs';
+import { checkAbout, checkRepo, checkSizes } from './check-release.mjs';
 
 const V = '2.6.0';
 function good() {
@@ -63,4 +63,27 @@ test('the GitHub About text may not name another version', () => {
   assert.deepEqual(checkAbout('Sunday v1.0.0-beta.1: an AI coding IDE', V), ['GitHub About text names 1.0.0-beta.1, not 2.6.0']);
   assert.deepEqual(checkAbout(`Sunday v${V}`, V), []);
   assert.deepEqual(checkAbout(null, V), []);
+});
+
+test('the installer sizes the site shows must match the release files', () => {
+  const MiB = 1048576;
+  const assets = [{ name: 'Sunday-Setup.exe', size: 243.2 * MiB }, { name: 'Sunday-mac.dmg', size: 250.6 * MiB }];
+  const home = (exe, dmg) => `<a class="dl-item" href="https://github.com/Vivek492005/Sunday/releases/latest/download/Sunday-Setup.exe" data-cursor="Get it">
+        <span class="label">x64 · ${exe} MB</span><span class="go">↓</span></a>
+      <a class="dl-item" href="https://github.com/Vivek492005/Sunday/releases/latest/download/Sunday-mac.dmg">
+        <span class="label">Apple silicon · ${dmg} MB</span></a>`;
+  const docs = (exe) => `<p>Download <a href="https://github.com/Vivek492005/Sunday/releases/latest/download/Sunday-Setup.exe">Sunday-Setup.exe</a> (${exe} MB) and run it.</p>`;
+  assert.deepEqual(checkSizes({ files: { 'landing/index.html': home(243, 251), 'landing/docs.html': docs(243) }, assets }), []);
+  assert.deepEqual(checkSizes({ files: { 'landing/index.html': home(142, 251), 'landing/docs.html': docs(156) }, assets }), [
+    'landing/index.html says Sunday-Setup.exe is 142 MB; in the release it is 243 MB',
+    'landing/docs.html says Sunday-Setup.exe is 156 MB; in the release it is 243 MB',
+  ]);
+  // A size belongs to the link it follows, not to the next one.
+  assert.deepEqual(checkSizes({ files: { 'landing/index.html': home(243, 149) }, assets }),
+    ['landing/index.html says Sunday-mac.dmg is 149 MB; in the release it is 251 MB']);
+  // A link with no size of its own does not take the next link's.
+  const twoLinks = `<a href="https://github.com/Vivek492005/Sunday/releases/latest/download/Sunday-linux.tar.gz">tar.gz</a> or <a href="https://github.com/Vivek492005/Sunday/releases/latest/download/Sunday-mac.dmg">the dmg</a> (251 MB)`;
+  assert.deepEqual(checkSizes({ files: { 'landing/docs.html': twoLinks }, assets }), []);
+  assert.deepEqual(checkSizes({ files: { 'landing/docs.html': docs(243).replace(/Sunday-Setup\.exe/g, 'Sunday-old.exe') }, assets }),
+    ['landing/docs.html shows a size for Sunday-old.exe, which the release does not have']);
 });
