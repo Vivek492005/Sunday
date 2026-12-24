@@ -14,7 +14,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { bashServerConfiguration, builtinServerByKey, findPackageDir, resolveBuiltinLaunch } from './builtinLanguageServers.js';
 import { findOnPath } from './detectedLanguageServers.js';
-import { sendLspMessage, setLspMessageListener, startLspServer, stopAllLspServers, stopLspServer } from './lspManager.js';
+import {
+  sendLspMessage,
+  setLspMessageListener,
+  startLspServer,
+  stopAllLspServers,
+  stopLspServer,
+  whenLspServersStopped,
+} from './lspManager.js';
 import {
   CLIENT_CAPABILITIES,
   clientCapabilitiesFor,
@@ -66,12 +73,32 @@ const normUri = (u: string): string =>
 
 const handlers = new Map<string, (m: Msg) => void>();
 setLspMessageListener((key, payload) => handlers.get(key)?.(JSON.parse(payload)));
+/**
+ * Remove a folder a server ran in. Windows lets go of it only a moment after
+ * the last process in it has ended (up to a few seconds under load), and
+ * rmSync's own maxRetries does not cover that EPERM (Node 26 fails at once),
+ * so retry until the deadline.
+ */
+async function removeFolder(dir: string, deadlineMs = 20_000): Promise<boolean> {
+  const end = Date.now() + deadlineMs;
+  for (;;) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return true;
+    } catch {
+      if (Date.now() > end) return false;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+}
+
 afterAll(async () => {
   stopAllLspServers();
-  // Windows keeps the folders locked until the server processes have exited.
-  await new Promise((r) => setTimeout(r, 1000));
-  for (const d of tmpDirs) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-});
+  const ended = await whenLspServersStopped(30_000);
+  const left: string[] = [];
+  for (const d of tmpDirs) if (!(await removeFolder(d))) left.push(d);
+  expect({ ended, left }).toEqual({ ended: true, left: [] });
+}, 90_000);
 
 /**
  * A file URI as the editor spells it (Monaco's Uri, VS Code's format):
