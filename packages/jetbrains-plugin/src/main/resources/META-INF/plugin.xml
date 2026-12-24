@@ -38,7 +38,8 @@
             text="Open Sunday Chat"
             description="Open the Sunday agent chat tool window">
       <add-to-group group-id="ToolsMenu" anchor="last"/>
-      <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt S"/>
+      <!-- Ctrl+Alt+S is IntelliJ's Settings; this one is free in IntelliJ IDEA Community's keymaps and bundled plugins. -->
+      <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt shift O"/>
     </action>
 
     <action id="sunday.sendSelection"
