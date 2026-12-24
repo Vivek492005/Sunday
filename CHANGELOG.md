@@ -14,6 +14,9 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 - Electron 45.8.2, Vite 8.4, Playwright core 1.66.1 (the agent's browser), axe-core 4.14.1, MCP SDK 1.32.3, typescript-eslint 8.77 and @types/react 19.3.4. web-tree-sitter stays on 0.25: the prebuilt grammars Sunday uses do not load in 0.26 and later, which would leave code search without symbols.
 - The terminal runs on node-pty 1.2.0-beta.18.
 
+### Fixed (desktop IDE)
+- Stopping a language server that runs from a `.cmd` file (as npm installs servers on Windows) now ends the server itself, not only cmd.exe. Before, every restart after a folder or settings change left the old server running until Sunday quit.
+
 ## 3.0.0 — 2026-12-24
 
 Sunday Essentials built in (Prettier, ESLint, Stylelint, YAML, Docker, Tailwind, Vue, Svelte, Bash, MDX, Astro and Prisma servers, spell check, Error Lens, Git Graph, REST Client), Jupyter notebooks, multi-root workspaces, a Testing view, native debugging, voice input on this computer, encrypted sync of memories and rules, ranks and opt-in leagues, and JetBrains plugin 0.2.0. [Release notes](docs/releases/3.0.0.md).

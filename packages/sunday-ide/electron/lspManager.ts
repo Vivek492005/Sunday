@@ -14,12 +14,14 @@ interface ServerProc {
   proc: ChildProcess;
   buffer: Buffer;
   /** Started through cmd.exe: stopping must end the whole process tree. */
-  viaShell?: boolean;
+  viaShell: boolean;
   /** When it was started, to forgive the start if Sunday stops it. */
   startedAt: number;
 }
 
 const servers = new Map<string, ServerProc>();
+/** Servers Sunday has stopped, until each has really ended. */
+const stopping = new Set<Promise<void>>();
 const breaker = new SpawnBreaker();
 let messageListener: ((language: string, payload: string) => void) | null = null;
 
@@ -130,14 +132,64 @@ export function stopLspServer(language: string): void {
   servers.delete(language);
   // Stopped on purpose (folders or settings changed): not a crash.
   breaker.forgive(language, entry.startedAt);
+  const ended = endServer(entry);
+  stopping.add(ended);
+  void ended.finally(() => stopping.delete(ended));
+}
+
+function killQuietly(proc: ChildProcess): void {
   try {
-    // cmd.exe does not pass a kill on to the server it started.
-    if (entry.viaShell && process.platform === 'win32' && entry.proc.pid) {
-      spawn('taskkill', ['/pid', String(entry.proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => undefined);
-    }
-    entry.proc.kill();
+    proc.kill();
   } catch {
     // already dead
+  }
+}
+
+/** Stop one server; resolves once it (and, through cmd.exe, the server cmd.exe started) has ended. */
+function endServer(entry: ServerProc): Promise<void> {
+  const { proc } = entry;
+  const exited = new Promise<void>((resolve) => {
+    if (proc.exitCode !== null || proc.signalCode !== null) resolve();
+    else proc.once('exit', () => resolve());
+  });
+  if (!(entry.viaShell && process.platform === 'win32' && proc.pid)) {
+    // A server Sunday started itself: Windows ends the helpers it started
+    // (typescript-language-server's tsserver) together with it.
+    killQuietly(proc);
+    return exited;
+  }
+  // cmd.exe does not pass a kill on to the server it started, so end the
+  // whole tree with taskkill. taskkill finds the tree through cmd.exe, so
+  // cmd.exe must still be running: killing it first leaves the server running.
+  const treeEnded = new Promise<void>((resolve) => {
+    const killer = spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    killer.on('error', () => {
+      killQuietly(proc);
+      resolve();
+    });
+    killer.on('exit', (code) => {
+      if (code !== 0) killQuietly(proc);
+      resolve();
+    });
+  });
+  return Promise.all([exited, treeEnded]).then(() => undefined);
+}
+
+/**
+ * Resolves true once every server Sunday stopped has ended, or false after
+ * timeoutMs. Windows will not remove a folder that a running process works
+ * in, so wait for this before deleting a folder a server was started in (and
+ * still retry briefly: Windows lets go of it a moment after the process ends).
+ */
+export async function whenLspServersStopped(timeoutMs = 10_000): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), timeoutMs);
+  });
+  try {
+    return await Promise.race([Promise.all([...stopping]).then(() => true), timedOut]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
