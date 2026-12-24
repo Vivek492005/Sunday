@@ -20,3 +20,14 @@ updates:
       # until the linter supports it, then lift this.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # The grammars come prebuilt from tree-sitter-wasms (latest 0.1.13), whose
+      # .wasm files carry the old "dylink" section. web-tree-sitter 0.26 and later
+      # load only "dylink.0", so every grammar fails and code search finds no
+      # symbols. Lift this when the grammars are rebuilt for the new format.
+      - dependency-name: "web-tree-sitter"
+        versions: [">=0.26.0"]
+      # @types/vscode must not be newer than engines.vscode (^1.140.0) in
+      # packages/ext-agent: vsce refuses to package it, and the extension could
+      # use APIs older VS Code releases lack. Raise both together.
+      - dependency-name: "@types/vscode"
+        versions: [">=1.141.0"]
