@@ -702,4 +702,16 @@
       });
     }
   }
+
+  /* ---- teaser: plays without sound while it is on screen. With reduced motion,
+     or once the viewer pauses it, it waits for the play button. ---- */
+  const teaser = $('video[data-teaser]');
+  if (teaser && !reduce) {
+    let ours = false, stopped = false;
+    teaser.addEventListener('pause', () => { if (!ours) stopped = true; ours = false; });
+    new IntersectionObserver(([e]) => {
+      if (e.isIntersecting && !stopped) teaser.play().catch(() => {});
+      else if (!e.isIntersecting && !teaser.paused) { ours = true; teaser.pause(); }
+    }, { threshold: 0.5 }).observe(teaser);
+  }
 })();

@@ -10,9 +10,9 @@
 [![Release](https://img.shields.io/github/v/release/Vivek492005/Sunday)](https://github.com/Vivek492005/Sunday/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/Vivek492005/Sunday/product-tests.yml?branch=main&label=tests)](https://github.com/Vivek492005/Sunday/actions)
 
-[![Watch the Sunday launch film (56 seconds)](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-launch-film-poster.jpg)](https://vivek492005.github.io/Sunday/#film)
+[![Sunday in 13 seconds: the teaser, playing without sound. Click for the version with sound.](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-sizzle-preview.webp)](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-sizzle.mp4)
 
-🎬 **Watch:** [Sunday launch film (56 s)](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-launch-film.mp4) · [2-minute promo](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-linkedin-promo.mp4)
+🎬 **Watch:** [Teaser with sound (13 s)](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-sizzle.mp4) · [Sunday launch film (56 s)](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-launch-film.mp4) · [2-minute promo](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-linkedin-promo.mp4)
 
 ---
 

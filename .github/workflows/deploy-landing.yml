@@ -36,19 +36,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # The launch film is too large to keep in git: it lives in the media-assets
+      # The films are too large to keep in git: they live in the media-assets
       # release, and the build copies it in, pinned by SHA-256 so a replaced
       # asset cannot change the site without a commit here.
-      - name: Add the launch film
+      - name: Add the films
         env:
           BASE: https://github.com/${{ github.repository }}/releases/download/media-assets
         run: |
           mkdir -p landing/media
           curl -fsSL --retry 3 -o landing/media/sunday-launch-film.mp4 "$BASE/sunday-launch-film.mp4"
           curl -fsSL --retry 3 -o landing/media/sunday-launch-film-still.jpg "$BASE/sunday-launch-film-still.jpg"
+          curl -fsSL --retry 3 -o landing/media/sunday-sizzle.mp4 "$BASE/sunday-sizzle.mp4"
+          curl -fsSL --retry 3 -o landing/media/sunday-sizzle-still.jpg "$BASE/sunday-sizzle-still.jpg"
           sha256sum -c - <<EOF
           292891f9fcb84b34ad2267d348aa074f0b3a3fc1124987093fb5838960afa4fd  landing/media/sunday-launch-film.mp4
           5face95f0f6a00d26f0da6634572a086d3e3b5da131f9afd9fe24914d045943b  landing/media/sunday-launch-film-still.jpg
+          44526a989237942efff064307069911eee880211b3b9603964399e23dd8fbb65  landing/media/sunday-sizzle.mp4
+          fc2edf598a5399bccff1a3cd6e91da26535afb609eb1996fca2823ffbceb80d9  landing/media/sunday-sizzle-still.jpg
           EOF
 
       - name: Setup Pages

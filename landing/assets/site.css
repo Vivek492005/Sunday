@@ -825,3 +825,10 @@ pre:hover .copy-btn, .copy-btn:focus { opacity: 1; }
 .film { margin: 0 auto; max-width: 1180px; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: #000;
   box-shadow: 0 60px 140px -70px rgba(245, 158, 11, .45); }
 .film video { display: block; width: 100%; height: 100%; object-fit: cover; background: #000; }
+/* teaser and launch film side by side; stacked on narrow screens */
+.film-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; max-width: 1180px; margin: 0 auto; }
+.film-grid .film { max-width: none; box-shadow: 0 40px 100px -60px rgba(245, 158, 11, .45); }
+.film-item { margin: 0; }
+.film-item figcaption { margin-top: 14px; font-size: 14px; color: var(--muted); }
+.film-item figcaption b { color: var(--text); font-weight: 600; }
+@media (max-width: 800px) { .film-grid { grid-template-columns: 1fr; } }
