@@ -191,6 +191,36 @@
       "percent": 100,
       "status": "done",
       "detail": "Release of the work above plus memory by meaning, recall_memory, quests/XP/badges and the Google sign-in fix (client secret from the SUNDAY_GOOGLE_CLIENT_SECRET repository secret). Notes: docs/releases/2.8.0.md."
+    },
+    {
+      "detail": "DONE 2026-12-20/21 (bf11bcc1..6a3d0fb9): Vue and Svelte servers, Ruff, native debugging (gdb/lldb-dap/Delve already installed), git blame, Timeline, inline merge conflicts, Testing view (Vitest, Jest, pytest, Go), multi-root .code-workspace (search, Ctrl+P, language servers, Source Control and Testing per folder), Markdown rendering, Jupyter notebooks with a small Python kernel. Each with unit tests, mutation proofs and dev + packaged feature checks.",
+      "name": "v3 steps 1-6 — languages, debugging, Git, Testing, workspaces, notebooks",
+      "percent": 100,
+      "status": "done"
+    },
+    {
+      "detail": "DONE 2026-12-21/23 (804f9935..1d4851bf): declarative extensions (themes, snippets, languages, TextMate grammars), Prettier 3.10.3, ESLint and Stylelint with per-folder consent, YAML/Dockerfile/Compose/Tailwind servers, Error Lens, spell check (cspell), editor extras, bookmarks, TODOs, path completion, Emmet, EditorConfig, markdownlint, SQL formatting, Bash/MDX/Astro/Prisma servers, Dracula, One Dark Pro, Material icons, Git Graph, REST Client. Security fixes on the way: git and every tool started with PATH absolute folders only (543bef7a, 48fecac9, 12c8a722).",
+      "name": "v3 step 7 — Sunday Essentials built in",
+      "percent": 100,
+      "status": "done"
+    },
+    {
+      "detail": "DONE 2026-12-23 (413fda5d..5c479f7d): proficiency ranks from Test Explorer results (local), opt-in weekly leagues and squads (gateway + League tab; needs the hosted gateway redeploy), local voice input (whisper-tiny), next-edit suggestions, the agent browser on the installed Chrome/Edge, end-to-end encrypted sync of memories and learned rules (sessions opt-in). Dev and packaged feature check 236/236.",
+      "name": "v3 step 8 — ranks, leagues, voice, next-edit, agent browser, sync",
+      "percent": 100,
+      "status": "done"
+    },
+    {
+      "detail": "DONE 2026-12-24 (6b2657c5..7c886a4a): agent panel parity (new chat, earlier chats, model picker, Stop, Review/Undo on a per-request checkpoint), settings, status bar, the installed Sunday app's daemon; Windows named-pipe deadlock fixed (overlapped I/O). 45 tests incl. a live test against the packaged daemon; 18 Kotlin mutation proofs.",
+      "name": "JetBrains plugin 0.2.0",
+      "percent": 100,
+      "status": "done"
+    },
+    {
+      "detail": "Release of v3 steps 1-8 and the JetBrains plugin 0.2.0. Notes: docs/releases/3.0.0.md.",
+      "name": "Sunday IDE 3.0.0",
+      "percent": 100,
+      "status": "done"
     }
   ],
   "project": "Sunday IDE",
@@ -199,7 +229,7 @@
     "green": 1,
     "total": 11
   },
-  "updated": "2026-12-19",
+  "updated": "2026-12-24",
   "open_items": [
     {
       "id": "M8-recording",

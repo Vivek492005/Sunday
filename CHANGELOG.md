@@ -2,13 +2,15 @@
 
 All notable changes to Sunday. Versions follow semver.
 
-Full release notes: [2.8.0](docs/releases/2.8.0.md) · [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
+Full release notes: [3.0.0](docs/releases/3.0.0.md) · [2.8.0](docs/releases/2.8.0.md) · [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
 [1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
 [1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
-## Unreleased
+## 3.0.0 — 2026-12-24
+
+Sunday Essentials built in (Prettier, ESLint, Stylelint, YAML, Docker, Tailwind, Vue, Svelte, Bash, MDX, Astro and Prisma servers, spell check, Error Lens, Git Graph, REST Client), Jupyter notebooks, multi-root workspaces, a Testing view, native debugging, voice input on this computer, encrypted sync of memories and rules, ranks and opt-in leagues, and JetBrains plugin 0.2.0. [Release notes](docs/releases/3.0.0.md).
 
 ### Added (desktop IDE)
 - **Git Graph.** Command Palette > "Git: View Git Graph" (or View > Git Graph) opens a panel tab with every commit of every branch, newest first, drawn as lanes with HEAD, branch and tag labels. Click a commit for its full hash, author email, the rest of its message and its changed files, and a file for its diff in that commit. 300 commits at a time, with "Load more"; in a multi-root workspace, pick the repository at the top.
