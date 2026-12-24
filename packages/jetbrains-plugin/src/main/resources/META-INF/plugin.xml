@@ -1,20 +1,29 @@
 <idea-plugin>
   <id>com.sunday.agent</id>
   <name>Sunday Agent</name>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <vendor>Sunday</vendor>
 
   <description><![CDATA[
     Sunday Agent for JetBrains IDEs — chat with the Sunday agent, send selections,
     and explain code, powered by your local per-user sundayd daemon.
     <br/><br/>
-    Requires a running sundayd daemon (shared with the Sunday CLI and VS Code
-    extension). The plugin attaches to <code>~/.sunday/sundayd.sock</code>
-    (Windows: <code>\\.\pipe\sundayd-&lt;user&gt;</code>) or spawns
-    <code>sundayd</code> from <code>PATH</code> / <code>SUNDAY_DAEMON_PATH</code>.
+    Uses the per-user sundayd daemon shared with the Sunday app, the VS Code
+    extension and the CLI. The plugin attaches to <code>~/.sunday/sundayd.sock</code>
+    (Windows: <code>\\.\pipe\sundayd-&lt;user&gt;</code>); when none is running it
+    starts the one set in Settings &gt; Tools &gt; Sunday, <code>SUNDAY_DAEMON_PATH</code>,
+    the installed Sunday app's daemon, or <code>sundayd</code> from <code>PATH</code>.
   ]]></description>
 
   <change-notes><![CDATA[
+    0.2.0 — New chat, earlier chats and a model picker in the chat panel; Send
+    turns into Stop while Sunday answers. After each request, a bar names the
+    files Sunday changed, with Review (a diff per file against Local History)
+    and Undo (the daemon puts them back from its checkpoint). Loop-guard pauses
+    are shown. Settings &gt; Tools &gt; Sunday, and a Sunday item in the status bar.
+    Starts the installed Sunday app's daemon when no sundayd is on PATH.
+    Open Sunday Chat is now Ctrl+Alt+Shift+O: Ctrl+Alt+S is IntelliJ's Settings.
+    <br/>
     0.1.0 — Initial JetBrains frontend: Sunday tool window with streaming chat,
     "Send selection to Sunday" and "Explain code" editor actions, all backed by
     the shared per-user sundayd daemon over the existing socket protocol.
@@ -30,6 +39,12 @@
                 anchor="right"
                 factoryClass="com.sunday.agent.toolwindow.SundayToolWindowFactory"
                 icon="/icons/sunday.svg"/>
+    <applicationConfigurable parentId="tools"
+                             instance="com.sunday.agent.settings.SundayConfigurable"
+                             id="com.sunday.agent.settings"
+                             displayName="Sunday"/>
+    <statusBarWidgetFactory id="SundayStatus"
+                            implementation="com.sunday.agent.statusbar.SundayStatusBarWidgetFactory"/>
   </extensions>
 
   <actions>

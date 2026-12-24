@@ -63,6 +63,15 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 - **Format on save waits for a slower formatter.** A formatter that needed more than 1.5 seconds was skipped, and its changes then arrived after the save, leaving the file unsaved. A save now waits for it, up to 11 seconds.
 - **Run File no longer stalls Sunday on Windows.** To find a compiler installed while Sunday is open, Run File reads the saved PATH, which starts `reg.exe` twice; that read held up the whole app (often about a second on a machine whose antivirus checks each new process). It now runs in the background.
 
+### Added (JetBrains plugin 0.2.0)
+
+- **The JetBrains plugin catches up with the Sunday app's agent panel.** New chat, Earlier chats and a model picker sit above the conversation, and Send becomes Stop while Sunday answers. After each request a bar names the files Sunday changed, with **Review** (a diff per file against the IDE's Local History) and **Undo** (the daemon puts them back from the checkpoint it took before the request). Loop-guard pauses are shown, Settings > Tools > Sunday holds the daemon path and the token-count switch, and a status bar item shows whether Sunday is connected.
+- **No separate daemon install for Sunday app users.** With nothing configured, the plugin starts the daemon that ships inside the installed Sunday app (Windows and macOS), run by the app's own executable as plain Node. Settings, `SUNDAY_DAEMON_PATH` and `sundayd` on `PATH` still work, in that order before it. The daemon never inherits workspace trust or the agent browser switch from the IDE's environment.
+
+### Fixed (JetBrains plugin)
+- **Connecting to the daemon no longer hangs on Windows.** The plugin opened the daemon's named pipe for plain synchronous I/O, which Windows runs one call at a time, so the thread waiting for the daemon's next message blocked every write and the first request never left. The pipe is now opened for overlapped I/O, with its own threads that stop when the plugin disconnects. Tests against a real named pipe fail fast if a write is held up again.
+- **Open Sunday Chat is now Ctrl+Alt+Shift+O** (Cmd+Alt+Shift+O on macOS): Ctrl+Alt+S is IntelliJ's Settings shortcut. The new one is free in IntelliJ IDEA Community's keymaps and bundled plugins.
+
 ## 2.8.0 — 2026-12-19
 
 Sunday Chat, a Run button with Go Live and Run Dev Server, VS Code's everyday settings, memory search by meaning, daily quests, and Google sign-in that works. [Release notes](docs/releases/2.8.0.md).

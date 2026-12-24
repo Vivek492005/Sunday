@@ -126,6 +126,24 @@ class JsonRpcTest {
     }
 
     @Test
+    fun `parseChatEvent handles loop-guard-paused`() {
+        val n = JsonRpc.parseChatEvent(
+            JsonParser.parseString(
+                """{"turnId":"t1","sessionId":"s1","event":{"type":"loop-guard-paused","kind":"repeated-failure","count":3,"message":"The same command failed 3 times.","action":"pause","suggestedActions":["Try another approach",7]}}"""
+            )
+        )!!
+        val p = n.event as JsonRpc.ChatEvent.LoopGuardPaused
+        assertEquals("repeated-failure", p.kind)
+        assertEquals("The same command failed 3 times.", p.message)
+        assertEquals(listOf("Try another approach", "7"), p.suggestedActions)
+        val bare = JsonRpc.parseChatEvent(
+            JsonParser.parseString("""{"turnId":"t1","sessionId":"s1","event":{"type":"loop-guard-paused"}}""")
+        )!!.event as JsonRpc.ChatEvent.LoopGuardPaused
+        assertTrue(bare.message.isNotBlank())
+        assertTrue(bare.suggestedActions.isEmpty())
+    }
+
+    @Test
     fun `protocol version matches sundayd`() {
         // Must track packages/protocol/src/version.ts PROTOCOL_VERSION.
         assertEquals(1, JsonRpc.PROTOCOL_VERSION)

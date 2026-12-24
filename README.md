@@ -124,7 +124,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Search, Replace and the file watcher | Beta | 8 | 5 |
 | VS Code extension | Tested | 8 | 2 |
 | CLI (sunday) | Tested | 2 | — |
-| JetBrains plugin | Partial | 2 | 1 |
+| JetBrains plugin | Partial | 7 | 3 |
 | Hosted gateway | Tested | 4 | 1 |
 | Zero-config free tier | Tested | 5 | 1 |
 | Bring your own keys (OpenRouter, Groq) | Tested | 3 | 1 |

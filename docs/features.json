@@ -929,18 +929,25 @@
       "id": "jetbrains-plugin",
       "name": "JetBrains plugin",
       "status": "partial",
-      "summary": "IntelliJ Platform plugin in Kotlin. CI builds it against IntelliJ IDEA 2024.3 and runs its 19 unit tests on every change (.github/workflows/jetbrains-plugin.yml).",
+      "summary": "IntelliJ Platform plugin in Kotlin (0.2.0): chat tool window with New chat, Earlier chats, a model picker and Stop, and after each request a bar with Review and Undo backed by a daemon checkpoint; Settings > Tools > Sunday and a status bar item. With nothing configured it starts the daemon inside the installed Sunday app (Windows, macOS). 45 tests: CI (Ubuntu) builds it against IntelliJ IDEA 2024.3 and runs the 40 that need no Windows; on Windows the pipe transport is tested against a real named pipe, and a live test drives an agent request through the Sunday app's daemon (checkpoint, file write, changes, undo, earlier chats, export).",
       "packages": [
         "packages/jetbrains-plugin"
       ],
       "evidence": {
         "tests": [
           "packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/DaemonPathsTest.kt",
-          "packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/JsonRpcTest.kt"
+          "packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/DaemonCommandTest.kt",
+          "packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/DaemonRequestsTest.kt",
+          "packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/DaemonModelsTest.kt",
+          "packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/JsonRpcTest.kt",
+          "packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/NamedPipeTransportTest.kt",
+          "packages/jetbrains-plugin/src/test/kotlin/com/sunday/agent/daemon/DaemonLiveTest.kt"
         ]
       },
       "gaps": [
-        "Only a chat tool window and three actions (open chat, send selection, explain) exist so far; version 0.1.0."
+        "The tool window, settings page and status bar item have not been driven in a running IDE: the live test covers the daemon side, and buildSearchableOptions only shows the plugin loads in IntelliJ IDEA 2024.3.",
+        "A file Sunday creates is not listed for Review or Undo: the daemon lists changes with git diff, which sees only tracked files.",
+        "No inline edit or completions, no MCP or skills panels, no voice; on Linux the daemon path must be set or sundayd be on PATH. The shortcut was checked against IntelliJ IDEA Community only."
       ]
     },
     {

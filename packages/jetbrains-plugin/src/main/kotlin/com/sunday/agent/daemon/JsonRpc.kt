@@ -100,6 +100,8 @@ object JsonRpc {
         data class Usage(val inputTokens: Long, val outputTokens: Long, val costUsd: Double?) : ChatEvent()
         data class TurnEnd(val finishReason: String) : ChatEvent()
         data class TurnError(val code: Int, val message: String) : ChatEvent()
+        /** The loop guard stopped the agent repeating itself (F2 Loop Breaker). */
+        data class LoopGuardPaused(val kind: String, val message: String, val suggestedActions: List<String>) : ChatEvent()
         data class Unknown(val type: String) : ChatEvent()
     }
 
@@ -137,6 +139,12 @@ object JsonRpc {
             "turn-error" -> ChatEvent.TurnError(
                 code = e.get("code")?.asInt ?: -1,
                 message = e.get("message")?.asString ?: "turn failed",
+            )
+            "loop-guard-paused" -> ChatEvent.LoopGuardPaused(
+                kind = e.get("kind")?.asString ?: "",
+                message = e.get("message")?.asString ?: "Sunday paused: it kept repeating itself.",
+                suggestedActions = e.get("suggestedActions")?.takeIf { it.isJsonArray }?.asJsonArray
+                    ?.mapNotNull { a -> a.takeIf { it.isJsonPrimitive }?.asString } ?: emptyList(),
             )
             else -> ChatEvent.Unknown(type)
         }

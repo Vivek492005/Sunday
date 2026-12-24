@@ -27,23 +27,17 @@ class DaemonDaemonClientException(message: String, cause: Throwable? = null) :
 class SundayDaemonClient(
     private val socketPath: String = DaemonPaths.sharedDaemonSocketPath(),
     private val lockPath: String = DaemonPaths.sharedDaemonLockPath(),
-    private val daemonCommand: List<String> = defaultDaemonCommand(),
+    private val daemonCommand: DaemonCommand = DaemonCommand.resolve(null),
     private val log: (String) -> Unit = {},
+    /** Called once when the connection ends (daemon gone, or close()). */
+    private val onClosed: () -> Unit = {},
 ) {
     companion object {
         const val CLIENT_NAME = "sunday-jetbrains"
-        const val CLIENT_VERSION = "0.1.0"
+        const val CLIENT_VERSION = "0.2.0"
         const val HANDSHAKE_TIMEOUT_MS = 15_000L
         const val SPAWN_TIMEOUT_MS = 15_000L
         const val DEFAULT_REQUEST_TIMEOUT_MS = 60_000L
-
-        /** How to launch sundayd when no daemon is listening. */
-        fun defaultDaemonCommand(): List<String> {
-            // Prefer an explicit install location, then PATH.
-            val fromEnv = System.getenv("SUNDAY_DAEMON_PATH")?.takeIf { it.isNotBlank() }
-            if (fromEnv != null) return listOf(fromEnv, "--socket")
-            return listOf("sundayd", "--socket")
-        }
     }
 
     private val nextId = AtomicLong(1)
@@ -126,18 +120,22 @@ class SundayDaemonClient(
     }
 
     private fun spawnDaemon() {
-        // daemonCommand already ends with "--socket"; append the path.
-        val cmd = daemonCommand + socketPath
+        // daemonCommand.argv already ends with "--socket"; append the path.
+        val cmd = daemonCommand.argv + socketPath
         try {
-            ProcessBuilder(cmd)
+            val pb = ProcessBuilder(cmd)
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .redirectError(ProcessBuilder.Redirect.DISCARD)
-                .start()
-            log("spawned: ${cmd.joinToString(" ")}")
+            val env = pb.environment()
+            val wanted = DaemonCommand.childEnv(env.toMap(), daemonCommand)
+            env.keys.retainAll(wanted.keys)
+            env.putAll(wanted)
+            pb.start()
+            log("spawned (${daemonCommand.source}): ${cmd.joinToString(" ")}")
         } catch (e: Exception) {
             throw DaemonDaemonClientException(
-                "could not start sundayd (tried: ${cmd.joinToString(" ")}). " +
-                    "Install the Sunday CLI or set SUNDAY_DAEMON_PATH.",
+                "could not start sundayd (tried ${daemonCommand.source}: ${cmd.joinToString(" ")}). " +
+                    "Install Sunday, or set the daemon path in Settings > Tools > Sunday.",
                 e,
             )
         }
@@ -295,5 +293,6 @@ class SundayDaemonClient(
         pending.clear()
         try { transport?.close() } catch (_: Exception) {}
         transport = null
+        try { onClosed() } catch (_: Exception) {}
     }
 }
