@@ -1,15 +1,18 @@
 /**
- * Sunday Extensions — browse Open VSX, install/uninstall, enable/disable.
- * Sunday's own UI throughout.
+ * Sunday Extensions, laid out as VS Code's view: a search box, then
+ * INSTALLED and POPULAR sections (or the search results), each row with the
+ * extension's icon, name, description, publisher (verified mark), downloads
+ * and rating, and a small Install button. Installed rows keep their on/off
+ * switch, Uninstall, and what Sunday uses from them.
  *
  * What an enabled extension declares works without running its code:
  * colour themes, snippets, languages and TextMate syntax colours (see
  * extensionContributionsService). Code in an extension does not run; each
- * installed card says what Sunday uses from it.
+ * installed row says what Sunday uses from it.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { extensionsService, type OpenVsxExtension, type InstalledExtension } from '../../services/extensionsService';
-import { SearchIcon, RefreshIcon } from '../icons';
+import { ChevronDown, ChevronRight, DownloadsIcon, RefreshIcon, SearchIcon, StarIcon, VerifiedIcon } from '../icons';
 import { confirmAction } from '../../services/confirmDialog';
 import {
   contributionStatus,
@@ -18,72 +21,161 @@ import {
   type ContributionStatus,
 } from '../../services/extensionContributionsService';
 import { describeUse } from '../../services/extensionLanguages';
+import { formatDownloads, formatRating, iconInitial } from '../../services/extensionsFormat';
 import './extensions.css';
 
-type Tab = 'browse' | 'installed';
+/** The most downloaded list, read once a session (Refresh reads it again). */
+let popularCache: OpenVsxExtension[] | null = null;
 
-export function Extensions() {
-  const [tab, setTab] = useState<Tab>('browse');
-  return (
-    <div className="sunday-ext-root">
-      <div className="sunday-sidebar-header">
-        <span className="title">EXTENSIONS</span>
-      </div>
-      <div className="sunday-ext-tabs" role="tablist" aria-label="Extensions tabs">
-        {(['browse', 'installed'] as Tab[]).map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            className={`sunday-ext-tab${tab === t ? ' active' : ''}`}
-            onClick={() => setTab(t)}
-          >
-            {t === 'browse' ? 'Browse' : 'Installed'}
-          </button>
-        ))}
-      </div>
-      {tab === 'browse' ? <BrowseTab /> : <InstalledTab />}
-      {/* Before installing; each installed card says what Sunday uses from it. */}
-      {tab === 'browse' && (
-        <div className="sunday-ext-note">
-          Colour themes, snippets, languages and syntax colours from extensions work in Sunday. Code inside an extension does not run.
-        </div>
-      )}
+/** Open VSX icons already read this session (data: URLs), shared by every row. */
+const iconCache = new Map<string, string | null>();
+
+function useIcon(url: string | null, local?: string | null): string | null {
+  const [src, setSrc] = useState<string | null>(() => local ?? (url ? iconCache.get(url) ?? null : null));
+  useEffect(() => {
+    if (local) {
+      setSrc(local);
+      return;
+    }
+    if (!url) {
+      setSrc(null);
+      return;
+    }
+    if (iconCache.has(url)) {
+      setSrc(iconCache.get(url) ?? null);
+      return;
+    }
+    let live = true;
+    void extensionsService
+      .icon(url)
+      .then((data) => {
+        // Only an icon is kept: after a failure the main process decides when to try again.
+        if (data) iconCache.set(url, data);
+        if (live) setSrc(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [url, local]);
+  return src;
+}
+
+function ExtIcon({ ext }: { ext: OpenVsxExtension & { iconData?: string | null } }) {
+  const src = useIcon(ext.iconUrl, ext.iconData);
+  return src ? (
+    <img className="sunday-ext-icon" src={src} alt="" draggable={false} />
+  ) : (
+    <div className="sunday-ext-icon sunday-ext-icon-letter" aria-hidden="true">
+      {iconInitial(ext.displayName)}
     </div>
   );
 }
 
-function BrowseTab() {
+function Stats({ ext }: { ext: OpenVsxExtension }) {
+  const downloads = formatDownloads(ext.downloadCount);
+  const rating = formatRating(ext.averageRating);
+  if (!downloads && !rating) return null;
+  return (
+    <span className="sunday-ext-stats">
+      {downloads && (
+        <span className="sunday-ext-stat" title={`${(ext.downloadCount ?? 0).toLocaleString()} downloads`}>
+          <DownloadsIcon size={12} />
+          {downloads}
+        </span>
+      )}
+      {rating && (
+        <span
+          className="sunday-ext-stat"
+          title={`Rated ${rating} out of 5${ext.reviewCount ? ` by ${ext.reviewCount} ${ext.reviewCount === 1 ? 'user' : 'users'}` : ''}`}
+        >
+          <StarIcon size={11} />
+          {rating}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Publisher({ ext }: { ext: OpenVsxExtension }) {
+  return (
+    <span className="sunday-ext-publisher" title={ext.verified ? `${ext.namespace} (verified publisher)` : ext.namespace}>
+      <span className="sunday-ext-publisher-name">{ext.namespace}</span>
+      {ext.verified && (
+        <span className="sunday-ext-verified" aria-label="verified publisher">
+          <VerifiedIcon size={12} />
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Section({
+  id,
+  title,
+  count,
+  children,
+}: {
+  id: string;
+  title: string;
+  count?: number;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(true);
+  return (
+    <section className="sunday-ext-section" data-ext-section={id}>
+      <button type="button" className="sunday-ext-section-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="chevron">{open ? <ChevronDown /> : <ChevronRight />}</span>
+        <span className="sunday-ext-section-title">{title}</span>
+        {count !== undefined && <span className="sunday-ext-count">{count}</span>}
+      </button>
+      {open && <div className="sunday-ext-section-body">{children}</div>}
+    </section>
+  );
+}
+
+function useContributionStatus(): ContributionStatus {
+  const [s, setS] = useState<ContributionStatus>(contributionStatus);
+  useEffect(() => onContributionsChanged(setS), []);
+  return s;
+}
+
+export function Extensions() {
+  const contributions = useContributionStatus();
   const [query, setQuery] = useState('');
+  const [installed, setInstalled] = useState<InstalledExtension[]>([]);
+  const [installedLoading, setInstalledLoading] = useState(true);
   const [results, setResults] = useState<OpenVsxExtension[]>([]);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [installing, setInstalling] = useState<string | null>(null);
-  const [installedIds, setInstalledIds] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState<string | null>(null);
   const seq = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const refreshInstalled = useCallback(async () => {
     try {
-      const list = await extensionsService.list();
-      setInstalledIds(new Set(list.map((e) => e.id)));
-    } catch {
-      // non-fatal
+      setInstalled(await extensionsService.list());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to list extensions');
+    } finally {
+      setInstalledLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    inputRef.current?.focus();
-    void refreshInstalled();
-  }, [refreshInstalled]);
-
-  const runSearch = useCallback(async (q: string) => {
+  /** A search, or the most downloaded on Open VSX when the box is empty. */
+  const runSearch = useCallback(async (q: string, fresh = false) => {
     const my = ++seq.current;
+    if (!q && popularCache && !fresh) {
+      setResults(popularCache);
+      setSearching(false);
+      return;
+    }
     setSearching(true);
     setError(null);
     try {
       const res = await extensionsService.search(q);
       if (seq.current !== my) return;
+      if (!q && res && res.length > 0) popularCache = res;
       setResults(res ?? []);
     } catch (err) {
       if (seq.current !== my) return;
@@ -95,19 +187,23 @@ function BrowseTab() {
   }, []);
 
   useEffect(() => {
+    inputRef.current?.focus();
+    void refreshInstalled();
+  }, [refreshInstalled]);
+
+  useEffect(() => {
     const q = query.trim();
-    if (!q) {
-      setResults([]);
-      setError(null);
-      setSearching(false);
-      return;
-    }
-    const t = setTimeout(() => void runSearch(q), 400);
+    const t = setTimeout(() => void runSearch(q), q ? 400 : 0);
     return () => clearTimeout(t);
   }, [query, runSearch]);
 
+  const refreshAll = () => {
+    void refreshInstalled();
+    void runSearch(query.trim(), true);
+  };
+
   const install = async (ext: OpenVsxExtension) => {
-    setInstalling(ext.id);
+    setBusy(ext.id);
     setError(null);
     try {
       const r = await extensionsService.install(ext);
@@ -117,91 +213,15 @@ function BrowseTab() {
         void reloadExtensionContributions();
       }
     } finally {
-      setInstalling(null);
+      setBusy(null);
     }
   };
-
-  return (
-    <div className="sunday-ext-tabbody">
-      <div className="sunday-ext-searchrow">
-        <div className="sunday-ext-search">
-          <SearchIcon size={15} />
-          <input
-            ref={inputRef}
-            placeholder="Search Open VSX…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search extensions"
-          />
-        </div>
-      </div>
-      <div className="sunday-ext-list">
-        {error && <div className="sunday-ext-error">{error}</div>}
-        {searching && <div className="sunday-ext-hint">Searching Open VSX…</div>}
-        {!searching && !error && query.trim() && results.length === 0 && (
-          <div className="sunday-ext-hint">No extensions found for &lsquo;{query.trim()}&rsquo;</div>
-        )}
-        {!query.trim() && !searching && (
-          <div className="sunday-ext-hint">Type to search the Open VSX registry.</div>
-        )}
-        {results.map((ext) => {
-          const installed = installedIds.has(ext.id);
-          return (
-            <div key={ext.id} className="sunday-ext-card">
-              <div className="sunday-ext-card-main">
-                <div className="sunday-ext-name" title={ext.id}>{ext.displayName}</div>
-                <div className="sunday-ext-meta">{ext.namespace} · v{ext.version}</div>
-                {ext.description && <div className="sunday-ext-desc">{ext.description}</div>}
-              </div>
-              <button
-                className={`sunday-ext-btn${installed ? ' installed' : ''}`}
-                disabled={installed || installing === ext.id}
-                onClick={() => void install(ext)}
-              >
-                {installing === ext.id ? 'Installing…' : installed ? 'Installed' : 'Install'}
-              </button>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function useContributionStatus(): ContributionStatus {
-  const [s, setS] = useState<ContributionStatus>(contributionStatus);
-  useEffect(() => onContributionsChanged(setS), []);
-  return s;
-}
-
-function InstalledTab() {
-  const contributions = useContributionStatus();
-  const [list, setList] = useState<InstalledExtension[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setList(await extensionsService.list());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to list extensions');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
 
   const toggle = async (ext: InstalledExtension) => {
     setBusy(ext.id);
     try {
       await extensionsService.setEnabled(ext.id, !ext.enabled);
-      await refresh();
+      await refreshInstalled();
       await reloadExtensionContributions();
     } finally {
       setBusy(null);
@@ -215,53 +235,139 @@ function InstalledTab() {
     try {
       const r = await extensionsService.uninstall(ext.id);
       if (!r.ok) setError(r.error ?? 'Uninstall failed');
-      await refresh();
+      await refreshInstalled();
       await reloadExtensionContributions();
     } finally {
       setBusy(null);
     }
   };
 
-  return (
-    <div className="sunday-ext-tabbody">
-      <div className="sunday-ext-list">
-        {loading && <div className="sunday-ext-hint">Loading installed extensions…</div>}
-        {error && <div className="sunday-ext-error">{error}</div>}
-        {!loading && !error && list.length === 0 && (
-          <div className="sunday-ext-hint">Nothing installed yet — browse Open VSX to add extensions.</div>
-        )}
-        {list.map((ext) => (
-          <div key={ext.id} className={`sunday-ext-card${ext.enabled ? '' : ' disabled'}`}>
-            <div className="sunday-ext-card-main">
-              <div className="sunday-ext-name" title={ext.id}>{ext.displayName}</div>
-              <div className="sunday-ext-meta">{ext.namespace} · v{ext.version}</div>
-              <ExtensionUse id={ext.id} enabled={ext.enabled} status={contributions} />
-            </div>
-            <div className="sunday-ext-actions">
-              <button
-                className={`sunday-toggle small${ext.enabled ? ' on' : ''}`}
-                role="switch"
-                aria-checked={ext.enabled}
-                aria-label={ext.enabled ? 'Disable' : 'Enable'}
-                disabled={busy === ext.id}
-                onClick={() => void toggle(ext)}
-              >
-                <span className="knob" />
-              </button>
-              <button
-                className="sunday-ext-uninstall"
-                disabled={busy === ext.id}
-                onClick={() => void uninstall(ext)}
-              >
-                {busy === ext.id ? '…' : 'Uninstall'}
-              </button>
-            </div>
+  const installedIds = new Set(installed.map((e) => e.id));
+  const q = query.trim();
+
+  const browseRow = (ext: OpenVsxExtension) => {
+    const has = installedIds.has(ext.id);
+    return (
+      <div key={ext.id} className="sunday-ext-card" data-ext-id={ext.id}>
+        <ExtIcon ext={ext} />
+        <div className="sunday-ext-card-main">
+          <div className="sunday-ext-titlerow">
+            <span className="sunday-ext-name" title={ext.id}>
+              {ext.displayName}
+            </span>
+            <Stats ext={ext} />
           </div>
-        ))}
+          {ext.description && (
+            <div className="sunday-ext-desc" title={ext.description}>
+              {ext.description}
+            </div>
+          )}
+          <div className="sunday-ext-footer">
+            <Publisher ext={ext} />
+            {ext.deprecated && <span className="sunday-ext-tag">Deprecated</span>}
+            <span className="sunday-ext-actions">
+              {has ? (
+                <span className="sunday-ext-installed">Installed</span>
+              ) : (
+                <button type="button" className="sunday-ext-btn" disabled={busy === ext.id} onClick={() => void install(ext)}>
+                  {busy === ext.id ? 'Installing…' : 'Install'}
+                </button>
+              )}
+            </span>
+          </div>
+        </div>
       </div>
-      <button className="sunday-ext-refresh" onClick={() => void refresh()} title="Refresh">
-        <RefreshIcon size={14} /> Refresh
-      </button>
+    );
+  };
+
+  const installedRow = (ext: InstalledExtension) => (
+    <div key={ext.id} className={`sunday-ext-card${ext.enabled ? '' : ' disabled'}`} data-ext-id={ext.id}>
+      <ExtIcon ext={ext} />
+      <div className="sunday-ext-card-main">
+        <div className="sunday-ext-titlerow">
+          <span className="sunday-ext-name" title={ext.id}>
+            {ext.displayName}
+          </span>
+          <span className="sunday-ext-version">v{ext.version}</span>
+        </div>
+        {ext.description && (
+          <div className="sunday-ext-desc" title={ext.description}>
+            {ext.description}
+          </div>
+        )}
+        <ExtensionUse id={ext.id} enabled={ext.enabled} status={contributions} />
+        <div className="sunday-ext-footer">
+          <Publisher ext={ext} />
+          {!ext.enabled && <span className="sunday-ext-tag">Disabled</span>}
+          <span className="sunday-ext-actions">
+            <button
+              className={`sunday-toggle small${ext.enabled ? ' on' : ''}`}
+              role="switch"
+              aria-checked={ext.enabled}
+              aria-label={ext.enabled ? 'Disable' : 'Enable'}
+              title={ext.enabled ? 'Disable' : 'Enable'}
+              disabled={busy === ext.id}
+              onClick={() => void toggle(ext)}
+            >
+              <span className="knob" />
+            </button>
+            <button type="button" className="sunday-ext-uninstall" disabled={busy === ext.id} onClick={() => void uninstall(ext)}>
+              {busy === ext.id ? '…' : 'Uninstall'}
+            </button>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="sunday-ext-root">
+      <div className="sunday-sidebar-header">
+        <span className="title">EXTENSIONS</span>
+        <button className="sunday-icon-btn" onClick={refreshAll} title="Refresh" aria-label="Refresh">
+          <RefreshIcon size={14} />
+        </button>
+      </div>
+      <div className="sunday-ext-searchrow">
+        <div className="sunday-ext-search">
+          <SearchIcon size={14} />
+          <input
+            ref={inputRef}
+            placeholder="Search Extensions in Open VSX"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search extensions"
+          />
+        </div>
+      </div>
+      <div className="sunday-ext-scroll">
+        {error && <div className="sunday-ext-error">{error}</div>}
+        {q ? (
+          <Section id="results" title="OPEN VSX" count={searching ? undefined : results.length}>
+            {searching && <div className="sunday-ext-hint">Searching Open VSX…</div>}
+            {!searching && !error && results.length === 0 && <div className="sunday-ext-hint">No extensions found for &lsquo;{q}&rsquo;</div>}
+            {!searching && results.map(browseRow)}
+          </Section>
+        ) : (
+          <>
+            <Section id="installed" title="INSTALLED" count={installedLoading ? undefined : installed.length}>
+              {installedLoading && <div className="sunday-ext-hint">Loading…</div>}
+              {!installedLoading && installed.length === 0 && <div className="sunday-ext-hint">No extensions installed yet.</div>}
+              {installed.map(installedRow)}
+            </Section>
+            <Section id="popular" title="POPULAR">
+              {searching && <div className="sunday-ext-hint">Loading Open VSX…</div>}
+              {!searching && !error && results.length === 0 && (
+                <div className="sunday-ext-hint">Open VSX could not be reached. Check your connection, then Refresh.</div>
+              )}
+              {!searching && results.map(browseRow)}
+            </Section>
+          </>
+        )}
+      </div>
+      <div className="sunday-ext-note">
+        Colour themes, snippets, languages and syntax colours from extensions work in Sunday. Code inside an extension does not run.
+      </div>
     </div>
   );
 }

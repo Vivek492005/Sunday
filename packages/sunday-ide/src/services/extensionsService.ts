@@ -44,6 +44,10 @@ export const extensionsService = {
   setEnabled(id: string, enabled: boolean): Promise<void> {
     return bridge().extensions.setEnabled(id, enabled);
   },
+  /** An Open VSX icon as a data: URL (null when it cannot be shown). */
+  icon(url: string): Promise<string | null> {
+    return bridge().extensions.icon(url);
+  },
 };
 
 export type { OpenVsxExtension, InstalledExtension };

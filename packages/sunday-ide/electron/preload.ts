@@ -239,6 +239,8 @@ export interface SundayAPI {
     install(ext: OpenVsxExtension): Promise<{ ok: boolean; error?: string }>;
     uninstall(id: string): Promise<{ ok: boolean; error?: string }>;
     setEnabled(id: string, enabled: boolean): Promise<void>;
+    /** An Open VSX icon as a data: URL, or null. */
+    icon(url: string): Promise<string | null>;
     /** Themes, snippets, languages and grammars of the enabled extensions. */
     contributions(): Promise<ExtensionContributions>;
     /** The Oniguruma WebAssembly that TextMate grammars run on, or null. */
@@ -654,21 +656,8 @@ export interface GitStatusResult {
   unknown?: boolean;
 }
 
-export interface OpenVsxExtension {
-  id: string;
-  namespace: string;
-  name: string;
-  displayName: string;
-  description: string;
-  version: string;
-  downloadUrl: string;
-  iconUrl: string | null;
-}
-
-export interface InstalledExtension extends OpenVsxExtension {
-  enabled: boolean;
-  installedAt: string;
-}
+export type { OpenVsxExtension, InstalledExtension } from './extensionMeta.js';
+import type { OpenVsxExtension, InstalledExtension } from './extensionMeta.js';
 
 export type AgentMode = 'auto' | 'architect' | 'implementer' | 'reviewer';
 
@@ -1336,6 +1325,7 @@ const api: SundayAPI = {
     install: (ext) => ipcRenderer.invoke('sunday:extensions:install', ext),
     uninstall: (id) => ipcRenderer.invoke('sunday:extensions:uninstall', id),
     setEnabled: (id, enabled) => ipcRenderer.invoke('sunday:extensions:setEnabled', id, enabled),
+    icon: (url) => ipcRenderer.invoke('sunday:extensions:icon', url),
     contributions: () => ipcRenderer.invoke('sunday:extensions:contributions'),
     onigWasm: () => ipcRenderer.invoke('sunday:extensions:onigWasm'),
     hostScan: () => ipcRenderer.invoke('sunday:extensions:hostScan'),

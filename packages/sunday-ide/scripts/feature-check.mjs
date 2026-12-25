@@ -121,7 +121,7 @@ writeFileSync(join(ws, 'README.md'), '# Feature check workspace\n');
     downloadUrl: '', iconUrl: null, enabled: true, installedAt: '2026-12-21T00:00:00.000Z',
   }));
   writeFileSync(join(extDir, 'package.json'), JSON.stringify({
-    name: 'fixture-lang', publisher: 'fc', version: '1.0.0', displayName: 'Fixture Lang', main: './out/extension.js',
+    name: 'fixture-lang', publisher: 'fc', version: '1.0.0', displayName: 'Fixture Lang', main: './out/extension.js', icon: 'icon.png',
     contributes: {
       languages: [{ id: 'fcnim', aliases: ['Fixture Nim', 'fcnim'], extensions: ['.fcn'], configuration: './language-configuration.json' }],
       grammars: [{ language: 'fcnim', scopeName: 'source.fcnim', path: './syntaxes/fcnim.tmLanguage.json' }],
@@ -129,6 +129,8 @@ writeFileSync(join(ws, 'README.md'), '# Feature check workspace\n');
       themes: [{ label: 'Fixture Night', uiTheme: 'vs-dark', path: './themes/night.json' }],
     },
   }));
+  // Its icon (a 1x1 PNG), shown in the Extensions view from its own folder.
+  writeFileSync(join(extDir, 'icon.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64'));
   // Real, but outside the extension's folder: must be refused.
   writeFileSync(join(home, '.sunday-ide', 'extensions', 'outside.json'), JSON.stringify({ Leak: { prefix: 'fcleak', body: 'leaked' } }));
   writeFileSync(join(extDir, 'language-configuration.json'), '{\n  // JSONC, as extensions write it\n  "comments": { "lineComment": "#", "blockComment": ["#[", "]#"] },\n  "brackets": [["(", ")"]],\n  "autoClosingPairs": [["(", ")"], { "open": "\\"", "close": "\\"", "notIn": ["string"] }],\n}\n');
@@ -4791,8 +4793,7 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
 
     // The Extensions view says what Sunday uses from it.
     await clickAt('.sunday-rail-btn[title="Extensions"]');
-    await waitFor(`!!document.querySelector('.sunday-ext-tab:nth-child(2)')`, 5000);
-    await clickAt('.sunday-ext-tab:nth-child(2)');
+    await waitFor(`!!document.querySelector('[data-ext-section="installed"]')`, 5000);
     const cardSel = `[data-ext-use="${extId}"]`;
     const card = (await waitFor(`!!document.querySelector('${cardSel} .sunday-ext-problems')`, 8000))
       ? JSON.parse(await evaluate(`JSON.stringify((() => { const c = document.querySelector('${cardSel}');
@@ -4805,6 +4806,41 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
       !!card && card.adds === 'Adds 1 colour theme · 2 snippets · 1 language · syntax colours' && card.note === 'Its own code does not run in Sunday.' &&
         card.problems === '1 file could not be used' && /outside the extension's folder/.test(card.why || ''),
       JSON.stringify(card),
+    );
+
+    // Laid out as VS Code's view: INSTALLED and POPULAR sections; a row has the
+    // extension's icon (from its own folder), name, publisher and its actions.
+    // POPULAR lists Open VSX's most downloaded with icon, publisher and
+    // downloads, or says Open VSX could not be reached.
+    const popularLoaded = await waitFor(`(() => { const p = document.querySelector('[data-ext-section="popular"]');
+      return !!p && (p.querySelectorAll('.sunday-ext-card').length > 0 || /could not be reached/.test(p.textContent || '')); })()`, 20000);
+    await waitFor(`[...document.querySelectorAll('[data-ext-section="popular"] .sunday-ext-card img.sunday-ext-icon')].length > 0 || !document.querySelector('[data-ext-section="popular"] .sunday-ext-card')`, 15000);
+    const layout = await evaluate(`(() => {
+      const sections = [...document.querySelectorAll('[data-ext-section]')].map((x) => x.dataset.extSection + ':' + (x.querySelector('.sunday-ext-section-title') || {}).textContent);
+      const row = document.querySelector('[data-ext-section="installed"] [data-ext-id="${extId}"]');
+      const img = row && row.querySelector('img.sunday-ext-icon');
+      const pop = [...document.querySelectorAll('[data-ext-section="popular"] .sunday-ext-card')];
+      const first = pop[0];
+      return {
+        sections,
+        icon: img ? img.getAttribute('src').slice(0, 22) : null,
+        publisher: row && (row.querySelector('.sunday-ext-publisher-name') || {}).textContent,
+        actions: row ? [...row.querySelectorAll('.sunday-ext-actions button')].map((b) => b.getAttribute('role') || b.textContent) : [],
+        popular: pop.length,
+        unreachable: /could not be reached/.test((document.querySelector('[data-ext-section="popular"]') || {}).textContent || ''),
+        firstPopular: first ? { name: (first.querySelector('.sunday-ext-name') || {}).textContent, publisher: (first.querySelector('.sunday-ext-publisher-name') || {}).textContent,
+          downloads: (first.querySelector('.sunday-ext-stat') || {}).textContent, icon: !!first.querySelector('img.sunday-ext-icon[src^="data:image/"]'),
+          install: [...first.querySelectorAll('.sunday-ext-actions button, .sunday-ext-installed')].map((b) => b.textContent) } : null,
+        cut: [...document.querySelectorAll('.sunday-ext-card')].some((c) => c.scrollWidth > c.clientWidth + 1),
+      }; })()`);
+    await snap('extensions-view');
+    const popularOk = layout.unreachable || (layout.popular > 0 && !!layout.firstPopular?.name && !!layout.firstPopular.publisher &&
+      /\d/.test(layout.firstPopular.downloads || '') && layout.firstPopular.icon && layout.firstPopular.install.length === 1);
+    record(
+      "the Extensions view is laid out like VS Code's: sections, each row with its icon, name, publisher and actions, and Open VSX's popular extensions",
+      popularLoaded && layout.sections.join('|') === 'installed:INSTALLED|popular:POPULAR' && layout.icon === 'data:image/png;base64,' &&
+        layout.publisher === 'fc' && JSON.stringify(layout.actions) === JSON.stringify(['switch', 'Uninstall']) && popularOk && !layout.cut,
+      JSON.stringify(layout),
     );
 
     // Turned off: its language goes away from the open file, which had it.

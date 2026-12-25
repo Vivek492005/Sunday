@@ -2026,62 +2026,47 @@ app.on('before-quit', () => notebookKernels.shutdownAll());
 // until the host lands (follow-up). This wave ships the full UI +
 // install/uninstall mechanics.
 
-export interface OpenVsxExtension {
-  id: string; // namespace.name
-  namespace: string;
-  name: string;
-  displayName: string;
-  description: string;
-  version: string;
-  downloadUrl: string;
-  iconUrl: string | null;
-}
-
-export interface InstalledExtension extends OpenVsxExtension {
-  enabled: boolean;
-  installedAt: string;
-}
-
 const EXTENSIONS_DIR = path.join(SUNDAY_HOME, 'extensions');
 const EXT_MANIFEST = 'sunday-ext.json';
 
-interface RawOpenVsxHit {
-  namespace?: string;
-  name?: string;
-  displayName?: string;
-  description?: string;
-  version?: string;
-  files?: { download?: string };
-  iconUrl?: string;
-}
+/** Icons as data: URLs (the page shows no remote images), cached for the session. */
+// Open VSX icons, a few at a time; a failure that may pass is tried again later.
+const fetchExtensionIcon = createIconFetcher({
+  load: async (url: string): Promise<IconLoad> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15_000);
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': 'SundayIDE/1.0' }, signal: controller.signal });
+      if (!res.ok) return { data: null, retry: res.status >= 500 || res.status === 429 };
+      if (Number(res.headers.get('content-length') ?? '0') > MAX_ICON_BYTES) return { data: null, retry: false };
+      return { data: imageDataUrl(new Uint8Array(await res.arrayBuffer()), res.headers.get('content-type')), retry: false };
+    } catch {
+      return { data: null, retry: true };
+    } finally {
+      clearTimeout(timeout);
+    }
+  },
+});
 
-export function parseOpenVsxSearch(json: unknown): OpenVsxExtension[] {
-  const root = (json ?? {}) as { extensions?: RawOpenVsxHit[] };
-  const hits = Array.isArray(root.extensions) ? root.extensions : [];
-  return hits
-    .filter((h) => h && typeof h.namespace === 'string' && typeof h.name === 'string')
-    .map((h) => {
-      const namespace = h.namespace as string;
-      const name = h.name as string;
-      const version = typeof h.version === 'string' && h.version ? h.version : 'latest';
-      return {
-        id: `${namespace}.${name}`,
-        namespace,
-        name,
-        displayName: typeof h.displayName === 'string' && h.displayName ? h.displayName : name,
-        description: typeof h.description === 'string' ? h.description : '',
-        version,
-        downloadUrl:
-          (h.files && typeof h.files.download === 'string' && h.files.download) ||
-          `https://open-vsx.org/api/${namespace}/${name}/${version}/file/${namespace}.${name}-${version}.vsix`,
-        iconUrl: typeof h.iconUrl === 'string' ? h.iconUrl : null,
-      };
-    });
+/** The icon an installed extension ships, from its own folder, as a data: URL. */
+async function installedExtensionIcon(installDir: string): Promise<string | null> {
+  try {
+    const dir = extensionPackageDir(installDir);
+    if (!dir) return null;
+    const pkg: unknown = JSON.parse(await fs.readFile(path.join(dir, 'package.json'), 'utf-8'));
+    const file = localIconPath(dir, pkg);
+    if (!file) return null;
+    const stat = await fs.stat(file);
+    if (!stat.isFile() || stat.size > MAX_ICON_BYTES) return null;
+    return imageDataUrl(await fs.readFile(file), imageTypeForFile(file));
+  } catch {
+    return null;
+  }
 }
 
 ipc.handle('sunday:extensions:search', async (_e, query: string): Promise<OpenVsxExtension[]> => {
-  const q = (query ?? '').trim() || '*';
-  const url = `https://open-vsx.org/api/-/search?query=${encodeURIComponent(q)}&size=24&includeAllVersions=false`;
+  // No query: the most downloaded, as VS Code's view shows popular ones.
+  const url = openVsxSearchUrl(typeof query === 'string' ? query : '');
   // Audit M4: the fetch had no timeout — a stalled registry could hang
   // the search (and the install below) indefinitely.
   const controller = new AbortController();
@@ -2105,7 +2090,8 @@ ipc.handle('sunday:extensions:list', async (): Promise<InstalledExtension[]> => 
     for (const name of names) {
       try {
         const raw = await fs.readFile(path.join(EXTENSIONS_DIR, name, EXT_MANIFEST), 'utf-8');
-        out.push(JSON.parse(raw) as InstalledExtension);
+        const ext = JSON.parse(raw) as InstalledExtension;
+        out.push({ ...ext, iconData: await installedExtensionIcon(path.join(EXTENSIONS_DIR, name)) });
       } catch {
         // not a Sunday-managed extension dir — skip
       }
@@ -2188,8 +2174,10 @@ ipc.handle(
       }
       await fs.mkdir(targetDir, { recursive: true });
       zip.extractAllTo(targetDir, true);
+      const { iconData: _icon, ...listed } = ext as InstalledExtension;
+      void _icon;
       const manifest: InstalledExtension = {
-        ...ext,
+        ...listed,
         enabled: true,
         installedAt: new Date().toISOString(),
       };
@@ -2218,6 +2206,10 @@ ipc.handle(
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   },
+);
+
+ipc.handle('sunday:extensions:icon', async (_e, url: unknown): Promise<string | null> =>
+  isOpenVsxIconUrl(url) ? fetchExtensionIcon(url) : null,
 );
 
 ipc.handle('sunday:extensions:setEnabled', async (_e, id: string, enabled: boolean) => {
@@ -3292,6 +3284,19 @@ import { formatterEnv } from './ruffFormat.js';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { fetchSchema } from './schemaFetch.js';
 import { extensionPackageDir, readContributions } from './extensionContributions.js';
+import {
+  MAX_ICON_BYTES,
+  imageDataUrl,
+  imageTypeForFile,
+  isOpenVsxIconUrl,
+  localIconPath,
+  openVsxSearchUrl,
+  parseOpenVsxSearch,
+  type InstalledExtension,
+  type OpenVsxExtension,
+  createIconFetcher,
+  type IconLoad,
+} from './extensionMeta.js';
 import type { ExtensionContributions, ExtensionSource } from './extensionContributions.js';
 import {
   detectServer,

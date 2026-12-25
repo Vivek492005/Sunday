@@ -242,3 +242,25 @@ export const XIcon = () => (
     <path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
+
+/** Downloads count, as in an extension listing. */
+export const DownloadsIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
+  </svg>
+);
+
+/** A rating star (filled). */
+export const StarIcon = ({ size = 12, color = 'currentColor' }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    <path fill={color} d="M12 3.2l2.6 5.5 6 .8-4.4 4.1 1.1 5.9L12 16.7l-5.3 2.8 1.1-5.9-4.4-4.1 6-.8z" />
+  </svg>
+);
+
+/** A verified publisher mark. */
+export const VerifiedIcon = ({ size = 12, color = 'currentColor' }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    <path fill={color} d="M12 2.5l2.3 1.7 2.8-.2.9 2.7 2.4 1.5-.7 2.8 1.3 2.5-2.1 1.9-.3 2.8-2.8.5-1.7 2.3-2.6-1.1-2.6 1.1-1.7-2.3-2.8-.5-.3-2.8L2.8 13l1.3-2.5-.7-2.8 2.4-1.5.9-2.7 2.8.2z" />
+    <path d="M8.2 12.3l2.5 2.4 5-5" fill="none" stroke="var(--sunday-bg, #fff)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
