@@ -577,7 +577,7 @@
       "id": "extensions-declarative",
       "name": "Themes, snippets, languages and syntax colours from extensions",
       "status": "beta",
-      "summary": "An extension installed from Open VSX adds what it declares in its package.json: colour themes (in the theme picker and Settings, with their token colours), snippets, new languages with their comment, bracket, indent and folding settings, and TextMate grammars that colour those languages (vscode-textmate with the Oniguruma WASM shipped inside Sunday). The Extensions view says what each extension adds, that its own code does not run, and which files it could not use. Turning an extension off takes its additions away from open files.",
+      "summary": "An extension installed from Open VSX adds what it declares in its package.json: colour themes (in the theme picker and Settings, with their token colours), snippets, new languages with their comment, bracket, indent and folding settings, and TextMate grammars that colour those languages (vscode-textmate with the Oniguruma WASM shipped inside Sunday). The Extensions view is laid out like VS Code's: Installed and Popular sections from Open VSX, each row with the extension's icon, name, publisher (with Open VSX's verified mark), downloads, rating and its actions. It says what each extension adds, that its own code does not run, and which files it could not use. Turning an extension off takes its additions away from open files.",
       "packages": [
         "packages/sunday-ide"
       ],
@@ -588,7 +588,9 @@
           "packages/sunday-ide/src/services/textmateTokens.test.ts",
           "packages/sunday-ide/src/services/extensionThemes.test.ts",
           "packages/sunday-ide/src/theme/themes.test.ts",
-          "packages/sunday-ide/src/services/languageMap.test.ts"
+          "packages/sunday-ide/src/services/languageMap.test.ts",
+          "packages/sunday-ide/electron/extensionMeta.test.ts",
+          "packages/sunday-ide/src/services/extensionsFormat.test.ts"
         ],
         "checks": [
           "a language from an extension opens its files: the status bar names it",
@@ -597,7 +599,8 @@
           "a snippet from the extension completes and inserts its body",
           "an extension's colour theme is listed, applied to the editor and its token colours, and saved",
           "the Extensions view says what an extension adds, that its code does not run, and which file was refused",
-          "turning an extension off takes its language away from open files"
+          "turning an extension off takes its language away from open files",
+          "the Extensions view is laid out like VS Code's: sections, each row with its icon, name, publisher and actions, and Open VSX's popular extensions"
         ]
       },
       "gaps": [
@@ -606,7 +609,8 @@
         "Each token gets one colour from its deepest meaningful TextMate scope, not the full scope stack, so a few themes colour some tokens a little differently from VS Code; grammar injections work only into languages an extension colours.",
         "Not read: .tmTheme files, icon and product icon themes, semantic token colours, keybindings, settings and walkthroughs.",
         "The app check uses a small extension made for the test, not a real extension downloaded from Open VSX.",
-        "A language an extension added stays known to the editor until Sunday restarts, though its colours, settings and file names go away at once."
+        "A language an extension added stays known to the editor until Sunday restarts, though its colours, settings and file names go away at once.",
+        "Icons and the popular list come from open-vsx.org when the view opens; offline, rows show a letter and the view says Open VSX could not be reached."
       ]
     },
     {
@@ -958,7 +962,7 @@
       "id": "hosted-gateway",
       "name": "Hosted gateway",
       "status": "tested",
-      "summary": "OpenAI-compatible API (/v1/models, /v1/chat/completions) with sign-in, daily quota, usage, sync, update checks and cloud tasks.",
+      "summary": "OpenAI-compatible API (/v1/models, /v1/chat/completions) with sign-in, daily quota, usage, sync, update checks and cloud tasks. Free models only; since 3.0.1 the agent's tool definitions and tool calls pass through to free models, so the agent works for signed-in users with no key.",
       "packages": [
         "packages/hosted-gateway"
       ],
@@ -971,7 +975,8 @@
         ]
       },
       "gaps": [
-        "Whether the public deployment is up cannot be checked from the repo."
+        "Whether the public deployment is up cannot be checked from the repo.",
+        "Only free OpenRouter models are served; their quality and rate limits are set by the free providers."
       ]
     },
     {
@@ -999,21 +1004,42 @@
     },
     {
       "id": "byok-providers",
-      "name": "Bring your own keys (OpenRouter, Groq)",
-      "status": "tested",
-      "summary": "Provider adapters with failover and a visible relay, using your own OpenRouter or Groq keys.",
+      "name": "Bring your own keys (OpenRouter, Google AI Studio, Groq)",
+      "status": "beta",
+      "summary": "Settings > AI models takes your own OpenRouter and Google AI Studio keys, stores them encrypted with the OS key store (Electron safeStorage), and passes them to the agent daemon. An OpenRouter key adds 14 paid models (Claude, GPT, Gemini, DeepSeek, Qwen and others, with prices) to the agent, Sunday Chat and Mission Control model lists; a Google AI Studio key adds the Gemini chat models Google lists for that key. Requests on your own keys go straight from your computer to that provider. Groq and the same keys also work from environment variables. Provider adapters keep failover and a visible relay.",
       "packages": [
-        "packages/gateway"
+        "packages/gateway",
+        "packages/protocol",
+        "packages/sundayd",
+        "packages/sunday-ide"
       ],
       "evidence": {
         "tests": [
           "packages/gateway/src/gateway.test.ts",
           "packages/gateway/src/relay-matrix.test.ts",
-          "packages/gateway/src/honest-routing.test.ts"
+          "packages/gateway/src/honest-routing.test.ts",
+          "packages/gateway/src/gemini.test.ts",
+          "packages/gateway/src/model-ids.test.ts",
+          "packages/sundayd/src/daemon-provider-keys.test.ts",
+          "packages/sunday-ide/electron/providerKeys.test.ts",
+          "packages/sunday-ide/src/services/agentModels.test.ts",
+          "packages/sunday-ide/src/components/Settings/modelKeysView.test.ts",
+          "packages/sunday-ide/src/chat/chatState.test.ts"
+        ],
+        "checks": [
+          "Settings > AI models saves a key encrypted, shows only that it is saved, and never puts it back on the page",
+          "with the keys saved, the agent's model list gains 14 paid OpenRouter models and the Gemini chat models Google lists",
+          "a paid model picked in the agent panel goes to OpenRouter on the user's own key, as that model",
+          "a Gemini model picked in the agent panel goes to Google on the user's own key, as that model",
+          "removing the keys takes their models out of the list, and a removed model falls back to Recommended"
         ]
       },
       "gaps": [
-        "Keys are read only from the OPENROUTER_API_KEY and GROQ_API_KEY environment variables; no frontend has a screen to enter them."
+        "The app check sends the paid and Gemini requests to a local stand-in for OpenRouter and Google; no request to the real services was made, because that needs a real key and spends money.",
+        "Google lets third-party apps use a signed-in user's Gemini quota only through the developer's own billing, so a Google sign-in alone does not unlock Gemini: a Google AI Studio key is needed.",
+        "Groq has no row in Settings yet: its key is read only from GROQ_API_KEY, and ghost-text completion still needs it.",
+        "Recommended starts using an OpenRouter key saved in Settings only after the agent restarts; picking a model by name uses it at once.",
+        "On Linux without a secure key store (safeStorage falls back to plain text), Settings refuses to save keys; the environment variables still work."
       ]
     },
     {

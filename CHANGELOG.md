@@ -2,22 +2,36 @@
 
 All notable changes to Sunday. Versions follow semver.
 
-Full release notes: [3.0.0](docs/releases/3.0.0.md) · [2.8.0](docs/releases/2.8.0.md) · [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
+Full release notes: [3.0.1](docs/releases/3.0.1.md) · [3.0.0](docs/releases/3.0.0.md) · [2.8.0](docs/releases/2.8.0.md) · [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
 [1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
 [1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
-## Unreleased
+## 3.0.1 — 2026-12-25
+
+The agent and Sunday Chat answer again for signed-in users; your own OpenRouter or Google AI Studio key adds paid models; the Extensions view looks like VS Code's. Also fixes for typing just after a file opens, keys typed straight after Ctrl+P or Ctrl+Shift+P, Auto Save and language servers started from a `.cmd` file. [Release notes](docs/releases/3.0.1.md).
+
+### Added
+- Settings → AI models: save an OpenRouter key (14 paid models with tool use, each with its price per million tokens) or a Google AI Studio key (the Gemini models Google lists for it). Keys are encrypted with the system key store, never shown again, and pushed to a running daemon only with its per-boot token. The agent panel, Sunday Chat and Mission Control list the models in groups: Free (Sunday account), your OpenRouter key, your Google AI Studio key, this computer.
+- `OPENROUTER_BASE_URL` points OpenRouter calls at a proxy or a local test server, as `GEMINI_BASE_URL` and `SUNDAY_API_URL` do.
 
 ### Changed
+- The hosted gateway passes OpenAI-style tool definitions and tool calls through for free models (it refused them before), so the agent works on Sunday's free tier. Legacy `functions` and forced `tool_choice` are refused with a clear error.
+- The model lists hold free models that can use tools (Recommended, GLM 5.3, Nemotron 3 Ultra, Gemma 4 31B); the old Llama and Qwen entries, which the hosted service does not serve, are gone. The daemon's default model is `sunday:openrouter/free`.
+- The Extensions view is laid out like VS Code's: search, INSTALLED and POPULAR sections (or results), rows with icon, name, description, publisher and verified mark, downloads, rating and a small Install button.
 - Electron 45.8.2, Vite 8.4, Playwright core 1.66.1 (the agent's browser), axe-core 4.14.1, MCP SDK 1.32.3, typescript-eslint 8.77 and @types/react 19.3.4. web-tree-sitter stays on 0.25: the prebuilt grammars Sunday uses do not load in 0.26 and later, which would leave code search without symbols.
 - The terminal runs on node-pty 1.2.0-beta.19. On Linux where `close_range` is unavailable (older kernels, some containers), terminal shells no longer inherit file handles Sunday has open; the old fallback could miss handles after a gap.
 
 ### Fixed (desktop IDE)
+- Signed in without a key of your own, the agent and Sunday Chat answered every message with "HTTP 403 model_not_allowed": the app asked Sunday's free-only service for models that are not free. A model the service refuses now gets a plain explanation pointing to Recommended.
+- A free model picked by name lost its `:free` suffix on the way to OpenRouter (`z-ai/glm-5.3:free` became `free`): providers now remove only their own prefix.
+- Extension icons never showed: Open VSX sends them as `files.icon`, and its download server labels them `application/octet-stream`, so the type is told from the bytes (PNG, JPEG, GIF, WebP, SVG). Icons are read by the main process (Open VSX only, 512 KB at most, 6 at a time; a failure is tried again after a minute) or from the installed extension's own folder, and shown as data: URLs.
+- Settings > AI models showed an empty key box for a moment before it knew a key was saved; it says "Checking…" until then.
+- The Gemini model list is read again when the key changes.
 - Stopping a language server that runs from a `.cmd` file (as npm installs servers on Windows) now ends the server itself, not only cmd.exe. Before, every restart after a folder or settings change left the old server running until Sunday quit.
 - Turning on Auto Save now also saves edits typed before it was on, after the Auto Save delay; before, they stayed unsaved until the next keystroke. Turning it off drops a save that was still waiting.
-- Typing just after a file opens for the first time (from the Explorer, Go to File or F12) no longer goes into the file that was showing before: the editor shows no file while the new one is read, and a read that finishes after you picked another tab is dropped.
+- Typing just after a file opens for the first time (from the Explorer, Go to File or F12) no longer goes into the file that was showing before: the editor shows no file while the new one is read, and a read that finishes after you picked another tab is dropped. Once the file is shown the keyboard goes back to the editor if it was there, if the editor was clicked during the load, or after Go to File, unless you are typing in another box.
 - Keys typed straight after Ctrl+P, Ctrl+Shift+P or Ctrl+K Ctrl+T (theme picker) go into the picker. Before, on a busy window the first letters could reach the editor behind it, and Enter then opened whatever was first in the unfiltered list.
 
 ## 3.0.0 — 2026-12-24

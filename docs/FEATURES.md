@@ -14,7 +14,7 @@ page and fails if a listed test, eval task, check or setting does not exist.
 | Partial | The README claims more than the code does today; the gaps are listed |
 | Planned | Not built yet |
 
-**Counts:** Beta 40 · Tested 36 · Experimental 1 · Partial 2
+**Counts:** Beta 41 · Tested 35 · Experimental 1 · Partial 2
 
 No feature is Stable yet: that needs published live-model eval runs
 (QUALITY_PLAN E2), and there are none so far. Eval tasks listed below run on
@@ -273,11 +273,11 @@ Settings > Appearance > File Icon Theme: Material gives files, folders and edito
 
 ### Themes, snippets, languages and syntax colours from extensions
 
-An extension installed from Open VSX adds what it declares in its package.json: colour themes (in the theme picker and Settings, with their token colours), snippets, new languages with their comment, bracket, indent and folding settings, and TextMate grammars that colour those languages (vscode-textmate with the Oniguruma WASM shipped inside Sunday). The Extensions view says what each extension adds, that its own code does not run, and which files it could not use. Turning an extension off takes its additions away from open files.
+An extension installed from Open VSX adds what it declares in its package.json: colour themes (in the theme picker and Settings, with their token colours), snippets, new languages with their comment, bracket, indent and folding settings, and TextMate grammars that colour those languages (vscode-textmate with the Oniguruma WASM shipped inside Sunday). The Extensions view is laid out like VS Code's: Installed and Popular sections from Open VSX, each row with the extension's icon, name, publisher (with Open VSX's verified mark), downloads, rating and its actions. It says what each extension adds, that its own code does not run, and which files it could not use. Turning an extension off takes its additions away from open files.
 
 - **Package:** `packages/sunday-ide`
-- **Tests:** [extensionContributions.test.ts](../packages/sunday-ide/electron/extensionContributions.test.ts), [extensionLanguages.test.ts](../packages/sunday-ide/src/services/extensionLanguages.test.ts), [textmateTokens.test.ts](../packages/sunday-ide/src/services/textmateTokens.test.ts), [extensionThemes.test.ts](../packages/sunday-ide/src/services/extensionThemes.test.ts), [themes.test.ts](../packages/sunday-ide/src/theme/themes.test.ts), [languageMap.test.ts](../packages/sunday-ide/src/services/languageMap.test.ts)
-- **IDE feature-check:** "a language from an extension opens its files: the status bar names it", "the extension's TextMate grammar colours keywords, strings and comments", "Ctrl+/ comments a line with the extension's comment setting", "a snippet from the extension completes and inserts its body", "an extension's colour theme is listed, applied to the editor and its token colours, and saved", "the Extensions view says what an extension adds, that its code does not run, and which file was refused", "turning an extension off takes its language away from open files"
+- **Tests:** [extensionContributions.test.ts](../packages/sunday-ide/electron/extensionContributions.test.ts), [extensionLanguages.test.ts](../packages/sunday-ide/src/services/extensionLanguages.test.ts), [textmateTokens.test.ts](../packages/sunday-ide/src/services/textmateTokens.test.ts), [extensionThemes.test.ts](../packages/sunday-ide/src/services/extensionThemes.test.ts), [themes.test.ts](../packages/sunday-ide/src/theme/themes.test.ts), [languageMap.test.ts](../packages/sunday-ide/src/services/languageMap.test.ts), [extensionMeta.test.ts](../packages/sunday-ide/electron/extensionMeta.test.ts), [extensionsFormat.test.ts](../packages/sunday-ide/src/services/extensionsFormat.test.ts)
+- **IDE feature-check:** "a language from an extension opens its files: the status bar names it", "the extension's TextMate grammar colours keywords, strings and comments", "Ctrl+/ comments a line with the extension's comment setting", "a snippet from the extension completes and inserts its body", "an extension's colour theme is listed, applied to the editor and its token colours, and saved", "the Extensions view says what an extension adds, that its code does not run, and which file was refused", "turning an extension off takes its language away from open files", "the Extensions view is laid out like VS Code's: sections, each row with its icon, name, publisher and actions, and Open VSX's popular extensions"
 - **Gaps:**
   - Code inside an extension does not run: commands, language servers, debuggers and views it brings are not available (no extension host).
   - Sunday's own languages are never changed by an extension: a grammar or setting for Python, TypeScript and the rest is ignored, and Sunday's colours stay.
@@ -285,6 +285,7 @@ An extension installed from Open VSX adds what it declares in its package.json: 
   - Not read: .tmTheme files, icon and product icon themes, semantic token colours, keybindings, settings and walkthroughs.
   - The app check uses a small extension made for the test, not a real extension downloaded from Open VSX.
   - A language an extension added stays known to the editor until Sunday restarts, though its colours, settings and file names go away at once.
+  - Icons and the popular list come from open-vsx.org when the view opens; offline, rows show a letter and the view says Open VSX could not be reached.
 
 ### Menus, shortcuts and file commands
 
@@ -373,6 +374,20 @@ Search runs on the ripgrep Sunday ships (@vscode/ripgrep, the engine VS Code use
   - A regular expression runs in ripgrep for search and in JavaScript for the preview and the replacement: a pattern only one of them supports is reported, not run.
   - The real-app checks run on Windows, where Node's fs.watch was already recursive; the Linux gain (recursive watching) is covered by the live watcher tests in CI, not by a real-app check.
   - The ripgrep binary adds about 5 MB per platform to the installer.
+
+### Bring your own keys (OpenRouter, Google AI Studio, Groq)
+
+Settings > AI models takes your own OpenRouter and Google AI Studio keys, stores them encrypted with the OS key store (Electron safeStorage), and passes them to the agent daemon. An OpenRouter key adds 14 paid models (Claude, GPT, Gemini, DeepSeek, Qwen and others, with prices) to the agent, Sunday Chat and Mission Control model lists; a Google AI Studio key adds the Gemini chat models Google lists for that key. Requests on your own keys go straight from your computer to that provider. Groq and the same keys also work from environment variables. Provider adapters keep failover and a visible relay.
+
+- **Package:** `packages/gateway`, `packages/protocol`, `packages/sundayd`, `packages/sunday-ide`
+- **Tests:** [gateway.test.ts](../packages/gateway/src/gateway.test.ts), [relay-matrix.test.ts](../packages/gateway/src/relay-matrix.test.ts), [honest-routing.test.ts](../packages/gateway/src/honest-routing.test.ts), [gemini.test.ts](../packages/gateway/src/gemini.test.ts), [model-ids.test.ts](../packages/gateway/src/model-ids.test.ts), [daemon-provider-keys.test.ts](../packages/sundayd/src/daemon-provider-keys.test.ts), [providerKeys.test.ts](../packages/sunday-ide/electron/providerKeys.test.ts), [agentModels.test.ts](../packages/sunday-ide/src/services/agentModels.test.ts), [modelKeysView.test.ts](../packages/sunday-ide/src/components/Settings/modelKeysView.test.ts), [chatState.test.ts](../packages/sunday-ide/src/chat/chatState.test.ts)
+- **IDE feature-check:** "Settings > AI models saves a key encrypted, shows only that it is saved, and never puts it back on the page", "with the keys saved, the agent's model list gains 14 paid OpenRouter models and the Gemini chat models Google lists", "a paid model picked in the agent panel goes to OpenRouter on the user's own key, as that model", "a Gemini model picked in the agent panel goes to Google on the user's own key, as that model", "removing the keys takes their models out of the list, and a removed model falls back to Recommended"
+- **Gaps:**
+  - The app check sends the paid and Gemini requests to a local stand-in for OpenRouter and Google; no request to the real services was made, because that needs a real key and spends money.
+  - Google lets third-party apps use a signed-in user's Gemini quota only through the developer's own billing, so a Google sign-in alone does not unlock Gemini: a Google AI Studio key is needed.
+  - Groq has no row in Settings yet: its key is read only from GROQ_API_KEY, and ghost-text completion still needs it.
+  - Recommended starts using an OpenRouter key saved in Settings only after the agent restarts; picking a model by name uses it at once.
+  - On Linux without a secure key store (safeStorage falls back to plain text), Settings refuses to save keys; the environment variables still work.
 
 ### Agent chat in the desktop IDE
 
@@ -549,12 +564,13 @@ The main frontend: chat, manager, MCP, memory, rules, browser and home views, pl
 
 ### Hosted gateway
 
-OpenAI-compatible API (/v1/models, /v1/chat/completions) with sign-in, daily quota, usage, sync, update checks and cloud tasks.
+OpenAI-compatible API (/v1/models, /v1/chat/completions) with sign-in, daily quota, usage, sync, update checks and cloud tasks. Free models only; since 3.0.1 the agent's tool definitions and tool calls pass through to free models, so the agent works for signed-in users with no key.
 
 - **Package:** `packages/hosted-gateway`
 - **Tests:** [server.test.ts](../packages/hosted-gateway/src/server.test.ts), [openai-api.test.ts](../packages/hosted-gateway/src/openai-api.test.ts), [quota.test.ts](../packages/hosted-gateway/src/quota.test.ts), [rate-limit.test.ts](../packages/hosted-gateway/src/rate-limit.test.ts)
 - **Gaps:**
   - Whether the public deployment is up cannot be checked from the repo.
+  - Only free OpenRouter models are served; their quality and rate limits are set by the free providers.
 
 ### Zero-config free tier
 
@@ -564,15 +580,6 @@ Sign in and use the hosted gateway with a daily request quota (200 by default), 
 - **Tests:** [quota.test.ts](../packages/hosted-gateway/src/quota.test.ts), [social-auth.test.ts](../packages/hosted-gateway/src/social-auth.test.ts), [gateway.test.ts](../packages/gateway/src/gateway.test.ts), [accountManager.test.ts](../packages/sunday-ide/electron/accountManager.test.ts), [gatewaySession.test.ts](../packages/sunday-ide/electron/gatewaySession.test.ts)
 - **Gaps:**
   - The real Google OAuth round trip is not exercised by tests: sign-in and the gateway session are tested with injected fetch fakes.
-
-### Bring your own keys (OpenRouter, Groq)
-
-Provider adapters with failover and a visible relay, using your own OpenRouter or Groq keys.
-
-- **Package:** `packages/gateway`
-- **Tests:** [gateway.test.ts](../packages/gateway/src/gateway.test.ts), [relay-matrix.test.ts](../packages/gateway/src/relay-matrix.test.ts), [honest-routing.test.ts](../packages/gateway/src/honest-routing.test.ts)
-- **Gaps:**
-  - Keys are read only from the OPENROUTER_API_KEY and GROQ_API_KEY environment variables; no frontend has a screen to enter them.
 
 ### Autonomous agent and orchestration
 

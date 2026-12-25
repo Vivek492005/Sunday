@@ -4,12 +4,12 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Changelog — Sunday</title>
-<meta name="description" content="Every Sunday release, from the first developer preview to Sunday IDE v3.0.0." />
+<meta name="description" content="Every Sunday release, from the first developer preview to Sunday IDE v3.0.1." />
 <meta name="theme-color" content="#0a0e22" />
 <link rel="canonical" href="https://vivek492005.github.io/Sunday/changelog.html" />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Changelog — Sunday" />
-<meta property="og:description" content="Every Sunday release, from the first developer preview to Sunday IDE v3.0.0." />
+<meta property="og:description" content="Every Sunday release, from the first developer preview to Sunday IDE v3.0.1." />
 <meta property="og:image" content="https://vivek492005.github.io/Sunday/sunday-logo.jpg" />
 <meta name="twitter:card" content="summary" />
 <link rel="icon" href="sunday-logo.webp" type="image/webp" />
@@ -61,7 +61,7 @@
       <p class="lede reveal" style="--d:.3s">Every release, newest first. Downloads and checksums are on <a class="link" href="https://github.com/Vivek492005/Sunday/releases" target="_blank" rel="noopener">GitHub Releases</a>.</p>
     </div>
     <div class="phead-meta reveal" style="--d:.4s">
-      <div><span class="label">Latest</span><span>v3.0.0 · 24 Dec 2026</span></div>
+      <div><span class="label">Latest</span><span>v3.0.1 · 25 Dec 2026</span></div>
       <div><span class="label">First release</span><span>0.1.0 · 1 Oct 2026</span></div>
     </div>
   </div>
@@ -70,6 +70,7 @@
 <div class="wrap layout">
   <nav class="side" aria-label="Releases">
     <p class="label">Releases</p>
+    <a href="#v3-0-1">v3.0.1</a>
     <a href="#v3-0-0">v3.0.0</a>
     <a href="#v2-8-0">v2.8.0</a>
     <a href="#v2-7-1">v2.7.1</a>
@@ -91,8 +92,19 @@
     <a href="#v0-1-0">v0.1.0</a>
   </nav>
   <article class="prose tl">
+    <section class="rel reveal" id="v3-0-1">
+      <div class="rel-h"><h2>v3.0.1</h2><span class="st stable">Latest</span><span class="label">25 Dec 2026 · Windows, macOS, Linux</span></div>
+      <ul>
+        <li><strong>Fixed:</strong> the agent and Sunday Chat answer again when you are signed in without a key of your own (they replied &ldquo;HTTP 403 model_not_allowed&rdquo;).</li>
+        <li><strong>New:</strong> Settings &rarr; AI models. Your own OpenRouter key adds 14 paid models (Claude, GPT, Gemini, DeepSeek, Grok and more), and a Google AI Studio key adds Gemini. Keys stay encrypted on your computer.</li>
+        <li><strong>Changed:</strong> the Extensions view looks like VS Code&rsquo;s, with icons, publishers, downloads and ratings.</li>
+        <li><strong>Fixed:</strong> typing just after a file opens no longer lands in the file that was showing before, and keys typed straight after Ctrl+P, Ctrl+Shift+P or the theme picker go into the picker.</li>
+        <li><strong>Fixed:</strong> turning on Auto Save also saves what you typed before, and a language server installed with npm now stops when Sunday restarts it.</li>
+        <li><strong>Updated:</strong> Electron 45.8.2, and node-pty 1.2.0-beta.19 for the terminal.</li>
+      </ul>
+    </section>
     <section class="rel reveal" id="v3-0-0">
-      <div class="rel-h"><h2>v3.0.0</h2><span class="st stable">Latest</span><span class="label">24 Dec 2026 · Windows, macOS, Linux</span></div>
+      <div class="rel-h"><h2>v3.0.0</h2><span class="label">24 Dec 2026 · Windows, macOS, Linux</span></div>
       <ul>
         <li><strong>Sunday Essentials, built in:</strong> Prettier, ESLint, Stylelint, spell check, Error Lens, Emmet and language servers for YAML, Docker, Tailwind, Vue, Svelte, Bash, MDX, Astro and Prisma, with nothing to install.</li>
         <li><strong>Projects:</strong> several folders in one window, Jupyter notebooks, a Testing view, Git Graph, blame, Timeline, merge conflicts and a REST client.</li>

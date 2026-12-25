@@ -18,6 +18,7 @@
     <p class="label">On this page</p>
     <a href="#overview">Overview</a>
     <a href="#gateway">Sunday gateway</a>
+    <a href="#gemini">Google Gemini</a>
     <a href="#openrouter">OpenRouter</a>
     <a href="#groq">Groq</a>
     <a href="#ollama">Ollama</a>
@@ -31,7 +32,7 @@
     <div class="tbl-wrap"><table class="tbl">
       <thead><tr><th>Provider</th><th>How you connect</th><th>Powers</th><th>Limits</th></tr></thead>
       <tbody>
-        <tr><td><strong>Sunday gateway</strong></td><td>Sign in with Google or GitHub</td><td>Chat</td><td>200 requests a day, 60 a minute; no agent tools</td></tr>
+        <tr><td><strong>Sunday gateway</strong></td><td>Sign in with Google or GitHub</td><td>Chat and the agent, with free models</td><td>200 requests a day, 60 a minute</td></tr>
         <tr><td><strong>OpenRouter</strong></td><td><code>OPENROUTER_API_KEY</code></td><td>Chat; agent tools with models that support tool calling</td><td>Set by OpenRouter; free models are rate-limited</td></tr>
         <tr><td><strong>Groq</strong></td><td><code>GROQ_API_KEY</code></td><td>Chat and autocomplete</td><td>Set by Groq</td></tr>
         <tr><td><strong>Ollama</strong></td><td>Installed on your machine</td><td>Autocomplete and local chat</td><td>Your hardware</td></tr>
@@ -40,10 +41,15 @@
 
     <h2 id="gateway">Sunday gateway</h2>
     <p>The quickest start: sign in and chat, with no keys at all. The hosted gateway gives every account <strong>200 requests a day</strong> (and up to 60 a minute). Keeping a daily coding streak can add bonus requests at milestones.</p>
-    <div class="callout"><p>The free hosted tier is chat only. To let the agent edit files and run commands, add your own OpenRouter or Groq key.</p></div>
+    <p>It serves free models only, and the agent works through it too: the model can ask for a tool, and your own Sunday runs it on your computer and asks before anything risky. The gateway never runs a tool itself. Pick <strong>Recommended model</strong> (OpenRouter's free router, which chooses a free model that supports tools) or one of the named free models in the model list.</p>
+    <div class="callout"><p><strong>Since v3.0.1.</strong> Before this, the hosted tier was chat only and the agent needed your own key.</p></div>
+
+    <h2 id="gemini">Google Gemini</h2>
+    <p>Paste a Google AI Studio key (<a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>) in Settings &rarr; AI models, and the model lists add the Gemini models Google lists for your key, under that key&rsquo;s own limits and billing. Signing in to Sunday with Google gives the free models; Google offers no supported way for other apps to use a Google account&rsquo;s own Gemini quota.</p>
 
     <h2 id="openrouter">OpenRouter</h2>
-    <p>OpenRouter gives one key access to many model families, including a rotating set of models priced at zero (their ids end in <code>:free</code>). Sunday v2.1.3 lists 12 of them.</p>
+    <p>OpenRouter gives one key access to many model families, including a rotating set of models priced at zero (their ids end in <code>:free</code>).</p>
+    <p><strong>In the Sunday IDE, paste your key in Settings &rarr; AI models</strong> (since v3.0.1). The model lists then add 14 paid models that can use tools &mdash; Claude Sonnet 5.6, Opus 5.6 and Haiku 5.5, GPT-6.2 Sol and GPT-6 Luna, Gemini 4 Neon, Gemini 4 Hydrogen and Gemini Helium, DeepSeek V4.1 Flash, Grok 4.7, Mistral 5 Flash, Kimi K3.1 Pro, GLM 5.4 and Qwen 3.8 Max Prime &mdash; each with its price per million tokens. OpenRouter bills your key. The key is encrypted on your computer and never shown again.</p>
     <p>Free models change often — some appear and others are retired within weeks — and they are rate-limited. Not every free model supports tool calling, which the agent needs for editing and running code.</p>
     <pre><code># PowerShell (Windows) — then restart Sunday
 setx OPENROUTER_API_KEY "sk-or-..."

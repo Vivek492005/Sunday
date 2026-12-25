@@ -114,7 +114,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | VS Code's everyday settings | Beta | 2 | 2 |
 | Colour themes and theme picker | Beta | 2 | 4 |
 | File icons (Material Icon Theme) | Beta | 3 | 2 |
-| Themes, snippets, languages and syntax colours from extensions | Beta | 6 | 6 |
+| Themes, snippets, languages and syntax colours from extensions | Beta | 8 | 7 |
 | Menus, shortcuts and file commands | Beta | 4 | 3 |
 | Debugging: JavaScript (js-debug), Python (debugpy), and C, C++, Rust and Go (the installed debugger) | Beta | 13 | 5 |
 | Testing: run Vitest, Jest, pytest and Go tests | Beta | 3 | 2 |
@@ -125,9 +125,9 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | VS Code extension | Tested | 8 | 2 |
 | CLI (sunday) | Tested | 2 | — |
 | JetBrains plugin | Partial | 7 | 3 |
-| Hosted gateway | Tested | 4 | 1 |
+| Hosted gateway | Tested | 4 | 2 |
 | Zero-config free tier | Tested | 5 | 1 |
-| Bring your own keys (OpenRouter, Groq) | Tested | 3 | 1 |
+| Bring your own keys (OpenRouter, Google AI Studio, Groq) | Beta | 10 | 5 |
 | Autonomous agent and orchestration | Tested | 5 | 1 |
 | Checkpoints | Tested | 4 | — |
 | Agent chat in the desktop IDE | Beta | 3 | 3 |
