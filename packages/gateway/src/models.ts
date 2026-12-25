@@ -190,13 +190,13 @@ export function qualityNote(fromBareModel: string, toBareModel: string): string 
 export const DEFAULT_ROUTE_POLICIES: RoutePolicy[] = [
   {
     taskClass: 'plan',
-    primary: 'sunday:meta-llama/llama-3.3-70b-instruct',
+    primary: 'sunday:openrouter/free',
     fallbacks: ['openrouter:meta-llama/llama-3.3-70b-instruct'],
     downgrade: 'ask',
   },
   {
     taskClass: 'architect',
-    primary: 'sunday:meta-llama/llama-3.3-70b-instruct',
+    primary: 'sunday:openrouter/free',
     fallbacks: ['openrouter:meta-llama/llama-3.3-70b-instruct'],
     downgrade: 'ask',
   },
@@ -226,7 +226,7 @@ export const DEFAULT_ROUTE_POLICIES: RoutePolicy[] = [
   },
   {
     taskClass: 'default',
-    primary: 'sunday:meta-llama/llama-3.3-70b-instruct',
+    primary: 'sunday:openrouter/free',
     fallbacks: [
       'openrouter:meta-llama/llama-3.3-70b-instruct',
       'groq:llama-3.3-70b-versatile',
@@ -240,13 +240,13 @@ export const DEFAULT_ROUTE_POLICIES: RoutePolicy[] = [
   {
     taskClass: 'ask',
     primary: 'ollama:qwen2.5-coder:1.5b',
-    fallbacks: ['sunday:meta-llama/llama-3.3-70b-instruct'],
+    fallbacks: ['sunday:openrouter/free'],
     downgrade: 'auto',
   },
   {
     taskClass: 'explain',
     primary: 'ollama:qwen2.5-coder:1.5b',
-    fallbacks: ['sunday:meta-llama/llama-3.3-70b-instruct'],
+    fallbacks: ['sunday:openrouter/free'],
     downgrade: 'auto',
   },
   {

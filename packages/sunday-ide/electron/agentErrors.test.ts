@@ -55,6 +55,18 @@ describe('agentErrorView', () => {
     expect(agentErrorView('daemon exited', { packaged: false }).text).toContain('pnpm --filter @sunday/sundayd build');
   });
 
+  it('points to Recommended model when the chosen model is not served', () => {
+    for (const raw of [
+      "Sunday AI request failed (HTTP 403). model 'qwen-2.5-coder-32b' is not enabled on this gateway",
+      'OpenRouter error 404: No endpoints found that support tool use',
+      'model_not_allowed',
+    ]) {
+      const v = agentErrorView(raw, installed);
+      expect(v.kind).toBe('model');
+      expect(v.text).toContain('Recommended model');
+    }
+  });
+
   it('keeps budget, timeout and unknown errors readable', () => {
     expect(agentErrorView('budget paused at 50 requests', installed)).toEqual({ kind: 'budget', text: '⏸ budget paused at 50 requests' });
     expect(agentErrorView('turn timed out after 5 minutes', installed).kind).toBe('timeout');

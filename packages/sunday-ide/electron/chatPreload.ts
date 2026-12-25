@@ -6,6 +6,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { VoiceResult, VoiceStatus } from './voiceService.js';
 import type { SundaySettings } from './preload.js';
+import type { AgentModelOption } from '../src/services/agentModels.js';
 
 export interface ChatReply {
   content: string;
@@ -17,8 +18,8 @@ export interface ChatReply {
 }
 
 export interface ChatModels {
-  /** Sunday's cloud models, by id. */
-  cloud: string[];
+  /** Cloud models to offer: free ones, plus paid ones with the user's own keys. */
+  cloud: AgentModelOption[];
   /** Local (Ollama) models found on this computer. */
   local: { id: string; label: string }[];
   /** Settings > Local-only: answers come from local models only. */
@@ -44,6 +45,8 @@ export interface SundayChatAPI {
   signIn(): Promise<{ signedIn: boolean; error?: string }>;
   /** A sign-in or sign-out happened (in this window or the IDE). */
   onAccount(cb: () => void): () => void;
+  /** A provider key was saved or removed in the IDE's Settings. */
+  onKeys(cb: () => void): () => void;
   settings(): Promise<SundaySettings>;
   onSettings(cb: (settings: SundaySettings) => void): () => void;
   /** Voice input, as in the IDE window. */
@@ -70,6 +73,11 @@ const api: SundayChatAPI = {
     const listener = (): void => cb();
     ipcRenderer.on('sunday:account-changed', listener);
     return () => ipcRenderer.removeListener('sunday:account-changed', listener);
+  },
+  onKeys: (cb) => {
+    const listener = (): void => cb();
+    ipcRenderer.on('sunday:keys-changed', listener);
+    return () => ipcRenderer.removeListener('sunday:keys-changed', listener);
   },
   settings: () => ipcRenderer.invoke('sunday:chat:settings'),
   onSettings: (cb) => {

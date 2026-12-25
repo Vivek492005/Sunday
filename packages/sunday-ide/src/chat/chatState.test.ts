@@ -46,16 +46,24 @@ describe('chatReducer', () => {
 });
 
 describe('chatModelOptions', () => {
-  const labels = [{ id: 'auto', label: 'Recommended model' }, { id: 'llama-3.1-8b', label: 'Llama 3.1 8B (fast)' }];
+  const cloud = [
+    { id: 'auto', label: 'Recommended model', group: 'sunday' as const },
+    { id: 'openrouter:anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6 · $2 / $10', group: 'openrouter-key' as const },
+  ];
 
-  it('offers cloud models with their names, then local ones', () => {
-    const opts = chatModelOptions({ cloud: ['auto', 'llama-3.1-8b'], local: [{ id: 'ollama:qwen', label: 'Qwen' }], localOnly: false }, labels);
-    expect(opts.map((o) => o.label)).toEqual(['Recommended model', 'Llama 3.1 8B (fast)', 'Qwen (local)']);
+  it('offers the cloud models the main process lists, then local ones in their own group', () => {
+    const opts = chatModelOptions({ cloud, local: [{ id: 'ollama:qwen', label: 'Qwen' }], localOnly: false });
+    expect(opts.map((o) => [o.id, o.group])).toEqual([
+      ['auto', 'sunday'],
+      ['openrouter:anthropic/claude-sonnet-5.6', 'openrouter-key'],
+      ['ollama:qwen', 'local'],
+    ]);
+    expect(opts.map((o) => o.label)).toEqual(['Recommended model', 'Claude Sonnet 5.6 · $2 / $10', 'Qwen']);
   });
 
   it('Local-only offers local models only', () => {
-    const opts = chatModelOptions({ cloud: ['auto'], local: [{ id: 'ollama:qwen', label: 'Qwen' }], localOnly: true }, labels);
+    const opts = chatModelOptions({ cloud, local: [{ id: 'ollama:qwen', label: 'Qwen' }], localOnly: true });
     expect(opts.map((o) => o.id)).toEqual(['ollama:qwen']);
-    expect(chatModelOptions({ cloud: ['auto'], local: [], localOnly: true }, labels)).toEqual([]);
+    expect(chatModelOptions({ cloud, local: [], localOnly: true })).toEqual([]);
   });
 });

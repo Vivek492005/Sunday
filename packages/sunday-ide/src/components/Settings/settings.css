@@ -197,3 +197,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Settings > AI models: the user's own provider keys. */
+.sunday-key-control { gap: 8px; }
+.sunday-key-form { display: flex; align-items: center; gap: 8px; }
+.sunday-key-input { width: 220px; font-family: var(--sunday-mono); }
+.sunday-key-state { font-size: 12px; color: var(--sunday-fg-dim); white-space: nowrap; }
+.sunday-link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--sunday-accent);
+  cursor: pointer;
+}
+.sunday-link-btn:hover { text-decoration: underline; }
+.sunday-key-row .sunday-setting-meta { max-width: 420px; }

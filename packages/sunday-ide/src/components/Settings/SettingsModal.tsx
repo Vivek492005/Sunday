@@ -10,6 +10,14 @@ import { agentService, type OrgPolicySummary } from '../../services/agentService
 import { CloseIcon, SearchIcon } from '../icons';
 import { useAllThemes } from '../../theme/useThemes';
 import { SECTIONS, SETTINGS_DEFS, isModified, searchSettings } from './settingDefs';
+import { ModelKeysSection } from './ModelKeysSection';
+
+/** AI models shows for an empty search, or one that names it. */
+const AI_MODELS_WORDS = ['ai models', 'model', 'key', 'api key', 'openrouter', 'gemini', 'google ai studio', 'account', 'paid'];
+const matchesAiModels = (q: string): boolean => {
+  const t = q.trim().toLowerCase();
+  return t === '' || AI_MODELS_WORDS.some((w) => w.includes(t) || t.includes(w));
+};
 import './settings.css';
 
 
@@ -89,7 +97,7 @@ export function SettingsModal() {
 
         <div className="sunday-settings-body">
           {!loaded && <div className="sunday-settings-hint">Loading…</div>}
-          {loaded && filtered.length === 0 && (
+          {loaded && filtered.length === 0 && !matchesAiModels(query) && (
             <div className="sunday-settings-hint">No settings match &lsquo;{query}&rsquo;</div>
           )}
           {SECTIONS.map((section) => {
@@ -190,6 +198,7 @@ export function SettingsModal() {
               </div>
             );
           })}
+          {loaded && matchesAiModels(query) && <ModelKeysSection />}
           {/* F15: Organization — org-locked policies are read-only, with lock indicators. */}
           {loaded && (query.trim() === '' || 'organization'.includes(query.trim().toLowerCase())) && (
             <div className="sunday-settings-section">

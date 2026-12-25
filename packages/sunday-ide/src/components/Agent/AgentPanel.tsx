@@ -14,6 +14,7 @@ import {
   agentService,
   AGENT_MODES,
   AGENT_MODELS,
+  onKeysChanged,
   loadHistory,
   saveHistory,
   clearHistory,
@@ -28,6 +29,8 @@ import type {
   LocalModel,
 } from '../../services/agentService';
 import { Markdown } from './markdown';
+import { ModelOptions } from '../Models/ModelOptions';
+import type { AgentModelOption } from '../../services/agentModels';
 import { SignInCard, needsSignIn, type SignInAccess } from '../Account/SignInCard';
 import { accountService } from '../../services/accountService';
 import { parsePlanFromText } from './planParse';
@@ -113,6 +116,31 @@ export function AgentPanel() {
   const [localStatus, setLocalStatus] = useState<LocalChatStatus | null>(null);
   const [localModels, setLocalModels] = useState<LocalModel[]>([]);
   const [localOnly, setLocalOnly] = useState(false);
+  /** Cloud models offered now: free ones, plus paid ones with the user's own keys. */
+  const [cloudModels, setCloudModels] = useState<AgentModelOption[]>(AGENT_MODELS);
+  useEffect(() => {
+    let live = true;
+    const load = (): void => {
+      void agentService
+        .models()
+        .then((list) => {
+          if (live && list.length > 0) setCloudModels(list);
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const offKeys = onKeysChanged(load);
+    window.addEventListener('sunday:account:changed', load);
+    return () => {
+      live = false;
+      offKeys();
+      window.removeEventListener('sunday:account:changed', load);
+    };
+  }, []);
+  // A paid model whose key was removed falls back to the recommended model.
+  useEffect(() => {
+    setModel((prev) => (prev.startsWith('ollama:') || cloudModels.some((m) => m.id === prev) ? prev : 'auto'));
+  }, [cloudModels]);
   /** Set when Local-only moved the model pick, so switching it off can move it back. */
   const localAutoRef = useRef<LocalOnlySwitch['auto']>(null);
   /* Design Mode: element chip picked in Ops → Browser preview */
@@ -170,7 +198,7 @@ export function AgentPanel() {
   }, [localOnly, localModels, model]);
 
   // Visible models: local-only mode offers ONLY Ollama models (privacy enforced at UI).
-  const visibleCloudModels = localOnly ? [] : AGENT_MODELS;
+  const visibleCloudModels = localOnly ? [] : cloudModels;
   const showLocalSection = localModels.length > 0;
 
   const listRef = useRef<HTMLDivElement>(null);
@@ -339,11 +367,7 @@ export function AgentPanel() {
           title="Model"
           aria-label="Model"
         >
-          {visibleCloudModels.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
+          <ModelOptions options={visibleCloudModels} />
           {showLocalSection && (
             <optgroup
               label={

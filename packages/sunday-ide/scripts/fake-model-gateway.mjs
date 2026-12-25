@@ -12,6 +12,12 @@
  *  - a tool result → the final text FAKE_AGENT_DONE
  *  - anything else → the text FAKE_AGENT_HELLO
  *
+ * Under /openrouter and /gemini it also stands in for OpenRouter and Google's
+ * OpenAI-compatible API (OPENROUTER_BASE_URL / GEMINI_BASE_URL point here), so
+ * models on the user's own keys are checked without a real key or network.
+ * Those routes take any model with a test key (sk-or-fc-… / gm-fc-…); the
+ * Sunday route keeps the hosted service's free-only rule.
+ *
  * Usage: node fake-model-gateway.cjs <port-file> <request-log>
  * Prints nothing; writes the chosen port to <port-file> once listening and
  * one JSON line per chat request to <request-log>.
@@ -48,14 +54,25 @@ const server = http.createServer((req, res) => {
   let raw = '';
   req.on('data', (d) => (raw += d));
   req.on('end', () => {
-    const url = (req.url || '').split('?')[0];
+    const full = (req.url || '').split('?')[0];
+    const route = full.startsWith('/openrouter/') ? 'openrouter' : full.startsWith('/gemini/') ? 'gemini' : 'sunday';
+    const url = route === 'sunday' ? full : '/v1' + full.slice(route.length + 1);
+    const auth = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (url === '/health') {
       res.writeHead(200, { 'content-type': 'application/json' });
       return res.end('{"ok":true,"version":"fake"}');
     }
+    if (route !== 'sunday' && !auth.startsWith(route === 'openrouter' ? 'sk-or-fc-' : 'gm-fc-')) {
+      res.writeHead(401, { 'content-type': 'application/json' });
+      return res.end('{"error":{"message":"invalid key","code":401}}');
+    }
+    if (route === 'gemini' && url === '/v1/models') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ object: 'list', data: [{ id: 'models/gemini-4-neon' }, { id: 'models/gemini-helium' }, { id: 'models/gemini-embedding-001' }] }));
+    }
     if (url === '/v1/models') {
       res.writeHead(200, { 'content-type': 'application/json' });
-      return res.end(JSON.stringify({ object: 'list', data: [{ id: MODEL, object: 'model' }] }));
+      return res.end(JSON.stringify({ object: 'list', data: [{ id: MODEL, object: 'model' }, { id: 'openrouter/free', object: 'model' }] }));
     }
     if (url !== '/v1/chat/completions' || req.method !== 'POST') {
       res.writeHead(404, { 'content-type': 'application/json' });
@@ -67,6 +84,14 @@ const server = http.createServer((req, res) => {
     } catch {
       /* empty */
     }
+    // Like Sunday's real service (hosted-gateway isModelAllowed): free models only.
+    const model = typeof body.model === 'string' ? body.model : '';
+    const bare = model.replace(/^(openrouter|sunday|groq|ollama):/, '');
+    if (logFile) fs.appendFileSync(logFile + '.models', model + '\n');
+    if (route === 'sunday' && !(bare.endsWith(':free') || bare === 'openrouter/free')) {
+      res.writeHead(403, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ error: { message: `model '${model}' is not enabled on this gateway`, type: 'invalid_request_error', code: 'model_not_allowed' } }));
+    }
     const messages = Array.isArray(body.messages) ? body.messages : [];
     const last = messages[messages.length - 1] || {};
     const tools = Array.isArray(body.tools) ? body.tools.map((t) => t?.function?.name).filter(Boolean) : [];
@@ -74,7 +99,9 @@ const server = http.createServer((req, res) => {
       fs.appendFileSync(
         logFile,
         JSON.stringify({
-          auth: (req.headers.authorization || '').replace(/^Bearer\s+/i, '').slice(0, 40),
+          route,
+          auth: auth.slice(0, 40),
+          model,
           stream: !!body.stream,
           lastRole: last.role,
           lastText: contentOf(last).slice(0, 600),

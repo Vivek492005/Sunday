@@ -1,5 +1,5 @@
 import type { ModelInfo } from '@sunday/protocol';
-import { GroqProvider, OllamaProvider, OpenRouterProvider, SundayHostedProvider } from './providers.js';
+import { GeminiProvider, GroqProvider, OllamaProvider, OpenRouterProvider, SundayHostedProvider } from './providers.js';
 import type { ChatProvider } from './types.js';
 
 /** Provider + model registry (§10.2). Model ids are namespaced "provider:id"
@@ -42,20 +42,25 @@ export class ProviderRegistry {
   }
 }
 
-export function createDefaultRegistry(only?: Array<'sunday' | 'openrouter' | 'groq' | 'ollama'>): ProviderRegistry {
+export type DefaultProviderId = 'sunday' | 'openrouter' | 'groq' | 'gemini' | 'ollama';
+
+export function createDefaultRegistry(only?: DefaultProviderId[]): ProviderRegistry {
   const r = new ProviderRegistry();
-  const want = (id: 'sunday' | 'openrouter' | 'groq' | 'ollama') => !only || only.includes(id);
+  const want = (id: DefaultProviderId) => !only || only.includes(id);
   // Sunday hosted first: zero-config for signed-in users (GitHub OAuth).
   // BYOK providers (OpenRouter/Groq) remain for power users with keys.
   if (want('sunday')) r.register(new SundayHostedProvider());
   if (want('openrouter')) r.register(new OpenRouterProvider());
   if (want('groq')) r.register(new GroqProvider());
+  // The user's own Google AI Studio key (GEMINI_API_KEY); unused without one.
+  if (want('gemini')) r.register(new GeminiProvider());
   // Local Model slice: unconditional registration — *selection* is gated by
   // sunday.localModel.enabled, so a missing Ollama install changes nothing.
   if (want('ollama')) r.register(new OllamaProvider());
   return r;
 }
 
-/** Default model: Sunday hosted (zero-config). Falls back to OpenRouter
- *  only when the caller explicitly opts out of the hosted default. */
-export const DEFAULT_MODEL = 'sunday:meta-llama/llama-3.3-70b-instruct';
+/** Default model: Sunday hosted (zero-config). Sunday's service serves free
+ *  models only, so the default is OpenRouter's free router, which picks a
+ *  free model that supports the request's tools. */
+export const DEFAULT_MODEL = 'sunday:openrouter/free';

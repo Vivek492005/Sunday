@@ -10,9 +10,9 @@ import { enterToSend } from '../components/Agent/enterToSend';
 import { MicButton } from '../components/Voice/MicButton';
 import { insertTranscript } from '../services/voiceRecorder';
 import { SignInCard, needsSignIn } from '../components/Account/SignInCard';
-import { AGENT_MODELS } from '../services/agentService';
 import { applyThemeToDocument } from '../services/settingsService';
 import { INITIAL_CHAT, chatModelOptions, chatReducer } from './chatState';
+import { ModelOptions } from '../components/Models/ModelOptions';
 import './chat.css';
 
 function bridge(): SundayChatAPI {
@@ -82,12 +82,18 @@ export function ChatApp() {
   }, []);
   useEffect(() => {
     refreshAccess();
-    return bridge().onAccount(refreshAccess);
+    const offAccount = bridge().onAccount(refreshAccess);
+    // A key saved or removed in the IDE's Settings changes the models offered.
+    const offKeys = bridge().onKeys(() => void bridge().models().then(setModels).catch(() => undefined));
+    return () => {
+      offAccount();
+      offKeys();
+    };
   }, [refreshAccess]);
 
   useEffect(() => bridge().onDelta((text) => dispatch({ type: 'delta', text })), []);
 
-  const options = useMemo(() => (models ? chatModelOptions(models, AGENT_MODELS) : []), [models]);
+  const options = useMemo(() => (models ? chatModelOptions(models) : []), [models]);
   // Keep the picked model valid (Local-only on or off, Ollama found or gone).
   useEffect(() => {
     if (options.length && !options.some((o) => o.id === model)) setModel(options[0].id);
@@ -121,7 +127,8 @@ export function ChatApp() {
       const r = await bridge().send({ message: text, model });
       if (r.errorKind) dispatch({ type: 'error', text: r.content, kind: r.errorKind });
       else dispatch({ type: 'done', text: r.content });
-      if (r.errorKind === 'signin') refreshAccess();
+      // The main process says 'sign-in' (agentErrors.ts).
+      if (r.errorKind === 'sign-in') refreshAccess();
     } catch (e) {
       dispatch({ type: 'error', text: e instanceof Error ? e.message : String(e), kind: 'other' });
     }
@@ -164,11 +171,7 @@ export function ChatApp() {
               title="Model"
               disabled={state.busy}
             >
-              {options.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
-                </option>
-              ))}
+              <ModelOptions options={options} />
             </select>
           )}
           <button type="button" className="sunday-chat-new" onClick={newChat} disabled={empty && !state.busy} title="Start a new conversation">

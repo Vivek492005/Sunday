@@ -9,6 +9,8 @@ import type { BreakpointSet, BreakpointSpec, DebugControl, DebugEvent, DebugVari
 import type { TaskEvent, TaskList } from './taskRunner.js';
 import type { ReplaceResult, ReplaceScope } from './replaceEngine.js';
 import type { AgentErrorKind } from './agentErrors.js';
+import type { KeyProvider, KeyStatus, SaveResult as KeySaveResult } from './providerKeys.js';
+import type { AgentModelOption } from '../src/services/agentModels.js';
 import type { SearchOptions } from '../src/services/searchQuery.js';
 
 /** Go Live (electron/main.ts). */
@@ -371,6 +373,14 @@ export interface SundayAPI {
     access(): Promise<AgentAccess>;
     /** Allow a tool the agent was refused, for this session. */
     approveTool(tool: string): Promise<{ ok: boolean; error?: string }>;
+    /** Cloud models to offer now: free ones, plus paid ones with the user's own keys. */
+    models(): Promise<{ cloud: AgentModelOption[] }>;
+  };
+  /** The user's own provider keys (Settings > AI models). Values never come back. */
+  keys: {
+    status(): Promise<KeyStatus>;
+    save(provider: KeyProvider, key: string): Promise<KeySaveResult>;
+    remove(provider: KeyProvider): Promise<KeyStatus>;
   };
   loopguard: {
     status(): Promise<LoopGuardStatus>;
@@ -1465,6 +1475,12 @@ const api: SundayAPI = {
     trace: () => ipcRenderer.invoke('sunday:agent:trace'),
     access: () => ipcRenderer.invoke('sunday:agent:access'),
     approveTool: (tool) => ipcRenderer.invoke('sunday:agent:approveTool', tool),
+    models: () => ipcRenderer.invoke('sunday:agent:models'),
+  },
+  keys: {
+    status: () => ipcRenderer.invoke('sunday:keys:status'),
+    save: (provider, key) => ipcRenderer.invoke('sunday:keys:save', provider, key),
+    remove: (provider) => ipcRenderer.invoke('sunday:keys:remove', provider),
   },
   loopguard: {
     status: () => ipcRenderer.invoke('sunday:loopguard:status'),
@@ -1591,6 +1607,22 @@ ipcRenderer.on('sunday:account-changed', () => {
     };
     if (typeof g.dispatchEvent === 'function' && typeof g.CustomEvent === 'function') {
       g.dispatchEvent(new g.CustomEvent('sunday:account:changed'));
+    }
+  } catch {
+    // No DOM: nothing to refresh.
+  }
+});
+
+// A key saved or removed (Settings > AI models) changes which models the
+// pickers offer: they listen for this DOM event.
+ipcRenderer.on('sunday:keys-changed', () => {
+  try {
+    const g = globalThis as unknown as {
+      dispatchEvent?: (event: unknown) => boolean;
+      CustomEvent?: new (type: string, init?: { detail?: unknown }) => unknown;
+    };
+    if (typeof g.dispatchEvent === 'function' && typeof g.CustomEvent === 'function') {
+      g.dispatchEvent(new g.CustomEvent('sunday:keys:changed'));
     }
   } catch {
     // No DOM: nothing to refresh.

@@ -113,6 +113,22 @@ describe('missionService create/plan', () => {
     expect(raw.missions).toHaveLength(1);
   });
 
+  it('sends the daemon the saved model as a gateway ref, and nothing for Recommended', async () => {
+    const seen: unknown[] = [];
+    const base = makeRpc();
+    const rpc: DaemonRpcFn = async (method, params, timeout) => {
+      if (method === 'orchestrate/plan') seen.push(params);
+      return base(method, params, timeout);
+    };
+    const svc = createMissionService({ rpc, filePath, resolveModel: (m) => (m === 'glm-5.3-free' ? 'sunday:openrouter:z-ai/glm-5.3:free' : 'auto') });
+    const m = await svc.createMission({ goal: 'a', workspaceRoot: '/tmp/ws', model: 'glm-5.3-free' });
+    // The mission keeps the picker id (what the picker shows); the daemon gets the ref.
+    expect(m.model).toBe('glm-5.3-free');
+    expect(seen[0]).toMatchObject({ model: 'sunday:openrouter:z-ai/glm-5.3:free' });
+    await svc.createMission({ goal: 'b', workspaceRoot: '/tmp/ws', model: 'auto' });
+    expect(seen[1]).not.toHaveProperty('model');
+  });
+
   it('daemon plan failure → mission status error with real message, no fake units', async () => {
     const rpc = makeRpc({
       'orchestrate/plan': () => {

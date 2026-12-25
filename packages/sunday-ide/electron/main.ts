@@ -8,7 +8,7 @@
  * daemonClient.ts spawns the daemon this way in the packaged app, where
  * process.execPath is the Electron binary (not Node.js).
  */
-import { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu, session, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu, session, safeStorage, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { mediaPermission } from './mediaPermission.js';
 import { VoiceService } from './voiceService.js';
 import path from 'node:path';
@@ -1185,7 +1185,88 @@ import {
   type BudgetScope,
 } from './agentBackend.js';
 
-const AGENT_MODELS = ['auto', 'llama-3.3-70b', 'qwen-2.5-coder-32b', 'llama-3.1-8b'];
+// ---------------------------------------------------------------- models and keys
+//
+// The user's own provider keys (Settings > AI models): encrypted on this
+// computer, loaded into the environment before the daemon starts (it
+// inherits them), and pushed to a running daemon when they change. The
+// renderer only ever learns whether a key is set.
+const keyStore = createKeyStore({
+  file: path.join(os.homedir(), '.sunday-ide', 'provider-keys.json'),
+  env: process.env,
+  encryptionAvailable: () => {
+    try {
+      if (!safeStorage.isEncryptionAvailable()) return false;
+      // Linux without a secret service falls back to a fixed password
+      // ('basic_text'): that is not real protection, so keys are not saved.
+      return process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text';
+    } catch {
+      return false;
+    }
+  },
+  encrypt: (plain) => safeStorage.encryptString(plain),
+  decrypt: (data) => safeStorage.decryptString(data),
+});
+let keysLoaded = false;
+/** Saved keys into the environment, once, after app ready (safeStorage needs it on Linux). */
+function loadProviderKeys(): void {
+  if (keysLoaded) return;
+  keysLoaded = true;
+  try {
+    keyStore.load();
+  } catch (err) {
+    logMainProcessError('provider-keys', err instanceof Error ? err.message : String(err));
+  }
+}
+const geminiModels = new GeminiProvider();
+
+/** The cloud models every picker offers right now (free; paid with the user's own keys). */
+async function agentModelOptions(): Promise<AgentModelOption[]> {
+  const keys = modelKeysFromEnv();
+  const gemini = keys.gemini ? await geminiModels.listModels().catch(() => []) : [];
+  return availableAgentModels(keys, gemini);
+}
+
+function notifyKeysChanged(): void {
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed()) w.webContents.send('sunday:keys-changed');
+  }
+}
+
+/** A running daemon gets the new keys at once (it reads them per request). */
+async function pushKeysToDaemon(): Promise<void> {
+  try {
+    await daemonRpc('daemon/configure', { workspaceRoot: os.homedir(), providerKeys: keyStore.daemonKeys(), bootToken: daemonBootToken() }, 15000);
+  } catch {
+    // No daemon yet: the next one starts with the environment, keys included.
+  }
+}
+
+const isKeyProvider = (p: unknown): p is KeyProvider => typeof p === 'string' && (KEY_PROVIDERS as readonly string[]).includes(p);
+
+ipc.handle('sunday:keys:status', async () => {
+  loadProviderKeys();
+  return keyStore.status();
+});
+ipc.handle('sunday:keys:save', async (_e, provider: unknown, key: unknown) => {
+  loadProviderKeys();
+  if (!isKeyProvider(provider) || typeof key !== 'string') return { ok: false, error: 'Unknown provider.' };
+  const r = keyStore.save(provider, key);
+  if (r.ok) {
+    await pushKeysToDaemon();
+    notifyKeysChanged();
+  }
+  return r;
+});
+ipc.handle('sunday:keys:remove', async (_e, provider: unknown) => {
+  loadProviderKeys();
+  if (!isKeyProvider(provider)) return keyStore.status();
+  const status = keyStore.remove(provider);
+  await pushKeysToDaemon();
+  notifyKeysChanged();
+  return status;
+});
+ipc.handle('sunday:agent:models', async () => ({ cloud: await agentModelOptions() }));
 
 // F1: real pre-run estimate via ext-agent's estimator.
 ipc.handle('sunday:agent:estimate', async (_e, message: string, model?: string) => {
@@ -1234,13 +1315,13 @@ ipc.handle(
     },
   ) => {
     // A local model never leaves the machine; Local-only refuses cloud models.
-    const choice = chooseAgentModel(req.model, { cloudModels: AGENT_MODELS, localOnly: getLocalOnlyMode() });
+    const choice = chooseAgentModel(req.model, { cloudModels: cloudModelIds(modelKeysFromEnv(), req.model), localOnly: getLocalOnlyMode() });
     if (!choice.ok) return { content: choice.message, budgetPaused: false, requestsUsed: 0, errorKind: 'local' as const };
     try {
       const r = await realAgentSend({
         message: req.message,
         mode: req.mode ?? 'auto',
-        model: choice.model,
+        model: daemonModelFor(choice.model, modelKeysFromEnv()),
         ...(choice.privacy ? { privacy: choice.privacy } : {}),
         // The open folder (checked), else a scratch folder: never the IDE's own cwd.
         cwd: agentWorkdir(req.cwd),
@@ -1340,13 +1421,13 @@ chatIpc.handle('sunday:chat:send', async (e, req: unknown) => {
   if (!msg.ok) return { content: msg.error, errorKind: 'input' };
   const requested = typeof r.model === 'string' ? r.model : 'auto';
   // Settings > Local-only holds here too: never a cloud model when it is on.
-  const choice = chooseAgentModel(requested, { cloudModels: AGENT_MODELS, localOnly: getLocalOnlyMode() });
+  const choice = chooseAgentModel(requested, { cloudModels: cloudModelIds(modelKeysFromEnv(), requested), localOnly: getLocalOnlyMode() });
   if (!choice.ok) return { content: choice.message, errorKind: 'local' };
   try {
     const reply = await realAgentSend({
       message: msg.text,
       mode: 'auto',
-      model: choice.model,
+      model: daemonModelFor(choice.model, modelKeysFromEnv()),
       ...(choice.privacy ? { privacy: choice.privacy } : {}),
       // No folder: a chat has no tools, and its session starts in Sunday's scratch folder.
       cwd: agentWorkdir(undefined),
@@ -1368,7 +1449,7 @@ chatIpc.handle('sunday:chat:new', async () => {
   resetChatSession();
 });
 chatIpc.handle('sunday:chat:models', async () => ({
-  cloud: AGENT_MODELS,
+  cloud: await agentModelOptions(),
   local: (await listLocalModels().catch(() => [])).map((m) => ({ id: m.id, label: m.label })),
   localOnly: getLocalOnlyMode(),
 }));
@@ -3222,7 +3303,10 @@ import {
 import { planRun, type RunPlan } from './runFile.js';
 import { freshWindowsPath } from './windowsPath.js';
 import { agentErrorView } from './agentErrors.js';
-import { chooseAgentModel } from './agentModelChoice.js';
+import { chooseAgentModel, cloudModelIds, daemonModelFor, modelKeysFromEnv } from './agentModelChoice.js';
+import { availableAgentModels, type AgentModelOption } from '../src/services/agentModels.js';
+import { createKeyStore, KEY_PROVIDERS, type KeyProvider } from './providerKeys.js';
+import { GeminiProvider } from '@sunday/gateway';
 import { liveRootFor, startLiveServer, type LiveServer } from './liveServer.js';
 import { PreviewWindows } from './previewWindow.js';
 import type { AgentAccess, LiveStartResult, LiveStatus } from './preload.js';
@@ -3451,6 +3535,7 @@ if (!HEADLESS_MODE) {
       );
       callback(answer !== 'deny');
     });
+    loadProviderKeys();
     installAppMenu();
     createWindow();
     void readSettings().then((s) => applyAgentBrowser(s.agentBrowser === true));

@@ -19,6 +19,7 @@ export const SEGMENT_KINDS: SegmentKind[] = [
 export const DEFAULT_CONTEXT_LIMITS: Record<string, number> = {
   auto: 128_000,
   'llama-3.3-70b': 128_000,
+  'sunday-free': 200_000,
   'qwen-2.5-coder-32b': 32_768,
   'llama-3.1-8b': 128_000,
 };

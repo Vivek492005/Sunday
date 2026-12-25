@@ -12,11 +12,38 @@ provider's API.
 - OpenRouter: **`OPENROUTER_API_KEY`**
 - Groq: **`GROQ_API_KEY`**
 
-Keys come from the **process environment** of the VS Code process that
-spawns `sundayd`. There is no settings UI and no SecretStorage path for
-provider keys today — if the env var is missing, the provider throws
+Keys come from the **process environment** of the process that spawns
+`sundayd`. If the env var is missing, the provider throws
 `missing API key: set OPENROUTER_API_KEY in the environment` and the
 router surfaces it visibly instead of failing silently.
+
+### In the Sunday IDE: Settings → AI models (since 3.0.1)
+
+The Sunday IDE has a settings page for keys, so you do not need environment
+variables there:
+
+- **Sunday account** — signed in with Google, you get the free models up to
+  your account's daily limit. Google offers no supported way for other apps
+  to use a Google account's own Gemini quota, so Gemini needs an AI Studio
+  key (below).
+- **OpenRouter key** (`sk-or-…`, from <https://openrouter.ai/keys>) — adds
+  14 paid models with tool use, each with its price per million tokens.
+  OpenRouter bills your key.
+- **Google AI Studio key** (from <https://aistudio.google.com/apikey>) —
+  adds the Gemini models Google lists for your key, read live from Google's
+  OpenAI-compatible API, under that key's limits and billing.
+
+A saved key is encrypted with the system key store (Electron `safeStorage`:
+DPAPI on Windows, Keychain on macOS, the secret service on Linux) in
+`~/.sunday-ide/provider-keys.json` and never shown again. On Linux without a
+secret service, keys cannot be saved; set the environment variables
+instead. A key set in the environment wins over a saved one and Settings
+shows it as such. The IDE passes saved keys to the daemon in its
+environment, and to a running daemon over `daemon/configure` with the
+per-boot token.
+
+`OPENROUTER_BASE_URL` and `GEMINI_BASE_URL` point those providers at a
+proxy or a local test server.
 
 (MCP server secrets are different: those go through VS Code SecretStorage
 via `Sunday MCP: Store Secret…` and are passed to `sundayd` as
@@ -72,8 +99,12 @@ selectable in the Sunday chat model picker. Verified against
 <https://openrouter.ai/api/v1/models> on **2026-11-25** (prompt price $0);
 the free set rotates, so a listed model can stop being free — the router
 will surface that as a visible provider error, not a silent failure.
-Rate limits on free models are stricter than on paid ones. Tool use is
-not advertised for these (unverified on the free tier); plain chat works.
+Rate limits on free models are stricter than on paid ones. Not every free
+model supports tool calling: on 2026-12-25 OpenRouter's list marked
+`openrouter/free`, `z-ai/glm-5.3:free`, `nvidia/nemotron-3-ultra-550b-a55b:free`
+and `google/gemma-4-31b-it:free` as supporting tools, and those are the ones
+Sunday's agent offers (through Sunday's service when you are signed in
+without a key, or on your own key when you have one).
 
 | Model | Context | Notes |
 |---|---|---|

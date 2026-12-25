@@ -61,6 +61,21 @@ import { evalAblationsFromEnv, evalProfileFromEnv, restrictRegistry, type Ablati
 import { CompletionOrchestrator } from './completion.js';
 
 /** Part B: default inline-completion model (fast/cheap). */
+/** Provider key → the environment variable its gateway provider reads. */
+export const PROVIDER_KEY_ENV = { openrouter: 'OPENROUTER_API_KEY', gemini: 'GEMINI_API_KEY' } as const;
+
+/** Set (string) or remove (null) the user's own provider keys; omitted ones stay as they are. */
+export function applyProviderKeys(
+  keys: Partial<Record<keyof typeof PROVIDER_KEY_ENV, string | null>>,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  for (const [provider, name] of Object.entries(PROVIDER_KEY_ENV) as Array<[keyof typeof PROVIDER_KEY_ENV, string]>) {
+    const value = keys[provider];
+    if (value === null) delete env[name];
+    else if (typeof value === 'string' && value.trim()) env[name] = value.trim();
+  }
+}
+
 export const DEFAULT_COMPLETION_MODEL = 'groq:llama-3.1-8b-instant';
 
 const require = createRequire(import.meta.url);
@@ -342,10 +357,15 @@ export class SundayDaemon {
         // A bare eval baseline gets no relay to another provider.
         enabled: this.evalProfile !== 'bare' && !this.ablations.has('fallback'),
         on: ['rate-limit'] as const,
-        optOut: (process.env.SUNDAY_RELAY_FAILOVER_OPTOUT ?? '')
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
+        // Gemini runs only when picked (the user's own Google key): a relay
+        // would send it another provider's model id.
+        optOut: [
+          'gemini',
+          ...(process.env.SUNDAY_RELAY_FAILOVER_OPTOUT ?? '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        ],
       },
     };
     this.router = new Router(this.providers, opts.defaultModel, routerPolicy);
@@ -735,6 +755,15 @@ export class SundayDaemon {
           delete process.env.SUNDAY_API_TOKEN;
         } else if (p.sundayApiToken) {
           process.env.SUNDAY_API_TOKEN = p.sundayApiToken;
+        }
+        // The user's own provider keys (Settings > AI models). Read on every
+        // request by the providers, so they apply at once. Never logged.
+        if (p.providerKeys !== undefined) {
+          if (this.hasBootToken(req.params)) {
+            applyProviderKeys(p.providerKeys);
+          } else {
+            console.error('[sundayd] daemon/configure: provider keys not applied (no valid boot token)');
+          }
         }
         // A1: the user's cloud-tasks setting. Before this the extension never
         // sent it, so tasks stayed queued unless SUNDAY_CLOUD_TASKS_ENABLED=1.

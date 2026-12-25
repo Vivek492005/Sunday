@@ -38,6 +38,20 @@ export const daemonConfigureParamsSchema = z.object({
    */
   sundayApiToken: z.string().min(1).nullable().optional(),
   /**
+   * The user's own provider keys, saved in Sunday's Settings (encrypted on
+   * their computer). Set as the daemon's provider environment so a running
+   * daemon can use them without a restart. Never logged. `null` removes a
+   * key. Needs the per-boot token: another process on the socket cannot
+   * swap in its own key.
+   */
+  providerKeys: z
+    .object({
+      openrouter: z.string().min(1).max(512).nullable().optional(),
+      gemini: z.string().min(1).max(512).nullable().optional(),
+    })
+    .strict()
+    .optional(),
+  /**
    * A1: the client's `sunday.cloudTasks.enabled` setting. Daemon-wide: the
    * last client to send it wins. Omitted = keep the current value.
    */

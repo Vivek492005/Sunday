@@ -438,8 +438,11 @@ const gateway = spawn(process.execPath, [join(IDE, 'scripts', 'fake-model-gatewa
 process.on('exit', () => gateway.kill());
 for (let i = 0; i < 100 && !existsSync(gatewayPortFile); i++) await sleep(50);
 const gatewayPort = existsSync(gatewayPortFile) ? readFileSync(gatewayPortFile, 'utf8').trim() : '';
-for (const k of ['OPENROUTER_API_KEY', 'GROQ_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OLLAMA_BASE_URL']) delete env[k];
+for (const k of ['OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'GROQ_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OLLAMA_BASE_URL']) delete env[k];
 env.SUNDAY_API_URL = `http://127.0.0.1:${gatewayPort}`;
+// Keys saved in Settings > AI models reach the scripted gateway, never the real services.
+env.OPENROUTER_BASE_URL = `http://127.0.0.1:${gatewayPort}/openrouter`;
+env.GEMINI_BASE_URL = `http://127.0.0.1:${gatewayPort}/gemini`;
 env.SUNDAY_API_TOKEN = 'fc-local-test-token';
 // Weekly leagues (E.4) talk to the real hosted gateway (packages/hosted-gateway),
 // started here on 127.0.0.1 with its own data folder and a session secret made
@@ -3151,7 +3154,8 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
     const calls = existsSync(gatewayLog) ? readFileSync(gatewayLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
     const first = calls.find((c) => c.lastRole === 'user' && c.lastText.includes('FC_AGENT'));
     const toolTurn = calls.find((c) => c.lastRole === 'tool');
-    const ok = !!done && made === 'made by the agent\n' && !!first && first.stream && first.auth === 'fc-local-test-token' && first.tools.includes('write_file') && !!toolTurn;
+    // Recommended model, signed in with no key of their own: Sunday's service gets OpenRouter's free router.
+    const ok = !!done && made === 'made by the agent\n' && !!first && first.stream && first.auth === 'fc-local-test-token' && first.tools.includes('write_file') && !!toolTurn && first.model === 'openrouter/free';
     await snap('04-agent-after-turn');
     if (!SMOKE) {
     // Layout of the panel after a turn: the meters line up with each other above the
@@ -3196,6 +3200,134 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
         : !panel
           ? 'agent panel did not open'
           : `typed: ${typed}; done=${!!done} file=${JSON.stringify(made)} requests=${JSON.stringify(calls).slice(0, 300)} panel: ${(await evaluate(`(document.querySelector('.sunday-agent-messages') || {}).textContent || ''`)).slice(-300)}`,
+    );
+  }
+
+  // 11c2. A named free model from the picker reaches Sunday's service as that
+  // model (explicit provider, so its ":free" is not read as a provider).
+  {
+    const picked = await evaluate(`(() => { const s = document.querySelector('.sunday-agent-model'); if (!s) return null;
+      const opt = [...s.options].find((o) => o.textContent === 'GLM 5.3 (free)'); if (!opt) return { options: [...s.options].map((o) => o.textContent) };
+      const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, opt.value);
+      s.dispatchEvent(new Event('change', { bubbles: true })); return { value: s.value, options: [...s.options].map((o) => o.textContent), values: [...s.options].map((o) => o.value) }; })()`);
+    const hello = `[...document.querySelectorAll('.sunday-agent-msg.assistant')].filter((m) => (m.textContent || '').includes('FAKE_AGENT_HELLO')).length`;
+    const before = (await evaluate(hello)) || 0;
+    await clickAt('.sunday-agent-input');
+    await page.send('Input.insertText', { text: 'FC_PICK hello' });
+    await key('Enter', 'Enter', 13, 0, '\r');
+    const answered = await waitFor(`${hello} > ${before}`, 60000);
+    const calls = existsSync(gatewayLog) ? readFileSync(gatewayLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+    const call = calls.find((c) => c.lastRole === 'user' && c.lastText.includes('FC_PICK'));
+    // The old cloud models the hosted service does not serve are gone (a local Ollama model may share a name).
+    const oldGone = !!picked?.values && !picked.values.some((v) => ['llama-3.3-70b', 'qwen-2.5-coder-32b', 'llama-3.1-8b'].includes(v));
+    record(
+      "a free model picked in the agent panel reaches Sunday's service as that model, and answers",
+      picked?.value === 'glm-5.3-free' && !!answered && call?.model === 'openrouter:z-ai/glm-5.3:free' && oldGone,
+      JSON.stringify({ picked, answered, model: call?.model }),
+    );
+    // Back to Recommended for the checks that follow.
+    await evaluate(`(() => { const s = document.querySelector('.sunday-agent-model'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+      set.call(s, 'auto'); s.dispatchEvent(new Event('change', { bubbles: true })); return s.value; })()`);
+  }
+
+  // 11c3. Settings > AI models: the user's own keys. A test key is saved
+  // (encrypted on disk, never shown again), the pickers gain the paid
+  // OpenRouter models and the Gemini models Google lists for the key, a pick
+  // reaches that service with that model, and removing the keys takes them
+  // away again. OPENROUTER_BASE_URL / GEMINI_BASE_URL point at the scripted
+  // gateway, so no real service is called.
+  {
+    const orKey = 'sk-or-fc-' + randomBytes(12).toString('hex');
+    const gmKey = 'gm-fc-' + randomBytes(12).toString('hex');
+    const settingsSel = '[role="dialog"][aria-label="Sunday settings"]';
+    const openSettings = async () => {
+      await key(',', 'Comma', 188, CTRL);
+      return waitFor(`!!document.querySelector('${settingsSel} [data-settings-section="ai-models"]')`, 8000);
+    };
+    const closeSettings = async () => {
+      await key('Escape', 'Escape', 27);
+      return waitFor(`!document.querySelector('${settingsSel}')`, 5000);
+    };
+    const rowState = (p) => `((document.querySelector('[data-key-provider="${p}"] .sunday-key-state') || {}).textContent || '')`;
+    const saveKey = (p, k) => evaluate(`(() => { const row = document.querySelector('[data-key-provider="${p}"]'); const input = row && row.querySelector('input');
+      if (!input) return 'no input'; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      set.call(input, ${JSON.stringify(k)}); input.dispatchEvent(new Event('input', { bubbles: true }));
+      const btn = row.querySelector('button[type="submit"]'); if (!btn || btn.disabled) return 'save disabled'; btn.click(); return 'clicked'; })()`);
+    const opened = await openSettings();
+    const section = await evaluate(`(() => { const s = document.querySelector('[data-settings-section="ai-models"]'); if (!s) return null;
+      return { rows: [...s.querySelectorAll('.sunday-setting-label')].map((l) => l.textContent), inputs: [...s.querySelectorAll('input')].map((i) => i.type) }; })()`);
+    await sleep(300);
+    await snap('07b-settings-ai-models');
+    const savedOr = (await saveKey('openrouter', orKey)) === 'clicked' && (await waitFor(`${rowState('openrouter')} === 'Saved'`, 8000));
+    const savedGm = (await saveKey('gemini', gmKey)) === 'clicked' && (await waitFor(`${rowState('gemini')} === 'Saved'`, 8000));
+    const inputsGone = await evaluate(`!document.querySelector('[data-settings-section="ai-models"] input')`);
+    const keyFile = join(home, '.sunday-ide', 'provider-keys.json');
+    const fileText = existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : '';
+    const encrypted = fileText.length > 0 && !fileText.includes(orKey) && !fileText.includes(gmKey) && !fileText.includes(orKey.slice(9));
+    const pageHasKey = await evaluate(`document.documentElement.outerHTML.includes(${JSON.stringify(orKey.slice(9))})`);
+    await closeSettings();
+    record(
+      'Settings > AI models saves a key encrypted, shows only that it is saved, and never puts it back on the page',
+      opened && !!section && section.rows.join('|') === 'Sunday account|OpenRouter key|Google AI Studio key' &&
+        section.inputs.every((t) => t === 'password') && savedOr && savedGm && inputsGone && encrypted && !pageHasKey,
+      JSON.stringify({ opened, section, savedOr, savedGm, inputsGone, encrypted, fileBytes: fileText.length, pageHasKey }),
+    );
+
+    const groupsExpr = `(() => { const s = document.querySelector('.sunday-agent-model'); if (!s) return null;
+      return [...s.querySelectorAll('optgroup')].map((g) => ({ label: g.label, ids: [...g.querySelectorAll('option')].map((o) => o.value) })); })()`;
+    const listed = await waitFor(`(() => { const g = ${groupsExpr}; return !!g && g.some((x) => x.label.startsWith('Your OpenRouter key')) && g.some((x) => x.label.startsWith('Your Google AI Studio key')); })()`, 15000);
+    const groups = await evaluate(groupsExpr);
+    const orGroup = groups?.find((g) => g.label.startsWith('Your OpenRouter key'));
+    const gmGroup = groups?.find((g) => g.label.startsWith('Your Google AI Studio key'));
+    record(
+      "with the keys saved, the agent's model list gains 14 paid OpenRouter models and the Gemini chat models Google lists",
+      listed && orGroup?.ids.length === 14 && orGroup.ids.includes('openrouter:anthropic/claude-sonnet-5.6') &&
+        JSON.stringify([...(gmGroup?.ids ?? [])].sort()) === JSON.stringify(['gemini:gemini-4-neon', 'gemini:gemini-helium']) &&
+        groups?.[0]?.label === 'Free (Sunday account)',
+      JSON.stringify(groups?.map((g) => [g.label, g.ids.length, g.ids.slice(0, 3)])),
+    );
+
+    const pickAndSend = async (value, marker) => {
+      const picked = await evaluate(`(() => { const s = document.querySelector('.sunday-agent-model'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+        set.call(s, ${JSON.stringify(value)}); s.dispatchEvent(new Event('change', { bubbles: true })); return s.value; })()`);
+      const hello = `[...document.querySelectorAll('.sunday-agent-msg.assistant')].filter((m) => (m.textContent || '').includes('FAKE_AGENT_HELLO')).length`;
+      const before = (await evaluate(hello)) || 0;
+      await clickAt('.sunday-agent-input');
+      await page.send('Input.insertText', { text: `${marker} hello` });
+      await key('Enter', 'Enter', 13, 0, '\r');
+      const answered = await waitFor(`${hello} > ${before}`, 60000);
+      const calls = existsSync(gatewayLog) ? readFileSync(gatewayLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+      const call = calls.find((c) => c.lastRole === 'user' && c.lastText.includes(marker));
+      return { picked, answered, route: call?.route, model: call?.model, keyKind: call?.auth?.slice(0, 9) };
+    };
+    const paid = await pickAndSend('openrouter:anthropic/claude-sonnet-5.6', 'FC_PAID');
+    record(
+      "a paid model picked in the agent panel goes to OpenRouter on the user's own key, as that model",
+      paid.picked === 'openrouter:anthropic/claude-sonnet-5.6' && !!paid.answered && paid.route === 'openrouter' &&
+        paid.model === 'anthropic/claude-sonnet-5.6' && paid.keyKind === 'sk-or-fc-',
+      JSON.stringify(paid),
+    );
+    const gem = await pickAndSend('gemini:gemini-4-neon', 'FC_GEMINI');
+    record(
+      "a Gemini model picked in the agent panel goes to Google on the user's own key, as that model",
+      gem.picked === 'gemini:gemini-4-neon' && !!gem.answered && gem.route === 'gemini' && gem.model === 'gemini-4-neon' && gem.keyKind?.startsWith('gm-fc-'),
+      JSON.stringify(gem),
+    );
+
+    await openSettings();
+    await waitFor(`['openrouter', 'gemini'].every((p) => [...document.querySelectorAll('[data-key-provider="' + p + '"] button')].some((x) => x.textContent === 'Remove'))`, 10000);
+    const removeKey = (p) => evaluate(`(() => { const b = [...document.querySelectorAll('[data-key-provider="${p}"] button')].find((x) => x.textContent === 'Remove');
+      if (!b) return 'no remove'; b.click(); return 'clicked'; })()`);
+    const removedOr = (await removeKey('openrouter')) === 'clicked' && (await waitFor(`!!document.querySelector('[data-key-provider="openrouter"] input')`, 8000));
+    const removedGm = (await removeKey('gemini')) === 'clicked' && (await waitFor(`!!document.querySelector('[data-key-provider="gemini"] input')`, 8000));
+    await closeSettings();
+    const back = await waitFor(`(() => { const s = document.querySelector('.sunday-agent-model');
+      return !!s && ![...s.querySelectorAll('optgroup')].some((g) => g.label.startsWith('Your ')) && s.value === 'auto'; })()`, 15000);
+    const fileAfter = existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : '';
+    record(
+      'removing the keys takes their models out of the list, and a removed model falls back to Recommended',
+      removedOr && removedGm && back && !/"openrouter"|"gemini"/.test(fileAfter.replace(/"version"[^,}]*/, '')),
+      JSON.stringify({ removedOr, removedGm, back, value: await evaluate(`(document.querySelector('.sunday-agent-model') || {}).value`), fileAfter: fileAfter.slice(0, 80) }),
     );
   }
 

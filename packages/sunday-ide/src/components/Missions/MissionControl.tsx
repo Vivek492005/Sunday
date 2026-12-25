@@ -12,7 +12,9 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useIde } from '../../state/ideStore';
-import { AGENT_MODELS } from '../../services/agentService';
+import { AGENT_MODELS, agentService, onKeysChanged } from '../../services/agentService';
+import { ModelOptions } from '../Models/ModelOptions';
+import type { AgentModelOption } from '../../services/agentModels';
 import {
   missionService,
   type Mission,
@@ -218,6 +220,26 @@ export function MissionControl() {
   const [missions, setMissions] = useState<Mission[] | null>(null);
   const [goal, setGoal] = useState('');
   const [model, setModel] = useState<string>('auto');
+  const [models, setModels] = useState<AgentModelOption[]>(AGENT_MODELS);
+  useEffect(() => {
+    let live = true;
+    const load = (): void => {
+      void agentService
+        .models()
+        .then((list) => {
+          if (!live || list.length === 0) return;
+          setModels(list);
+          setModel((prev) => (list.some((m) => m.id === prev) ? prev : 'auto'));
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const off = onKeysChanged(load);
+    return () => {
+      live = false;
+      off();
+    };
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
@@ -336,11 +358,7 @@ export function MissionControl() {
             onChange={(e) => setModel(e.target.value)}
             aria-label="Mission model"
           >
-            {AGENT_MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
+            <ModelOptions options={models} />
           </select>
           <button className="sunday-btn missions-btn" disabled={creating} onClick={() => void create()}>
             {creating ? 'Planning…' : 'Plan mission'}

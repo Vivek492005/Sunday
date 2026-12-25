@@ -49,12 +49,12 @@ describe('parseModelRef', () => {
 });
 
 describe('registry + router', () => {
-  it('registers the four default providers and namespaces model ids', async () => {
+  it('registers the default providers and namespaces model ids', async () => {
     const r = createDefaultRegistry();
     // Local Model slice: ollama registers unconditionally; selection is
     // gated by sunday.localModel.enabled at the daemon layer.
     // Sunday hosted is first: zero-config for GitHub-signed-in users.
-    expect(r.ids().sort()).toEqual(['groq', 'ollama', 'openrouter', 'sunday']);
+    expect(r.ids().sort()).toEqual(['gemini', 'groq', 'ollama', 'openrouter', 'sunday']);
     expect(r.ids()[0]).toBe('sunday'); // hosted default is registered first
     const models = await r.listModels();
     expect(models.length).toBeGreaterThan(0);

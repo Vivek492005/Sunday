@@ -303,6 +303,81 @@ export class GroqProvider extends OpenAICompatibleProvider {
   }
 }
 
+/** Google's OpenAI-compatible Gemini endpoint (ai.google.dev/gemini-api/docs/openai). */
+export const GEMINI_OPENAI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
+
+/** Not chat models: images, video, speech, embeddings, live audio. */
+const GEMINI_NOT_CHAT = /embedding|image|imagen|veo|tts|audio|live|aqa|robotics|computer-use/i;
+
+/**
+ * Gemini's model list as chat models the agent can use: ids may come back
+ * as "models/gemini-…" or bare, and are returned bare and sorted, newest
+ * first by name. Only "gemini-…" chat models are kept.
+ */
+export function geminiChatModels(ids: readonly string[]): ModelEntry[] {
+  const seen = new Set<string>();
+  const out: ModelEntry[] = [];
+  for (const raw of ids) {
+    const id = raw.replace(/^models\//, '').trim();
+    if (!/^gemini-[a-z0-9.-]+$/i.test(id) || GEMINI_NOT_CHAT.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, label: geminiLabel(id), contextWindow: 1_000_000, supportsTools: true, supportsFim: false });
+  }
+  return out.sort((a, b) => b.id.localeCompare(a.id, 'en', { numeric: true }));
+}
+
+/** "gemini-4-neon" → "Gemini 4 Neon"; "gemini-3.8-flash-preview" → "Gemini 3.8 Flash Preview". */
+export function geminiLabel(id: string): string {
+  return id
+    .split('-')
+    .map((w) => (/^\d/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(' ');
+}
+
+/**
+ * The user's own Google AI Studio key (GEMINI_API_KEY): Gemini through
+ * Google's OpenAI-compatible API, billed to the user's Google project, never
+ * to Sunday. The model list is read live from Google with that key.
+ */
+export class GeminiProvider extends OpenAICompatibleProvider {
+  readonly id = 'gemini';
+  readonly label = 'Google Gemini';
+  /** The last list, and the key it was read with: a new key reads the list again. */
+  private cache: { at: number; key: string; models: ModelEntry[] } | null = null;
+
+  constructor(private readonly fetchImpl: typeof fetch = (...a) => fetch(...a)) {
+    super();
+  }
+
+  protected baseUrl(): string {
+    return (process.env.GEMINI_BASE_URL?.trim() || GEMINI_OPENAI_BASE_URL).replace(/\/$/, '');
+  }
+  protected envVar(): string {
+    return 'GEMINI_API_KEY';
+  }
+
+  /** Live list with the user's key (10 minutes cached); empty without a key or on any error. */
+  async listModels(): Promise<ModelEntry[]> {
+    const key = process.env.GEMINI_API_KEY?.trim();
+    if (!key) return [];
+    if (this.cache && this.cache.key === key && Date.now() - this.cache.at < 10 * 60_000) return this.cache.models;
+    try {
+      const res = await this.fetchImpl(`${this.baseUrl()}/models`, {
+        headers: { Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) return [];
+      const body = (await res.json()) as { data?: Array<{ id?: unknown }> };
+      const ids = (body.data ?? []).map((m) => (typeof m.id === 'string' ? m.id : '')).filter(Boolean);
+      const models = geminiChatModels(ids);
+      this.cache = { at: Date.now(), key, models };
+      return models;
+    } catch {
+      return [];
+    }
+  }
+}
+
 /**
  * Local Model slice (autocomplete only): Ollama speaking its OpenAI-compatible
  * API. No API key is required — the server runs on the user's own machine.
@@ -489,11 +564,12 @@ function friendlySundayError(err: unknown): Error {
   return new Error(SUNDAY_UNREACHABLE_MESSAGE, { cause: err });
 }
 
+/** Sunday's service serves free models only (see hosted-gateway isModelAllowed). */
 const SUNDAY_DEFAULT_MODELS: ModelEntry[] = [
   {
-    id: 'meta-llama/llama-3.3-70b-instruct',
-    label: 'Llama 3.3 70B (Sunday hosted)',
-    contextWindow: 128_000,
+    id: 'openrouter/free',
+    label: 'Free models (Sunday hosted)',
+    contextWindow: 200_000,
     supportsTools: true,
     supportsFim: false,
   },

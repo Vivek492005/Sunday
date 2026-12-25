@@ -6,6 +6,7 @@
  * F6 daemon sessions, F7 policy, F8 hooks, F9 evidence. See
  * electron/agentBackend.ts. No stubs.
  */
+import { availableAgentModels, type AgentModelOption } from './agentModels';
 import type {
   SundayAPI,
   AgentMode,
@@ -31,6 +32,7 @@ import type {
   OrgAuditEvent,
   AgentAccess,
 } from '../../electron/preload';
+import type { KeyProvider, KeyStatus, SaveResult as KeySaveResult } from '../../electron/providerKeys';
 
 declare global {
   interface Window {
@@ -55,13 +57,14 @@ export const AGENT_MODES: { id: AgentMode; label: string; hint: string }[] = [
   { id: 'reviewer', label: 'Reviewer', hint: 'Reviews code critically' },
 ];
 
-export const AGENT_MODELS: { id: string; label: string }[] = [
-  // Not "Auto": the mode picker already has an Auto mode, and this is a model.
-  { id: 'auto', label: 'Recommended model' },
-  { id: 'llama-3.3-70b', label: 'Llama 3.3 70B' },
-  { id: 'qwen-2.5-coder-32b', label: 'Qwen 2.5 Coder 32B' },
-  { id: 'llama-3.1-8b', label: 'Llama 3.1 8B (fast)' },
-];
+/** Run cb whenever a provider key is saved or removed; returns an unsubscribe. */
+export function onKeysChanged(cb: () => void): () => void {
+  window.addEventListener('sunday:keys:changed', cb);
+  return () => window.removeEventListener('sunday:keys:changed', cb);
+}
+
+/** The free cloud models every picker starts with (one list with the main process: agentModels.ts). */
+export const AGENT_MODELS: AgentModelOption[] = availableAgentModels({ openrouter: false });
 
 const HISTORY_KEY = 'sunday.agent.history.v1';
 
@@ -117,6 +120,19 @@ export const agentService = {
   },
   approveTool(tool: string): Promise<{ ok: boolean; error?: string }> {
     return bridge().agent.approveTool(tool);
+  },
+  /** Cloud models to offer now (free; paid ones with the user's own keys). */
+  async models(): Promise<AgentModelOption[]> {
+    return (await bridge().agent.models()).cloud;
+  },
+  keyStatus(): Promise<KeyStatus> {
+    return bridge().keys.status();
+  },
+  saveKey(provider: KeyProvider, key: string): Promise<KeySaveResult> {
+    return bridge().keys.save(provider, key);
+  },
+  removeKey(provider: KeyProvider): Promise<KeyStatus> {
+    return bridge().keys.remove(provider);
   },
   // F2
   loopGuardStatus(): Promise<LoopGuardStatus> {
@@ -197,4 +213,5 @@ export type {
   LocalProbeResult,
   OrgPolicySummary,
   OrgAuditEvent,
+  AgentAccess,
 };

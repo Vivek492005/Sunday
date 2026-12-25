@@ -4,7 +4,7 @@
  * installed app needs one plain next step instead, and never an environment
  * variable: Sunday's AI is built in and works after Sign in.
  */
-export type AgentErrorKind = 'sign-in' | 'quota' | 'offline' | 'budget' | 'timeout' | 'local' | 'daemon' | 'other';
+export type AgentErrorKind = 'sign-in' | 'quota' | 'model' | 'offline' | 'budget' | 'timeout' | 'local' | 'daemon' | 'other';
 
 export interface AgentErrorView {
   kind: AgentErrorKind;
@@ -16,6 +16,8 @@ const SIGN_IN = /sign-?in required|SUNDAY_API_TOKEN|\b401\b|not signed in|unauth
 const QUOTA = /quota exhausted|daily free ai quota|\b429\b.*quota/i;
 const OFFLINE = /unreachable|ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|network|fetch failed/i;
 const BUDGET = /budget paused/i;
+/** The chosen model is not served: Sunday's service serves free models only, and OpenRouter's free set changes. */
+const MODEL = /model_not_allowed|not enabled on this gateway|no endpoints found|is not a valid model id/i;
 const TIMEOUT = /timed out after/i;
 const DAEMON = /daemon|sundayd|ECONNREFUSED|EPIPE|spawn/i;
 /** A local-only turn whose Ollama is not running (the router never falls back to the cloud). */
@@ -35,6 +37,12 @@ export function agentErrorView(raw: string, opts: { packaged: boolean; local?: b
   }
   if (QUOTA.test(msg)) {
     return { kind: 'quota', text: "You've used today's free AI requests. They reset tomorrow." };
+  }
+  if (MODEL.test(msg)) {
+    return {
+      kind: 'model',
+      text: "**This model isn't available right now.** Free models change often. Pick **Recommended model** in the model list: it uses whichever free model is available.",
+    };
   }
   if (BUDGET.test(msg)) return { kind: 'budget', text: `⏸ ${msg}` };
   if (TIMEOUT.test(msg)) {

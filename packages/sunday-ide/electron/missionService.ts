@@ -32,6 +32,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { daemonRpc as realDaemonRpc, addNotificationHandler as realAddNotificationHandler } from './daemonClient.js';
+import { daemonModelFor, modelKeysFromEnv } from './agentModelChoice.js';
 
 // ---------------------------------------------------------------------------
 // Types (mirror of @sunday/protocol orchestrate shapes — kept local so the
@@ -146,6 +147,8 @@ export interface MissionServiceDeps {
   now?: () => Date;
   /** How long daemon events are batched before one save (default EVENT_SAVE_DELAY_MS). */
   eventSaveDelayMs?: number;
+  /** Saved picker id → what the daemon is sent (default: daemonModelFor with the env's keys). */
+  resolveModel?: (model?: string) => string;
 }
 
 export interface MissionService {
@@ -214,6 +217,7 @@ export function createMissionService(deps: MissionServiceDeps = {}): MissionServ
   const rpc: DaemonRpcFn = deps.rpc ?? ((m, p, t) => realDaemonRpc(m, p, t));
   const addHandler: AddNotificationHandlerFn = deps.addNotificationHandler ?? realAddNotificationHandler;
   const now = deps.now ?? (() => new Date());
+  const resolveModel = deps.resolveModel ?? ((m?: string) => daemonModelFor(m, modelKeysFromEnv()));
   const nowIso = (): string => now().toISOString();
   let initialized = false;
 
@@ -345,9 +349,10 @@ export function createMissionService(deps: MissionServiceDeps = {}): MissionServ
     return { store, mission };
   }
 
-  /** Daemon model param: 'auto' / empty means "daemon default" → omit. */
+  /** Daemon model param: the saved picker id as a gateway ref; 'auto' / empty → omit (daemon default). */
   function modelParam(model?: string): { model?: string } {
-    return model && model !== 'auto' ? { model } : {};
+    const ref = resolveModel(model);
+    return ref !== 'auto' ? { model: ref } : {};
   }
 
   // -- list ---------------------------------------------------------------

@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { KEY_ROWS, accountLine, keyRowMode, keyRowModeFor } from './modelKeysView';
+
+describe('keyRowModeFor', () => {
+  const status = { openrouter: { set: true, source: 'saved' as const }, gemini: { set: false, source: null }, secureStorage: true };
+  it('says Checking until the status has loaded, never an empty key box', () => {
+    expect(keyRowModeFor(null, 'openrouter')).toBe('checking');
+    expect(keyRowModeFor('error', 'gemini')).toBe('unreadable');
+    expect(keyRowModeFor(status, 'openrouter')).toBe('saved');
+    expect(keyRowModeFor(status, 'gemini')).toBe('enter');
+    expect(keyRowModeFor({ ...status, secureStorage: false }, 'gemini')).toBe('unavailable');
+  });
+});
+
+describe('keyRowMode', () => {
+  it('a key from the environment wins and cannot be edited here', () => {
+    expect(keyRowMode({ set: true, source: 'environment' }, true)).toBe('environment');
+    expect(keyRowMode({ set: true, source: 'environment' }, false)).toBe('environment');
+  });
+
+  it('a saved key can be removed; no key can be entered when the store works', () => {
+    expect(keyRowMode({ set: true, source: 'saved' }, true)).toBe('saved');
+    expect(keyRowMode({ set: false, source: null }, true)).toBe('enter');
+    expect(keyRowMode(undefined, true)).toBe('enter');
+  });
+
+  it('without a secure store a key cannot be saved', () => {
+    expect(keyRowMode({ set: false, source: null }, false)).toBe('unavailable');
+  });
+});
+
+describe('KEY_ROWS', () => {
+  it('one row per provider, with its environment variable and an https link to get a key', () => {
+    expect(KEY_ROWS.map((r) => [r.provider, r.env])).toEqual([
+      ['openrouter', 'OPENROUTER_API_KEY'],
+      ['gemini', 'GEMINI_API_KEY'],
+    ]);
+    expect(KEY_ROWS.every((r) => r.getKeyUrl.startsWith('https://'))).toBe(true);
+  });
+});
+
+describe('accountLine', () => {
+  it('says what the Sunday account gives', () => {
+    expect(accountLine(null)).toMatch(/Checking/);
+    expect(accountLine({ signedIn: true, signInAvailable: true })).toMatch(/free models/);
+    expect(accountLine({ signedIn: false, signInAvailable: true })).toMatch(/Sign in with Google/);
+    expect(accountLine({ signedIn: false, signInAvailable: false })).toMatch(/no Sunday sign-in/);
+  });
+});

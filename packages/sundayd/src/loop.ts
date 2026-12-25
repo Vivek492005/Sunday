@@ -36,7 +36,8 @@ import {
   type LoopGuardTrigger,
 } from 'sunday-agent/dist/loopGuard/index.js';
 
-export const DEFAULT_MODEL = 'sunday:meta-llama/llama-3.3-70b-instruct';
+/** Sunday's service serves free models only: OpenRouter's free router (tools supported). */
+export const DEFAULT_MODEL = 'sunday:openrouter/free';
 export const DEFAULT_MAX_ITERATIONS = 25;
 
 export interface AgentLoopDeps {

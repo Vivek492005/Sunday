@@ -105,7 +105,7 @@ export class Router {
 
   constructor(
     private registry: ProviderRegistry,
-    private defaultModel = 'sunday:meta-llama/llama-3.3-70b-instruct',
+    private defaultModel = 'sunday:openrouter/free',
     private policy?: RouterPolicyConfig,
     limiter?: RateLimiter,
     scheduler?: MultiAgentScheduler,

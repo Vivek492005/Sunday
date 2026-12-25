@@ -1,3 +1,4 @@
+import type { AgentModelOption, PickerOption } from '../services/agentModels';
 /**
  * The Sunday Chat window's conversation, as a pure reducer (tested).
  *
@@ -94,13 +95,17 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   }
 }
 
-/** The model choices to offer: local models only when Local-only is on. */
-export function chatModelOptions(
-  models: { cloud: string[]; local: { id: string; label: string }[]; localOnly: boolean },
-  cloudLabels: { id: string; label: string }[],
-): { id: string; label: string }[] {
-  const local = models.local.map((m) => ({ id: m.id, label: `${m.label} (local)` }));
+/**
+ * The model choices to offer, in picker groups: the cloud models the main
+ * process lists (free ones, plus paid ones with the user's own keys), then
+ * local ones. Local-only offers local models only.
+ */
+export function chatModelOptions(models: {
+  cloud: readonly AgentModelOption[];
+  local: readonly { id: string; label: string }[];
+  localOnly: boolean;
+}): PickerOption[] {
+  const local: PickerOption[] = models.local.map((m) => ({ id: m.id, label: m.label, group: 'local' }));
   if (models.localOnly) return local;
-  const label = (id: string) => cloudLabels.find((c) => c.id === id)?.label ?? id;
-  return [...models.cloud.map((id) => ({ id, label: label(id) })), ...local];
+  return [...models.cloud.map((m) => ({ ...m })), ...local];
 }

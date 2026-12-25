@@ -25,6 +25,15 @@ describe('sundayModels (canonical list)', () => {
     }
   });
 
+  it("asks Sunday's service only for free models (it refuses the rest)", () => {
+    const hosted = SUNDAY_MODELS.filter((m) => m.ref.startsWith('sunday:'));
+    expect(hosted.length).toBeGreaterThan(0);
+    for (const m of hosted) {
+      const id = m.ref.slice('sunday:'.length).replace(/^openrouter:/, '');
+      expect(id === 'openrouter/free' || id.endsWith(':free')).toBe(true);
+    }
+  });
+
   it('findSundayModel falls back to auto for unknown ids', () => {
     expect(findSundayModel('nope').id).toBe('auto');
     expect(findSundayModel(undefined).id).toBe('auto');
