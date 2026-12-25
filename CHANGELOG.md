@@ -17,6 +17,7 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 ### Fixed (desktop IDE)
 - Stopping a language server that runs from a `.cmd` file (as npm installs servers on Windows) now ends the server itself, not only cmd.exe. Before, every restart after a folder or settings change left the old server running until Sunday quit.
 - Turning on Auto Save now also saves edits typed before it was on, after the Auto Save delay; before, they stayed unsaved until the next keystroke. Turning it off drops a save that was still waiting.
+- Typing just after a file opens for the first time (from the Explorer, Go to File or F12) no longer goes into the file that was showing before: the editor shows no file while the new one is read, and a read that finishes after you picked another tab is dropped.
 
 ## 3.0.0 — 2026-12-24
 

@@ -95,7 +95,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Feature | Status | Test files | Known gaps |
 |---|---|---|---|
 | Sunday IDE shell (packages/sunday-ide) | Beta | 3 | 1 |
-| Built-in language servers (TypeScript, Python, HTML, CSS, JSON, Vue, Svelte, YAML, Dockerfile, Bash, MDX, Astro, Prisma) | Beta | 17 | 13 |
+| Built-in language servers (TypeScript, Python, HTML, CSS, JSON, Vue, Svelte, YAML, Dockerfile, Bash, MDX, Astro, Prisma) | Beta | 18 | 13 |
 | ESLint with the project's own setup | Beta | 4 | 6 |
 | Stylelint with the project's own setup | Beta | 4 | 6 |
 | Tailwind CSS IntelliSense | Beta | 4 | 3 |

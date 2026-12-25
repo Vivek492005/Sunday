@@ -80,6 +80,7 @@ import { WelcomePage } from './WelcomePage';
 import { EditorActions } from './EditorActions';
 import { attachHtmlAutoInsert } from '../../services/htmlAutoInsert';
 import { revealActiveTab } from './tabReveal';
+import { loadIntoEditor } from './firstOpen';
 
 /** Ensure the LSP server for a language is up and sync the model with it. */
 async function lspEnsureAndSync(languageId: string, model: monaco.editor.ITextModel): Promise<void> {
@@ -909,10 +910,13 @@ export function EditorArea() {
       void lspEnsureAndSync(openFile.language, existing.model);
       return;
     }
-    // first open: load content from disk
-    fileService
-      .readFile(activePath)
-      .then(({ content, isBinary }) => {
+    // first open: load content from disk. Until it arrives the editor shows no
+    // file, and a read that finishes after another tab was picked is dropped
+    // (see firstOpen.ts).
+    return loadIntoEditor(
+      editor,
+      () => fileService.readFile(activePath),
+      ({ content, isBinary }) => {
         if (isBinary) {
           const model = monaco.editor.createModel(
             'This file looks binary and cannot be edited as text.',
@@ -933,8 +937,9 @@ export function EditorArea() {
         editor.setModel(model);
         revealPending(editor, activePath, pendingRevealRef);
         void lspEnsureAndSync(openFile.language, model);
-      })
-      .catch((err) => console.error('open failed', err));
+      },
+      (err) => console.error('open failed', err),
+    );
   }, [state.activePath, state.openFiles]);
 
   // dispose models for closed tabs

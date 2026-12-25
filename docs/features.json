@@ -58,7 +58,8 @@
           "packages/sunday-ide/src/services/formatterRegistry.test.ts",
           "packages/sunday-ide/src/services/prettierFormat.test.ts",
           "packages/sunday-ide/electron/schemaFetch.test.ts",
-          "packages/sunday-ide/electron/lspManager.test.ts"
+          "packages/sunday-ide/electron/lspManager.test.ts",
+          "packages/sunday-ide/src/components/Editor/firstOpen.test.ts"
         ],
         "checks": [
           "TypeScript errors come from the whole project (built-in tsserver)",
@@ -66,6 +67,7 @@
           "typing reaches tsserver: a new type error appears",
           "completion from tsserver shows the right kind icon",
           "F12 goes to the definition in another file",
+          "after F12 opens a file that was not open yet, the keyboard is still in the editor",
           "signature help shows the active parameter",
           "quick fix (Ctrl+.) applies the fix from the server",
           "Shift+Alt+F formats the document",

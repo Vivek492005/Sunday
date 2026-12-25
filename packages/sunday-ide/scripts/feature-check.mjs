@@ -1254,6 +1254,11 @@ try {
     const l = document.querySelector('.monaco-editor .view-lines');
     return !!t && (t.textContent || '').includes('util.ts') && !!l && l.textContent.includes('greet(name'); })()`, 15000);
   record('F12 goes to the definition in another file', jumped, greetAt ? (jumped ? '' : await editorText()) : 'could not find greet in main.ts');
+  // util.ts was not open yet, so the editor showed no file while it loaded:
+  // the keyboard must come back to the editor once it is shown.
+  const keyboardInEditor = jumped && (await waitFor(`!!document.activeElement && !!document.activeElement.closest('.monaco-editor')`, 3000));
+  record('after F12 opens a file that was not open yet, the keyboard is still in the editor', keyboardInEditor,
+    keyboardInEditor ? '' : JSON.stringify(await evaluate(`(() => { const a = document.activeElement; return a ? a.tagName + '.' + String(a.className).slice(0, 60) : null; })()`)));
 
   // 5f–5k. Editing features from the language server, driven like a user.
   {
