@@ -4740,7 +4740,8 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
   if (lspWarnings.length) console.log(`\n--- language-server log ---\n${lspWarnings.join('\n')}`);
   if (results.some((r) => !r.pass)) console.log(`\n--- app output (last 4 KB) ---\n${appLog}`);
   const passed = results.filter((r) => r.pass).length;
-  await Promise.all(shots);
+  // A screenshot asked of a window that has since closed never answers.
+  await Promise.race([Promise.all(shots), sleep(10000)]);
   console.log(`\n${passed}/${results.length} checks passed`);
   process.exit(exitCode);
 }
