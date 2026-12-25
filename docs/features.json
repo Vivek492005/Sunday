@@ -1031,7 +1031,8 @@
           "with the keys saved, the agent's model list gains 14 paid OpenRouter models and the Gemini chat models Google lists",
           "a paid model picked in the agent panel goes to OpenRouter on the user's own key, as that model",
           "a Gemini model picked in the agent panel goes to Google on the user's own key, as that model",
-          "removing the keys takes their models out of the list, and a removed model falls back to Recommended"
+          "removing the keys takes their models out of the list, and a removed model falls back to Recommended",
+          "without a secure key store, Settings > AI models saves no key and names the environment variables to set"
         ]
       },
       "gaps": [
@@ -1039,7 +1040,7 @@
         "Google lets third-party apps use a signed-in user's Gemini quota only through the developer's own billing, so a Google sign-in alone does not unlock Gemini: a Google AI Studio key is needed.",
         "Groq has no row in Settings yet: its key is read only from GROQ_API_KEY, and ghost-text completion still needs it.",
         "Recommended starts using an OpenRouter key saved in Settings only after the agent restarts; picking a model by name uses it at once.",
-        "On Linux without a secure key store (safeStorage falls back to plain text), Settings refuses to save keys; the environment variables still work."
+        "On Linux without a secure key store (safeStorage falls back to plain text), Settings refuses to save keys; the environment variables still work. The Linux release check covers that path; saving keys is checked on Windows (dev and packaged) and in the macOS release check with a fresh keychain."
       ]
     },
     {

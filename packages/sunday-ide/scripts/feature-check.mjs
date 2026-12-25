@@ -3247,8 +3247,10 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
   // OpenRouter models and the Gemini models Google lists for the key, a pick
   // reaches that service with that model, and removing the keys takes them
   // away again. OPENROUTER_BASE_URL / GEMINI_BASE_URL point at the scripted
-  // gateway, so no real service is called.
-  {
+  // gateway, so no real service is called. A computer with no secure key
+  // store (Linux without a Secret Service, as on CI) cannot save keys: there
+  // the check is that Settings says so and saves nothing.
+  keyChecks: {
     const orKey = 'sk-or-fc-' + randomBytes(12).toString('hex');
     const gmKey = 'gm-fc-' + randomBytes(12).toString('hex');
     const settingsSel = '[role="dialog"][aria-label="Sunday settings"]';
@@ -3270,6 +3272,21 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
       return { rows: [...s.querySelectorAll('.sunday-setting-label')].map((l) => l.textContent), inputs: [...s.querySelectorAll('input')].map((i) => i.type) }; })()`);
     await sleep(300);
     await snap('07b-settings-ai-models');
+    const noStore = await evaluate(`(() => { const s = document.querySelector('[data-settings-section="ai-models"]');
+      return !!s && !s.querySelector('input') && (s.textContent || '').includes('no secure key store'); })()`);
+    if (noStore) {
+      const states = await evaluate(`[${rowState('openrouter')}, ${rowState('gemini')}]`);
+      const noFile = !existsSync(join(home, '.sunday-ide', 'provider-keys.json'));
+      await closeSettings();
+      record(
+        'without a secure key store, Settings > AI models saves no key and names the environment variables to set',
+        opened && !!section && section.rows.join('|') === 'Sunday account|OpenRouter key|Google AI Studio key' && section.inputs.length === 0 &&
+          JSON.stringify(states) === JSON.stringify(['Set OPENROUTER_API_KEY instead', 'Set GEMINI_API_KEY instead']) && noFile,
+        JSON.stringify({ opened, section, states, noFile }),
+      );
+      console.log('key-saving checks skipped: this computer has no secure key store (they run where one exists, as on Windows and macOS)');
+      break keyChecks;
+    }
     const savedOr = (await saveKey('openrouter', orKey)) === 'clicked' && (await waitFor(`${rowState('openrouter')} === 'Saved'`, 8000));
     const savedGm = (await saveKey('gemini', gmKey)) === 'clicked' && (await waitFor(`${rowState('gemini')} === 'Saved'`, 8000));
     const inputsGone = await evaluate(`!document.querySelector('[data-settings-section="ai-models"] input')`);
