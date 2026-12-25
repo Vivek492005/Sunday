@@ -46,10 +46,16 @@ abstract class OpenAICompatibleProvider implements ChatProvider, FimProvider {
     return key;
   }
 
-  /** Strip a "provider:" prefix if present (the router usually does this). */
+  /**
+   * The model id to send upstream. The router has already removed the
+   * provider part of a ref, so only this provider's own prefix is stripped
+   * here (for callers that pass a full ref). Stripping at the first ':' broke
+   * every OpenRouter ':free' model ('z-ai/glm-5.3:free' became 'free') and
+   * turned the hosted ref 'openrouter:x:free' into 'x:free'.
+   */
   protected resolveModel(ref: string): string {
-    const i = ref.indexOf(':');
-    return i > 0 ? ref.slice(i + 1) : ref;
+    const own = `${this.id}:`;
+    return ref.startsWith(own) ? ref.slice(own.length) : ref;
   }
 
   async *chat(request: ChatRequest): AsyncIterable<ChatChunk> {
@@ -243,8 +249,9 @@ export class OpenRouterProvider extends OpenAICompatibleProvider {
     super();
   }
 
+  /** OpenRouter's API, or OPENROUTER_BASE_URL (a proxy, or a local test server). */
   protected baseUrl(): string {
-    return 'https://openrouter.ai/api/v1';
+    return (process.env.OPENROUTER_BASE_URL?.trim() || 'https://openrouter.ai/api/v1').replace(/\/$/, '');
   }
   protected envVar(): string {
     return 'OPENROUTER_API_KEY';
