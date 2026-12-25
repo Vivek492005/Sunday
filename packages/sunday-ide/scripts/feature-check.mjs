@@ -626,7 +626,17 @@ async function clickAt(selector) {
 }
 /** Lines of the visible editor that carry an error squiggle. */
 /** Screen point of `word` inside the editor line whose text includes `lineText`. */
-const wordPoint = (lineText, word) =>
+// A file opened for the first time is drawn once it has been read (the editor
+// shows no file meanwhile), so wait up to 5 s for the line to be drawn.
+const wordPoint = async (lineText, word) => {
+  for (let i = 0; i < 25; i++) {
+    const p = await wordPointNow(lineText, word);
+    if (p) return p;
+    await sleep(200);
+  }
+  return null;
+};
+const wordPointNow = (lineText, word) =>
   evaluate(`(() => {
     // Monaco draws spaces as non-breaking spaces: compare with plain ones.
     const line = [...document.querySelectorAll('.monaco-editor .view-line')].find((l) => (l.textContent || '').replace(/\u00a0/g, ' ').includes(${JSON.stringify(lineText)}));
