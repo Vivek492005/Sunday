@@ -1195,6 +1195,10 @@ const keyStore = createKeyStore({
   file: path.join(os.homedir(), '.sunday-ide', 'provider-keys.json'),
   env: process.env,
   encryptionAvailable: () => {
+    // macOS: the Keychain is part of the system. Asking safeStorage here
+    // would open it (a locked keychain blocks the whole app), so it is first
+    // used when the user saves a key or a saved key is read at startup.
+    if (process.platform === 'darwin') return true;
     try {
       if (!safeStorage.isEncryptionAvailable()) return false;
       // Linux without a secret service falls back to a fixed password

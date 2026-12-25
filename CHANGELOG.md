@@ -28,6 +28,7 @@ The agent and Sunday Chat answer again for signed-in users; your own OpenRouter 
 - A free model picked by name lost its `:free` suffix on the way to OpenRouter (`z-ai/glm-5.3:free` became `free`): providers now remove only their own prefix.
 - Extension icons never showed: Open VSX sends them as `files.icon`, and its download server labels them `application/octet-stream`, so the type is told from the bytes (PNG, JPEG, GIF, WebP, SVG). Icons are read by the main process (Open VSX only, 512 KB at most, 6 at a time; a failure is tried again after a minute) or from the installed extension's own folder, and shown as data: URLs.
 - Settings > AI models showed an empty key box for a moment before it knew a key was saved; it says "Checking…" until then.
+- Sunday no longer asks the system key store at startup when no key is saved. On macOS that is the Keychain, and a locked keychain stopped the app from opening.
 - The Gemini model list is read again when the key changes.
 - Stopping a language server that runs from a `.cmd` file (as npm installs servers on Windows) now ends the server itself, not only cmd.exe. Before, every restart after a folder or settings change left the old server running until Sunday quit.
 - Turning on Auto Save now also saves edits typed before it was on, after the Auto Save delay; before, they stayed unsaved until the next keystroke. Turning it off drops a save that was still waiting.

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkKeyFormat, createKeyStore, type KeyStoreDeps } from './providerKeys.js';
 
 const OR_KEY = 'sk-or-v1-0123456789abcdef0123';
-const GM_KEY = 'AIzaSyTestKey0123456789abcdef';
+const GM_KEY = 'gm-test-key-0123456789abcdef';
 
 /** A reversible stand-in for safeStorage, so the file is visibly not plain text. */
 const fakeCrypto = {
@@ -77,6 +77,42 @@ describe('provider key store', () => {
     const r = make(env).save('openrouter', OR_KEY);
     expect(r.ok).toBe(false);
     expect(env.OPENROUTER_API_KEY).toBe('sk-or-env-0123456789abcdef');
+  });
+
+  it('does not touch the secret store at startup when no key is saved', () => {
+    let asked = 0;
+    let decrypted = 0;
+    const env: NodeJS.ProcessEnv = {};
+    const store = make(env, {
+      encryptionAvailable: () => (asked++, true),
+      decrypt: (b) => (decrypted++, fakeCrypto.decrypt(b)),
+    });
+    store.load();
+    fs.writeFileSync(file, JSON.stringify({}));
+    store.load();
+    expect({ asked, decrypted }).toEqual({ asked: 0, decrypted: 0 });
+    expect(env.OPENROUTER_API_KEY).toBeUndefined();
+  });
+
+  it('does not touch the secret store at startup when the environment already has every saved key', () => {
+    make({}).save('openrouter', OR_KEY);
+    let asked = 0;
+    const env: NodeJS.ProcessEnv = { OPENROUTER_API_KEY: 'sk-or-from-env-0123456789' };
+    make(env, { encryptionAvailable: () => (asked++, true) }).load();
+    expect(asked).toBe(0);
+    expect(env.OPENROUTER_API_KEY).toBe('sk-or-from-env-0123456789');
+  });
+
+  it('saves nothing when the system key store refuses the key', () => {
+    const env: NodeJS.ProcessEnv = {};
+    const r = make(env, { encrypt: () => { throw new Error('keychain denied'); } }).save('gemini', GM_KEY);
+    expect(r).toMatchObject({ ok: false });
+    if (!r.ok) {
+      expect(r.error).toContain('GEMINI_API_KEY');
+      expect(r.error).not.toContain(GM_KEY);
+    }
+    expect(fs.existsSync(file)).toBe(false);
+    expect(env.GEMINI_API_KEY).toBeUndefined();
   });
 
   it('ignores a file it cannot decrypt (another user or machine)', () => {

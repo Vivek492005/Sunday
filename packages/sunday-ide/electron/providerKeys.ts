@@ -82,13 +82,18 @@ export function createKeyStore(deps: KeyStoreDeps) {
   return {
     status,
 
-    /** At startup, before the daemon starts: saved keys go into the environment unless one is set there. */
+    /**
+     * At startup, before the daemon starts: saved keys go into the environment
+     * unless one is set there. With nothing saved the secret store is not
+     * touched at all (on macOS it is the Keychain, which can block on a locked
+     * keychain), so it is first used when the user saves a key.
+     */
     load(): void {
-      if (!deps.encryptionAvailable()) return;
       const saved = readFile();
-      for (const p of KEY_PROVIDERS) {
-        const blob = saved[p];
-        if (!blob || deps.env[KEY_ENV[p]]?.trim()) continue;
+      const pending = KEY_PROVIDERS.filter((p) => saved[p] && !deps.env[KEY_ENV[p]]?.trim());
+      if (pending.length === 0 || !deps.encryptionAvailable()) return;
+      for (const p of pending) {
+        const blob = saved[p] as string;
         try {
           const key = deps.decrypt(Buffer.from(blob, 'base64')).trim();
           if (key) {
@@ -113,8 +118,14 @@ export function createKeyStore(deps: KeyStoreDeps) {
       const problem = checkKeyFormat(provider, raw);
       if (problem) return { ok: false, error: problem };
       const key = raw.trim();
+      let blob: string;
+      try {
+        blob = deps.encrypt(key).toString('base64');
+      } catch {
+        return { ok: false, error: `The system key store did not accept the key, so it was not saved. Set ${KEY_ENV[provider]} in your environment instead.` };
+      }
       const data = readFile();
-      data[provider] = deps.encrypt(key).toString('base64');
+      data[provider] = blob;
       writeFile(data);
       deps.env[KEY_ENV[provider]] = key;
       fromStore.add(provider);
