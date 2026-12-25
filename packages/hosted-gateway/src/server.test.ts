@@ -8,6 +8,7 @@ import {
   Router,
   MockChatProvider,
   type ChatChunk,
+  type ChatRequest,
 } from '@sunday/gateway';
 import type { HostedGatewayConfig } from './config.js';
 import { HostedGatewayServer, buildInfo } from './server.js';
@@ -42,6 +43,15 @@ function mockRouter(scripts: ChatChunk[][] = [[{ type: 'text-delta', delta: 'hi'
   const registry = new ProviderRegistry();
   registry.register(new MockChatProvider({ id: 'mock', scripts }));
   return { registry, router: new Router(registry, 'mock:mock-model') };
+}
+
+/** A mock provider that also keeps every request it was sent. */
+class RecordingProvider extends MockChatProvider {
+  readonly requests: ChatRequest[] = [];
+  override async *chat(req: ChatRequest): AsyncIterable<ChatChunk> {
+    this.requests.push(req);
+    yield* super.chat(req);
+  }
 }
 
 interface Started {
@@ -170,16 +180,62 @@ describe('HostedGatewayServer', () => {
     expect(r.text).toContain('"content":"hi"');
   });
 
-  it('rejects tools with 400', async () => {
+  it('passes tool definitions to the model and returns its tool calls (non-streaming)', async () => {
+    const provider = new RecordingProvider({
+      id: 'mock',
+      scripts: [[
+        { type: 'text-delta', delta: 'Let me look.' },
+        { type: 'tool-call', call: { id: 'c1', name: 'read_file', arguments: { path: 'a.ts' } } },
+        { type: 'done', finishReason: 'tool_calls' },
+      ]],
+    });
+    const registry = new ProviderRegistry();
+    registry.register(provider);
+    started = await start(baseConfig(), { registry, router: new Router(registry, 'mock:mock-model') });
+    const r = await req(started.base, '/v1/chat/completions', {
+      method: 'POST',
+      key: KEY,
+      body: { model: 'mock:mock-model', messages: [{ role: 'user', content: 'open a.ts' }], tools: [{ type: 'function', function: { name: 'read_file', parameters: { type: 'object', properties: { path: { type: 'string' } } } } }] },
+    });
+    expect(r.status).toBe(200);
+    // The model saw the tool definition.
+    expect(provider.requests[0]!.tools?.map((x) => x.name)).toEqual(['read_file']);
+    const j = r.json as { choices: Array<{ message: { content: string | null; tool_calls?: unknown[] }; finish_reason: string }> };
+    expect(j.choices[0]!.finish_reason).toBe('tool_calls');
+    expect(j.choices[0]!.message.content).toBe('Let me look.');
+    expect(j.choices[0]!.message.tool_calls).toEqual([
+      { id: 'c1', type: 'function', function: { name: 'read_file', arguments: '{"path":"a.ts"}' } },
+    ]);
+  });
+
+  it('streams tool calls as SSE tool_calls deltas', async () => {
+    started = await start(baseConfig(), mockRouter([[
+      { type: 'tool-call', call: { id: 'c1', name: 'read_file', arguments: { path: 'a.ts' } } },
+      { type: 'tool-call', call: { id: 'c2', name: 'read_file', arguments: { path: 'b.ts' } } },
+      { type: 'done', finishReason: 'tool_calls' },
+    ]]));
+    const r = await req(started.base, '/v1/chat/completions', {
+      method: 'POST',
+      key: KEY,
+      body: { model: 'mock:mock-model', messages: [{ role: 'user', content: 'hi' }], tools: [{ type: 'function', function: { name: 'read_file', parameters: { type: 'object', properties: { path: { type: 'string' } } } } }], stream: true },
+    });
+    expect(r.status).toBe(200);
+    const chunks = r.text
+      .split('\n')
+      .filter((l) => l.startsWith('data: {'))
+      .map((l) => JSON.parse(l.slice(6)) as { choices: Array<{ delta: { tool_calls?: Array<{ index: number; id: string }> }; finish_reason: string | null }> });
+    const calls = chunks.flatMap((c) => c.choices[0]!.delta.tool_calls ?? []);
+    expect(calls.map((c) => [c.index, c.id])).toEqual([[0, 'c1'], [1, 'c2']]);
+    expect(chunks.at(-1)!.choices[0]!.finish_reason).toBe('tool_calls');
+    expect(r.text).toContain('data: [DONE]');
+  });
+
+  it('still refuses legacy function calling', async () => {
     started = await start(baseConfig(), mockRouter());
     const r = await req(started.base, '/v1/chat/completions', {
       method: 'POST',
       key: KEY,
-      body: {
-        model: 'mock:mock-model',
-        messages: [{ role: 'user', content: 'hi' }],
-        tools: [{ type: 'function', function: { name: 'x' } }],
-      },
+      body: { model: 'mock:mock-model', messages: [{ role: 'user', content: 'hi' }], functions: [{ name: 'x' }] },
     });
     expect(r.status).toBe(400);
     expect((r.json as { error: { code: string } }).error.code).toBe('tools_not_supported');
@@ -232,7 +288,7 @@ describe('HostedGatewayServer', () => {
     expect((await req(started.base, '/nope', { key: KEY })).status).toBe(404);
   });
 
-  it('drops tool-call chunks instead of executing them', async () => {
+  it('returns tool calls to the client instead of running them', async () => {
     started = await start(
       baseConfig(),
       mockRouter([[
@@ -247,9 +303,11 @@ describe('HostedGatewayServer', () => {
       body: { model: 'mock:mock-model', messages: [{ role: 'user', content: 'hi' }] },
     });
     expect(r.status).toBe(200);
-    const j = r.json as { choices: Array<{ message: { content: string }; finish_reason: string }> };
+    // The gateway has no tool runner: the call goes back to the client, which decides.
+    const j = r.json as { choices: Array<{ message: { content: string; tool_calls: Array<{ function: { name: string } }> }; finish_reason: string }> };
     expect(j.choices[0]!.message.content).toBe('done');
-    expect(j.choices[0]!.finish_reason).toBe('stop');
+    expect(j.choices[0]!.message.tool_calls[0]!.function.name).toBe('run_shell');
+    expect(j.choices[0]!.finish_reason).toBe('tool_calls');
   });
 
   it('enforces the IP allowlist', async () => {

@@ -5,9 +5,11 @@ provider keys**.
 
 The operator runs this server with *their* provider keys
 (`OPENROUTER_API_KEY` / `GROQ_API_KEY`). Remote clients authenticate with
-**gateway-issued** API keys and get an OpenAI-compatible **text chat** API —
-nothing else. There is no shell, no file access, no tool execution on this
-surface, by construction.
+**gateway-issued** API keys and get an OpenAI-compatible chat API, with
+OpenAI-style tool calling so Sunday's agent works for signed-in users. The
+gateway never runs a tool: a tool call goes back to the client (the user's
+own Sunday), which asks before anything dangerous. There is no shell and no
+file access on this server, by construction.
 
 ## Quick start
 
@@ -35,10 +37,16 @@ curl http://127.0.0.1:8080/v1/chat/completions \
 | `POST` | `/v1/chat/completions` | yes | Chat completion; `stream:true` gives SSE |
 
 `POST /v1/chat/completions` accepts `model`, `messages`, `temperature` (0–2),
-`max_tokens` (clamped to the cap), and `stream`. Requests containing `tools`,
-`tool_choice`, `functions`, or `function_call` are rejected with `400` —
-**tool use is forbidden**. If the model emits tool calls anyway, those chunks
-are dropped; only text is returned.
+`max_tokens` (clamped to the cap), `stream`, and OpenAI-style `tools`
+(at most 128, each `{ type: "function", function: { name, description?, parameters? } }`)
+with `tool_choice` `"auto"` or `"none"`. Messages may carry an assistant's
+`tool_calls` and `role: "tool"` results (`tool_call_id` required); tool
+definitions and calls count toward the token rate limit. The model's tool
+calls come back as `message.tool_calls` (or `delta.tool_calls` when
+streaming, one whole call per chunk) with `finish_reason: "tool_calls"`;
+**the gateway never executes them**. Legacy `functions`/`function_call` and a
+forced `tool_choice` are rejected with `400`. With no model allowlist only
+free models are served (ids ending in `:free`, or `openrouter/free`).
 
 ### Weekly leagues and squads (opt-in)
 

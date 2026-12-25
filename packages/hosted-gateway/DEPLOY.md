@@ -94,5 +94,5 @@ prefers explicit `openrouter:` / `groq:` model refs.
 
 - Provider keys live ONLY on the server — never in the IDE, never in git
 - OAuth tokens are verified against the provider's userinfo endpoint (5-min cache)
-- The gateway exposes text chat ONLY — no tools, no shell, no file access
+- The gateway serves chat with OpenAI-style tool calling, but never runs a tool: calls go back to the user's own Sunday, which runs them locally and asks before anything dangerous. No shell, no file access on the server
 - Token never logged (audit uses `gh:<id> (<login>)` fingerprint)

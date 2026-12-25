@@ -4,17 +4,28 @@
  * Exposes a minimal, safe subset: `GET /v1/models` and
  * `POST /v1/chat/completions` (streaming and non-streaming).
  *
- * SECURITY: this is a *text chat* API. Tool use is forbidden — requests
- * carrying `tools`, `tool_choice`, `functions`, or `function_call` are
- * rejected with 400, and any tool-call chunks the model emits anyway are
- * dropped (never executed; there is nothing to execute them with).
+ * Tools: a request may carry OpenAI `tools` (function definitions) so the
+ * Sunday agent can work for people who only sign in. The gateway never runs
+ * a tool: the model's tool calls go back to the client, which runs them on
+ * the user's own computer under its own approval rules. Which models may be
+ * used is unchanged (free models only unless the operator lists others), so
+ * tools add no cost. The legacy `functions` / `function_call` fields and
+ * any `tool_choice` other than "auto" or "none" are refused.
  */
 
-import type { ProviderMessage } from '@sunday/gateway';
+import type { ChatRequest, ProviderMessage } from '@sunday/gateway';
+import type { ToolCall } from '@sunday/protocol';
+
+type ToolDefinitions = NonNullable<ChatRequest['tools']>;
+
+/** A tool call the model made, as the provider stream reports it. */
+export type GatewayToolCall = ToolCall & { argumentsParseError?: string };
 
 export interface ValidatedChatRequest {
   model: string;
   messages: ProviderMessage[];
+  /** Function definitions to pass to the model; absent when none were sent or tool_choice is "none". */
+  tools?: ToolDefinitions;
   temperature?: number;
   maxTokens: number;
   stream: boolean;
@@ -45,7 +56,79 @@ export interface ValidationLimits {
   allowAnyModel?: boolean;
 }
 
-const CHAT_ROLES = new Set(['system', 'user', 'assistant']);
+const CHAT_ROLES = new Set(['system', 'user', 'assistant', 'tool']);
+
+/** Upper bounds for tool use: OpenAI's own limits on names, and room for Sunday's tool set. */
+export const MAX_TOOLS = 128;
+export const MAX_TOOL_CALLS_PER_MESSAGE = 64;
+const TOOL_NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const MAX_TOOL_DESCRIPTION_CHARS = 4000;
+const MAX_TOOL_CALL_ID_CHARS = 256;
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** Validate OpenAI `tools` into the gateway's ToolDefinition list; returns the JSON size for rate limiting. */
+function parseTools(raw: unknown): { tools: ToolDefinitions; chars: number } {
+  if (!Array.isArray(raw)) throw new ApiError(400, 'invalid_tools', '`tools` must be an array');
+  if (raw.length > MAX_TOOLS) throw new ApiError(400, 'too_many_tools', `\`tools\` exceeds ${MAX_TOOLS} entries`);
+  const tools: ToolDefinitions = [];
+  const names = new Set<string>();
+  for (const t of raw) {
+    const fn = isPlainObject(t) && t['type'] === 'function' ? t['function'] : undefined;
+    if (!isPlainObject(fn)) {
+      throw new ApiError(400, 'invalid_tools', 'each tool must be { type: "function", function: { name, parameters } }');
+    }
+    const name = fn['name'];
+    if (typeof name !== 'string' || !TOOL_NAME_RE.test(name)) {
+      throw new ApiError(400, 'invalid_tools', 'a tool name must be 1-64 letters, digits, _ or -');
+    }
+    if (names.has(name)) throw new ApiError(400, 'invalid_tools', `tool '${name}' is defined twice`);
+    names.add(name);
+    const description = fn['description'] ?? '';
+    if (typeof description !== 'string' || description.length > MAX_TOOL_DESCRIPTION_CHARS) {
+      throw new ApiError(400, 'invalid_tools', `a tool description must be a string of at most ${MAX_TOOL_DESCRIPTION_CHARS} chars`);
+    }
+    const parameters = fn['parameters'] ?? { type: 'object', properties: {} };
+    if (!isPlainObject(parameters)) throw new ApiError(400, 'invalid_tools', 'tool parameters must be a JSON Schema object');
+    tools.push({ name, description, parameters });
+  }
+  return { tools, chars: JSON.stringify(raw).length };
+}
+
+/** Validate an assistant message's `tool_calls` (arguments are a JSON object string, as OpenAI sends them). */
+function parseToolCalls(raw: unknown, maxChars: number): { calls: ToolCall[]; chars: number } {
+  if (!Array.isArray(raw)) throw new ApiError(400, 'invalid_tool_calls', '`tool_calls` must be an array');
+  if (raw.length > MAX_TOOL_CALLS_PER_MESSAGE) {
+    throw new ApiError(400, 'invalid_tool_calls', `a message may carry at most ${MAX_TOOL_CALLS_PER_MESSAGE} tool calls`);
+  }
+  const calls: ToolCall[] = [];
+  let chars = 0;
+  for (const c of raw) {
+    const fn = isPlainObject(c) ? c['function'] : undefined;
+    const id = isPlainObject(c) ? c['id'] : undefined;
+    if (typeof id !== 'string' || id.length === 0 || id.length > MAX_TOOL_CALL_ID_CHARS || !isPlainObject(fn)) {
+      throw new ApiError(400, 'invalid_tool_calls', 'each tool call needs an id and a function');
+    }
+    const name = fn['name'];
+    const args = fn['arguments'] ?? '{}';
+    if (typeof name !== 'string' || !TOOL_NAME_RE.test(name) || typeof args !== 'string') {
+      throw new ApiError(400, 'invalid_tool_calls', 'a tool call needs a valid name and string arguments');
+    }
+    if (args.length > maxChars) throw new ApiError(400, 'content_too_long', `tool call arguments exceed ${maxChars} chars`);
+    let parsed: unknown;
+    try {
+      parsed = args.trim() === '' ? {} : JSON.parse(args);
+    } catch {
+      throw new ApiError(400, 'invalid_tool_calls', 'tool call arguments must be a JSON object');
+    }
+    if (!isPlainObject(parsed)) throw new ApiError(400, 'invalid_tool_calls', 'tool call arguments must be a JSON object');
+    calls.push({ id, name, arguments: parsed });
+    chars += name.length + args.length;
+  }
+  return { calls, chars };
+}
 
 function extractText(content: unknown, maxChars: number): string {
   if (typeof content === 'string') {
@@ -80,15 +163,15 @@ export function parseChatRequest(body: unknown, limits: ValidationLimits): Valid
   }
   const b = body as Record<string, unknown>;
 
-  // --- Tool use is forbidden on the hosted gateway. ---
-  for (const f of ['tools', 'tool_choice', 'functions', 'function_call']) {
+  // --- Legacy function calling is refused; modern `tools` are validated below. ---
+  for (const f of ['functions', 'function_call']) {
     if (b[f] !== undefined) {
-      throw new ApiError(
-        400,
-        'tools_not_supported',
-        `'${f}' is not supported by the hosted gateway (text chat only)`,
-      );
+      throw new ApiError(400, 'tools_not_supported', `'${f}' is not supported by the hosted gateway; send \`tools\``);
     }
+  }
+  const toolChoice = b['tool_choice'];
+  if (toolChoice !== undefined && toolChoice !== 'auto' && toolChoice !== 'none') {
+    throw new ApiError(400, 'unsupported_tool_choice', '`tool_choice` must be "auto" or "none"');
   }
 
   const model = b['model'];
@@ -113,13 +196,37 @@ export function parseChatRequest(body: unknown, limits: ValidationLimits): Valid
     if (typeof m !== 'object' || m === null) {
       throw new ApiError(400, 'invalid_message', 'each message must be an object');
     }
-    const role = (m as Record<string, unknown>)['role'];
-    if (role !== 'system' && role !== 'user' && role !== 'assistant') {
-      throw new ApiError(400, 'invalid_role', '`role` must be system, user, or assistant');
+    const msg = m as Record<string, unknown>;
+    const role = msg['role'];
+    if (role !== 'system' && role !== 'user' && role !== 'assistant' && role !== 'tool') {
+      throw new ApiError(400, 'invalid_role', '`role` must be system, user, assistant, or tool');
     }
-    const text = extractText((m as Record<string, unknown>)['content'], limits.maxMessageChars);
+    // An assistant turn that only calls tools has content null.
+    const rawContent = role === 'assistant' && (msg['content'] === null || msg['content'] === undefined) ? '' : msg['content'];
+    const text = extractText(rawContent, limits.maxMessageChars);
     promptChars += text.length;
-    messages.push({ role, content: [{ type: 'text', text }] } as ProviderMessage);
+    if (role === 'system') {
+      messages.push({ role, content: text });
+    } else if (role === 'tool') {
+      const toolCallId = msg['tool_call_id'];
+      if (typeof toolCallId !== 'string' || toolCallId.length === 0 || toolCallId.length > MAX_TOOL_CALL_ID_CHARS) {
+        throw new ApiError(400, 'invalid_message', 'a tool message needs a `tool_call_id`');
+      }
+      messages.push({ role, toolCallId, content: [{ type: 'text', text }] });
+    } else if (role === 'assistant' && msg['tool_calls'] !== undefined) {
+      const { calls, chars } = parseToolCalls(msg['tool_calls'], limits.maxMessageChars);
+      promptChars += chars;
+      messages.push({ role, content: text ? [{ type: 'text', text }] : [], ...(calls.length ? { toolCalls: calls } : {}) });
+    } else {
+      messages.push({ role, content: [{ type: 'text', text }] });
+    }
+  }
+
+  let tools: ToolDefinitions | undefined;
+  if (b['tools'] !== undefined) {
+    const parsed = parseTools(b['tools']);
+    promptChars += parsed.chars;
+    if (toolChoice !== 'none' && parsed.tools.length > 0) tools = parsed.tools;
   }
 
   let temperature: number | undefined;
@@ -146,6 +253,7 @@ export function parseChatRequest(body: unknown, limits: ValidationLimits): Valid
   return {
     model,
     messages,
+    ...(tools ? { tools } : {}),
     temperature,
     maxTokens,
     stream,
@@ -185,7 +293,13 @@ export function chatCompletionObject(opts: {
   promptTokens: number;
   completionTokens: number;
   finishReason: string;
+  toolCalls?: GatewayToolCall[];
 }): unknown {
+  const message: Record<string, unknown> = { role: 'assistant', content: opts.text };
+  if (opts.toolCalls?.length) {
+    message.content = opts.text || null;
+    message.tool_calls = opts.toolCalls.map(openAIToolCall);
+  }
   idCounter += 1;
   return {
     id: `chatcmpl-${Date.now().toString(36)}-${idCounter}`,
@@ -195,7 +309,7 @@ export function chatCompletionObject(opts: {
     choices: [
       {
         index: 0,
-        message: { role: 'assistant', content: opts.text },
+        message,
         finish_reason: opts.finishReason,
       },
     ],
@@ -207,13 +321,27 @@ export function chatCompletionObject(opts: {
   };
 }
 
-/** Build one SSE data line for a streaming delta. */
+/**
+ * A tool call in OpenAI's wire form (arguments as a JSON string). When the
+ * model's arguments were not JSON, they stay not-JSON here, so the client
+ * reports that to the model and it can retry, instead of running the tool
+ * with no arguments.
+ */
+function openAIToolCall(c: GatewayToolCall): Record<string, unknown> {
+  const args = c.argumentsParseError ? `(not JSON: ${c.argumentsParseError})` : JSON.stringify(c.arguments);
+  return { id: c.id, type: 'function', function: { name: c.name, arguments: args } };
+}
+
+/** Build one SSE data line for a streaming delta (text, or one whole tool call at `index`). */
 export function sseChunkObject(opts: {
   model: string;
   id: string;
   delta?: string;
+  toolCall?: { index: number; call: GatewayToolCall };
   finishReason?: string | null;
 }): string {
+  const delta: Record<string, unknown> = opts.delta !== undefined ? { content: opts.delta } : {};
+  if (opts.toolCall) delta.tool_calls = [{ index: opts.toolCall.index, ...openAIToolCall(opts.toolCall.call) }];
   const chunk: Record<string, unknown> = {
     id: opts.id,
     object: 'chat.completion.chunk',
@@ -222,7 +350,7 @@ export function sseChunkObject(opts: {
     choices: [
       {
         index: 0,
-        delta: opts.delta !== undefined ? { content: opts.delta } : {},
+        delta,
         finish_reason: opts.finishReason ?? null,
       },
     ],

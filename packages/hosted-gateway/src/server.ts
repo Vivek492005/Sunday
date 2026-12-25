@@ -8,13 +8,14 @@
  *      /auth/*); social OAuth, then gateway API key, then Sunday session
  *      JWT (9.a) as a fallback that never breaks the earlier modes
  *   3b. /auth/* strict per-IP rate limit (20 req/min, 429 + Retry-After)
- *   4. Request validation (400 on malformed / tools / disallowed model)
+ *   4. Request validation (400 on malformed / legacy functions; 403 on a disallowed model)
  *   5. Per-key token-bucket rate limit (429 + Retry-After)
  *   6. Upstream provider call (timeout + client-disconnect abort)
  *   7. Audit log line (always, even on early rejects)
  *
- * Only text chat is exposed. There is no shell, no file access, no tool
- * execution on this surface — by construction, not by policy flag.
+ * Chat with OpenAI-style tool calling is exposed, but the server never runs a
+ * tool: tool calls go back to the client. There is no shell and no file
+ * access on this surface — by construction, not by policy flag.
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -55,6 +56,7 @@ import {
   modelsListObject,
   parseChatRequest,
   sseChunkObject,
+  type GatewayToolCall,
 } from './openai-api.js';
 
 /**
@@ -957,7 +959,8 @@ export class HostedGatewayServer {
           const routed = await this.router.chat({
             model: chatReq.model,
             messages: chatReq.messages,
-            // tools: never forwarded — text chat only.
+            // Tool definitions go to the model; its tool calls come back to the client, which runs them.
+            ...(chatReq.tools ? { tools: chatReq.tools } : {}),
             temperature: chatReq.temperature,
             maxTokens: chatReq.maxTokens,
             signal: controller.signal,
@@ -968,8 +971,9 @@ export class HostedGatewayServer {
             completionTokensEst = Math.max(1, Math.ceil(streamedChars / 4));
             this.recordUsage(key!.id, chatReq.model, promptTokensEst, completionTokensEst, quotaType);
           } else {
-            const { text, finishReason } = await this.collectText(routed.stream);
-            completionTokensEst = Math.max(1, Math.ceil(text.length / 4));
+            const { text, finishReason, toolCalls } = await this.collectText(routed.stream);
+            const toolChars = toolCalls.reduce((n, c) => n + c.name.length + JSON.stringify(c.arguments).length, 0);
+            completionTokensEst = Math.max(1, Math.ceil((text.length + toolChars) / 4));
             status = 200;
             this.sendJson(res, 200, chatCompletionObject({
               model: chatReq.model,
@@ -977,6 +981,7 @@ export class HostedGatewayServer {
               promptTokens: promptTokensEst,
               completionTokens: completionTokensEst,
               finishReason,
+              toolCalls,
             }));
             this.recordUsage(key!.id, chatReq.model, promptTokensEst, completionTokensEst, quotaType);
           }
@@ -1015,17 +1020,19 @@ export class HostedGatewayServer {
     }
   }
 
-  /** Consume the provider stream, keeping text only (tool calls dropped). */
-  private async collectText(stream: AsyncIterable<ChatChunk>): Promise<{ text: string; finishReason: string }> {
+  /** Consume the provider stream: text and the model's tool calls (returned to the client, never run here). */
+  private async collectText(
+    stream: AsyncIterable<ChatChunk>,
+  ): Promise<{ text: string; finishReason: string; toolCalls: GatewayToolCall[] }> {
     let text = '';
     let finishReason = 'stop';
+    const toolCalls: GatewayToolCall[] = [];
     for await (const c of stream) {
       if (c.type === 'text-delta') text += c.delta;
-      else if (c.type === 'done') finishReason = c.finishReason === 'tool_calls' ? 'stop' : c.finishReason;
-      // 'tool-call' chunks are deliberately dropped: the hosted gateway
-      // never executes tools.
+      else if (c.type === 'tool-call') toolCalls.push(c.call);
+      else if (c.type === 'done') finishReason = c.finishReason;
     }
-    return { text, finishReason };
+    return { text, finishReason, toolCalls };
   }
 
   private async streamSse(
@@ -1041,16 +1048,19 @@ export class HostedGatewayServer {
       'cache-control': 'no-cache',
       connection: 'keep-alive',
     });
+    let toolIndex = 0;
     try {
       for await (const c of stream) {
         if (c.type === 'text-delta') {
           streamedChars += c.delta.length;
           res.write(sseChunkObject({ model, id, delta: c.delta }));
+        } else if (c.type === 'tool-call') {
+          const call = c.call;
+          streamedChars += call.name.length + JSON.stringify(call.arguments).length;
+          res.write(sseChunkObject({ model, id, toolCall: { index: toolIndex++, call } }));
         } else if (c.type === 'done') {
-          const fr = c.finishReason === 'tool_calls' ? 'stop' : c.finishReason;
-          res.write(sseChunkObject({ model, id, finishReason: fr }));
+          res.write(sseChunkObject({ model, id, finishReason: c.finishReason }));
         }
-        // tool-call chunks dropped (see collectText).
       }
       res.write('data: [DONE]\n\n');
     } finally {

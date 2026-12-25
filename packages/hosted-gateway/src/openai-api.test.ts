@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseChatRequest, ApiError, errorBody } from './openai-api.js';
+import { parseChatRequest, ApiError, errorBody, chatCompletionObject, sseChunkObject } from './openai-api.js';
 
 const LIMITS = {
   maxBodyBytes: 1024,
@@ -35,14 +35,148 @@ describe('parseChatRequest', () => {
     expect(r.messages).toHaveLength(1);
   });
 
-  it('rejects tool use (tools, tool_choice, functions, function_call)', () => {
-    for (const f of ['tools', 'tool_choice', 'functions', 'function_call']) {
-      expectApiError(
-        () => parseChatRequest({ ...valid, [f]: [] }, LIMITS),
-        400,
-        'tools_not_supported',
-      );
+  it('refuses legacy function calling and forced tool choice', () => {
+    for (const f of ['functions', 'function_call']) {
+      expectApiError(() => parseChatRequest({ ...valid, [f]: [] }, LIMITS), 400, 'tools_not_supported');
     }
+    expectApiError(() => parseChatRequest({ ...valid, tool_choice: 'required' }, LIMITS), 400, 'unsupported_tool_choice');
+    expectApiError(
+      () => parseChatRequest({ ...valid, tool_choice: { type: 'function', function: { name: 'x' } } }, LIMITS),
+      400,
+      'unsupported_tool_choice',
+    );
+  });
+
+  const readFile = {
+    type: 'function',
+    function: {
+      name: 'read_file',
+      description: 'Read a file',
+      parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+    },
+  };
+
+  it('accepts tool definitions and passes them on (the gateway never runs them)', () => {
+    const r = parseChatRequest({ ...valid, tools: [readFile], tool_choice: 'auto' }, LIMITS);
+    expect(r.tools).toEqual([
+      { name: 'read_file', description: 'Read a file', parameters: readFile.function.parameters },
+    ]);
+    // A tool with no description or parameters gets safe defaults.
+    const bare = parseChatRequest({ ...valid, tools: [{ type: 'function', function: { name: 'now' } }] }, LIMITS);
+    expect(bare.tools).toEqual([{ name: 'now', description: '', parameters: { type: 'object', properties: {} } }]);
+  });
+
+  it('drops tools when tool_choice is none or the list is empty', () => {
+    expect(parseChatRequest({ ...valid, tools: [readFile], tool_choice: 'none' }, LIMITS).tools).toBeUndefined();
+    expect(parseChatRequest({ ...valid, tools: [] }, LIMITS).tools).toBeUndefined();
+    expect(parseChatRequest(valid, LIMITS).tools).toBeUndefined();
+  });
+
+  it('counts tool definitions toward the prompt estimate', () => {
+    const plain = parseChatRequest(valid, LIMITS).promptTokensEst;
+    const withTools = parseChatRequest({ ...valid, tools: [readFile] }, LIMITS).promptTokensEst;
+    expect(withTools - plain).toBeGreaterThanOrEqual(Math.floor(JSON.stringify([readFile]).length / 4));
+  });
+
+  it('rejects malformed tool lists', () => {
+    const bad: unknown[] = [
+      { not: 'an array' },
+      [{ type: 'retrieval' }],
+      [{ type: 'function' }],
+      [{ type: 'function', function: { name: 'has space' } }],
+      [{ type: 'function', function: { name: 'x'.repeat(65) } }],
+      [{ type: 'function', function: { name: 'dup' } }, { type: 'function', function: { name: 'dup' } }],
+      [{ type: 'function', function: { name: 'x', description: 42 } }],
+      [{ type: 'function', function: { name: 'x', description: 'd'.repeat(4001) } }],
+      [{ type: 'function', function: { name: 'x', parameters: 'schema' } }],
+      [{ type: 'function', function: { name: 'x', parameters: [] } }],
+    ];
+    for (const tools of bad) expectApiError(() => parseChatRequest({ ...valid, tools }, LIMITS), 400, 'invalid_tools');
+    const many = Array.from({ length: 129 }, (_, i) => ({ type: 'function', function: { name: `t${i}` } }));
+    expectApiError(() => parseChatRequest({ ...valid, tools: many }, LIMITS), 400, 'too_many_tools');
+    const max = Array.from({ length: 128 }, (_, i) => ({ type: 'function', function: { name: `t${i}` } }));
+    expect(parseChatRequest({ ...valid, tools: max }, LIMITS).tools).toHaveLength(128);
+  });
+
+  it('carries a tool round trip: assistant tool_calls, then the tool result', () => {
+    const r = parseChatRequest(
+      {
+        ...valid,
+        tools: [readFile],
+        messages: [
+          { role: 'user', content: 'open a.ts' },
+          {
+            role: 'assistant',
+            content: null,
+            tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'read_file', arguments: '{"path":"a.ts"}' } }],
+          },
+          { role: 'tool', tool_call_id: 'call_1', content: 'export {}' },
+        ],
+      },
+      LIMITS,
+    );
+    expect(r.messages[1]).toEqual({
+      role: 'assistant',
+      content: [],
+      toolCalls: [{ id: 'call_1', name: 'read_file', arguments: { path: 'a.ts' } }],
+    });
+    expect(r.messages[2]).toEqual({ role: 'tool', toolCallId: 'call_1', content: [{ type: 'text', text: 'export {}' }] });
+    // Assistant text next to tool calls is kept; empty arguments mean {}.
+    const both = parseChatRequest(
+      {
+        ...valid,
+        messages: [
+          { role: 'assistant', content: 'Reading it.', tool_calls: [{ id: 'c', type: 'function', function: { name: 'now', arguments: '' } }] },
+        ],
+      },
+      LIMITS,
+    );
+    expect(both.messages[0]).toEqual({
+      role: 'assistant',
+      content: [{ type: 'text', text: 'Reading it.' }],
+      toolCalls: [{ id: 'c', name: 'now', arguments: {} }],
+    });
+  });
+
+  it('rejects malformed tool calls and tool messages', () => {
+    const call = (fn: unknown, id: unknown = 'c1') => ({
+      ...valid,
+      messages: [{ role: 'assistant', content: null, tool_calls: [{ id, type: 'function', function: fn }] }],
+    });
+    expectApiError(() => parseChatRequest(call({ name: 'x', arguments: '{not json' }), LIMITS), 400, 'invalid_tool_calls');
+    expectApiError(() => parseChatRequest(call({ name: 'x', arguments: '[1,2]' }), LIMITS), 400, 'invalid_tool_calls');
+    expectApiError(() => parseChatRequest(call({ name: 'x', arguments: { a: 1 } }), LIMITS), 400, 'invalid_tool_calls');
+    expectApiError(() => parseChatRequest(call({ name: 'bad name', arguments: '{}' }), LIMITS), 400, 'invalid_tool_calls');
+    expectApiError(() => parseChatRequest(call({ name: 'x', arguments: '{}' }, ''), LIMITS), 400, 'invalid_tool_calls');
+    expectApiError(() => parseChatRequest(call({ name: 'x', arguments: '{}' }, 'i'.repeat(257)), LIMITS), 400, 'invalid_tool_calls');
+    expectApiError(
+      () => parseChatRequest(call({ name: 'x', arguments: `{"a":"${'y'.repeat(120)}"}` }), LIMITS),
+      400,
+      'content_too_long',
+    );
+    expectApiError(
+      () => parseChatRequest({ ...valid, messages: [{ role: 'assistant', content: null, tool_calls: 'x' }] }, LIMITS),
+      400,
+      'invalid_tool_calls',
+    );
+    const tooMany = Array.from({ length: 65 }, (_, i) => ({ id: `c${i}`, type: 'function', function: { name: 'x', arguments: '{}' } }));
+    expectApiError(
+      () => parseChatRequest({ ...valid, messages: [{ role: 'assistant', content: null, tool_calls: tooMany }] }, LIMITS),
+      400,
+      'invalid_tool_calls',
+    );
+    // A tool result must say which call it answers.
+    expectApiError(
+      () => parseChatRequest({ ...valid, messages: [{ role: 'tool', content: 'x' }] }, LIMITS),
+      400,
+      'invalid_message',
+    );
+    // Only an assistant turn may have null content.
+    expectApiError(
+      () => parseChatRequest({ ...valid, messages: [{ role: 'user', content: null }] }, LIMITS),
+      400,
+      'invalid_content',
+    );
   });
 
   it('rejects disallowed models when an allowlist is set', () => {
@@ -67,7 +201,7 @@ describe('parseChatRequest', () => {
   it('rejects bad roles, empty messages, too many messages', () => {
     expectApiError(() => parseChatRequest({ ...valid, messages: [] }, LIMITS), 400, 'invalid_messages');
     expectApiError(
-      () => parseChatRequest({ ...valid, messages: [{ role: 'tool', content: 'x' }] }, LIMITS),
+      () => parseChatRequest({ ...valid, messages: [{ role: 'function', content: 'x' }] }, LIMITS),
       400,
       'invalid_role',
     );
@@ -139,5 +273,48 @@ describe('errorBody', () => {
     const { status, body } = errorBody(new Error('db password=hunter2 exploded'));
     expect(status).toBe(500);
     expect(JSON.stringify(body)).not.toContain('hunter2');
+  });
+});
+
+describe('tool calls in responses', () => {
+  const call = { id: 'call_9', name: 'read_file', arguments: { path: 'a.ts' } };
+
+  it('puts tool calls in an OpenAI completion, content null when there is no text', () => {
+    const o = chatCompletionObject({ model: 'm', text: '', promptTokens: 1, completionTokens: 1, finishReason: 'tool_calls', toolCalls: [call] }) as {
+      choices: Array<{ message: Record<string, unknown>; finish_reason: string }>;
+    };
+    expect(o.choices[0]!.message).toEqual({
+      role: 'assistant',
+      content: null,
+      tool_calls: [{ id: 'call_9', type: 'function', function: { name: 'read_file', arguments: '{"path":"a.ts"}' } }],
+    });
+    expect(o.choices[0]!.finish_reason).toBe('tool_calls');
+    // Without tool calls the message is plain text, as before.
+    const plain = chatCompletionObject({ model: 'm', text: 'hi', promptTokens: 1, completionTokens: 1, finishReason: 'stop' }) as {
+      choices: Array<{ message: Record<string, unknown> }>;
+    };
+    expect(plain.choices[0]!.message).toEqual({ role: 'assistant', content: 'hi' });
+  });
+
+  it('keeps arguments that were not JSON as not-JSON, so the client reports it to the model', () => {
+    const o = chatCompletionObject({
+      model: 'm', text: 'ok', promptTokens: 1, completionTokens: 1, finishReason: 'tool_calls',
+      toolCalls: [{ ...call, arguments: {}, argumentsParseError: 'Unexpected end' }],
+    }) as { choices: Array<{ message: { content: string; tool_calls: Array<{ function: { arguments: string } }> } }> };
+    const args = o.choices[0]!.message.tool_calls[0]!.function.arguments;
+    expect(() => JSON.parse(args)).toThrow();
+    expect(args).toContain('Unexpected end');
+    expect(o.choices[0]!.message.content).toBe('ok');
+  });
+
+  it('streams one whole tool call per SSE chunk at its index', () => {
+    const line = sseChunkObject({ model: 'm', id: 'x', toolCall: { index: 1, call } });
+    expect(line.startsWith('data: ')).toBe(true);
+    const chunk = JSON.parse(line.slice(6)) as { choices: Array<{ delta: Record<string, unknown> }> };
+    expect(chunk.choices[0]!.delta).toEqual({
+      tool_calls: [{ index: 1, id: 'call_9', type: 'function', function: { name: 'read_file', arguments: '{"path":"a.ts"}' } }],
+    });
+    const text = JSON.parse(sseChunkObject({ model: 'm', id: 'x', delta: 'hi' }).slice(6)) as { choices: Array<{ delta: unknown }> };
+    expect(text.choices[0]!.delta).toEqual({ content: 'hi' });
   });
 });
