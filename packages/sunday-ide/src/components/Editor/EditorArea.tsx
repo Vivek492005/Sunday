@@ -80,7 +80,7 @@ import { WelcomePage } from './WelcomePage';
 import { EditorActions } from './EditorActions';
 import { attachHtmlAutoInsert } from '../../services/htmlAutoInsert';
 import { revealActiveTab } from './tabReveal';
-import { loadIntoEditor } from './firstOpen';
+import { loadIntoEditor, type FocusCarry } from './firstOpen';
 
 /** Ensure the LSP server for a language is up and sync the model with it. */
 async function lspEnsureAndSync(languageId: string, model: monaco.editor.ITextModel): Promise<void> {
@@ -912,7 +912,19 @@ export function EditorArea() {
     }
     // first open: load content from disk. Until it arrives the editor shows no
     // file, and a read that finishes after another tab was picked is dropped
-    // (see firstOpen.ts).
+    // (see firstOpen.ts). The container stays while no file is shown; the
+    // editor's own DOM node does not.
+    const area = editor.getContainerDomNode();
+    const carry: FocusCarry = {
+      hadFocus: editor.hasTextFocus(),
+      idle: document.activeElement === document.body || document.activeElement === null,
+      area,
+      typingElsewhere: () => {
+        const active = document.activeElement;
+        return isEditableElement(active) && !(active && area.contains(active));
+      },
+      focus: () => editor.focus(),
+    };
     return loadIntoEditor(
       editor,
       () => fileService.readFile(activePath),
@@ -939,6 +951,7 @@ export function EditorArea() {
         void lspEnsureAndSync(openFile.language, model);
       },
       (err) => console.error('open failed', err),
+      carry,
     );
   }, [state.activePath, state.openFiles]);
 

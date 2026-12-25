@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { loadIntoEditor, type ModelHolder } from './firstOpen';
+import { loadIntoEditor, type FocusCarry, type ModelHolder } from './firstOpen';
 
 /** A fake editor that holds whatever model it was given. */
 function fakeEditor(initial: unknown): ModelHolder & { model: unknown } {
@@ -91,5 +91,79 @@ describe('loadIntoEditor', () => {
     const setModel = vi.spyOn(editor, 'setModel');
     loadIntoEditor(editor, () => deferred<string>().promise, vi.fn(), vi.fn());
     expect(setModel).not.toHaveBeenCalled();
+  });
+});
+
+describe('loadIntoEditor gives the keyboard back to the editor', () => {
+  /** A carry whose answers the test sets, counting focus() calls. */
+  function carryWith(over: Partial<Omit<FocusCarry, 'area'>> = {}) {
+    const area = new EventTarget();
+    const c = { hadFocus: false, idle: false, typingElsewhere: () => false, focused: 0, focus: () => void c.focused++, ...over, area };
+    return c;
+  }
+  const open = async (c: FocusCarry & { focused: number }, during?: () => void) => {
+    const read = deferred<string>();
+    loadIntoEditor(fakeEditor('previous file'), () => read.promise, vi.fn(), vi.fn(), c);
+    during?.();
+    read.resolve('text');
+    await settle();
+    return c.focused;
+  };
+
+  it('when the editor had it as the load began (Ctrl+Tab, F12)', async () => {
+    expect(await open(carryWith({ hadFocus: true }))).toBe(1);
+  });
+
+  it('when the editor area was clicked while it showed no file', async () => {
+    const c = carryWith();
+    expect(await open(c, () => c.area.dispatchEvent(new Event('mousedown')))).toBe(1);
+  });
+
+  it("when nothing had the keyboard (Ctrl+P's picker just closed)", async () => {
+    expect(await open(carryWith({ idle: true }))).toBe(1);
+  });
+
+  it('not when the file was opened from somewhere that keeps the keyboard (the Explorer)', async () => {
+    expect(await open(carryWith())).toBe(0);
+  });
+
+  it('not when the keyboard is now in a box elsewhere, such as the terminal', async () => {
+    const c = carryWith({ hadFocus: true, typingElsewhere: () => true });
+    expect(await open(c, () => c.area.dispatchEvent(new Event('mousedown')))).toBe(0);
+  });
+
+  it('not for a read that was dropped, and stops listening once the load ends', async () => {
+    /** An area that counts its listeners. */
+    class CountingArea extends EventTarget {
+      listeners = 0;
+      override addEventListener(...a: Parameters<EventTarget['addEventListener']>) {
+        this.listeners++;
+        super.addEventListener(...a);
+      }
+      override removeEventListener(...a: Parameters<EventTarget['removeEventListener']>) {
+        this.listeners--;
+        super.removeEventListener(...a);
+      }
+    }
+    const dropped = { ...carryWith(), area: new CountingArea() };
+    const read = deferred<string>();
+    const cancel = loadIntoEditor(fakeEditor('previous file'), () => read.promise, vi.fn(), vi.fn(), dropped);
+    expect(dropped.area.listeners).toBe(1);
+    cancel();
+    expect(dropped.area.listeners).toBe(0);
+    dropped.area.dispatchEvent(new Event('mousedown'));
+    read.resolve('late');
+    await settle();
+    expect(dropped.focused).toBe(0);
+
+    for (const finish of ['shown', 'failed'] as const) {
+      const done = { ...carryWith(), area: new CountingArea() };
+      const r = deferred<string>();
+      loadIntoEditor(fakeEditor('previous file'), () => r.promise, vi.fn(), vi.fn(), done);
+      if (finish === 'shown') r.resolve('text');
+      else r.reject(new Error('gone'));
+      await settle();
+      expect(done.area.listeners).toBe(0);
+    }
   });
 });
