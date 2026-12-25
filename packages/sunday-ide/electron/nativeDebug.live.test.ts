@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { DebugSession, type DebugEvent } from './debugManager.js';
-import { findNativeDebugger, nativeLaunchArgs, planDebugBuild, runBuildStep, type NativeDebugger } from './nativeDebug.js';
+import { STATUS_DLL_NOT_FOUND, findNativeDebugger, nativeLaunchArgs, planDebugBuild, runBuildStep, type NativeDebugger } from './nativeDebug.js';
 import { removeTempDir } from './tempDirCleanup.js';
 
 const run = (cmd: string, args: string[]): Promise<string | null> =>
@@ -35,8 +35,24 @@ const found = await findNativeDebugger('c', {
   gdbVersion: async (gdb) => (await run(gdb, ['--version']))?.split(/\r?\n/)[0] ?? null,
   xcrunFind: async (tool) => (await run('xcrun', ['-f', tool]))?.trim() || null,
 });
-const dbg: NativeDebugger | null = found.ok ? found.debugger : null;
+/**
+ * Whether the debugger found can start at all on this machine. LLVM's
+ * lldb-dap on Windows exits at once when the Python DLL it was built against
+ * is missing (GitHub's Windows image shipped such an LLVM in December 2026,
+ * with no gdb on PATH): the app then says so (nativeStartFailure), and this
+ * test has no debugger to drive.
+ */
+const startsHere = (d: NativeDebugger): Promise<string | null> =>
+  new Promise((resolve) =>
+    execFile(d.command, ['--help'], { timeout: 10_000, windowsHide: true }, (err) => {
+      const code = (err as { code?: unknown } | null)?.code;
+      resolve(code === STATUS_DLL_NOT_FOUND || code === 'ENOENT' ? `${d.kind} cannot start on this machine (${String(code)})` : null);
+    }),
+  );
+const cannotStart = found.ok ? await startsHere(found.debugger) : null;
+const dbg: NativeDebugger | null = found.ok && !cannotStart ? found.debugger : null;
 if (!found.ok) console.log(`native debug live test skipped: ${found.error}`);
+else if (cannotStart) console.log(`native debug live test skipped: ${cannotStart}`);
 
 const dir = mkdtempSync(path.join(tmpdir(), 'sunday-native-dap-'));
 const source = path.join(dir, 'calc.c');
