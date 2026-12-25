@@ -6,11 +6,13 @@
  * click saves it; Escape or clicking outside puts the previous theme back.
  * Opens on the `sunday:show-theme-picker` window event.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { allThemes, themeById } from '../theme/themes';
 import { useAllThemes } from '../theme/useThemes';
 import { currentSettings, previewTheme, settingsService } from '../services/settingsService';
+import { holdFocus } from './pickerFocus';
 import './palette.css';
 
 export const SHOW_THEME_PICKER_EVENT = 'sunday:show-theme-picker';
@@ -27,23 +29,21 @@ export function ThemePicker() {
     const onShow = () => {
       const current = themeById(currentSettings().theme).id;
       originalRef.current = current;
-      setIndex(Math.max(0, allThemes().findIndex((t) => t.id === current)));
-      setOpen(true);
+      // Render now, inside the key press that opened it (see QuickPick).
+      flushSync(() => {
+        setIndex(Math.max(0, allThemes().findIndex((t) => t.id === current)));
+        setOpen(true);
+      });
     };
     window.addEventListener(SHOW_THEME_PICKER_EVENT, onShow);
     return () => window.removeEventListener(SHOW_THEME_PICKER_EVENT, onShow);
   }, []);
 
-  // Focus the list so arrow keys work straight away, and again a moment
-  // later: a terminal or editor that was just opened may still be taking
-  // focus when the picker appears.
-  useEffect(() => {
+  // The list takes the keyboard as it appears, so arrow keys work straight
+  // away (see pickerFocus.ts).
+  useLayoutEffect(() => {
     if (!open) return;
-    const focus = () => {
-      if (!listRef.current?.contains(document.activeElement)) listRef.current?.focus();
-    };
-    const timers = [0, 50, 150].map((ms) => window.setTimeout(focus, ms));
-    return () => timers.forEach((t) => window.clearTimeout(t));
+    return holdFocus(() => listRef.current, (el) => el.contains(document.activeElement));
   }, [open]);
 
   useEffect(() => {

@@ -4,9 +4,11 @@
  * the single <QuickPick /> mounted in App shows it. Typing filters with the
  * fuzzy matcher in services/quickOpen.ts; Enter picks; Escape closes.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { filterPicks, type PickItem } from '../services/quickOpen';
+import { holdFocus } from './pickerFocus';
 import './palette.css';
 
 export interface QuickPickRequest {
@@ -38,10 +40,15 @@ export function QuickPick() {
     const onOpen = (e: Event) => {
       const next = (e as CustomEvent<QuickPickRequest>).detail;
       if (!next) return;
-      setReq(next);
-      setItems(null);
-      setQuery('');
-      setIndex(0);
+      // Render now, inside the key press that opened it: React gives an update
+      // from a custom event normal priority, so a key typed straight after
+      // Ctrl+P could otherwise run first and miss the box.
+      flushSync(() => {
+        setReq(next);
+        setItems(null);
+        setQuery('');
+        setIndex(0);
+      });
       void Promise.resolve()
         .then(() => next.load())
         .then((list) => setItems(list))
@@ -51,15 +58,11 @@ export function QuickPick() {
     return () => window.removeEventListener(EVENT, onOpen);
   }, []);
 
-  useEffect(() => {
+  // The box takes the keyboard as it appears, so letters typed right after
+  // Ctrl+P land in it (see pickerFocus.ts).
+  useLayoutEffect(() => {
     if (!req) return;
-    // Focus the box now and again a moment later: whatever had focus (the
-    // editor, a menu) may still be handing it back when the box appears.
-    const focus = () => {
-      if (document.activeElement !== inputRef.current) inputRef.current?.focus();
-    };
-    const timers = [0, 50, 150].map((ms) => window.setTimeout(focus, ms));
-    return () => timers.forEach((t) => window.clearTimeout(t));
+    return holdFocus(() => inputRef.current, (el) => document.activeElement === el);
   }, [req]);
 
   useEffect(() => {

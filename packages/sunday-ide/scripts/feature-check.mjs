@@ -3429,6 +3429,39 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
     const went = await waitFor(`(${activeTab}).includes('calc.py')`, 5000);
     record('Ctrl+P goes to a file by part of its name', went, went ? '' : JSON.stringify(await evaluate(focusInfo)));
 
+    // Keys typed straight after Ctrl+P or Ctrl+Shift+P belong in the picker, so its
+    // box must hold the keyboard before the next event runs (one microtask later),
+    // not a timer later. A real key press here would race a timer only sometimes.
+    const MOD = process.platform === 'darwin' ? 'metaKey' : 'ctrlKey';
+    const focusedAtOnce = (k, shift, sel) => evaluate(`(async () => {
+      const t = document.activeElement || document.body;
+      t.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, code: 'KeyP', ${MOD}: true, shiftKey: ${shift}, bubbles: true, cancelable: true }));
+      await Promise.resolve();
+      const box = document.querySelector(${JSON.stringify(sel)});
+      return !!box && document.activeElement === box;
+    })()`);
+    const boxValue = (sel) => evaluate(`(document.querySelector(${JSON.stringify(sel)}) || {}).value || ''`);
+    // Leave a search in the palette first: typed straight after it opens, the new
+    // text must replace it, not follow it.
+    await key('P', 'KeyP', 80, CTRL | 8);
+    await waitFor(`document.activeElement === document.querySelector('.sunday-palette input')`, 5000);
+    await page.send('Input.insertText', { text: 'zz old search' });
+    await key('Escape', 'Escape', 27);
+    await waitFor(`!document.querySelector('.sunday-palette')`, 3000);
+    const pickAtOnce = await focusedAtOnce('p', false, '.sunday-quick-pick input');
+    await page.send('Input.insertText', { text: 'calcjs' });
+    const pickTyped = await boxValue('.sunday-quick-pick input');
+    await key('Escape', 'Escape', 27);
+    await waitFor(`!document.querySelector('.sunday-quick-pick')`, 3000);
+    const palAtOnce = await focusedAtOnce('P', true, '.sunday-palette input');
+    await page.send('Input.insertText', { text: 'Save All' });
+    const palTyped = await boxValue('.sunday-palette input');
+    await key('Escape', 'Escape', 27);
+    await waitFor(`!document.querySelector('.sunday-palette')`, 3000);
+    const atOnce = pickAtOnce && pickTyped === 'calcjs' && palAtOnce && palTyped === 'Save All';
+    record('keys typed straight after Ctrl+P and Ctrl+Shift+P go into the picker', atOnce,
+      atOnce ? '' : JSON.stringify({ pickAtOnce, pickTyped, palAtOnce, palTyped, now: await evaluate(focusInfo) }));
+
     // Ctrl+W closes the editor tab, not the window
     const before = await evaluate(tabCount);
     await clickAt('.monaco-editor .view-lines');

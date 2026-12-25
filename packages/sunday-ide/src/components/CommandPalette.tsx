@@ -4,7 +4,7 @@
  * registered via registerCommand(), filtered through fuzzyFilter().
  * Usage: <CommandPalette open={...} onClose={...} />
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import {
   fuzzyFilter,
@@ -12,6 +12,7 @@ import {
   matchTitleIndices,
   type SundayCommand,
 } from '../services/commands';
+import { holdFocus } from './pickerFocus';
 import './palette.css';
 
 interface CommandPaletteProps {
@@ -46,18 +47,18 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const commands = useMemo(() => getCommands(), [open]);
   const filtered = useMemo(() => fuzzyFilter(query, commands), [query, commands]);
 
-  // Reset and auto-focus whenever the palette opens.
-  useEffect(() => {
-    if (open) {
-      setQuery('');
-      setActiveIndex(0);
-      const t = window.setTimeout(() => inputRef.current?.focus(), 0);
-      return () => window.clearTimeout(t);
-    }
+  // Each time it opens: empty the search and take the keyboard, both before
+  // the next key event runs, so letters typed right after Ctrl+Shift+P land in
+  // an empty box, not after the last search (see pickerFocus.ts).
+  useLayoutEffect(() => {
+    if (!open) return;
+    setQuery('');
+    setActiveIndex(0);
+    return holdFocus(() => inputRef.current, (el) => document.activeElement === el);
   }, [open]);
 
-  // Escape closes the palette wherever focus is: the search box is focused a
-  // tick after opening, and a list item may hold focus after a click.
+  // Escape closes the palette wherever focus is: a list item may hold focus
+  // after a click.
   useEffect(() => {
     if (!open) return;
     const onEscape = (e: globalThis.KeyboardEvent) => {

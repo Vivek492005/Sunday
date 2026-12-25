@@ -621,10 +621,12 @@
         "tests": [
           "packages/sunday-ide/src/services/keybindings.test.ts",
           "packages/sunday-ide/src/services/quickOpen.test.ts",
-          "packages/sunday-ide/src/services/unsaved.test.ts"
+          "packages/sunday-ide/src/services/unsaved.test.ts",
+          "packages/sunday-ide/src/components/pickerFocus.test.ts"
         ],
         "checks": [
           "Ctrl+P goes to a file by part of its name",
+          "keys typed straight after Ctrl+P and Ctrl+Shift+P go into the picker",
           "Ctrl+W closes the editor tab and keeps the window",
           "Ctrl+R does not reload the IDE",
           "Ctrl+= zooms in one step and Ctrl+0 resets",
