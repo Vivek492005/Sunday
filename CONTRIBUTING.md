@@ -2,9 +2,9 @@
 
 ## Setup
 
-Node ≥ 22, pnpm 9 (pinned to 9.15.0 in `package.json`). On Windows, clone with
-`git clone -c core.longpaths=true …`: some vendored VS Code paths are 193
-characters deep, and a normal clone fails at the 260-character path limit.
+Node ≥ 22, pnpm 9 (pinned to 9.15.0 in `package.json`). On Windows, keep the
+clone in a short folder such as `C:\src\sunday`: the repo's own paths are short,
+but pnpm's dependency folders are deep and can reach the 260-character path limit.
 
 ```sh
 pnpm install

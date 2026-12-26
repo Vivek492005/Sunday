@@ -4,7 +4,7 @@
 
 # Sunday — The Agent-First Coding IDE
 
-> **Your AI pair programmer, built into your editor.** Sunday is a VS Code-based IDE with a built-in autonomous coding agent — not a chatbot bolted on, but an agent-first development environment.
+> **Your AI pair programmer, built into your editor.** Sunday is a desktop code editor with a built-in autonomous coding agent — not a chatbot bolted on, but an agent-first development environment.
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Vivek492005/Sunday)](https://github.com/Vivek492005/Sunday/releases)
@@ -13,6 +13,8 @@
 [![Sunday in 13 seconds: the teaser, playing without sound. Click for the version with sound.](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-sizzle-preview.webp)](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-sizzle.mp4)
 
 🎬 **Watch:** [Teaser with sound (13 s)](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-sizzle.mp4) · [Sunday launch film (56 s)](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-launch-film.mp4) · [2-minute promo](https://github.com/Vivek492005/Sunday/releases/download/media-assets/sunday-linkedin-promo.mp4)
+
+**Built on:** [Electron](https://www.electronjs.org) · [Monaco editor](https://github.com/microsoft/monaco-editor) · VS Code's language servers and [js-debug](https://github.com/microsoft/vscode-js-debug) · [xterm.js](https://xtermjs.org) · [React](https://react.dev) · extensions from [Open VSX](https://open-vsx.org). Full list: [Acknowledgments](#-acknowledgments) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ---
 
@@ -34,7 +36,7 @@
 
 ## What is Sunday?
 
-Sunday takes the editor you already know — VS Code — and rebuilds it around an **autonomous coding agent**. Instead of copying code from a chat window, you describe what you want and Sunday's agent:
+Sunday is a code editor that works the way you already expect, rebuilt around an **autonomous coding agent**. It is built with Electron and the Monaco editor (the editor component of VS Code), and uses VS Code's open-source language servers and debugger; it is an independent project, not affiliated with Microsoft. Instead of copying code from a chat window, you describe what you want and Sunday's agent:
 
 1. **Plans** the change (breaking it into steps)
 2. **Reads** your codebase (with semantic context retrieval)
@@ -557,15 +559,21 @@ We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for:
 
 Apache-2.0 — see [LICENSE](LICENSE). Copyright (c) 2026 Sunday.
 
-Bundled VS Code components (tsserver, Pyright, js-debug, ripgrep, @parcel/watcher) keep their own licenses. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Everything Sunday bundles keeps its own license. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists each part; the installer puts it next to the app with Sunday's own `LICENSE.txt`, and **Help > Third-Party Notices** opens it.
 
 ---
 
 ## 🙏 Acknowledgments
 
 Built on the shoulders of giants:
-- [VS Code](https://github.com/microsoft/vscode) and its toolchain — Monaco, tsserver, Pyright, js-debug, ripgrep packaging (MIT / Apache-2.0)
-- [OpenRouter](https://openrouter.ai) & [Groq](https://groq.com) — model providers
+- [Electron](https://www.electronjs.org) (MIT), with Chromium and Node.js — the desktop app
+- [Monaco editor](https://github.com/microsoft/monaco-editor) and the VS Code toolchain — tsserver, Pyright, js-debug, the HTML/CSS/JSON language servers, ripgrep packaging, TextMate grammar support (MIT / Apache-2.0, Microsoft)
+- [xterm.js](https://xtermjs.org) and [node-pty](https://github.com/lydell/node-pty) — the terminal; [React](https://react.dev) — the interface (MIT)
+- [Open VSX](https://open-vsx.org) (Eclipse Foundation) — the extension registry
+- [Ruff](https://github.com/astral-sh/ruff), [Prettier](https://prettier.io), [ESLint](https://eslint.org), [Stylelint](https://stylelint.io), [CSpell](https://cspell.org) and the other tools listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
+- [OpenRouter](https://openrouter.ai), [Groq](https://groq.com), [Google AI Studio](https://aistudio.google.com) and [Ollama](https://ollama.com) — model providers
+
+VS Code and Visual Studio are trademarks of Microsoft. Sunday is not affiliated with or endorsed by Microsoft.
 
 ---
 

@@ -25,8 +25,9 @@
 
 ### The one-paragraph version
 
-Sunday is an **AI-native, agent-driven IDE** built as a full fork of VS Code
-1.140.0. Where VS Code treats AI as a sidebar assistant that suggests code,
+Sunday is an **AI-native, agent-driven IDE**: its own Electron app built on
+the Monaco editor (until December 2026 there was also a full fork of VS Code
+1.140.0; see the note below). Where VS Code treats AI as a sidebar assistant that suggests code,
 Sunday treats AI as a **workforce**: autonomous agents that plan multi-step
 tasks, edit files, run terminal commands, control a browser, verify their own
 work, and present results for your review. You describe outcomes; agents handle

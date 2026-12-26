@@ -27,8 +27,8 @@ Start at the top and stop when you have what you need.
 
 ## Other folders
 
-- **[maintainers/](maintainers/)**: releasing, packaging, upgrading the vendored VS Code tree,
-  release gates and runbooks. Only needed if you cut releases.
+- **[maintainers/](maintainers/)**: releasing, packaging, publishing, release gates and
+  runbooks. Only needed if you cut releases.
 - **[launch/](launch/)**: launch posts and benchmark write-ups.
 - **[internal/](internal/)**: planning docs, phase audits and progress tracking. History, not
   instructions.
