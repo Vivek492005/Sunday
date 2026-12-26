@@ -8,6 +8,11 @@ Full release notes: [3.0.1](docs/releases/3.0.1.md) · [3.0.0](docs/releases/3.0
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
+## Unreleased
+
+- **Sunday Chat is laid out like a chat app.** A sidebar with New chat, Search, Pinned and Recents and your account (it can be hidden); a home screen that greets you by name above a large message box, with the model picker, voice and Send inside it, and your recent chats below; and the conversation in a centred column with the box docked at the bottom. Sunday's own sun mark and colours, following the IDE theme.
+- **Sunday Chat keeps your chats.** Each conversation is saved on this computer after a reply (`~/.sunday-ide/chats`, one file per chat, titled by its first message). Reopening one shows its messages and continues the same conversation with the model. Chats can be pinned, renamed, searched (titles and messages) and deleted, with a confirm step; deleting a chat also deletes its agent session. Nothing is sent anywhere, and Sync does not carry chats yet.
+
 ## 3.0.1 — 2026-12-25
 
 The agent and Sunday Chat answer again for signed-in users; your own OpenRouter or Google AI Studio key adds paid models; the Extensions view looks like VS Code's. Also fixes for typing just after a file opens, keys typed straight after Ctrl+P or Ctrl+Shift+P, Auto Save and language servers started from a `.cmd` file. [Release notes](docs/releases/3.0.1.md).

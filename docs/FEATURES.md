@@ -403,14 +403,16 @@ The Sunday Agent panel sends each message to the local daemon (sundayd), which c
 
 ### Sunday Chat window
 
-Title bar > Chat (Ctrl+Alt+I) opens a separate window for plain conversation with Sunday's AI, next to the IDE, like a chat app: built in, with the same sign-in and models as the agent. It has its own daemon session, locked to chat mode, so the model is offered no tools and none of the project's files or rules; the window has its own small bridge and no access to the IDE. Answers stream in, can be stopped (the partial answer stays) and copied; New chat starts over; the window follows the Sunday theme and Local-only mode.
+Title bar > Chat (Ctrl+Alt+I) opens a separate window for plain conversation with Sunday's AI, next to the IDE, laid out like a chat app: a sidebar with New chat, Search, Pinned and Recents and the account, a home screen with a greeting and a large message box (model picker, voice, Send), and the conversation with the box docked at the bottom. Built in, with the same sign-in and models as the agent. It has its own daemon session per chat, locked to chat mode, so the model is offered no tools and none of the project's files or rules; the window has its own small bridge and no access to the IDE. Each conversation is saved on this computer after a reply (~/.sunday-ide/chats, titled by its first message) and can be reopened, where it continues its own session, or pinned, renamed, searched and deleted. Answers stream in, can be stopped (the partial answer stays) and copied; the window follows the Sunday theme and Local-only mode.
 
 - **Package:** `packages/sunday-ide`, `packages/sundayd`, `packages/tools`
-- **Tests:** [chatWindow.test.ts](../packages/sunday-ide/electron/chatWindow.test.ts), [agentBackend.chat.test.ts](../packages/sunday-ide/electron/agentBackend.chat.test.ts), [chatState.test.ts](../packages/sunday-ide/src/chat/chatState.test.ts), [sundayd.test.ts](../packages/sundayd/src/sundayd.test.ts), [modes.test.ts](../packages/tools/src/modes.test.ts)
-- **IDE feature-check:** "the title-bar Chat button opens Sunday Chat, a separate window with no IDE access, whose model gets no tools"
+- **Tests:** [chatWindow.test.ts](../packages/sunday-ide/electron/chatWindow.test.ts), [agentBackend.chat.test.ts](../packages/sunday-ide/electron/agentBackend.chat.test.ts), [chatHistory.test.ts](../packages/sunday-ide/electron/chatHistory.test.ts), [chatState.test.ts](../packages/sunday-ide/src/chat/chatState.test.ts), [chatHome.test.ts](../packages/sunday-ide/src/chat/chatHome.test.ts), [sundayd.test.ts](../packages/sundayd/src/sundayd.test.ts), [modes.test.ts](../packages/tools/src/modes.test.ts)
+- **IDE feature-check:** "the title-bar Chat button opens Sunday Chat, a separate window with no IDE access, whose model gets no tools", "Sunday Chat opens on a home screen: a greeting, a large message box and a sidebar of chats", "Sunday Chat saves each conversation after a reply, titled by its first message, and New chat starts another", "a reopened chat shows its messages and continues the same conversation (the model sees its earlier turns, not those of another chat)", "a chat can be pinned, renamed, found by search and deleted (with a confirm step), and that is kept on disk"
 - **Gaps:**
-  - The check uses the local stand-in model gateway; a conversation with the hosted gateway or a real provider was not run (it needs the user's sign-in or an API key).
-  - Text only: no files or images can be attached.
+  - The checks use the local stand-in model gateway; a conversation with the hosted gateway or a real provider was not run (it needs the user's sign-in or an API key).
+  - Text only: no files or images can be attached, and there are no projects or shared chats.
+  - Saved chats stay on this computer; Sync does not carry them yet.
+  - A chat whose daemon session is gone (deleted outside Sunday) reopens with its messages shown but starts a fresh conversation with the model.
 
 ### Coding streaks
 

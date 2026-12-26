@@ -131,7 +131,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Autonomous agent and orchestration | Tested | 5 | 1 |
 | Checkpoints | Tested | 4 | — |
 | Agent chat in the desktop IDE | Beta | 3 | 3 |
-| Sunday Chat window | Beta | 5 | 2 |
+| Sunday Chat window | Beta | 7 | 4 |
 | Agent modes | Tested | 4 | 2 |
 | Coding streaks | Beta | 7 | 5 |
 | Weekly leagues and squads (opt-in) | Beta | 6 | 3 |

@@ -3476,6 +3476,8 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
     let chatInfo = { chatBtn: chatBtn !== false, target: !!chatTarget };
     let chatOk = false;
     let chatVoice = null;
+    let chatHome = null;
+    let chatSaved = null;
     if (chatTarget) {
       const ide = page;
       const chat = await connect(chatTarget.webSocketDebuggerUrl);
@@ -3484,6 +3486,14 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
         await chat.send('Emulation.setFocusEmulationEnabled', { enabled: true });
         const ready = await waitFor(`!!document.querySelector('.sunday-chat-input')`, 15000);
         const iso = await evaluate(`({ ide: typeof window.sunday, chat: typeof window.sundayChat })`);
+        chatHome = await evaluate(`({
+          greeting: (document.querySelector('.sunday-chat-greeting') || {}).textContent || '',
+          homeBox: !!document.querySelector('.sunday-chat-box.home'),
+          side: !!document.querySelector('.sunday-chat-side'),
+          recents: (document.querySelector('.sunday-chat-side-list') || {}).textContent || '',
+          account: (document.querySelector('.sunday-chat-account') || {}).textContent || '',
+        })`);
+        await snap('04b-sunday-chat-home');
         const logLines = () => (existsSync(gatewayLog) ? readFileSync(gatewayLog, 'utf8').trim().split('\n').filter(Boolean) : []);
         const before = logLines().length;
         const filesBefore = existsSync(join(ws, 'agent-made.txt')) ? readFileSync(join(ws, 'agent-made.txt'), 'utf8') : null;
@@ -3512,6 +3522,76 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
           }
           chatVoice = v;
         }
+        {
+          const chatsDir = join(home, '.sunday-ide', 'chats');
+          const files = () => (existsSync(chatsDir) ? readdirSync(chatsDir).filter((n) => n.endsWith('.json')) : []);
+          const saved = () => files().map((n) => JSON.parse(readFileSync(join(chatsDir, n), 'utf8')));
+          const doneReplies = `document.querySelectorAll('.sunday-chat-msg.assistant.done').length`;
+          const sendChat = async (text) => {
+            const before = Number(await evaluate(doneReplies)) || 0;
+            await evaluate(`(() => { const el = document.querySelector('.sunday-chat-input'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true })); el.focus(); return true; })()`);
+            await page.send('Input.insertText', { text });
+            await key('Enter', 'Enter', 13, 0, '\r');
+            return !!(await waitFor(`${doneReplies} > ${before}`, 30000));
+          };
+          const rows = async () => (await evaluate(`JSON.stringify([...document.querySelectorAll('.sunday-chat-row')].map((r) => ({ title: (r.querySelector('.sunday-chat-row-open') || {}).textContent || '', current: r.classList.contains('current') })))`)) || '[]';
+          const rowSel = (t) => `[...document.querySelectorAll('.sunday-chat-row')].find((r) => ((r.querySelector('.sunday-chat-row-open') || {}).textContent || '').includes(${JSON.stringify(t)}))`;
+          const clickJs = (expr) => evaluate(`(() => { const el = ${expr}; if (!el) return false; el.click(); return true; })()`);
+          const menuItem = (label) => `[...document.querySelectorAll('.sunday-chat-menu .sunday-chat-menu-item')].find((b) => b.textContent.trim() === ${JSON.stringify(label)})`;
+          const callFor = (word) => logLines().map((l) => JSON.parse(l)).reverse().find((c) => c.lastRole === 'user' && c.lastText.includes(word));
+          const info = {};
+          // The first conversation was saved after its reply, titled by its first message.
+          info.firstRow = !!(await waitFor(`!!(${rowSel('hello from Sunday Chat')})`, 10000));
+          info.filesAfterFirst = files().length;
+          // A second message in the same chat: the model sees both turns.
+          info.second = await sendChat('FC_CHAT second question');
+          info.secondTurns = callFor('second question')?.userTurns ?? 0;
+          // New chat: the home screen again, and a second saved chat once it has a reply.
+          info.newChat = await clickJs(`document.querySelector('.sunday-chat-side .sunday-chat-new')`);
+          info.homeAgain = !!(await waitFor(`!!document.querySelector('.sunday-chat-greeting') && !document.querySelector('.sunday-chat-msg')`, 10000));
+          info.other = await sendChat('FC_CHAT another topic entirely');
+          info.otherTurns = callFor('another topic entirely')?.userTurns ?? 0;
+          info.twoRows = !!(await waitFor(`document.querySelectorAll('.sunday-chat-row').length >= 2`, 10000));
+          // Reopening the first chat shows its messages and continues its own conversation.
+          info.reopen = await clickJs(`(${rowSel('hello from Sunday Chat')} || {}).querySelector?.('.sunday-chat-row-open')`);
+          info.reloaded = !!(await waitFor(`[...document.querySelectorAll('.sunday-chat-msg.user')].some((m) => m.textContent.includes('second question'))`, 10000));
+          info.third = await sendChat('FC_CHAT third question');
+          const third = callFor('third question');
+          info.thirdTexts = third?.userTexts ?? [];
+          info.continued = info.thirdTexts.some((t) => t.includes('hello from Sunday Chat')) && info.thirdTexts.some((t) => t.includes('second question')) && !info.thirdTexts.some((t) => t.includes('another topic'));
+          // Pin from the row's menu: it moves to Pinned.
+          await clickJs(`(${rowSel('hello from Sunday Chat')} || {}).querySelector?.('.sunday-chat-row-more')`);
+          info.pinClick = await clickJs(menuItem('Pin'));
+          info.pinned = !!(await waitFor(`[...document.querySelectorAll('.sunday-chat-side-label')].some((h) => h.textContent === 'Pinned')`, 5000));
+          // Rename from the conversation's title menu.
+          await clickJs(`document.querySelector('.sunday-chat-title')`);
+          info.renameClick = await clickJs(menuItem('Rename'));
+          const box = await waitFor(`!!document.querySelector('.sunday-chat-rename.head')`, 5000);
+          if (box) {
+            await evaluate(`(() => { const el = document.querySelector('.sunday-chat-rename.head'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, 'FC renamed chat'); el.dispatchEvent(new Event('input', { bubbles: true })); el.focus(); return true; })()`);
+            await key('Enter', 'Enter', 13, 0, '\r');
+          }
+          info.renamed = !!(await waitFor(`!!(${rowSel('FC renamed chat')}) && ((document.querySelector('.sunday-chat-title-text') || {}).textContent || '') === 'FC renamed chat'`, 5000));
+          await snap('04e-sunday-chat-saved');
+          // Search finds the other chat by words in its messages.
+          await clickJs(`document.querySelector('.sunday-chat-search-open')`);
+          if (await waitFor(`!!document.querySelector('.sunday-chat-search-input')`, 5000)) await page.send('Input.insertText', { text: 'another topic' });
+          info.searchHit = !!(await waitFor(`[...document.querySelectorAll('.sunday-chat-hit')].some((h) => h.textContent.includes('another topic'))`, 5000));
+          await snap('04f-sunday-chat-search');
+          await clickJs(`document.querySelector('.sunday-chat-search [aria-label="Close search"]')`);
+          // Delete the other chat (with the confirm step): its row and file go.
+          await waitFor(`!!(${rowSel('another topic')})`, 5000);
+          await clickJs(`(${rowSel('another topic')} || {}).querySelector?.('.sunday-chat-row-more')`);
+          info.deleteClick = await clickJs(menuItem('Delete'));
+          info.confirmShown = !!(await waitFor(`!!document.querySelector('.sunday-chat-confirm')`, 3000));
+          await clickJs(`document.querySelector('.sunday-chat-menu-btn.danger')`);
+          info.rowGone = !!(await waitFor(`!(${rowSel('another topic')})`, 5000));
+          const onDisk = saved();
+          info.files = onDisk.length;
+          info.disk = onDisk.map((c) => ({ title: c.title, pinned: c.pinned, msgs: c.messages.length, session: !!c.sessionId }));
+          info.rows = JSON.parse(await rows());
+          chatSaved = info;
+        }
         const wins = await main.send('Runtime.evaluate', { expression: `JSON.stringify(process.mainModule.require('electron').BrowserWindow.getAllWindows().map((w) => w.getTitle()))`, returnByValue: true });
         const titles = String(wins.result?.result?.value ?? '');
         chatOk = ready && iso.ide === 'undefined' && iso.chat === 'object' && /Sunday Chat/.test(titles) && answered && !!call
@@ -3524,6 +3604,19 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
       }
     }
     record('the title-bar Chat button opens Sunday Chat, a separate window with no IDE access, whose model gets no tools', chatOk, JSON.stringify(chatInfo));
+    record('Sunday Chat opens on a home screen: a greeting, a large message box and a sidebar of chats',
+      !!chatHome && /^Good (morning|afternoon|evening)/.test(chatHome.greeting) && chatHome.homeBox && chatHome.side, JSON.stringify(chatHome));
+    {
+      const c = chatSaved || {};
+      record('Sunday Chat saves each conversation after a reply, titled by its first message, and New chat starts another',
+        !!c.firstRow && c.filesAfterFirst === 1 && c.second && c.secondTurns >= 2 && c.newChat && c.homeAgain && c.other && c.otherTurns === 1 && c.twoRows, JSON.stringify(c));
+      record('a reopened chat shows its messages and continues the same conversation (the model sees its earlier turns, not those of another chat)',
+        !!c.reopen && c.reloaded && c.third && c.continued, JSON.stringify({ reopen: c.reopen, reloaded: c.reloaded, thirdTexts: c.thirdTexts }));
+      const kept = (c.disk || []).find((d) => d.title === 'FC renamed chat');
+      record('a chat can be pinned, renamed, found by search and deleted (with a confirm step), and that is kept on disk',
+        !!c.pinned && c.renamed && c.searchHit && c.confirmShown && c.rowGone && c.files === 1 && !!kept && kept.pinned && kept.msgs === 6 && kept.session,
+        JSON.stringify({ pinned: c.pinned, renamed: c.renamed, searchHit: c.searchHit, confirmShown: c.confirmShown, rowGone: c.rowGone, disk: c.disk, rows: c.rows }));
+    }
     if (voiceWav) {
       const t = String(chatVoice?.text || '').toLowerCase();
       record('the microphone in Sunday Chat puts the spoken sentence in its message box', !!chatVoice?.rec && !!chatVoice?.got && t.includes('portfolio'), JSON.stringify(chatVoice));

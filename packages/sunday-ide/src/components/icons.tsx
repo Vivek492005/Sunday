@@ -264,3 +264,27 @@ export const VerifiedIcon = ({ size = 12, color = 'currentColor' }: IconProps) =
     <path d="M8.2 12.3l2.5 2.4 5-5" fill="none" stroke="var(--sunday-bg, #fff)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
+
+/** Show or hide a sidebar: a window with its left column marked. */
+export const PanelLeftIcon = (p: IconProps) => (
+  <svg {...base({ ...p, size: p.size ?? 16 })}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <path d="M9.5 4.5v15" />
+  </svg>
+);
+
+/** Pin a chat to the top of a list. */
+export const PinIcon = (p: IconProps) => (
+  <svg {...base({ ...p, size: p.size ?? 16 })}>
+    <path d="M9 4h6l-1 5 3.5 3.5v1.5h-11v-1.5L10 9z" />
+    <path d="M12 14v6" />
+  </svg>
+);
+
+/** Rename: a pencil. */
+export const PencilIcon = (p: IconProps) => (
+  <svg {...base({ ...p, size: p.size ?? 16 })}>
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="M13.5 6.5l4 4" />
+  </svg>
+);

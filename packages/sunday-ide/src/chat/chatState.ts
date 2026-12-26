@@ -36,7 +36,16 @@ export type ChatAction =
   | { type: 'done'; text: string }
   | { type: 'error'; text: string; kind?: string }
   | { type: 'stop' }
-  | { type: 'reset' };
+  | { type: 'reset' }
+  /** Show a saved chat in place of the current one. */
+  | { type: 'load'; messages: readonly SavedChatMessage[] };
+
+/** A message as a saved chat keeps it (electron/chatHistory.ts). */
+export interface SavedChatMessage {
+  role: ChatRole;
+  text: string;
+  status?: 'done' | 'stopped';
+}
 
 function updateLast(state: ChatState, fn: (m: ChatMessage) => ChatMessage): ChatMessage[] {
   const last = state.messages[state.messages.length - 1];
@@ -90,6 +99,16 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return state.busy ? { ...state, stopping: true } : state;
     case 'reset':
       return { ...INITIAL_CHAT, nextId: state.nextId };
+    case 'load': {
+      let nextId = state.nextId;
+      const messages: ChatMessage[] = action.messages.map((m) => ({
+        id: nextId++,
+        role: m.role,
+        text: m.text,
+        status: m.role === 'assistant' && m.status === 'stopped' ? 'stopped' : 'done',
+      }));
+      return { messages, busy: false, stopping: false, nextId };
+    }
     default:
       return state;
   }
@@ -108,4 +127,18 @@ export function chatModelOptions(models: {
   const local: PickerOption[] = models.local.map((m) => ({ id: m.id, label: m.label, group: 'local' }));
   if (models.localOnly) return local;
   return [...models.cloud.map((m) => ({ ...m })), ...local];
+}
+
+/**
+ * The part of a conversation worth saving: the user's messages and the
+ * replies that finished or were stopped. Errors and a reply still being
+ * written are left out (they are not part of the model's conversation).
+ */
+export function savableMessages(messages: readonly ChatMessage[]): SavedChatMessage[] {
+  const out: SavedChatMessage[] = [];
+  for (const m of messages) {
+    if (m.role === 'user') out.push({ role: 'user', text: m.text });
+    else if (m.status === 'done' || m.status === 'stopped') out.push({ role: 'assistant', text: m.text, status: m.status });
+  }
+  return out;
 }
