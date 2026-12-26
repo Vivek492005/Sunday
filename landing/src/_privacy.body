@@ -1,90 +1,127 @@
-  <p class="vs-legal-updated">Last updated: December 13, 2026</p>
-
-  <p>Sunday is built local-first: the IDE on your machine collects <strong>no telemetry, no analytics, and no crash reports</strong>. The only request it makes on its own is one update check at startup, which you can turn off (section 2.4). This policy explains the limited cases where data does leave your machine, what our hosted gateway stores, and your rights.</p>
+  <p class="vs-legal-updated">Last updated: December 26, 2026</p>
+  <p>Sunday is built local-first: the IDE on your machine collects <strong>no telemetry, no analytics, and no crash reports</strong>. Without signing in, it makes only two kinds of request on its own, and you can turn both off: one update check at startup (section 2.6), and downloads of public schemas for YAML files you open (section 2.7). This policy explains when else data leaves your machine, what the hosted gateway stores if you sign in, and your rights.</p>
 
   <h2>1. Summary</h2>
   <table class="vs-legal-table">
     <tr><th></th><th>IDE on your machine</th><th>Hosted gateway (only if you sign in)</th></tr>
     <tr><td>Telemetry / analytics</td><td><strong>None, ever</strong></td><td>None</td></tr>
-    <tr><td>Account data</td><td>None (BYOK needs no account)</td><td>OAuth profile: email, name, avatar</td></tr>
-    <tr><td>Your code / prompts</td><td>Never sent to Sunday</td><td>Sent to AI providers for inference; <strong>never stored by Sunday</strong></td></tr>
-    <tr><td>Usage metering</td><td>None</td><td>Request counts + token counts per day</td></tr>
+    <tr><td>Account data</td><td>None (your own key or a local model needs no account)</td><td>Google profile: email, name, avatar URL</td></tr>
+    <tr><td>Your code / prompts</td><td>Sent only to the model provider you chose</td><td>Passed through to OpenRouter or Groq to get an answer; <strong>never stored or logged by Sunday</strong></td></tr>
+    <tr><td>Request log</td><td>None</td><td>One line per request: time, account key, IP address, model, status, token estimates</td></tr>
+    <tr><td>Synced data</td><td>None</td><td>Only if you press Sync: an encrypted copy Sunday cannot read</td></tr>
+    <tr><td>Leagues</td><td>None</td><td>Only if you join: the display name you pick and your weekly XP</td></tr>
   </table>
 
   <h2>2. Data we collect</h2>
-  <h3>2.1 When you use the IDE without signing in (BYOK / local models)</h3>
-  <p><strong>We collect nothing.</strong> Your API keys stay in your shell environment — Sunday never writes them to disk. Model requests go directly from your machine to your configured provider (OpenRouter, Groq, or a local server). No Sunday-operated server is involved.</p>
 
-  <h3>2.2 When you sign in to the hosted gateway</h3>
-  <p>To provide the free tier, we store the minimum necessary:</p>
+  <h3>2.1 When you use the IDE without signing in (your own key or a local model)</h3>
+  <p><strong>We collect nothing.</strong> Model requests go directly from your machine to the provider you configured (OpenRouter, Groq, Google AI Studio, or a local server such as Ollama). No Sunday-operated server is involved, apart from the update check (section 2.6).</p>
+  <p>API keys come from your environment, or you can save an OpenRouter or Google AI Studio key in <strong>Settings</strong>. A saved key is encrypted with your operating system's secret store (Windows DPAPI, macOS Keychain, or the Linux keyring, through Electron's <code>safeStorage</code>) and kept in <code>~/.sunday-ide/provider-keys.json</code>; Sunday refuses to save a key when no secret store is available. Keys are only ever sent to their own provider.</p>
+
+  <h3>2.2 When you sign in</h3>
+  <p>The desktop IDE signs in with <strong>Google</strong> only. To run the free hosted tier, the gateway stores the minimum it needs:</p>
   <ul>
-    <li><strong>OAuth profile</strong> — when you sign in with GitHub, Google, or Microsoft, we receive and store your <strong>email address, display name, and avatar URL</strong>. We request identity scopes only — never access to your repos, drive, or other account data.</li>
-    <li><strong>OAuth tokens</strong> — your provider access token is verified live against the provider (short cache, never persisted). On sign-out we revoke <strong>both</strong> your access and refresh tokens.</li>
-    <li><strong>Sunday session</strong> — after sign-in we issue our own session token (1-hour JWT) and a refresh token (30 days, stored as a SHA-256 hash — we cannot recover the original).</li>
-    <li><strong>Usage metering</strong> — per request we record: timestamp, anonymized account key, model used, and <strong>token counts in/out</strong>. This enforces the 200-request daily quota and detects abuse.</li>
+    <li><strong>Google profile</strong>: your <strong>email address, display name, and avatar URL</strong>. Sunday asks Google only for <code>openid email profile</code>, never for access to your Drive, mail, or anything else.</li>
+    <li><strong>Google tokens</strong>: the gateway uses your Google access token once, to check with Google who you are, and does not keep it. The IDE keeps Google's tokens and your Sunday session on your computer in <code>~/.sunday-ide/session.json</code>, readable only by your user account (file mode 0600; it is not encrypted). Signing out revokes them.</li>
+    <li><strong>Sunday session</strong>: a session token (1-hour JWT) and a refresh token (30 days, stored on the server only as a SHA-256 hash, so it cannot be recovered).</li>
+    <li><strong>Sign-in check</strong>: to stop one computer from creating many free accounts, the IDE sends a <strong>machine ID</strong>, a SHA-256 hash of your computer's name, your home folder path and your operating system. The gateway keeps it with your account ID for 24 hours, then deletes it.</li>
+    <li><strong>Request log</strong>: for each request the gateway writes one line: time, request ID, a key for your account, your <strong>IP address</strong>, method, path (without query string), model, status, latency, and estimated token counts. It never contains what you sent or what came back.</li>
+    <li><strong>Daily quota</strong>: requests are counted in memory against a 200-request daily limit, which resets at midnight UTC. When you open the account menu, the IDE also sends your current streak length, which can add bonus requests.</li>
   </ul>
 
-  <h3>2.3 What we never store</h3>
+  <h3>2.3 Sync (only when you press Sync)</h3>
+  <p>Sync copies your memories and rules, and your chat sessions only if you turn that on, between your computers. Everything is <strong>encrypted on your computer</strong> before upload, with AES-256-GCM and a key made from your passphrase (PBKDF2-SHA256, 600,000 rounds). The passphrase is never stored or sent. The gateway keeps one encrypted copy per account (up to 5 MiB) with the times it was saved. Sunday cannot read it; it can see its size, when it was saved, and which account it belongs to. If you forget the passphrase, the copy cannot be recovered.</p>
+
+  <h3>2.4 Weekly leagues and squads (only if you join)</h3>
+  <p>Leagues are off until you join. Then the IDE sends the display name you choose (up to 64 characters) and, after your XP changes, your weekly XP. The gateway keeps your name, tier, weekly XP and squad, linked to your account. Leaving a league deletes that record.</p>
+
+  <h3>2.5 What we never store</h3>
   <ul>
-    <li><strong>Your prompts, AI responses, code, or file contents.</strong> The gateway's audit log records that a request happened — never what it contained.</li>
-    <li><strong>Your provider API keys</strong> (BYOK users) — they never touch our servers.</li>
-    <li><strong>Precise location, device fingerprints, or browsing behavior.</strong></li>
+    <li><strong>Your prompts, AI responses, code, or file contents.</strong> The request log records that a request happened, never what it contained.</li>
+    <li><strong>Your own provider API keys.</strong> They never reach a Sunday server.</li>
+    <li><strong>Your precise location or browsing history.</strong></li>
   </ul>
 
-  <h3>2.4 Update checks</h3>
-  <p>The desktop app (from v2.2.0) and the VS Code extension each make <strong>one update check about 30 seconds after startup</strong>. It sends only your platform (Windows/macOS/Linux) and current version number to the Sunday gateway, which may fall back to GitHub's public releases API: no personal data, no account identifier. Turn it off in the desktop app under <strong>Settings → Privacy → Check for updates on startup</strong>, by setting the environment variable <code>SUNDAY_NO_UPDATE_CHECK=1</code>, or in the extension with <code>sunday.update.checkOnStartup</code>. With it off, nothing is sent until you check by hand.</p>
+  <h3>2.6 Update checks</h3>
+  <p>The desktop app and the VS Code extension each make <strong>one update check about 30 seconds after startup</strong>. It sends your platform (Windows, macOS or Linux), your current version and the release channel to the Sunday gateway, and may ask GitHub's public releases API for the latest version and its checksums. No account identifier is sent; both servers see your IP address. Turn it off in the desktop app under <strong>Settings → Privacy → Check for updates on startup</strong>, by setting the environment variable <code>SUNDAY_NO_UPDATE_CHECK=1</code>, or in the extension with <code>sunday.update.checkOnStartup</code>. With it off, nothing is sent until you check by hand.</p>
+
+  <h3>2.7 Schema downloads for YAML files</h3>
+  <p>The desktop app ships Red Hat's YAML language server. When you open a YAML file, it downloads <strong>SchemaStore.org's public schema catalog</strong> (once per run of the app), then the schema that matches the file (for example a GitHub Actions workflow or a Docker Compose file) or the schema URL the file itself names. Only those public URLs are requested, over https with certificates checked; no file contents and no account identifier are sent, and Sunday never fetches a schema from a private or loopback address. The sites that serve the schemas (SchemaStore.org; raw.githubusercontent.com for Kubernetes files; or the site a file names) see your IP address and which schema was requested. Turn it off under <strong>Settings → Language → Download schemas</strong>; with it off, nothing is downloaded and YAML files are checked for syntax only.</p>
+
+  <h3>2.8 Requests that happen when you use a feature</h3>
+  <ul>
+    <li><strong>Extensions view</strong>: opening it searches <a href="https://open-vsx.org" target="_blank" rel="noopener">Open VSX</a> and loads extension icons from it.</li>
+    <li><strong>Google AI Studio key</strong>: if you saved one, the Agent panel and the chat window ask Google for its list of models, with your key, when they open (cached for 10 minutes).</li>
+    <li><strong>Model calls, the agent browser and MCP servers</strong>: they contact the provider, pages and servers you chose, when you or the agent use them.</li>
+  </ul>
 
   <h2>3. How we use the data</h2>
   <ul>
-    <li><strong>Authentication</strong> — verifying who you are (OAuth profile, session tokens).</li>
-    <li><strong>Quota enforcement</strong> — counting requests against the daily free-tier limit.</li>
-    <li><strong>Abuse prevention</strong> — rate limiting per IP/account, detecting quota circumvention.</li>
-    <li><strong>Service operation</strong> — debugging outages, which never requires reading your content (because we don't store it).</li>
+    <li><strong>Authentication</strong>: confirming who you are (Google profile, session tokens).</li>
+    <li><strong>Quota and abuse prevention</strong>: counting requests against the daily limit, rate limiting per IP address and account, and the machine ID check (section 2.2).</li>
+    <li><strong>Features you turn on</strong>: storing your encrypted sync copy and your league record.</li>
+    <li><strong>Service operation</strong>: debugging outages from the request log, which never requires reading your content.</li>
   </ul>
   <p>We do <strong>not</strong> sell your data, use it for advertising, or train models on it.</p>
 
   <h2>4. Where your data goes (third parties)</h2>
-  <p>When you use the hosted gateway, your inference requests are forwarded to our AI model providers — currently <strong>OpenRouter</strong> and <strong>Groq</strong>. Your prompt content is processed by these providers to generate a response; their handling of that data is governed by their own privacy policies. If a provider rate-limits us, your request may transparently fail over to another provider; this is always disclosed in the response metadata.</p>
+  <p>When you use the hosted gateway, your requests are forwarded to <strong>OpenRouter</strong> or <strong>Groq</strong>, which process the prompt to generate a response under their own API terms and privacy policies. If a provider rate-limits a request, it may fail over to another provider; this is disclosed in the response metadata.</p>
   <p>Other third parties:</p>
   <ul>
-    <li><strong>OAuth providers</strong> (GitHub, Google, Microsoft) — handle the sign-in flow.</li>
-    <li><strong>Render</strong> — hosts the gateway infrastructure.</li>
-    <li><strong>GitHub</strong> — the update-check endpoint reads public release metadata; no personal data is sent.</li>
+    <li><strong>Google</strong>: handles sign-in, and Google AI Studio requests if you use your own key there.</li>
+    <li><strong>Render</strong>: hosts the gateway; the request log goes to its log storage.</li>
+    <li><strong>GitHub</strong>: the update check reads public release metadata.</li>
+    <li><strong>Open VSX (Eclipse Foundation)</strong>: serves extension search results and icons when you open the Extensions view.</li>
+    <li><strong>SchemaStore.org and other public schema hosts</strong>: serve schemas for YAML files you open (section 2.7).</li>
   </ul>
+  <p>We do not share data with any other third party.</p>
 
   <h2>5. Data retention</h2>
   <table class="vs-legal-table">
     <tr><th>Data</th><th>Retention</th><th>Deletion</th></tr>
-    <tr><td>Sunday session JWT</td><td>1 hour (automatic expiry)</td><td>Automatic</td></tr>
-    <tr><td>Refresh tokens</td><td>30 days, or on sign-out (immediate revocation)</td><td>Sign out, or they expire</td></tr>
-    <tr><td>OAuth profile</td><td>While your account exists</td><td>Delete your account (§7)</td></tr>
-    <tr><td>Usage metering (counts only)</td><td>90 days rolling</td><td>Automatic</td></tr>
-    <tr><td>Local IDE data</td><td>Sessions auto-purge after 30 days (configurable)</td><td>Delete files under <code>~/.sunday/</code> anytime</td></tr>
+    <tr><td>Sunday session JWT</td><td>1 hour</td><td>Expires automatically</td></tr>
+    <tr><td>Refresh tokens</td><td>30 days, or until sign-out</td><td>Sign out, or they expire</td></tr>
+    <tr><td>Google profile (email, name, avatar URL)</td><td>While your account exists</td><td>Ask for account deletion (section 7)</td></tr>
+    <tr><td>Machine ID (sign-in check)</td><td>24 hours</td><td>Deleted automatically</td></tr>
+    <tr><td>Request log</td><td>As long as the hosting provider keeps service logs; Sunday keeps no other copy</td><td>—</td></tr>
+    <tr><td>Daily request count</td><td>Until midnight UTC (held in memory)</td><td>Automatic</td></tr>
+    <tr><td>Encrypted sync copy</td><td>Until you replace it or ask for deletion</td><td>Ask for deletion (section 7)</td></tr>
+    <tr><td>League record</td><td>Until you leave the league</td><td>Leave the league</td></tr>
+    <tr><td>Local IDE data (sessions, memory, checkpoints, saved chats)</td><td>On your machine; daemon sessions are purged after 30 days (<code>SUNDAY_RETENTION_DAYS</code>)</td><td>Delete files under <code>~/.sunday/</code> and <code>~/.sunday-ide/</code></td></tr>
   </table>
 
   <h2>6. Cookies and tracking</h2>
-  <p>The IDE uses <strong>no cookies and no tracking</strong>. The gateway sets <strong>no tracking cookies</strong> — authentication uses bearer tokens, not cookies. This landing website is a static page with no analytics.</p>
+  <p>The IDE uses <strong>no cookies and no tracking</strong>. The gateway sets <strong>no cookies</strong>: authentication uses bearer tokens. The landing website (<code>vivek492005.github.io/Sunday</code>) is a static page with no analytics.</p>
 
   <h2>7. Your rights</h2>
-  <p>Whether under India's DPDP Act, the GDPR, or as a matter of our own policy, you have the right to <strong>access, correct, delete, and export</strong> your personal data, and to <strong>withdraw consent</strong> at any time by signing out and using the IDE's BYOK/local mode, which needs no account at all.</p>
-  <p>To exercise these rights, open an issue at <a href="https://github.com/Vivek492005/Sunday/issues" target="_blank" rel="noopener">github.com/Vivek492005/Sunday/issues</a> with "Privacy request" in the title. We respond within 30 days.</p>
+  <p>Whether under India's DPDP Act, the GDPR, or as a matter of our own policy, you can ask to:</p>
+  <ul>
+    <li><strong>Access</strong>: see the personal data we hold about you (described in section 2).</li>
+    <li><strong>Correct</strong>: your profile mirrors your Google account; update it there and sign in again.</li>
+    <li><strong>Delete</strong>: sign out (revokes your tokens at once), then ask for account deletion. There is no delete button yet: a maintainer deletes your profile, sessions, encrypted sync copy and league record by hand.</li>
+    <li><strong>Export</strong>: get a copy of your stored data in a machine-readable format.</li>
+    <li><strong>Withdraw consent</strong>: stop using the hosted gateway at any time; your own key or a local model needs no account.</li>
+  </ul>
+  <p>To make a request, open an issue at <a href="https://github.com/Vivek492005/Sunday/issues" target="_blank" rel="noopener">github.com/Vivek492005/Sunday/issues</a> titled "Privacy request", <strong>without personal details</strong>; a maintainer will reply with a private way to continue. We respond within 30 days.</p>
 
   <h2>8. Security</h2>
   <ul>
-    <li>Refresh tokens are SHA-256 hashed; session signing keys live in server environment, never in code or logs.</li>
-    <li>All gateway traffic is HTTPS; OAuth follows the PKCE loopback flow (RFC 8252) with no embedded client secrets.</li>
-    <li>Local data is written with restrictive permissions (0600/0700), and credential filenames are never indexed.</li>
-    <li>Outbound prompts pass through a secret redactor that strips API keys and tokens before they reach any AI provider.</li>
+    <li><strong>On the server</strong>: refresh tokens are stored as SHA-256 hashes; signing keys live in the server's environment, never in code or logs; all gateway traffic is HTTPS.</li>
+    <li><strong>Sign-in</strong>: Google's flow for desktop apps, with PKCE on a loopback address (RFC 8252). As Google's documentation for installed apps describes, the app's OAuth client secret ships inside the app and is not treated as confidential; PKCE protects each sign-in.</li>
+    <li><strong>On your computer</strong>: saved provider keys are encrypted by the operating system's secret store; the session file, daemon sessions, memory and checkpoints are written readable only by your user (0600/0700); credential files are never indexed.</li>
+    <li><strong>Memory search and voice input</strong> run entirely on your computer: the models ship inside the desktop IDE, and your notes, questions, recordings and the vectors made from them never leave your machine.</li>
+    <li><strong>Secret redaction</strong>: outbound prompts pass through a redactor that strips API keys and tokens before they reach any AI provider (best effort; review sensitive content before sharing it).</li>
   </ul>
+  <p>No system is perfectly secure. To report a vulnerability, follow <a href="https://github.com/Vivek492005/Sunday/blob/main/docs/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.</p>
 
   <h2>9. Children</h2>
-  <p>Sunday is not directed at children under 13 (or the minimum age in your jurisdiction).</p>
+  <p>Sunday is not directed at children under 13 (or the minimum age in your jurisdiction). We do not knowingly collect data from children.</p>
 
   <h2>10. Changes to this policy</h2>
-  <p>We will announce material changes in the GitHub repository and update the "Last updated" date above.</p>
+  <p>We will announce material changes in the GitHub repository and update the "Last updated" date above. Continued use of the hosted gateway after changes constitutes acceptance.</p>
 
   <h2>11. Contact</h2>
-  <p>Privacy questions or requests: open an issue at <a href="https://github.com/Vivek492005/Sunday/issues" target="_blank" rel="noopener">github.com/Vivek492005/Sunday/issues</a> with "Privacy" in the title.</p>
+  <p>Privacy questions or requests: open an issue at <a href="https://github.com/Vivek492005/Sunday/issues" target="_blank" rel="noopener">github.com/Vivek492005/Sunday/issues</a> titled "Privacy", without personal details.</p>
 
   <hr />
-  <p class="vs-legal-note">This policy covers the Sunday IDE and the hosted gateway at <code>sunday-final-ide.onrender.com</code>. BYOK/local-model usage involves no Sunday-operated servers.</p>
+  <p><em>This policy covers the Sunday IDE and the hosted gateway at <code>sunday-final-ide.onrender.com</code>. When you use your own key or a local model, your data relationship is directly with the provider you chose.</em></p>

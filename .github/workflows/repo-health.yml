@@ -33,6 +33,8 @@ jobs:
         run: node --test scripts/features.test.mjs
       - name: The .vsix staging includes the licence files
         run: node --test scripts/vsix-legal.test.mjs
+      - name: The website privacy page matches docs/PRIVACY_POLICY.md
+        run: node --test landing/scripts/legal-md.test.mjs
       - name: Every page names the same desktop version
         run: |
           node --test scripts/check-release.test.mjs

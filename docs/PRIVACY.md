@@ -7,12 +7,15 @@ these cases — all of them caused by an explicit user action:
 
 1. **Model provider API calls** — when you run a chat turn, an inline
    completion, an inline edit, a commit-message generation, or any other
-   agent task, sundayd calls your configured provider (OpenRouter and/or
-   Groq, API-first per the build decisions). The request carries the prompt,
-   conversation/tool context the model needs, and nothing else. API keys
-   come from your environment (`OPENROUTER_API_KEY` / `GROQ_API_KEY`) —
-   your keys, your accounts (BYOK). No Sunday-operated server is in the
-   path; there is no Sunday account and no Sunday cloud.
+   agent task, sundayd calls your configured provider (OpenRouter, Groq,
+   Google AI Studio, or a local server). The request carries the prompt,
+   conversation/tool context the model needs, and nothing else. Keys come
+   from your environment, or from **Settings**, which keeps an OpenRouter
+   or Google AI Studio key encrypted by the operating system's secret store
+   (`~/.sunday-ide/provider-keys.json`). With your own key or a local
+   model, no Sunday-operated server is in the path. If you sign in and use
+   the free hosted tier instead, requests pass through the Sunday gateway
+   to OpenRouter or Groq (see "Hosted gateway" below).
 2. **MCP servers you configured** — local stdio servers you listed in
    `.sunday/mcp.json`; a Streamable-HTTP MCP server you configured would
    be contacted when one of its tools runs. Your config, your servers.
@@ -42,7 +45,12 @@ these cases — all of them caused by an explicit user action:
   loopback address (`packages/sunday-ide/electron/schemaFetch.ts`).
   Turn them off under **Settings → Language → Download schemas**.
 
-  These two are the only requests Sunday makes on its own.
+  Without signing in, these two are the only requests Sunday makes on its
+  own. Signed in, the IDE also renews your session with the gateway when it
+  is about to expire, and, only if you joined a league, reports your weekly
+  XP after it changes. Opening the Extensions view searches Open VSX, and
+  a saved Google AI Studio key is used to list Google's models when the
+  Agent panel or chat window opens.
 - **No license/activation calls.** There is no license server.
 - **Idle means silent.** Booting sundayd, opening the extension, indexing
   the workspace, loading skills/rules/MCP config — none of this touches
@@ -58,7 +66,8 @@ Everything lives on your machine:
 |---|---|
 | `~/.sunday/` | Sessions, orchestration state (`orchestrations/`), browser session media (`browser-sessions/`), MCP user config, memory/skills data (`remember` tool), checkpoints. |
 | `<workspace>/.sunday/` | Workspace MCP config (`mcp.json`), orchestration artifacts. |
-| Your shell environment | API keys (`OPENROUTER_API_KEY`, `GROQ_API_KEY`, `SUNDAY_MCP_SECRET_*`); never written to disk by Sunday. |
+| `~/.sunday-ide/` | The desktop app's own files: `session.json` (Google and Sunday sign-in tokens, mode 0600, not encrypted), `provider-keys.json` (keys saved in Settings, encrypted by the OS secret store), `chats/` (Sunday Chat history, never uploaded). |
+| Your shell environment | API keys set there (`OPENROUTER_API_KEY`, `GROQ_API_KEY`, `SUNDAY_MCP_SECRET_*`); Sunday never writes these to disk. |
 
 File tools are confined to the workspace root; `remember`-style memory
 refuses to store secrets.
@@ -125,14 +134,27 @@ before sharing it with any AI provider.
 
 ## Hosted gateway (zero-config tier)
 
-When you sign in with GitHub/Google/Microsoft:
+The desktop IDE signs in with Google. Then:
 
-- Your OAuth token is verified live against the provider (5-minute cache,
-  never persisted server-side).
-- Per-request audit log: timestamp, anonymized key (`gh:12345`), model,
-  token counts. **No prompts, responses, or file contents are logged.**
-- Daily quota: 200 requests, resets at UTC midnight.
-- Sign-out revokes **both** access and refresh tokens.
+- The gateway checks your Google token with Google once and does not keep
+  it; it stores your email, display name and avatar URL.
+- To stop one computer from making many free accounts, sign-in sends a
+  machine ID (a SHA-256 hash of computer name, home folder and OS), kept
+  for 24 hours.
+- Per-request log: time, request ID, account key, IP address, method,
+  path, model, status, latency, token estimates. **No prompts, responses,
+  or file contents are logged.**
+- Daily quota: 200 requests, counted in memory, resets at UTC midnight.
+- **Sync** (only when you press it): memories and rules, and chat sessions
+  if you turn that on, encrypted on your computer (AES-256-GCM, key from
+  your passphrase via PBKDF2-SHA256, 600,000 rounds). The gateway stores
+  the ciphertext and cannot read it; the passphrase never leaves your
+  computer.
+- **Leagues** (only if you join): your chosen display name and weekly XP.
+  Leaving deletes the record.
+- Sign-out revokes **both** access and refresh tokens. There is no delete
+  button yet; account deletion is by request (see
+  [PRIVACY_POLICY.md](PRIVACY_POLICY.md) section 7).
 
 ## Relay transparency (P1-4)
 
