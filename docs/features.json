@@ -617,7 +617,7 @@
       "id": "workbench",
       "name": "Menus, shortcuts and file commands",
       "status": "beta",
-      "summary": "VS Code-style title bar menus (File, Edit, Selection, View, Go, Run, Terminal, Help) driven by one keybinding table, so every menu item shows its real shortcut and does something. Go to File (Ctrl+P, fuzzy), Open File, Save As, New File, Close Editor, Auto Save, Change Language Mode, zoom, minimap and word wrap toggles, a Keyboard Shortcuts list, and a Save All / Don't Save / Cancel prompt when closing with unsaved files. Workbench shortcuts take priority over the focused editor or terminal, and Electron's hidden default menu (Ctrl+R reload, Ctrl+W close window) is replaced.",
+      "summary": "VS Code-style title bar menus (File, Edit, Selection, View, Go, Run, Terminal, Help) driven by one keybinding table, so every menu item shows its real shortcut and does something. Go to File (Ctrl+P, fuzzy), Open File, Save As, New File, Close Editor, Auto Save, Change Language Mode, zoom, minimap and word wrap toggles, a Keyboard Shortcuts list, Help > Third-Party Notices (the licences of everything Sunday bundles, shipped with the installer next to its own LICENSE.txt) and About (versions and credits), and a Save All / Don't Save / Cancel prompt when closing with unsaved files. Workbench shortcuts take priority over the focused editor or terminal, and Electron's hidden default menu (Ctrl+R reload, Ctrl+W close window) is replaced.",
       "packages": [
         "packages/sunday-ide"
       ],
@@ -626,7 +626,8 @@
           "packages/sunday-ide/src/services/keybindings.test.ts",
           "packages/sunday-ide/src/services/quickOpen.test.ts",
           "packages/sunday-ide/src/services/unsaved.test.ts",
-          "packages/sunday-ide/src/components/pickerFocus.test.ts"
+          "packages/sunday-ide/src/components/pickerFocus.test.ts",
+          "packages/sunday-ide/electron/notices.test.ts"
         ],
         "checks": [
           "Ctrl+P goes to a file by part of its name",
@@ -646,7 +647,8 @@
           "the status bar says each thing once, with the language display name",
           "the welcome screen offers each action once, with no encoding shown before a file is open",
           "the Ops palette command opens its own tab, and tab names carry no fake shortcuts",
-          "the status bar shows the cursor of the file just opened, not the last file's"
+          "the status bar shows the cursor of the file just opened, not the last file's",
+          "Help > Third-Party Notices opens the licences of everything Sunday bundles (a packaged app ships them with its own LICENSE.txt)"
         ]
       },
       "gaps": [

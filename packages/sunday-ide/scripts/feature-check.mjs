@@ -4010,6 +4010,29 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
     record('closing with unsaved changes asks; Cancel keeps the window and the edit', stillOpen && stillDirty, JSON.stringify({ stillOpen, stillDirty }));
   }
 
+  // 12b2. Help > Third-Party Notices opens the licences of what Sunday bundles
+  // in an editor tab; a packaged app reads them (and its own LICENSE.txt) from
+  // its resources folder, where the installer put them.
+  {
+    const label = 'Third-Party Notices';
+    await evaluate(`[...document.querySelectorAll('.sunday-menu-item > button')].find((b) => b.textContent === 'Help')?.click()`);
+    const shown = await waitFor(`!!document.querySelector('[data-menu-label="${label}"]')`, 3000);
+    const clicked = shown && (await evaluate(`(() => { const b = document.querySelector('[data-menu-label="${label}"]'); if (!b) return false; b.click(); return true; })()`));
+    const opened = clicked && (await waitFor(`((document.querySelector('.sunday-tab.active') || {}).textContent || '').includes('THIRD-PARTY-NOTICES.md')`, 8000));
+    // The tab shows before the file's text arrives: wait for the title line. Monaco draws spaces as no-break spaces.
+    const editorTextJs = `((document.querySelector('.monaco-editor .view-lines') || {}).textContent || '').replace(/\\u00a0/g, ' ')`;
+    if (opened) await waitFor(`${editorTextJs}.includes('Third-Party Notices')`, 8000);
+    const text = opened ? String(await evaluate(editorTextJs)) : '';
+    const where = await evaluate(`window.sunday.app.noticesPath()`);
+    // Windows and Linux keep resources next to the binary; a macOS app in Contents/Resources.
+    const resDir = packaged ? (process.platform === 'darwin' ? join(dirname(packaged), '..', 'Resources') : join(dirname(packaged), 'resources')) : null;
+    const inResources = !packaged || (typeof where === 'string' && resolve(where) === join(resDir, 'THIRD-PARTY-NOTICES.md') && existsSync(join(resDir, 'LICENSE.txt')));
+    const licenceOk = !packaged || readFileSync(join(resDir, 'LICENSE.txt'), 'utf8').includes('Apache License');
+    if (opened) { await clickAt('.monaco-editor .view-lines'); await key('w', 'KeyW', 87, CTRL); await waitFor(`![...document.querySelectorAll('.sunday-tab')].some((t) => (t.textContent || '').includes('THIRD-PARTY-NOTICES.md'))`, 5000); }
+    const ok = opened && text.includes('Third-Party Notices') && inResources && licenceOk;
+    record('Help > Third-Party Notices opens the licences of everything Sunday bundles (a packaged app ships them with its own LICENSE.txt)', ok,
+      JSON.stringify({ shown, clicked, opened, head: text.slice(0, 40), where, inResources, licenceOk }));
+  }
   // 12c. Streak: the commit made in check 8 counts. Click the flame like a user.
   {
     await waitFor(`Number((document.querySelector('[data-streak-pill]') || { dataset: {} }).dataset.streakPill) >= 1`, 10000);

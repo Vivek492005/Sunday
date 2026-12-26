@@ -145,6 +145,7 @@ export function TitleBar() {
       sep,
       act('Toggle Developer Tools', 'help.devtools'),
       act('Sunday on GitHub', 'help.github'),
+      act('Third-Party Notices', 'help.notices'),
       act('About Sunday', 'help.about'),
     ],
   };

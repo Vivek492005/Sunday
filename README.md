@@ -117,7 +117,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Colour themes and theme picker | Beta | 2 | 4 |
 | File icons (Material Icon Theme) | Beta | 3 | 2 |
 | Themes, snippets, languages and syntax colours from extensions | Beta | 8 | 7 |
-| Menus, shortcuts and file commands | Beta | 4 | 3 |
+| Menus, shortcuts and file commands | Beta | 5 | 3 |
 | Debugging: JavaScript (js-debug), Python (debugpy), and C, C++, Rust and Go (the installed debugger) | Beta | 13 | 5 |
 | Testing: run Vitest, Jest, pytest and Go tests | Beta | 3 | 2 |
 | Jupyter notebooks (.ipynb) | Beta | 6 | 3 |

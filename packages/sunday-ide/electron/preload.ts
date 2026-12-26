@@ -121,6 +121,8 @@ export interface SundayAPI {
     info(): Promise<{ version: string; electron: string; chrome: string; node: string; platform: string }>;
     /** Help > About: native dialog with the versions and a Copy button. */
     about(): Promise<void>;
+    /** Help > Third-Party Notices: path of the notices shipped with this build, or null. */
+    noticesPath(): Promise<string | null>;
   };
   /** Window zoom (View > Zoom). Level 0 is 100%; each step is about 20%. */
   zoom: {
@@ -1240,6 +1242,7 @@ const api: SundayAPI = {
   },
   app: {
     info: () => ipcRenderer.invoke('sunday:app:info'),
+    noticesPath: () => ipcRenderer.invoke('sunday:app:notices'),
     about: () => ipcRenderer.invoke('sunday:app:about'),
   },
   zoom: {

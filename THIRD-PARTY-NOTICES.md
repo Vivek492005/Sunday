@@ -4,6 +4,26 @@ This repository contains code under licenses other than the SUNDAY
 Apache-2.0 license (see `LICENSE` at the repo root). This file records
 the significant third-party components that the Sunday IDE bundles.
 
+## The Sunday IDE itself
+
+The desktop app is built on these. Each keeps its own license, and the full
+text ships with the installer: inside the app archive
+(`resources/app.asar`, under `node_modules/<package>/`) for the npm
+packages, and next to the app (`LICENSE.electron.txt`,
+`LICENSES.chromium.html`) for Electron and Chromium. Sunday's own license
+ships next to the app as `LICENSE.txt`, and this file as
+`THIRD-PARTY-NOTICES.md` (Help > Third-Party Notices opens it).
+
+| Component | Version | License | Used for |
+|---|---|---|---|
+| Electron (with Chromium and Node.js) | 45.8.2 | MIT, Copyright (c) Electron contributors; Copyright (c) 2013-2020 GitHub Inc. Chromium's and Node.js's licenses are in `LICENSES.chromium.html` | The desktop app shell |
+| `monaco-editor` | 0.58.0 | MIT, Copyright (c) 2016 - present Microsoft Corporation | The code editor (the editor component of VS Code) |
+| `react`, `react-dom` | 19.3.1 | MIT, Copyright (c) Meta Platforms, Inc. and affiliates | The user interface |
+| `@xterm/xterm`, `@xterm/addon-fit` | 6.0.0, 0.11.0 | MIT, Copyright (c) 2017-2019 The xterm.js authors | The integrated terminal |
+| `@lydell/node-pty` | 1.2.0-beta.19 | MIT, Copyright (c) 2026 Simon Lydell (a fork of Microsoft's node-pty) | Terminal processes |
+| `vscode-textmate`, `vscode-oniguruma` | 9.4.1, 2.0.1 | MIT, Copyright (c) Microsoft Corporation | Syntax colours from TextMate grammars |
+| `adm-zip` | 0.6.1 | MIT, Copyright (c) 2012 Another-D-Mention Software and other contributors | Reading extension packages (.vsix) |
+
 ## VS Code components bundled with the Sunday IDE
 
 The desktop IDE (`packages/sunday-ide`) ships these pieces of the VS Code

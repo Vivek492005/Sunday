@@ -648,10 +648,16 @@ function appInfo() {
   };
 }
 ipc.handle('sunday:app:info', () => appInfo());
+// Help > Third-Party Notices: the notices file shipped with this build, or null if it is missing.
+ipc.handle('sunday:app:notices', () => {
+  const p = noticesPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath() });
+  return existsSync(p) ? p : null;
+});
 ipc.handle('sunday:app:about', async () => {
   if (!mainWindow) return;
   const i = appInfo();
-  const detail = `Version: ${i.version}\nElectron: ${i.electron}\nChromium: ${i.chrome}\nNode.js: ${i.node}\nOS: ${i.platform}`;
+  const versions = `Version: ${i.version}\nElectron: ${i.electron}\nChromium: ${i.chrome}\nNode.js: ${i.node}\nOS: ${i.platform}`;
+  const detail = `${versions}\n\n${CREDITS_LINE}`;
   const res = await dialog.showMessageBox(mainWindow, {
     type: 'info',
     title: 'About Sunday',
@@ -662,7 +668,7 @@ ipc.handle('sunday:app:about', async () => {
     cancelId: 1,
     noLink: true,
   });
-  if (res.response === 0) clipboard.writeText(detail);
+  if (res.response === 0) clipboard.writeText(versions);
 });
 ipc.handle('sunday:window:toggleDevTools', () => mainWindow?.webContents.toggleDevTools());
 
@@ -1803,6 +1809,7 @@ import { discoverTests, runTests, type TestServiceDeps } from './testService.js'
 import type { TestFramework } from './testRunners.js';
 import { findOnPath as findOnPathIn } from './detectedLanguageServers.js';
 import { NotebookKernels, type KernelEvent } from './notebookKernel.js';
+import { CREDITS_LINE, noticesPath } from './notices.js';
 
 function gitRun(
   dirPath: string,

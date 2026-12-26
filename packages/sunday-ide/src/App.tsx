@@ -600,6 +600,12 @@ function Shell() {
     await window.sunday?.app.about().catch(() => undefined);
   };
 
+  /** Help > Third-Party Notices: the licences of what Sunday bundles, in an editor tab. */
+  const showNotices = async () => {
+    const p = await window.sunday?.app.noticesPath().catch(() => null);
+    if (p) dispatch({ type: 'OPEN_FILE', path: p });
+  };
+
   // Workbench actions: one table behind the menus, the shortcuts
   // (services/keybindings.ts) and the palette. Rebuilt each render so every
   // action sees current state; listeners read it through a ref.
@@ -687,6 +693,7 @@ function Shell() {
     },
     'help.shortcuts': () => showShortcuts(),
     'help.about': () => void showAbout(),
+    'help.notices': () => void showNotices(),
     'help.github': () => void window.open('https://github.com/Vivek492005/Sunday', '_blank'),
     'help.devtools': () => void window.sunday?.window.toggleDevTools(),
   };
