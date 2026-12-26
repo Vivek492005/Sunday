@@ -573,7 +573,7 @@ Built on the shoulders of giants:
 - [Ruff](https://github.com/astral-sh/ruff), [Prettier](https://prettier.io), [ESLint](https://eslint.org), [Stylelint](https://stylelint.io), [CSpell](https://cspell.org) and the other tools listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
 - [OpenRouter](https://openrouter.ai), [Groq](https://groq.com), [Google AI Studio](https://aistudio.google.com) and [Ollama](https://ollama.com) — model providers
 
-VS Code and Visual Studio are trademarks of Microsoft. Sunday is not affiliated with or endorsed by Microsoft.
+VS Code and Visual Studio are trademarks of Microsoft. Sunday is not affiliated with or endorsed by Microsoft. Microsoft's own extensions (Pylance, C/C++, C# Dev Kit, Remote) are licensed only for Microsoft's products; [what Sunday uses instead](docs/MICROSOFT_EXTENSIONS.md).
 
 ---
 

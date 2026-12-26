@@ -18,7 +18,7 @@ Start at the top and stop when you have what you need.
 
 | Topic | Docs |
 |---|---|
-| Using Sunday | [FAQ](FAQ.md) · [Glossary](GLOSSARY.md) · [Deep dive](SUNDAY_COMPLETE_GUIDE.md) · [Voice](VOICE.md) · [Accessibility](ACCESSIBILITY.md) |
+| Using Sunday | [FAQ](FAQ.md) · [Glossary](GLOSSARY.md) · [Deep dive](SUNDAY_COMPLETE_GUIDE.md) · [Voice](VOICE.md) · [Accessibility](ACCESSIBILITY.md) · [Microsoft-only extensions and alternatives](MICROSOFT_EXTENSIONS.md) |
 | Safety | [Security](SECURITY.md) · [Threat model](THREAT_MODEL.md) · [Sandbox](SANDBOX.md) · [Audit reports](audit/) |
 | Privacy and legal | [How privacy works](PRIVACY.md) · [Privacy policy](PRIVACY_POLICY.md) · [Terms of service](TERMS_OF_SERVICE.md) |
 | Quality | [Eval harness](EVAL.md) · [Scoreboard](SCOREBOARD.md) · [Performance](PERFORMANCE.md) · [Positioning (draft)](POSITIONING.md) |
