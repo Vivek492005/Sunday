@@ -1,5 +1,7 @@
 # Contributing to Sunday
 
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Setup
 
 Node ≥ 22, pnpm 9 (pinned to 9.15.0 in `package.json`). On Windows, keep the
