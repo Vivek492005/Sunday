@@ -149,10 +149,11 @@ jobs:
 
       - name: Give the smoke test an unlocked keychain (macOS)
         # The smoke test saves a test key, and on macOS Electron's safeStorage
-        # keeps its encryption key in the Keychain. A runner's login keychain
-        # may be locked, and a locked keychain waits for an unlock dialog no one
-        # can answer. A fresh keychain, unlocked and made the default for this
-        # job only, avoids that; it is deleted with the runner.
+        # keeps its encryption key in the Keychain ("Sunday Safe Storage").
+        # The runner's login keychain may be locked, and any Keychain search
+        # that reaches a locked keychain waits for an unlock dialog no one can
+        # answer, freezing the app. So this job searches only a fresh keychain,
+        # unlocked, that already holds Sunday's item; it goes with the runner.
         if: runner.os == 'macOS'
         run: |
           kc="$RUNNER_TEMP/smoke.keychain-db"
@@ -160,8 +161,11 @@ jobs:
           security create-keychain -p "$pw" "$kc"
           security set-keychain-settings -lut 21600 "$kc"
           security unlock-keychain -p "$pw" "$kc"
-          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          security list-keychains -d user -s "$kc"
           security default-keychain -d user -s "$kc"
+          security add-generic-password -s "Sunday Safe Storage" -a "Sunday" -w "$(openssl rand -base64 24)" -A "$kc"
+          security list-keychains -d user
+          security default-keychain -d user
 
       - name: Smoke-test the packaged app (release gate)
         # Starts the packaged app the way a user would, opens a folder, checks
