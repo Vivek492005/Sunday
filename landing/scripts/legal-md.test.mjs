@@ -38,7 +38,8 @@ test('block structure: date, headings, list, table, rule, paragraphs', () => {
 
 test('the website privacy body is generated from the current policy', () => {
   const md = readFileSync(join(ROOT, SOURCE), 'utf8');
-  const body = readFileSync(join(ROOT, TARGET), 'utf8');
+  // Windows checkouts may have CRLF line endings (core.autocrlf).
+  const body = readFileSync(join(ROOT, TARGET), 'utf8').replace(/\r\n/g, '\n');
   assert.equal(body, policyToHtml(md), 'run: node landing/scripts/legal-md.mjs');
   const date = /\*\*Last updated: ([^*]+)\*\*/.exec(md)[1];
   assert.match(body, new RegExp(`Last updated: ${date}`));

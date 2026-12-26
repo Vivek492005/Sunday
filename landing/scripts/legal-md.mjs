@@ -70,7 +70,7 @@ const isMain = process.argv[1] && fileURLToPath(import.meta.url) === join(proces
 if (isMain) {
   const html = policyToHtml(readFileSync(join(ROOT, SOURCE), 'utf8'));
   if (process.argv.includes('--check')) {
-    const current = readFileSync(join(ROOT, TARGET), 'utf8');
+    const current = readFileSync(join(ROOT, TARGET), 'utf8').replace(/\r\n/g, '\n'); // CRLF checkouts
     if (current !== html) {
       console.error(`${TARGET} is out of date with ${SOURCE}: run node landing/scripts/legal-md.mjs`);
       process.exit(1);

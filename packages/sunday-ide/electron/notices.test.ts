@@ -23,7 +23,8 @@ describe('noticesPath', () => {
 
 describe('installer resources', () => {
   it('electron-builder copies the licence and the notices next to the app, under the names Sunday looks for', () => {
-    const yml = readFileSync(path.join(IDE, 'electron-builder.yml'), 'utf8');
+    // Windows checkouts may have CRLF line endings (core.autocrlf).
+    const yml = readFileSync(path.join(IDE, 'electron-builder.yml'), 'utf8').replace(/\r\n/g, '\n');
     expect(yml).toMatch(new RegExp(`- from: \\.\\./\\.\\./LICENSE\\n\\s+to: ${LICENSE_FILE.replace('.', '\\.')}`));
     expect(yml).toMatch(new RegExp(`- from: \\.\\./\\.\\./${NOTICES_FILE.replace(/[.-]/g, '\\$&')}\\n\\s+to: ${NOTICES_FILE.replace(/[.-]/g, '\\$&')}`));
   });
