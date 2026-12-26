@@ -4846,7 +4846,9 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
     // downloads, or says Open VSX could not be reached.
     const popularLoaded = await waitFor(`(() => { const p = document.querySelector('[data-ext-section="popular"]');
       return !!p && (p.querySelectorAll('.sunday-ext-card').length > 0 || /could not be reached/.test(p.textContent || '')); })()`, 20000);
-    await waitFor(`[...document.querySelectorAll('[data-ext-section="popular"] .sunday-ext-card img.sunday-ext-icon')].length > 0 || !document.querySelector('[data-ext-section="popular"] .sunday-ext-card')`, 15000);
+    // The first popular row's own icon (a slow download is asked for again, iconRetry.ts).
+    await waitFor(`(() => { const first = document.querySelector('[data-ext-section="popular"] .sunday-ext-card');
+      return !first || !!first.querySelector('img.sunday-ext-icon[src^="data:image/"]'); })()`, 45000);
     const layout = await evaluate(`(() => {
       const sections = [...document.querySelectorAll('[data-ext-section]')].map((x) => x.dataset.extSection + ':' + (x.querySelector('.sunday-ext-section-title') || {}).textContent);
       const row = document.querySelector('[data-ext-section="installed"] [data-ext-id="${extId}"]');

@@ -195,7 +195,7 @@ export function createIconFetcher(opts: IconFetcherOptions): (url: string) => Pr
   const max = Math.max(1, opts.maxConcurrent ?? 6);
   const attempts = Math.max(1, opts.attempts ?? 2);
   const retryDelayMs = opts.retryDelayMs ?? 1_000;
-  const retryAfterMs = opts.retryAfterMs ?? 60_000;
+  const retryAfterMs = opts.retryAfterMs ?? 15_000;
   const maxEntries = opts.maxEntries ?? 300;
   const now = opts.now ?? Date.now;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));

@@ -23,6 +23,7 @@ import {
 import { describeUse } from '../../services/extensionLanguages';
 import { formatDownloads, formatRating, iconInitial } from '../../services/extensionsFormat';
 import './extensions.css';
+import { loadIconWithRetry } from './iconRetry';
 
 /** The most downloaded list, read once a session (Refresh reads it again). */
 let popularCache: OpenVsxExtension[] | null = null;
@@ -45,18 +46,15 @@ function useIcon(url: string | null, local?: string | null): string | null {
       setSrc(iconCache.get(url) ?? null);
       return;
     }
-    let live = true;
-    void extensionsService
-      .icon(url)
-      .then((data) => {
-        // Only an icon is kept: after a failure the main process decides when to try again.
-        if (data) iconCache.set(url, data);
-        if (live) setSrc(data);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
+    setSrc(null);
+    // Only an icon is kept; one that did not load is asked for again a few times.
+    return loadIconWithRetry(
+      () => extensionsService.icon(url),
+      (data) => {
+        iconCache.set(url, data);
+        setSrc(data);
+      },
+    );
   }, [url, local]);
   return src;
 }
