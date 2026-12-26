@@ -223,10 +223,16 @@
       "status": "done"
     },
     {
-      "detail": "The agent and Sunday Chat work again for signed-in users: the app asks Sunday's service for free models only, the service passes the agent's tool calls through to free models (7a62c34e), and the ':free' part of a model id is no longer cut off. Settings > AI models takes the user's own OpenRouter and Google AI Studio keys (stored encrypted) and adds 14 paid models and Google's Gemini models to every model list. The Extensions view is laid out like VS Code's, with icons, publishers, downloads, ratings and Open VSX's popular extensions. Also the fixes found while testing 3.0.0 by hand (d0a7a8de..e33f8cc2): typing just after a file opens stays out of the previous file; keys typed straight after Ctrl+P, Ctrl+Shift+P and the theme picker reach the picker; Auto Save saves edits typed before it was on; a language server started from a .cmd file stops with it; Dependabot group update (Electron 45.8.2 and more) and node-pty 1.2.0-beta.19. Notes: docs/releases/3.0.1.md.",
+      "detail": "The agent and Sunday Chat work again for signed-in users: the app asks Sunday's service for free models only, the service passes the agent's tool calls through to free models (7a62c34e), and the ':free' part of a model id is no longer cut off. Settings > AI models takes the user's own OpenRouter and Google AI Studio keys (stored encrypted) and adds 14 paid models and Google's Gemini models to every model list. The Extensions view is laid out like VS Code's, with icons, publishers, downloads, ratings and Open VSX's popular extensions. Also the fixes found while testing 3.0.0 by hand (d0a7a8de..e33f8cc2): typing just after a file opens stays out of the previous file; keys typed straight after Ctrl+P, Ctrl+Shift+P and the theme picker reach the picker; Auto Save saves edits typed before it was on; a language server started from a .cmd file stops with it; Dependabot group update (Electron 45.8.2 and more) and node-pty 1.2.0-beta.19. Release gate fixes before publishing: no key store call at startup (a locked macOS Keychain stopped the app), key checks that match each CI runner (Chromium's mock keychain on macOS, environment variables on Linux without a secret store), and extension icons asked for again after a failed load. Published 2026-12-26 from 67f240fb, all 9 files checked against SHA256SUMS. Notes: docs/releases/3.0.1.md.",
       "name": "Sunday IDE 3.0.1",
       "percent": 100,
       "status": "done"
+    },
+    {
+      "detail": "Sunday Chat laid out like a chat app: a sidebar (New chat, Search, Pinned, Recents, the account), a home screen with a greeting and a large message box, and the conversation with the box docked. Chats are saved on this computer after each reply and can be reopened (continuing their own daemon session), pinned, renamed, searched and deleted. On main since c800935f, verified with 1647 IDE tests and 249/249 checks in the dev and packaged app; not in a release yet.",
+      "name": "Sunday Chat redesign",
+      "percent": 90,
+      "status": "active"
     }
   ],
   "project": "Sunday IDE",
@@ -235,7 +241,7 @@
     "green": 1,
     "total": 11
   },
-  "updated": "2026-12-25",
+  "updated": "2026-12-26",
   "open_items": [
     {
       "id": "M8-recording",
