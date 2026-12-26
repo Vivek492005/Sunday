@@ -519,6 +519,37 @@ export function resetChatSession(): void {
   cachedSessions.chat = null;
 }
 
+/**
+ * Sunday Chat > a saved chat: its next message continues that daemon session
+ * (the daemon reloads it from disk), so the model has the whole conversation.
+ * Returns false when the daemon no longer has it: the chat then starts fresh.
+ */
+export async function resumeChatSession(sessionId: string, cwd: string): Promise<boolean> {
+  try {
+    const res = (await daemonRpc('session/restore', { sessionId }, 15000)) as { session?: { id?: string; kind?: string } };
+    if (res.session?.id !== sessionId || res.session.kind !== 'chat') {
+      cachedSessions.chat = null;
+      return false;
+    }
+    cachedSessions.chat = { id: sessionId, cwd };
+    return true;
+  } catch {
+    cachedSessions.chat = null;
+    return false;
+  }
+}
+
+/** The daemon session the Sunday Chat window is talking in, if one has started. */
+export function currentChatSessionId(): string | null {
+  return cachedSessions.chat?.id ?? null;
+}
+
+/** A deleted chat's daemon session goes too (best effort: the chat file is already gone). */
+export async function deleteChatSession(sessionId: string): Promise<void> {
+  if (cachedSessions.chat?.id === sessionId) cachedSessions.chat = null;
+  await daemonRpc('session/delete', { sessionId }, 10000).catch(() => undefined);
+}
+
 /** The chat turn being answered, so Stop can cancel it. */
 let chatTurnId: string | null = null;
 

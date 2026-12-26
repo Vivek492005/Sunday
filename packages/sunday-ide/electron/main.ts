@@ -14,6 +14,7 @@ import { VoiceService } from './voiceService.js';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CHAT_PAGE, chatMessage, chatPageMatcher } from './chatWindow.js';
+import { createChatHistory } from './chatHistory.js';
 import { findWebProject, type WebProject } from './webProject.js';
 import { devServerUp } from './devServerProbe.js';
 import {
@@ -1164,6 +1165,9 @@ import {
   realAgentSend,
   resetChatSession,
   cancelChatTurn,
+  resumeChatSession,
+  currentChatSessionId,
+  deleteChatSession,
   approveAgentTool,
   agentWorkdir,
   continueBudget,
@@ -1380,8 +1384,8 @@ function openChatWindow(): void {
     return;
   }
   const win = new BrowserWindow({
-    width: 780,
-    height: 860,
+    width: 1120,
+    height: 820,
     minWidth: 420,
     minHeight: 480,
     title: 'Sunday Chat',
@@ -1440,7 +1444,7 @@ chatIpc.handle('sunday:chat:send', async (e, req: unknown) => {
         if (!e.sender.isDestroyed()) e.sender.send('sunday:chat-delta', text);
       },
     });
-    return { content: reply.content, budgetPaused: reply.budgetPaused };
+    return { content: reply.content, budgetPaused: reply.budgetPaused, sessionId: currentChatSessionId() ?? undefined };
   } catch (err) {
     const raw = err instanceof Error ? err.message : String(err);
     const view = agentErrorView(raw, { packaged: app.isPackaged, local: choice.privacy === 'local-only' });
@@ -1448,6 +1452,31 @@ chatIpc.handle('sunday:chat:send', async (e, req: unknown) => {
   }
 });
 chatIpc.handle('sunday:chat:cancel', async () => cancelChatTurn());
+
+// Saved chats (chatHistory.ts): on this computer only, listed in the chat
+// window's sidebar. A chat reopened continues its daemon session.
+const chatHistory = createChatHistory({ dir: path.join(os.homedir(), '.sunday-ide', 'chats') });
+chatIpc.handle('sunday:chat:list', async () => chatHistory.list());
+chatIpc.handle('sunday:chat:search', async (_e, query: unknown) => chatHistory.search(query));
+chatIpc.handle('sunday:chat:save', async (_e, req: unknown) => {
+  const r = (req ?? {}) as { id?: unknown; messages?: unknown };
+  return chatHistory.save({ id: r.id, messages: r.messages, sessionId: currentChatSessionId() ?? undefined });
+});
+chatIpc.handle('sunday:chat:open-saved', async (_e, id: unknown) => {
+  const chat = chatHistory.get(id);
+  if (!chat) return null;
+  await cancelChatTurn();
+  const resumed = chat.sessionId ? await resumeChatSession(chat.sessionId, agentWorkdir(undefined)) : false;
+  if (!resumed) resetChatSession();
+  return { chat, resumed };
+});
+chatIpc.handle('sunday:chat:rename', async (_e, id: unknown, title: unknown) => chatHistory.rename(id, title));
+chatIpc.handle('sunday:chat:pin', async (_e, id: unknown, pinned: unknown) => chatHistory.setPinned(id, pinned));
+chatIpc.handle('sunday:chat:delete', async (_e, id: unknown) => {
+  const r = chatHistory.remove(id);
+  if (r.sessionId) await deleteChatSession(r.sessionId);
+  return r.removed;
+});
 chatIpc.handle('sunday:chat:new', async () => {
   await cancelChatTurn();
   resetChatSession();
@@ -1457,7 +1486,12 @@ chatIpc.handle('sunday:chat:models', async () => ({
   local: (await listLocalModels().catch(() => [])).map((m) => ({ id: m.id, label: m.label })),
   localOnly: getLocalOnlyMode(),
 }));
-chatIpc.handle('sunday:chat:access', async () => agentAccess());
+chatIpc.handle('sunday:chat:access', async () => {
+  const [access, status] = await Promise.all([agentAccess(), getAccountStatus(accountDeps).catch(() => ({ signedIn: false as const, user: undefined }))]);
+  // The greeting uses the name the account gives (Google's display name).
+  const name = status.signedIn ? status.user?.displayName?.replace(/\s+/g, ' ').trim().slice(0, 40) : undefined;
+  return { ...access, ...(name ? { name } : {}) };
+});
 chatIpc.handle('sunday:chat:sign-in', async () => {
   const s = await accountSignIn(accountDeps);
   notifyAccountChanged();
