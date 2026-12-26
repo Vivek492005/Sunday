@@ -26,10 +26,14 @@ export const RUFF_ASSETS = {
   'linux-x64': { file: 'ruff-x86_64-unknown-linux-gnu.tar.gz', sha256: '94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3' },
   'linux-arm64': { file: 'ruff-aarch64-unknown-linux-gnu.tar.gz', sha256: 'd4eea36ee6228f6c6bbcf0aea4ebf66fe0e595eedc6cffe628d7b8ba3623390f' },
 };
-export const RUFF_LICENSE_URL = `https://raw.githubusercontent.com/astral-sh/ruff/${RUFF_VERSION}/LICENSE`;
-export const RUFF_LICENSE_SHA256 = '2597d854122b77ddc71971564ca2350a37608575ce324adc5650a2b2051c8f18';
-
 const IDE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// Ruff's LICENSE at the pinned tag (github.com/astral-sh/ruff/blob/<version>/LICENSE),
+// kept in the repo: the release archives do not include it, and
+// raw.githubusercontent.com refuses CI runners at times. Replace it, and its
+// SHA-256, together with RUFF_VERSION.
+export const RUFF_LICENSE_FILE = path.join(IDE, 'scripts', 'licenses', `ruff-${RUFF_VERSION}-LICENSE.txt`);
+export const RUFF_LICENSE_SHA256 = '2597d854122b77ddc71971564ca2350a37608575ce324adc5650a2b2051c8f18';
 export const VENDOR_DIR = path.join(IDE, 'vendor', 'ruff');
 const STAMP_NAME = '.sunday-version';
 
@@ -148,7 +152,7 @@ export async function ensureRuff({ dir = VENDOR_DIR, log = console.log } = {}) {
   }
   if (!isCurrent(dir)) {
     log(`fetching Ruff ${RUFF_VERSION} (${asset.file}, pinned, SHA-256 checked)`);
-    installArchive(await download(assetUrl(asset)), await download(RUFF_LICENSE_URL), asset, dir);
+    installArchive(await download(assetUrl(asset)), readFileSync(RUFF_LICENSE_FILE), asset, dir);
   }
   return path.join(dir, binName());
 }

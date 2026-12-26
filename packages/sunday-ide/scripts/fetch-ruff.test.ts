@@ -6,11 +6,11 @@ import path from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { afterAll, describe, expect, it } from 'vitest';
 // @ts-expect-error -- plain .mjs build script without type declarations
-import { assetFor, assetUrl, binName, extractZipEntry, installArchive, isCurrent, RUFF_ASSETS, RUFF_LICENSE_SHA256, RUFF_LICENSE_URL, RUFF_VERSION, VENDOR_DIR, verifySha256 } from './fetch-ruff.mjs';
+import { assetFor, assetUrl, binName, extractZipEntry, installArchive, isCurrent, RUFF_ASSETS, RUFF_LICENSE_FILE, RUFF_LICENSE_SHA256, RUFF_VERSION, VENDOR_DIR, verifySha256 } from './fetch-ruff.mjs';
 
 const tmp = mkdtempSync(path.join(tmpdir(), 'sunday-fetch-ruff-'));
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
-const realLicence = path.join(VENDOR_DIR, 'LICENSE');
+const realLicence = RUFF_LICENSE_FILE;
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 /** A minimal ZIP with the given entries, stored (method 0) or deflated (method 8). */
@@ -54,8 +54,14 @@ describe('fetch-ruff', () => {
       expect(assetUrl(asset)).toBe(`https://github.com/astral-sh/ruff/releases/download/${RUFF_VERSION}/${asset.file}`);
       expect(asset.sha256).toMatch(/^[0-9a-f]{64}$/);
     }
-    expect(RUFF_LICENSE_URL).toBe(`https://raw.githubusercontent.com/astral-sh/ruff/${RUFF_VERSION}/LICENSE`);
     expect(RUFF_LICENSE_SHA256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('keeps the licence for the pinned version in the repo, byte for byte as pinned', () => {
+    expect(path.basename(RUFF_LICENSE_FILE)).toBe(`ruff-${RUFF_VERSION}-LICENSE.txt`);
+    const licence = readFileSync(RUFF_LICENSE_FILE);
+    expect(createHash('sha256').update(licence).digest('hex')).toBe(RUFF_LICENSE_SHA256);
+    expect(licence.toString('utf8')).toMatch(/^MIT License\n/);
   });
 
   it('picks the archive for each platform Sunday ships, and none for others', () => {

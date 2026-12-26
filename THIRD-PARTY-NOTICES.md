@@ -153,7 +153,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 Downloaded by `packages/sunday-ide/scripts/fetch-ruff.mjs` from Ruff's
 GitHub release for the platform being built, checked against a pinned
 SHA-256, and shipped outside the app archive as `resources/ruff` with
-Ruff's own `LICENSE` file next to the binary.
+Ruff's own `LICENSE` file next to the binary. The release archives do not
+include that file, so the repo keeps it for the pinned version
+(`packages/sunday-ide/scripts/licenses/`), checked against its own pinned
+SHA-256.
 
 | Component | Version | License | Use |
 |---|---|---|---|
