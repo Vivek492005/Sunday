@@ -29,8 +29,10 @@ is the trust boundary**:
 
 ## Reporting a vulnerability
 
-Open a GitHub issue titled `[security]` — or, for sensitive reports, open a
-blank issue and ask for a private contact channel. Please include:
+Report it privately through GitHub:
+[**Report a vulnerability**](https://github.com/Vivek492005/Sunday/security/advisories/new) (the repository's Security tab →
+Advisories). Only you and the maintainers can see the report. Please do not
+open a public issue for a vulnerability. Please include:
 
 1. What you did (steps to reproduce),
 2. What you expected vs. what happened,

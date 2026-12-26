@@ -17,10 +17,10 @@ dependencies; a security fix in one of them ships as a version bump.
 
 **There is no bug bounty.** Please disclose privately first.
 
-1. Open a GitHub issue titled `[security]` with no exploit details, and state
-   that you have a private report to share; a maintainer will open a private
-   channel. Alternatively, if the repo has private vulnerability reporting
-   enabled (Security → Advisories), use it directly.
+1. Use GitHub's private vulnerability reporting:
+   [Report a vulnerability](https://github.com/Vivek492005/Sunday/security/advisories/new) (Security tab → Advisories). Only you
+   and the maintainers see the report. If you cannot use it, open an issue
+   titled `[security]` with no details and ask for a private channel.
 2. Include: steps to reproduce, expected vs actual behavior, the Sunday
    version (extension version from the VS Code Extensions view, or the
    release tag).
