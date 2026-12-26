@@ -2,16 +2,22 @@
 
 All notable changes to Sunday. Versions follow semver.
 
-Full release notes: [3.0.1](docs/releases/3.0.1.md) · [3.0.0](docs/releases/3.0.0.md) · [2.8.0](docs/releases/2.8.0.md) · [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
+Full release notes: [3.1.0](docs/releases/3.1.0.md) · [3.0.1](docs/releases/3.0.1.md) · [3.0.0](docs/releases/3.0.0.md) · [2.8.0](docs/releases/2.8.0.md) · [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
 [1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
 [1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
-## Unreleased
+## 3.1.0 — 2026-12-26
 
-- **Sunday Chat is laid out like a chat app.** A sidebar with New chat, Search, Pinned and Recents and your account (it can be hidden); a home screen that greets you by name above a large message box, with the model picker, voice and Send inside it, and your recent chats below; and the conversation in a centred column with the box docked at the bottom. Sunday's own sun mark and colours, following the IDE theme.
+Sunday Chat is laid out like a chat app and keeps your conversations on this computer.
+
+### Added
 - **Sunday Chat keeps your chats.** Each conversation is saved on this computer after a reply (`~/.sunday-ide/chats`, one file per chat, titled by its first message). Reopening one shows its messages and continues the same conversation with the model. Chats can be pinned, renamed, searched (titles and messages) and deleted, with a confirm step; deleting a chat also deletes its agent session. Nothing is sent anywhere, and Sync does not carry chats yet.
+
+### Changed
+- **Sunday Chat is laid out like a chat app.** A sidebar with New chat, Search, Pinned and Recents and your account (it can be hidden); a home screen that greets you by name above a large message box, with the model picker, voice and Send inside it, and your recent chats below; and the conversation in a centred column with the box docked at the bottom. Sunday's own sun mark and colours, following the IDE theme.
+- The Sunday Chat window opens larger (1120 × 820).
 
 ## 3.0.1 — 2026-12-25
 

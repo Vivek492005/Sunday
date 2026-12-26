@@ -229,9 +229,15 @@
       "status": "done"
     },
     {
-      "detail": "Sunday Chat laid out like a chat app: a sidebar (New chat, Search, Pinned, Recents, the account), a home screen with a greeting and a large message box, and the conversation with the box docked. Chats are saved on this computer after each reply and can be reopened (continuing their own daemon session), pinned, renamed, searched and deleted. On main since c800935f, verified with 1647 IDE tests and 249/249 checks in the dev and packaged app; not in a release yet.",
+      "detail": "Sunday Chat laid out like a chat app: a sidebar (New chat, Search, Pinned, Recents, the account), a home screen with a greeting and a large message box, and the conversation with the box docked. Chats are saved on this computer after each reply and can be reopened (continuing their own daemon session), pinned, renamed, searched and deleted. Shipped in 3.1.0.",
       "name": "Sunday Chat redesign",
-      "percent": 90,
+      "percent": 100,
+      "status": "done"
+    },
+    {
+      "detail": "Release of the Sunday Chat redesign. Checked on the release machine: 4,639 tests in 18 packages (one symlink test needs rights this account lacks; it runs on CI), feature check 249/249 in development and 249/249 on the packaged app, which reports 3.1.0. Notes: docs/releases/3.1.0.md. Next: tag, the three-platform builds with the release gate, then publish.",
+      "name": "Sunday IDE 3.1.0",
+      "percent": 80,
       "status": "active"
     }
   ],
