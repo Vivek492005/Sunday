@@ -9,6 +9,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { download } from './download.mjs';
 
 export const JS_DEBUG_VERSION = '1.151.0';
 export const JS_DEBUG_SHA256 = 'e106f4b93e28240a6d02587709c9b243b866f0fa4a2db3fc44d6e7f69bef27d4';
@@ -61,9 +62,7 @@ export function installArchive(buf, dir = VENDOR_DIR) {
 export async function ensureJsDebug({ dir = VENDOR_DIR, log = console.log } = {}) {
   if (!isCurrent(dir)) {
     log(`fetching js-debug ${JS_DEBUG_VERSION} (pinned, SHA-256 checked)`);
-    const res = await fetch(JS_DEBUG_URL, { redirect: 'follow' });
-    if (!res.ok) throw new Error(`could not download js-debug: HTTP ${res.status} from ${JS_DEBUG_URL}`);
-    installArchive(Buffer.from(await res.arrayBuffer()), dir);
+    installArchive(await download(JS_DEBUG_URL), dir);
   }
   return path.join(dir, ENTRY);
 }

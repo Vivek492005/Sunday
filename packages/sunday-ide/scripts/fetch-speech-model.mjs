@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { download } from './download.mjs';
 
 export const MODEL_REPO = 'Xenova/whisper-tiny';
 export const MODEL_REVISION = '5332fcc35e32a33b86612b9a57a89be7906102b1';
@@ -44,21 +45,6 @@ export function isCurrent(dir = VENDOR_DIR) {
   const stamp = path.join(dir, STAMP_NAME);
   if (!existsSync(stamp) || readFileSync(stamp, 'utf8').trim() !== STAMP) return false;
   return MODEL_FILES.every((f) => existsSync(path.join(dir, f[0])));
-}
-
-async function download(url, attempts = 3) {
-  let last;
-  for (let i = 1; i <= attempts; i++) {
-    try {
-      const res = await fetch(url, { redirect: 'follow' });
-      if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
-      return Buffer.from(await res.arrayBuffer());
-    } catch (err) {
-      last = err;
-      if (i < attempts) await new Promise((r) => setTimeout(r, 1000 * i));
-    }
-  }
-  throw new Error(`could not download ${url}: ${last?.message ?? last}`);
 }
 
 /**

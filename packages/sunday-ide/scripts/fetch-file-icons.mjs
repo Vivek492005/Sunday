@@ -13,6 +13,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { download } from './download.mjs';
 
 export const ICONS_VERSION = '5.41.0';
 export const ICONS_URL = `https://registry.npmjs.org/material-icon-theme/-/material-icon-theme-${ICONS_VERSION}.tgz`;
@@ -93,9 +94,7 @@ export function installArchive(buf, dir = ICONS_DIR) {
 export async function ensureFileIcons({ dir = ICONS_DIR, log = console.log } = {}) {
   if (!isCurrent(dir)) {
     log(`fetching Material icons ${ICONS_VERSION} (pinned, SHA-256 checked)`);
-    const res = await fetch(ICONS_URL, { redirect: 'follow' });
-    if (!res.ok) throw new Error(`could not download the Material icons: HTTP ${res.status} from ${ICONS_URL}`);
-    installArchive(Buffer.from(await res.arrayBuffer()), dir);
+    installArchive(await download(ICONS_URL), dir);
   }
   return dir;
 }

@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
+import { download } from './download.mjs';
 
 export const RUFF_VERSION = '0.17.6';
 const RELEASE = `https://github.com/astral-sh/ruff/releases/download/${RUFF_VERSION}`;
@@ -136,12 +137,6 @@ export function installArchive(buf, licence, asset, dir = VENDOR_DIR, platform =
   rmSync(dir, { recursive: true, force: true });
   cpSync(staging, dir, { recursive: true });
   rmSync(staging, { recursive: true, force: true });
-}
-
-async function download(url) {
-  const res = await fetch(url, { redirect: 'follow' });
-  if (!res.ok) throw new Error(`could not download ${url}: HTTP ${res.status}`);
-  return Buffer.from(await res.arrayBuffer());
 }
 
 /** Make sure the pinned Ruff is in VENDOR_DIR; returns its path, or null when not pinned here. */
