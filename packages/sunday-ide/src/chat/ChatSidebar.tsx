@@ -61,6 +61,7 @@ export function ChatSidebar(props: Props) {
   const { pinned, recent } = groupChats(chats);
   const now = new Date();
   const name = access?.name;
+  // With a name: the name, then the kind of account. Without one, a single line says how Sunday answers.
   const accountLine = access?.signedIn ? 'Sunday account' : access?.ownKey ? 'Using your own API key' : 'Not signed in';
 
   return (
@@ -158,8 +159,14 @@ export function ChatSidebar(props: Props) {
           {name ? initials(name) : <SunLogo size={16} />}
         </span>
         <span className="sunday-chat-account-text">
-          <span className="sunday-chat-account-name">{name ?? (access?.ownKey ? 'Own API key' : 'Guest')}</span>
-          <span className="sunday-chat-account-line">{accountLine}</span>
+          {name ? (
+            <>
+              <span className="sunday-chat-account-name">{name}</span>
+              <span className="sunday-chat-account-line">{accountLine}</span>
+            </>
+          ) : (
+            <span className="sunday-chat-account-name">{accountLine}</span>
+          )}
         </span>
       </div>
     </aside>

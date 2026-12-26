@@ -801,6 +801,8 @@ body {
 }
 
 .sunday-chat-model {
+  /* As wide as the chosen model's name, not the longest one in the list. */
+  field-sizing: content;
   max-width: 230px;
   height: 30px;
   padding: 0 6px;
