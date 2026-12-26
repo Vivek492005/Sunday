@@ -509,9 +509,14 @@ if (!SMOKE && process.platform === 'win32') {
   } catch { /* no voice installed: the voice checks say so */ }
 }
 const voiceArgs = voiceWav ? ['--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${voiceWav}%noloop`] : [];
+// macOS: the key checks save a test key, and safeStorage keeps its secret in
+// the Keychain. A CI runner has no usable keychain ("Keychain Not Found"
+// waits for an answer), so the checks use Chromium's in-memory mock keychain,
+// as Electron's own tests do. The app itself is unchanged.
+const keychainArgs = process.platform === 'darwin' ? ['--use-mock-keychain'] : [];
 const appArgs = packaged
-  ? [`--inspect=${MAIN_PORT}`, `--remote-debugging-port=${RENDERER_PORT}`, ...drawWhenCovered, ...voiceArgs]
-  : [`--inspect=${MAIN_PORT}`, '.', `--remote-debugging-port=${RENDERER_PORT}`, ...drawWhenCovered, ...voiceArgs];
+  ? [`--inspect=${MAIN_PORT}`, `--remote-debugging-port=${RENDERER_PORT}`, ...drawWhenCovered, ...voiceArgs, ...keychainArgs]
+  : [`--inspect=${MAIN_PORT}`, '.', `--remote-debugging-port=${RENDERER_PORT}`, ...drawWhenCovered, ...voiceArgs, ...keychainArgs];
 if (packaged) console.log(`Checking packaged app: ${packaged}`);
 const app = spawn(exe, appArgs, {
   cwd: packaged ? dirname(exe) : IDE,

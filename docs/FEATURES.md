@@ -387,7 +387,7 @@ Settings > AI models takes your own OpenRouter and Google AI Studio keys, stores
   - Google lets third-party apps use a signed-in user's Gemini quota only through the developer's own billing, so a Google sign-in alone does not unlock Gemini: a Google AI Studio key is needed.
   - Groq has no row in Settings yet: its key is read only from GROQ_API_KEY, and ghost-text completion still needs it.
   - Recommended starts using an OpenRouter key saved in Settings only after the agent restarts; picking a model by name uses it at once.
-  - On Linux without a secure key store (safeStorage falls back to plain text), Settings refuses to save keys; the environment variables still work. The Linux release check covers that path; saving keys is checked on Windows (dev and packaged) and in the macOS release check with a fresh keychain.
+  - On Linux without a secure key store (safeStorage falls back to plain text), Settings refuses to save keys; the environment variables still work. The Linux release check covers that path. Saving keys is checked on Windows (dev and packaged, DPAPI) and in the macOS release check with Chromium's mock keychain: the real macOS Keychain is not exercised on CI.
 
 ### Agent chat in the desktop IDE
 
