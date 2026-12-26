@@ -101,6 +101,18 @@ jobs:
       - name: Package .vsix
         run: node scripts/package-vsix.mjs --out dist-package
 
+      - name: The .vsix carries Sunday's licence and the third-party notices
+        run: |
+          $version = (node -p "require('./packages/ext-agent/package.json').version")
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead("dist-package/sunday-agent-$version.vsix")
+          $names = $zip.Entries | ForEach-Object { $_.FullName }
+          $zip.Dispose()
+          foreach ($want in @('extension/LICENSE.txt', 'extension/THIRD-PARTY-NOTICES.md')) {
+            if ($names -notcontains $want) { Write-Error "missing $want in the .vsix"; exit 1 }
+            Write-Host "found $want"
+          }
+
       - name: Electron smoke test (VS Code + VSIX) — release evidence
         timeout-minutes: 15
         # SUNDAY-CI 2026-10-05: Re-enabled after fixing the hang.

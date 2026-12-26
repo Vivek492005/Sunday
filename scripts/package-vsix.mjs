@@ -18,6 +18,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { stageLegalFiles } from './vsix-legal.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -94,6 +95,8 @@ cpSync(join(ROOT, 'packages/ext-agent/dist/extension.cjs'), join(STAGE, 'dist/ex
 cpSync(join(ROOT, 'packages/ext-agent/templates'), join(STAGE, 'templates'), { recursive: true });
 const readme = join(ROOT, 'packages/ext-agent/README.md');
 if (existsSync(readme)) cpSync(readme, join(STAGE, 'README.md'));
+// Sunday's licence and the notices for everything bundled into the .vsix.
+stageLegalFiles(ROOT, STAGE);
 cpSync(join(ROOT, 'packages/ui-chat/dist'), join(STAGE, 'ui-chat/dist'), { recursive: true });
 cpSync(join(ROOT, 'packages/ui-manager/dist'), join(STAGE, 'ui-manager/dist'), { recursive: true });
 
