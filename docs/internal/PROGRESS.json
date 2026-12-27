@@ -235,7 +235,7 @@
       "status": "done"
     },
     {
-      "detail": "Published 2026-12-27: https://github.com/Vivek492005/Sunday/releases/tag/v3.1.0. Release of the Sunday Chat redesign. Checked on the release machine: 4,639 tests in 18 packages (one symlink test needs rights this account lacks; it runs on CI), feature check 249/249 in development and 249/249 on the packaged app, which reports 3.1.0. Release builds passed on Windows, macOS and Linux with the launch smoke gate; all 9 files downloaded back, sizes match, and the 4 desktop installers match SHA256SUMS-desktop.txt. Notes: docs/releases/3.1.0.md. Known: the hosted /updates/check answers update_check_failed (GitHub API from Render); the IDE falls back to GitHub directly and finds 3.1.0.",
+      "detail": "Published 2026-12-27: https://github.com/Vivek492005/Sunday/releases/tag/v3.1.0. Release of the Sunday Chat redesign. Checked on the release machine: 4,639 tests in 18 packages (one symlink test needs rights this account lacks; it runs on CI), feature check 249/249 in development and 249/249 on the packaged app, which reports 3.1.0. Release builds passed on Windows, macOS and Linux with the launch smoke gate; all 9 files downloaded back, sizes match, and the 4 desktop installers match SHA256SUMS-desktop.txt. Notes: docs/releases/3.1.0.md. The hosted /updates/check answered update_check_failed (GitHub API limit on Render's IP) until f90a82b1 (2026-12-27), which falls back to github.com redirects; checked live: win32, darwin and linux from 3.0.1 are offered 3.1.0 with the right installer link (source github-web).",
       "name": "Sunday IDE 3.1.0",
       "percent": 100,
       "status": "done"
