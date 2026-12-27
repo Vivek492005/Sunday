@@ -9,6 +9,12 @@
  * Design notes:
  * - GitHub API responses are cached for 10 minutes; the public releases
  *   endpoint needs no auth.
+ * - Without a token the API allows 60 requests an hour per IP, and Render's
+ *   egress IPs are shared, so the API can refuse every call. The stable
+ *   channel then falls back to github.com itself: /releases/latest redirects
+ *   to the newest release's tag, and a HEAD on each desktop installer's
+ *   download link says whether the file exists. That path has no release
+ *   notes; the IDE reads checksums from GitHub itself either way.
  * - GitHub API failures never leak verbatim — callers get a generic
  *   `updateAvailable: false` with an `error` hint, never upstream text.
  * - `fetchImpl` is injectable so tests never hit the network.
@@ -25,6 +31,8 @@ export interface UpdateCheckResult {
   publishedAt: string | null;
   /** Present only when the check itself failed (never upstream error text). */
   error?: string;
+  /** Where the release was read: GitHub's API, or github.com's redirects when the API refused. */
+  source?: 'github-api' | 'github-web';
 }
 
 interface GitHubAsset {
@@ -43,6 +51,12 @@ interface GitHubRelease {
 
 const GITHUB_LATEST_URL = 'https://api.github.com/repos/Vivek492005/Sunday/releases/latest';
 const GITHUB_RELEASES_URL = 'https://api.github.com/repos/Vivek492005/Sunday/releases?per_page=10';
+/** The repository's release pages on github.com (not the API). */
+export const GITHUB_RELEASES_WEB = 'https://github.com/Vivek492005/Sunday/releases';
+/** The desktop installers every release carries, one per platform. */
+export const DESKTOP_ASSET_NAMES = ['Sunday-Setup.exe', 'Sunday-mac.dmg', 'Sunday-linux.tar.gz'] as const;
+/** A release tag the web fallback accepts: a version, nothing that can move a URL path. */
+const SAFE_TAG = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 10_000;
 
@@ -91,13 +105,19 @@ export function findPlatformAsset(
     const n = name(a);
     switch (platform) {
       case 'win32':
-        return n.includes('win') && n.endsWith('.exe');
+        // The desktop installer is Sunday-Setup.exe (no "win" in it). The
+        // agent's installer, Sunday-Agent-Setup*.exe, is another product.
+        return n.endsWith('.exe') && (n.includes('setup') || n.includes('win')) && !n.includes('agent');
       case 'darwin':
         return n.includes('mac') && n.endsWith('.dmg');
       case 'linux':
         return n.includes('linux') && n.endsWith('.tar.gz');
     }
   };
+  if (platform === 'win32') {
+    const exact = assets.find((a) => name(a) === 'sunday-setup.exe');
+    if (exact) return exact;
+  }
   return assets.find(match) ?? null;
 }
 
@@ -116,7 +136,12 @@ export function isBetaVersion(version: string): boolean {
 }
 
 export class UpdateChecker {
-  private cached: { at: number; channel: string; release: GitHubRelease } | null = null;
+  private cached: {
+    at: number;
+    channel: string;
+    release: GitHubRelease;
+    source: 'github-api' | 'github-web';
+  } | null = null;
   private readonly fetchImpl: FetchImpl;
   private readonly now: () => number;
 
@@ -125,12 +150,57 @@ export class UpdateChecker {
     this.now = opts.now ?? Date.now;
   }
 
-  private async fetchLatestRelease(includePrerelease: boolean): Promise<GitHubRelease> {
+  /** HEAD a github.com URL without following redirects; null on any failure. */
+  private async head(url: string): Promise<{ status: number; location: string | null } | null> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    try {
+      const res = await this.fetchImpl(url, {
+        method: 'HEAD',
+        redirect: 'manual',
+        headers: { 'User-Agent': 'sunday-hosted-gateway' },
+        signal: controller.signal,
+      });
+      const location = typeof res.headers?.get === 'function' ? res.headers.get('location') : null;
+      return { status: res.status, location };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  /**
+   * The newest stable release, read from github.com instead of the API:
+   * /releases/latest redirects to /releases/tag/<tag> (GitHub skips drafts
+   * and prereleases there), and each desktop installer's download link
+   * answers with a redirect when the file exists.
+   */
+  private async fetchLatestFromWeb(): Promise<GitHubRelease> {
+    const latest = await this.head(`${GITHUB_RELEASES_WEB}/latest`);
+    if (!latest || latest.status < 300 || latest.status > 399 || !latest.location) {
+      throw new Error(`github web latest status ${latest?.status ?? 'failed'}`);
+    }
+    const prefix = `${GITHUB_RELEASES_WEB}/tag/`;
+    const tag = latest.location.startsWith(prefix) ? latest.location.slice(prefix.length) : '';
+    if (!SAFE_TAG.test(tag)) throw new Error('github web latest: unexpected redirect');
+    const assets: GitHubAsset[] = [];
+    for (const name of DESKTOP_ASSET_NAMES) {
+      const url = `${GITHUB_RELEASES_WEB}/download/${tag}/${name}`;
+      const res = await this.head(url);
+      if (res && res.status >= 200 && res.status <= 399) assets.push({ name, browser_download_url: url });
+    }
+    return { tag_name: tag, body: null, published_at: null, prerelease: false, assets };
+  }
+
+  private async fetchLatestRelease(
+    includePrerelease: boolean,
+  ): Promise<{ release: GitHubRelease; source: 'github-api' | 'github-web' }> {
     const now = this.now();
     // Cache is per-channel: beta and stable have separate entries.
     const cacheKey = includePrerelease ? 'beta' : 'stable';
     if (this.cached && this.cached.channel === cacheKey && now - this.cached.at < CACHE_TTL_MS) {
-      return this.cached.release;
+      return { release: this.cached.release, source: this.cached.source };
     }
     // Retry once: Render's shared egress IPs can hit GitHub rate limits transiently.
     let lastErr: unknown = null;
@@ -168,14 +238,25 @@ export class UpdateChecker {
             throw new Error('unexpected github api shape');
           }
         }
-        this.cached = { at: now, channel: cacheKey, release };
-        return release;
+        this.cached = { at: now, channel: cacheKey, release, source: 'github-api' };
+        return { release, source: 'github-api' };
       } catch (err) {
         lastErr = err;
         // Log server-side only — never expose upstream details to clients.
         console.error(`[updates] GitHub fetch attempt ${attempt + 1} failed:`, err instanceof Error ? err.message : err);
       } finally {
         clearTimeout(timeout);
+      }
+    }
+    // The prerelease list exists only in the API; the stable channel can
+    // still be read from github.com.
+    if (!includePrerelease) {
+      try {
+        const release = await this.fetchLatestFromWeb();
+        this.cached = { at: now, channel: cacheKey, release, source: 'github-web' };
+        return { release, source: 'github-web' };
+      } catch (err) {
+        console.error('[updates] github.com fallback failed:', err instanceof Error ? err.message : err);
       }
     }
     throw lastErr instanceof Error ? lastErr : new Error('github fetch failed');
@@ -199,7 +280,9 @@ export class UpdateChecker {
     const useBeta = channel === 'beta' || isBetaVersion(current);
     let release: GitHubRelease;
     try {
-      release = await this.fetchLatestRelease(useBeta);
+      const found = await this.fetchLatestRelease(useBeta);
+      release = found.release;
+      base.source = found.source;
     } catch {
       // Never expose upstream error text to callers.
       return { ...base, error: 'update_check_failed' };

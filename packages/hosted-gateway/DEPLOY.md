@@ -49,6 +49,11 @@ in this repo), so a redeploy is a dashboard step for the account owner:
      unset to serve free (`:free`) models only; that is the safe default.
    - `SUNDAY_GOOGLE_CLIENT_IDS`: only if the admin dashboard signs in with a
      different Google OAuth client than the IDE.
+   - `GITHUB_TOKEN` (optional): a fine-grained token with no permissions,
+     only public read. Without it, `/updates/check` shares GitHub's
+     60-requests-an-hour limit with everything else on Render's IP; when that
+     runs out it reads the newest release from github.com's own redirects
+     instead (stable channel only), so the check still works.
 4. **Check that the new code is live**, not only that the dashboard says
    "Live":
 

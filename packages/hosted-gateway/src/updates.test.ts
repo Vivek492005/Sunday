@@ -259,3 +259,112 @@ describe('UpdateChecker', () => {
     expect(headers['User-Agent']).toBeTruthy();
   });
 });
+
+// The 3.1.0 release's real file names: the desktop installer has no "win"
+// in it, and the agent's installer sits next to it.
+const realAssets = [
+  'SHA256SUMS-desktop.txt',
+  'Sunday-Agent-Setup-1.0.0.exe',
+  'Sunday-Agent-Setup.exe',
+  'sunday-agent.vsix',
+  'Sunday-linux.AppImage',
+  'Sunday-linux.tar.gz',
+  'Sunday-mac.dmg',
+  'Sunday-Setup.exe',
+].map((name) => ({ name, browser_download_url: `https://github.com/Vivek492005/Sunday/releases/download/v3.1.0/${name}` }));
+
+describe('findPlatformAsset with the real release names', () => {
+  it('picks Sunday-Setup.exe on Windows, never the agent installer', () => {
+    expect(findPlatformAsset(realAssets, 'win32')?.name).toBe('Sunday-Setup.exe');
+    const agentOnly = realAssets.filter((a) => a.name !== 'Sunday-Setup.exe');
+    expect(findPlatformAsset(agentOnly, 'win32')).toBeNull();
+  });
+  it('picks the dmg and the tar.gz on macOS and Linux', () => {
+    expect(findPlatformAsset(realAssets, 'darwin')?.name).toBe('Sunday-mac.dmg');
+    expect(findPlatformAsset(realAssets, 'linux')?.name).toBe('Sunday-linux.tar.gz');
+  });
+});
+
+describe('UpdateChecker when GitHub\'s API refuses (rate limit)', () => {
+  const WEB = 'https://github.com/Vivek492005/Sunday/releases';
+  /** GitHub as seen from a rate-limited IP: the API answers 403, github.com still redirects. */
+  function rateLimitedGitHub(opts: { location?: string; files?: string[] } = {}) {
+    const location = opts.location ?? `${WEB}/tag/v3.1.0`;
+    const files = new Set(opts.files ?? ['Sunday-Setup.exe', 'Sunday-mac.dmg', 'Sunday-linux.tar.gz']);
+    return vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('https://api.github.com/')) {
+        return { ok: false, status: 403, json: () => Promise.resolve({ message: 'API rate limit exceeded' }) };
+      }
+      expect(init?.method).toBe('HEAD');
+      expect(init?.redirect).toBe('manual');
+      if (url === `${WEB}/latest`) return { ok: false, status: 302, headers: new Headers({ location }) };
+      const name = url.split('/').pop() ?? '';
+      const exists = url.startsWith(`${WEB}/download/v3.1.0/`) && files.has(name);
+      return exists
+        ? { ok: false, status: 302, headers: new Headers({ location: 'https://release-assets.githubusercontent.com/x' }) }
+        : { ok: false, status: 404, headers: new Headers() };
+    });
+  }
+
+  it('reads the newest release from github.com and offers the Windows installer', async () => {
+    const fetchImpl = rateLimitedGitHub();
+    const checker = new UpdateChecker({ fetchImpl: fetchImpl as unknown as typeof fetch });
+    const res = await checker.check('win32', '3.0.1');
+    expect(res).toMatchObject({
+      updateAvailable: true,
+      latest: '3.1.0',
+      downloadUrl: `${WEB}/download/v3.1.0/Sunday-Setup.exe`,
+      source: 'github-web',
+    });
+    expect(res.error).toBeUndefined();
+    // The IDE only follows links under this prefix (RELEASE_DOWNLOAD_PREFIX).
+    expect(res.downloadUrl?.startsWith('https://github.com/Vivek492005/Sunday/releases/download/')).toBe(true);
+  });
+
+  it('caches the github.com answer too', async () => {
+    let now = 0;
+    const fetchImpl = rateLimitedGitHub();
+    const checker = new UpdateChecker({ fetchImpl: fetchImpl as unknown as typeof fetch, now: () => now });
+    await checker.check('darwin', '3.0.1');
+    const calls = fetchImpl.mock.calls.length;
+    now += 60_000;
+    expect((await checker.check('linux', '3.0.1')).downloadUrl).toBe(`${WEB}/download/v3.1.0/Sunday-linux.tar.gz`);
+    expect(fetchImpl.mock.calls.length).toBe(calls);
+  });
+
+  it('names the newer version but offers no link when that platform has no installer', async () => {
+    const checker = new UpdateChecker({ fetchImpl: rateLimitedGitHub({ files: ['Sunday-Setup.exe'] }) as unknown as typeof fetch });
+    const res = await checker.check('darwin', '3.0.1');
+    expect(res).toMatchObject({ updateAvailable: false, latest: '3.1.0', downloadUrl: null });
+  });
+
+  it('reports up to date when the client already has the newest version', async () => {
+    const checker = new UpdateChecker({ fetchImpl: rateLimitedGitHub() as unknown as typeof fetch });
+    expect(await checker.check('win32', '3.1.0')).toMatchObject({ updateAvailable: false, latest: '3.1.0' });
+  });
+
+  it('refuses a redirect anywhere but a version tag of this repository', async () => {
+    for (const location of [
+      'https://github.com/someone/else/releases/tag/v9.9.9',
+      `${WEB}/tag/v3.1.0/../../evil`,
+      `${WEB}/tag/latest`,
+      `${WEB}/tag/v3.1.0%2F..`,
+    ]) {
+      const checker = new UpdateChecker({ fetchImpl: rateLimitedGitHub({ location }) as unknown as typeof fetch });
+      const res = await checker.check('win32', '3.0.1');
+      expect(res, location).toMatchObject({ updateAvailable: false, latest: null, error: 'update_check_failed' });
+    }
+  });
+
+  it('does not use github.com for the beta channel, which needs the API list', async () => {
+    const fetchImpl = rateLimitedGitHub();
+    const checker = new UpdateChecker({ fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(await checker.check('win32', '3.0.1', 'beta')).toMatchObject({ error: 'update_check_failed' });
+    expect(fetchImpl.mock.calls.every(([url]) => String(url).startsWith('https://api.github.com/'))).toBe(true);
+  });
+
+  it('says the answer came from the API when the API works', async () => {
+    const checker = new UpdateChecker({ fetchImpl: mockFetch({ ...baseRelease, assets: realAssets, tag_name: 'v3.1.0' }) as unknown as typeof fetch });
+    expect(await checker.check('win32', '3.0.1')).toMatchObject({ updateAvailable: true, source: 'github-api' });
+  });
+});
