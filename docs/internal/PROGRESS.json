@@ -235,10 +235,16 @@
       "status": "done"
     },
     {
-      "detail": "Release of the Sunday Chat redesign. Checked on the release machine: 4,639 tests in 18 packages (one symlink test needs rights this account lacks; it runs on CI), feature check 249/249 in development and 249/249 on the packaged app, which reports 3.1.0. Notes: docs/releases/3.1.0.md. Next: tag, the three-platform builds with the release gate, then publish.",
+      "detail": "Published 2026-12-27: https://github.com/Vivek492005/Sunday/releases/tag/v3.1.0. Release of the Sunday Chat redesign. Checked on the release machine: 4,639 tests in 18 packages (one symlink test needs rights this account lacks; it runs on CI), feature check 249/249 in development and 249/249 on the packaged app, which reports 3.1.0. Release builds passed on Windows, macOS and Linux with the launch smoke gate; all 9 files downloaded back, sizes match, and the 4 desktop installers match SHA256SUMS-desktop.txt. Notes: docs/releases/3.1.0.md. Known: the hosted /updates/check answers update_check_failed (GitHub API from Render); the IDE falls back to GitHub directly and finds 3.1.0.",
       "name": "Sunday IDE 3.1.0",
-      "percent": 80,
-      "status": "active"
+      "percent": 100,
+      "status": "done"
+    },
+    {
+      "name": "Launch fix list: licences, credits, privacy, docs",
+      "status": "done",
+      "percent": 100,
+      "detail": "Open-source items from the launch fix list, 2026-12-26/27. Installer ships LICENSE.txt and THIRD-PARTY-NOTICES.md, Help > Third-Party Notices and an About credit line (67609e4e; feature check 250/250 dev and packaged); the .vsix carries both files (641dd1fe, checked inside the real CI .vsix); README and guide no longer call Sunday VS Code-based, with Built on and Acknowledgments credits (a6c498e4); Microsoft-only extensions page (c3bfc391); code of conduct (e95e55eb); security reports go to GitHub private vulnerability reporting (859e1788); privacy policy, explainer and website page corrected against the code, website copy generated from the policy (02095331); CRLF-safe tests (db43c53a). Commercial items (funding, pricing, company, marketing) were not done: out of scope for this university account. Items needing the owner: domain, code signing, marketplace publishing, Discord, Discussions, a telemetry decision."
     }
   ],
   "project": "Sunday IDE",
@@ -247,7 +253,7 @@
     "green": 1,
     "total": 11
   },
-  "updated": "2026-12-26",
+  "updated": "2026-12-27",
   "open_items": [
     {
       "id": "M8-recording",
