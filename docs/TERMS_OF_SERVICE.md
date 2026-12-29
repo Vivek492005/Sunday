@@ -1,6 +1,6 @@
 # Sunday — Terms of Service
 
-**Last updated: October 8, 2026**
+**Last updated: December 29, 2026**
 
 These Terms of Service ("Terms") govern your use of the Sunday IDE software and the optional Sunday hosted gateway service. By installing Sunday or using the hosted gateway, you agree to these Terms.
 
@@ -13,7 +13,7 @@ These Terms cover the **optional hosted gateway** (`https://sunday-final-ide.onr
 ## 2. Two ways to use Sunday
 
 - **Bring your own key (BYOK) / local models.** You can use Sunday entirely with your own provider API keys (OpenRouter, Groq) or a local model server. This requires **no account, no sign-in**, and these Terms' gateway sections do not apply to that usage — your relationship is directly with your chosen provider under their terms.
-- **Hosted gateway (zero-config).** Sign in with GitHub, Google, or Microsoft and get free AI access (currently **200 requests per day**, resetting at UTC midnight) with no API key setup. Sections 3–7 below apply to this service.
+- **Hosted gateway (zero-config).** Sign in with your Google account and get free AI access (currently **200 requests per day**, resetting at UTC midnight) with no API key setup. Sections 3–7 below apply to this service.
 
 ## 3. Acceptable use of the hosted gateway
 
@@ -28,7 +28,7 @@ We may throttle, suspend, or terminate accounts that violate this section, with 
 
 ## 4. Accounts
 
-- You sign in with an existing GitHub, Google, or Microsoft account via OAuth. You are responsible for keeping those accounts secure.
+- You sign in with an existing Google account via OAuth. You are responsible for keeping that account secure.
 - One person per account. Sharing credentials to pool free-tier quota is a violation of Section 3.
 - Signing out of Sunday revokes both your OAuth access and refresh tokens on our side.
 

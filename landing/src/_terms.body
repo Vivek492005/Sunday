@@ -1,4 +1,4 @@
-  <p class="vs-legal-updated">Last updated: October 8, 2026</p>
+  <p class="vs-legal-updated">Last updated: December 29, 2026</p>
 
   <p>These Terms govern your use of the Sunday IDE software and the optional Sunday hosted gateway service. By installing Sunday or using the hosted gateway, you agree to these Terms.</p>
 
@@ -9,7 +9,7 @@
   <h2>2. Two ways to use Sunday</h2>
   <ul>
     <li><strong>Bring your own key (BYOK) / local models.</strong> Use Sunday entirely with your own provider API keys or a local model server. This requires <strong>no account, no sign-in</strong> — these Terms' gateway sections do not apply.</li>
-    <li><strong>Hosted gateway (zero-config).</strong> Sign in with GitHub, Google, or Microsoft and get free AI access (currently <strong>200 requests per day</strong>, resetting at UTC midnight). Sections 3–7 below apply.</li>
+    <li><strong>Hosted gateway (zero-config).</strong> Sign in with your Google account and get free AI access (currently <strong>200 requests per day</strong>, resetting at UTC midnight). Sections 3–7 below apply.</li>
   </ul>
 
   <h2>3. Acceptable use of the hosted gateway</h2>
@@ -22,7 +22,7 @@
   <p>We may throttle, suspend, or terminate accounts that violate this section.</p>
 
   <h2>4. Accounts</h2>
-  <p>You sign in with an existing GitHub, Google, or Microsoft account via OAuth. One person per account — sharing credentials to pool free-tier quota violates Section 3. Signing out revokes both your OAuth access and refresh tokens.</p>
+  <p>You sign in with an existing Google account via OAuth. One person per account — sharing credentials to pool free-tier quota violates Section 3. Signing out revokes both your OAuth access and refresh tokens.</p>
 
   <h2>5. Service availability — no SLA</h2>
   <p>The hosted gateway is a <strong>best-effort free service</strong>:</p>
