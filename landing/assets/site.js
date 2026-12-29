@@ -413,7 +413,7 @@
         const a = (i / 18) * Math.PI * 2, r = 70 + Math.random() * 40, d = document.createElement('i');
         d.style.setProperty('--dx', (Math.cos(a) * r).toFixed(1) + 'px');
         d.style.setProperty('--dy', (Math.sin(a) * r).toFixed(1) + 'px');
-        d.style.setProperty('--c', i % 3 ? '#4ade80' : '#fbbf24');
+        d.style.setProperty('--c', i % 3 ? '#15db95' : '#e4c580');
         burst.appendChild(d);
       }
     };
@@ -543,7 +543,7 @@
       for (const s of stars) {
         const a = .25 + .75 * (.5 + .5 * Math.sin(s.p + t * s.s * 2));
         const x = ((s.x + spin * .0004 * s.r) % 1) * W;
-        ctx.globalAlpha = a; ctx.fillStyle = s.r > 1.1 ? '#fbbf24' : '#e8e8ee';
+        ctx.globalAlpha = a; ctx.fillStyle = s.r > 1.1 ? '#f4e4c1' : '#f2ead8';
         ctx.beginPath(); ctx.arc(x, s.y * H, s.r, 0, 6.283); ctx.fill();
       }
       ctx.globalAlpha = 1;
@@ -596,8 +596,8 @@
     const cv = $('[data-wave]', ask), ctx = cv.getContext('2d');
     const form = $('[data-ask-form]', ask), input = $('input', form);
     const reply = $('[data-ask-reply]', ask), out = $('[data-ask-out]', ask), codeBtn = $('[data-ask-code]', ask);
-    const DEF = { amplitude: 1, speed: 1, lines: 26, chaos: .3, color: 'amber' };
-    const COLORS = { amber: ['#fbbf24', '#f59e0b'], warm: ['#f59e0b', '#ea580c'], gold: ['#fde68a', '#fbbf24'] };
+    const DEF = { amplitude: 1, speed: 1, lines: 26, chaos: .3, color: 'gold' };
+    const COLORS = { gold: ['#f4e4c1', '#e4c580'], warm: ['#e4c580', '#ea580c'], bright: ['#fffaf0', '#f4e4c1'] };
     const target = { ...DEF }, now = { ...DEF };
     const lim = (v, a, b) => Math.round(Math.min(b, Math.max(a, v)) * 100) / 100;
     const RULES = [
@@ -610,7 +610,7 @@
       [/\b(fast|faster|quick|quicker)\b/, (s) => { s.speed *= 1.6; }],
       [/\b(slow|slower)\b/, (s) => { s.speed *= .6; }],
       [/\b(warm|warmer|hot|fire|orange)\b/, (s) => { s.color = 'warm'; }],
-      [/\b(gold|golden|light|bright)\b/, (s) => { s.color = 'gold'; }],
+      [/\b(gold|golden|light|bright)\b/, (s) => { s.color = 'bright'; }],
     ];
     const code = () => `const sketch = {\n  amplitude: ${target.amplitude.toFixed(2)},\n  speed: ${target.speed.toFixed(2)},\n  lines: ${target.lines},\n  chaos: ${target.chaos.toFixed(2)},\n  color: "${target.color}",\n};`;
     const apply = (q) => {

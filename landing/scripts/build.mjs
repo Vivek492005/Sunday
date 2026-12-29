@@ -52,7 +52,7 @@ const head = (m, file) => `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${esc(m.title)}</title>
 <meta name="description" content="${esc(m.description)}" />
-<meta name="theme-color" content="#0a0e22" />
+<meta name="theme-color" content="#070b2b" />
 <link rel="canonical" href="${SITE}${file === 'index.html' ? '' : file}" />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="${esc(m.title)}" />
@@ -188,8 +188,8 @@ for (const [from, to] of Object.entries(REDIRECTS)) {
 <link rel="canonical" href="${SITE}${to}" />
 <meta http-equiv="refresh" content="0; url=${to}" />
 </head>
-<body style="background:#0a0e22;color:#e8e8ee;font-family:system-ui,sans-serif">
-<p>This page moved to <a style="color:#f59e0b" href="${to}">${to}</a>.</p>
+<body style="background:#070b2b;color:#f2ead8;font-family:system-ui,sans-serif">
+<p>This page moved to <a style="color:#e4c580" href="${to}">${to}</a>.</p>
 </body>
 </html>
 `);

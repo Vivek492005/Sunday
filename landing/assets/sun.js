@@ -52,20 +52,20 @@ float snoise(vec3 v){
 float fbm(vec3 p){ float a=0.5,s=0.0; for(int i=0;i<4;i++){ s+=a*snoise(p); p*=2.02; a*=0.5; } return s; }
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 
-// Theme: #0a0e22 twilight ink, #f59e0b amber, #fbbf24 gold, #ea580c orange
-const vec3 INK   = vec3(0.039,0.055,0.133);
-const vec3 SKY   = vec3(0.063,0.086,0.224);   // upper sky, deep twilight blue
-const vec3 SEA_F = vec3(0.090,0.135,0.300);   // sea at the horizon, catches the sky
-const vec3 SEA_N = vec3(0.032,0.058,0.150);   // sea close to the viewer
+// Theme (Royal night): #070b2b navy ink, #0d19a3 royal blue, #e4c580 gold, #f4e4c1 cream; the sun keeps its sunset amber, orange and rose
+const vec3 INK   = vec3(0.027,0.043,0.169);
+const vec3 SKY   = vec3(0.040,0.066,0.255);   // upper sky, deep twilight blue
+const vec3 SEA_F = vec3(0.068,0.108,0.330);   // sea at the horizon, catches the sky
+const vec3 SEA_N = vec3(0.024,0.042,0.160);   // sea close to the viewer
 const vec3 AMBER = vec3(0.961,0.620,0.043);
-const vec3 GOLD  = vec3(0.984,0.749,0.141);
+const vec3 GOLD  = vec3(0.957,0.894,0.757);
 const vec3 ORNG  = vec3(0.918,0.345,0.047);
 const vec3 ROSE  = vec3(0.882,0.231,0.353);   // afterglow
 const vec3 DUSK  = vec3(0.235,0.137,0.369);   // violet upper sky at sunset
 const vec3 DAYHI = vec3(0.180,0.235,0.420);   // late-afternoon upper sky
 const vec3 HAZE  = vec3(0.980,0.690,0.330);   // golden haze low in the sky
-const vec3 NIGHT = vec3(0.075,0.085,0.210);   // low sky after dark
-const vec3 MOON  = vec3(0.860,0.880,0.960);
+const vec3 NIGHT = vec3(0.040,0.062,0.270);   // low sky after dark
+const vec3 MOON  = vec3(0.957,0.920,0.820);
 
 void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5*uRes) / uRes.y;
@@ -132,7 +132,7 @@ void main(){
     float major = 1.0 - smoothstep(0.0, w*2.0, dm);
     float fog = exp(-z*0.10);
     float near = smoothstep(0.0, 0.05, depth);
-    vec3 lineCol = mix(mix(ORNG, GOLD, smoothstep(-0.4, 0.6, h)), vec3(0.36, 0.44, 0.78), k2);   // crests go silver at night
+    vec3 lineCol = mix(mix(ORNG, GOLD, smoothstep(-0.4, 0.6, h)), vec3(0.42, 0.47, 0.86), k2);   // crests go silver-blue at night
     vec3 sea = mix(SEA_N, SEA_F, exp(-depth*5.0));                     // lighter toward the horizon
     sea += loCol * 0.18 * exp(-depth*6.0);                                // the sky's colour on the water
     sea += mix(ORNG, ROSE, k1) * 0.20 * exp(-depth*13.0) * (1.0 - k2*0.8); // warm band where sky meets water
