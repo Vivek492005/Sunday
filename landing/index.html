@@ -82,7 +82,7 @@
     <div class="specs specs-cards">
       <div class="spec reveal" data-tilt data-spot><span class="label">Agent</span><span class="big" data-count="9">9</span><div class="meter cells" aria-hidden="true"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i></div><h3>Workspace tools</h3><p>Read, write, edit, list, search, terminal, and git status, diff and log — all confined to your project folder.</p></div>
       <div class="spec reveal" style="--d:.08s" data-tilt data-spot><span class="label">Browser</span><span class="big" data-count="13">13</span><div class="meter eq" aria-hidden="true"><i style="--i:0;--h:38%"></i><i style="--i:1;--h:72%"></i><i style="--i:2;--h:54%"></i><i style="--i:3;--h:90%"></i><i style="--i:4;--h:46%"></i><i style="--i:5;--h:80%"></i><i style="--i:6;--h:62%"></i><i style="--i:7;--h:96%"></i><i style="--i:8;--h:40%"></i><i style="--i:9;--h:70%"></i><i style="--i:10;--h:58%"></i><i style="--i:11;--h:84%"></i><i style="--i:12;--h:50%"></i></div><h3>Browser tools</h3><p>An opt-in agent browser for checking your app on localhost. Off until you switch it on.</p></div>
-      <div class="spec reveal" style="--d:.16s" data-tilt data-spot><span class="label">Free tier</span><span class="big" data-count="200">200</span><div class="meter ring" aria-hidden="true"><svg viewBox="0 0 48 48"><circle class="trk" cx="24" cy="24" r="20" /><circle class="val" cx="24" cy="24" r="20" pathLength="100" /></svg><span class="label">resets daily</span></div><h3>Requests a day</h3><p>Through the hosted gateway after sign-in. Chat only — agent tools need your own provider key.</p></div>
+      <div class="spec reveal" style="--d:.16s" data-tilt data-spot><span class="label">Free tier</span><span class="big" data-count="200">200</span><div class="meter ring" aria-hidden="true"><svg viewBox="0 0 48 48"><circle class="trk" cx="24" cy="24" r="20" /><circle class="val" cx="24" cy="24" r="20" pathLength="100" /></svg><span class="label">resets daily</span></div><h3>Requests a day</h3><p>Through the hosted gateway after sign-in, on free models — for Sunday Chat and the agent alike.</p></div>
       <div class="spec reveal" style="--d:.24s" data-tilt data-spot><span class="label">Privacy</span><span class="big">0</span><div class="meter flat" aria-hidden="true"><svg viewBox="0 0 200 40" preserveAspectRatio="none"><path d="M0 20 H200" /></svg><i class="blip"></i><span class="label">nothing sent</span></div><h3>Analytics in the IDE</h3><p>No usage analytics, no crash reports. Prompts go only to the model provider you select.</p></div>
     </div>
   </div>
@@ -230,7 +230,7 @@
     <h2 class="d2 split">Free models first.<br /><span class="serif grad">Your keys, your call.</span></h2>
     <p class="lede reveal" style="margin:26px 0 50px">Start with the free hosted tier, or bring keys from providers that offer free models. Provider keys live in your environment variables, not in a web form.</p>
     <div class="elist">
-      <a class="erow" style="--i:0" data-cursor="Open" href="models.html#gateway"><span class="num">01</span><span class="name">Sunday gateway</span><span class="label">Sign in · Google or GitHub</span><span class="label">200 requests a day · chat</span><span class="tag free">Free</span></a>
+      <a class="erow" style="--i:0" data-cursor="Open" href="models.html#gateway"><span class="num">01</span><span class="name">Sunday gateway</span><span class="label">Sign in · Google</span><span class="label">200 requests a day · chat + agent</span><span class="tag free">Free</span></a>
       <a class="erow" style="--i:1" data-cursor="Open" href="models.html#openrouter"><span class="num">02</span><span class="name">OpenRouter free models</span><span class="label">Your OpenRouter key</span><span class="label">The :free tier · rotates often</span><span class="tag free">Free</span></a>
       <a class="erow" style="--i:2" data-cursor="Open" href="models.html#groq"><span class="num">03</span><span class="name">Groq</span><span class="label">Your Groq key</span><span class="label">Llama 3.3 70B · Llama 3.1 8B</span><span class="tag">Key</span></a>
       <a class="erow" style="--i:3" data-cursor="Open" href="models.html#ollama"><span class="num">04</span><span class="name">Ollama</span><span class="label">On your machine</span><span class="label">Local autocomplete</span><span class="tag">Local</span></a>
@@ -250,8 +250,8 @@
       <div class="setup-grid">
         <ol class="setup-steps" data-of="gw">
           <li><span class="chip-n">Step 01</span><strong>Install Sunday</strong><p>Use an installer from the download section below.</p></li>
-          <li><span class="chip-n">Step 02</span><strong>Sign in</strong><p>With Google or GitHub. No API key needed.</p></li>
-          <li><span class="chip-n">Step 03</span><strong>Start chatting</strong><p>200 requests a day, chat only. Add a provider key to let the agent edit and run code.</p></li>
+          <li><span class="chip-n">Step 02</span><strong>Sign in</strong><p>With Google. No API key needed.</p></li>
+          <li><span class="chip-n">Step 03</span><strong>Start asking</strong><p>200 requests a day on free models: chat, or let the agent edit and run code.</p></li>
         </ol>
         <ol class="setup-steps" data-of="or" hidden>
           <li><span class="chip-n">Step 01</span><strong>Get a key</strong><p>Create one on openrouter.ai.</p></li>
@@ -277,9 +277,9 @@
             <button type="button" class="code-copy" data-copy>Copy</button>
           </div>
 <pre data-of="gw" data-sh="ps"><code><span class="c"># No key needed — sign in inside Sunday</span>
-<span class="c"># with Google or GitHub, then just ask.</span></code></pre>
+<span class="c"># with Google, then just ask.</span></code></pre>
 <pre data-of="gw" data-sh="sh" hidden><code><span class="c"># No key needed — sign in inside Sunday</span>
-<span class="c"># with Google or GitHub, then just ask.</span></code></pre>
+<span class="c"># with Google, then just ask.</span></code></pre>
 <pre data-of="or" data-sh="ps" hidden><code>setx OPENROUTER_API_KEY <span class="s">"sk-or-..."</span>
 <span class="c"># then restart Sunday</span></code></pre>
 <pre data-of="or" data-sh="sh" hidden><code><span class="k">export</span> OPENROUTER_API_KEY=<span class="s">"sk-or-..."</span>
