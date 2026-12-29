@@ -2,6 +2,11 @@
  * Sunday hero — a sun setting over glowing topographic terrain, drawn by a
  * single fragment shader. No libraries. Scroll and pointer feed uniforms.
  *
+ * Scrolling through the pinned hero plays one sunset, uScroll 0 -> 1:
+ * golden hour (sun high, gold haze), sunset (the sun flattens and sinks into
+ * the sea, rose afterglow), dusk (stars come out) and night (a crescent moon,
+ * the sea goes silver and dark, ending in the page's twilight ink).
+ *
  *   <canvas class="sun-canvas" data-sun></canvas>
  *
  * Noise: Ian McEwan / Ashima Arts 3D simplex noise (MIT licence,
@@ -55,33 +60,65 @@ const vec3 SEA_N = vec3(0.032,0.058,0.150);   // sea close to the viewer
 const vec3 AMBER = vec3(0.961,0.620,0.043);
 const vec3 GOLD  = vec3(0.984,0.749,0.141);
 const vec3 ORNG  = vec3(0.918,0.345,0.047);
+const vec3 ROSE  = vec3(0.882,0.231,0.353);   // afterglow
+const vec3 DUSK  = vec3(0.235,0.137,0.369);   // violet upper sky at sunset
+const vec3 DAYHI = vec3(0.180,0.235,0.420);   // late-afternoon upper sky
+const vec3 HAZE  = vec3(0.980,0.690,0.330);   // golden haze low in the sky
+const vec3 NIGHT = vec3(0.075,0.085,0.210);   // low sky after dark
+const vec3 MOON  = vec3(0.860,0.880,0.960);
 
 void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5*uRes) / uRes.y;
+  float ax = 0.5 * uRes.x / uRes.y;                                     // half the width, in uv units
   float t = uTime;
   vec2 m = uMouse * 0.04;
+  float p  = clamp(uScroll, 0.0, 1.0);
+  float k1 = smoothstep(0.0, 0.5, p);                                   // golden hour -> sunset
+  float k2 = smoothstep(0.45, 0.95, p);                                 // sunset -> night
 
-  float horizon = 0.02 + uScroll*0.10 - m.y;
-  vec3 col = INK;
+  float horizon = 0.02 + p*0.06 - m.y;
 
-  // ---- sky -----------------------------------------------------------------
-  float sky = smoothstep(horizon, horizon + 0.9, uv.y);
-  col = mix(mix(SKY, ORNG*0.24, 0.62), SKY*0.7, sky);
-  vec2 sg = floor(uv*170.0);
-  col += step(0.9972, hash(sg)) * (0.4 + 0.4*sin(t*1.7 + hash(sg+7.0)*50.0)) * smoothstep(horizon+0.15, horizon+0.6, uv.y);
-
-  // ---- sun (sinks behind the horizon as you scroll) ----------------------
-  vec2 sunC = vec2(0.0 + m.x, horizon + 0.20 - uScroll*0.34);
+  // ---- sun path: high in the sky, then down through the horizon ----------
   float R = 0.21;
-  float d = length(uv - sunC);
-  float bands = step(0.0, sin((uv.y - sunC.y)*95.0 + t*1.4) + mix(1.6, -0.9, smoothstep(sunC.y - 0.02, sunC.y - R, uv.y)));
-  float disc = smoothstep(R, R - 0.003, d) * step(horizon, uv.y);
-  vec3 sunCol = mix(ORNG, GOLD, smoothstep(sunC.y - R, sunC.y + R, uv.y));
-  col = mix(col, sunCol, disc * bands);
-  col += AMBER * exp(-max(d - R, 0.0) * 9.0) * 0.45 * step(horizon, uv.y);
-  col += ORNG * exp(-abs(uv.y - horizon) * 40.0) * 0.35;                 // horizon line glow
+  vec2 sunC = vec2(m.x, horizon + mix(0.24, -0.30, smoothstep(0.10, 0.85, p)));
+  float low   = 1.0 - smoothstep(horizon, horizon + 0.40, sunC.y);     // 1 when it nears the sea
+  float above = clamp((sunC.y - horizon + R) / (2.0*R), 0.0, 1.0);     // share of the disc still up
 
-  // ---- terrain: glowing contour lines in perspective -------------------
+  // ---- sky -------------------------------------------------------------------
+  float sky = smoothstep(horizon, horizon + 0.5, uv.y);
+  vec3 hiCol = mix(mix(DAYHI, DUSK, k1), INK*0.85, k2);
+  vec3 loCol = mix(mix(HAZE*0.55, mix(ORNG, ROSE, 0.45)*0.62, k1), NIGHT, k2);
+  vec3 col = mix(loCol, hiCol, pow(sky, 0.8));
+  float up = step(horizon, uv.y);
+  // afterglow hugging the horizon; it lingers after the sun is gone
+  col += mix(AMBER, ROSE, k1) * exp(-max(uv.y - horizon, 0.0)*mix(9.0, 16.0, k2)) * 0.32 * (1.0 - k2*0.8) * up;
+
+  // stars come out at dusk
+  float starAmt = smoothstep(0.5, 0.95, p);
+  vec2 sg = floor(uv*170.0);
+  float star = step(mix(0.9988, 0.9955, starAmt), hash(sg));
+  col += star * starAmt * (0.45 + 0.45*sin(t*1.7 + hash(sg+7.0)*50.0)) * smoothstep(horizon+0.10, horizon+0.55, uv.y);
+
+  // crescent moon, high on the left, after dark
+  float moonAmt = smoothstep(0.68, 1.0, p);
+  vec2 moonC = vec2(-ax*0.5 + m.x*0.5, horizon + 0.24 + 0.03*moonAmt);
+  float mr = 0.042;
+  float md = length(uv - moonC);
+  float crescent = smoothstep(mr, mr - 0.003, md) * (1.0 - smoothstep(mr, mr - 0.003, length(uv - moonC - vec2(0.017, 0.011))));
+  col += MOON * (crescent*0.9 + exp(-md*13.0)*0.07) * moonAmt;
+
+  // ---- sun: flattens near the horizon and turns from gold to orange-rose ----
+  float squash = mix(1.0, 0.86, low);
+  float d = length((uv - sunC) * vec2(1.0, 1.0/squash));
+  float bands = step(0.0, sin((uv.y - sunC.y)*95.0 + t*1.4) + mix(1.6, -0.9, smoothstep(sunC.y - 0.02, sunC.y - R*squash, uv.y)));
+  float disc = smoothstep(R, R - 0.003, d) * up;
+  float vy = smoothstep(sunC.y - R, sunC.y + R, uv.y);
+  vec3 sunCol = mix(mix(ORNG, GOLD, vy), mix(mix(ORNG, ROSE, 0.4), ORNG, vy), low);
+  col = mix(col, sunCol, disc * bands);
+  col += mix(AMBER, ORNG, low) * exp(-max(d - R, 0.0) * mix(9.0, 6.0, low)) * 0.45 * above * up;
+  col += mix(ORNG, ROSE, k1) * exp(-abs(uv.y - horizon) * 40.0) * 0.35 * (1.0 - k2*0.7);   // horizon line glow
+
+  // ---- sea: glowing contour lines in perspective ----------------------------
   if (uv.y < horizon) {
     float depth = horizon - uv.y;
     float z = 0.35 / depth;                                               // distance into the scene
@@ -95,23 +132,26 @@ void main(){
     float major = 1.0 - smoothstep(0.0, w*2.0, dm);
     float fog = exp(-z*0.10);
     float near = smoothstep(0.0, 0.05, depth);
-    vec3 lineCol = mix(ORNG, GOLD, smoothstep(-0.4, 0.6, h));
+    vec3 lineCol = mix(mix(ORNG, GOLD, smoothstep(-0.4, 0.6, h)), vec3(0.36, 0.44, 0.78), k2);   // crests go silver at night
     vec3 sea = mix(SEA_N, SEA_F, exp(-depth*5.0));                     // lighter toward the horizon
-    sea += ORNG * 0.20 * exp(-depth*13.0);                                // warm band where sky meets water
+    sea += loCol * 0.18 * exp(-depth*6.0);                                // the sky's colour on the water
+    sea += mix(ORNG, ROSE, k1) * 0.20 * exp(-depth*13.0) * (1.0 - k2*0.8); // warm band where sky meets water
     sea += SKY * 0.35 * (0.5 + 0.5*sin(g.y*3.0 + h*6.0));                  // slow swell
-    col = sea;
-    col += lineCol * (contour*0.55 + major*0.95) * fog * near;           // wave crests catch the light
+    col = sea * mix(1.0, 0.72, k2);
+    col += lineCol * (contour*0.55 + major*0.95) * fog * near * mix(1.0, 0.45, k2);
     vec2 gp = floor(gl_FragCoord.xy / 2.5);                                 // tiny, screen-sized points
-    float glint = step(0.993, hash(gp + floor(t*3.0))) * exp(-abs(uv.x - sunC.x)*6.0) * exp(-depth*4.0);
-    col += GOLD * glint * (0.5 + 0.5*sin(t*6.0 + g.x*30.0)) * near * 0.8;   // sparkles under the sun
-    // sun reflection streak on the terrain
-    float streak = exp(-abs(uv.x - sunC.x) * 9.0) * exp(-depth * 3.5);
-    col += AMBER * streak * 0.35 * (0.6 + 0.4*sin(z*14.0 - t*3.0));
+    float sparkle = step(0.993, hash(gp + floor(t*3.0))) * exp(-depth*4.0) * near;
+    col += GOLD * sparkle * exp(-abs(uv.x - sunC.x)*6.0) * (0.5 + 0.5*sin(t*6.0 + g.x*30.0)) * 0.8 * smoothstep(0.0, 0.5, above);
+    col += MOON * sparkle * exp(-abs(uv.x - moonC.x)*10.0) * 0.6 * moonAmt;
+    // reflections: a warm streak under the sun that widens as it sets, then the moon's
+    float streak = exp(-abs(uv.x - sunC.x) * mix(9.0, 5.0, low)) * exp(-depth * 3.5);
+    col += mix(AMBER, ORNG, low) * streak * 0.35 * (0.6 + 0.4*sin(z*14.0 - t*3.0)) * smoothstep(0.0, 0.6, above);
+    col += MOON * exp(-abs(uv.x - moonC.x) * 14.0) * exp(-depth * 3.0) * 0.12 * moonAmt;
   }
 
   // ---- grade ---------------------------------------------------------------
   col *= 1.0 - 0.45*smoothstep(0.55, 1.3, length(uv*vec2(0.75,1.0)));
-  col *= 1.0 - uScroll*0.5;
+  col *= 1.0 - 0.15*k2;
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -170,7 +210,13 @@ void main(){
     const host = canvas.closest('[data-sun-host]') || canvas.parentElement;
     let mx = 0, my = 0, tx = 0, ty = 0;
     addEventListener('pointermove', (e) => { tx = (e.clientX / innerWidth) * 2 - 1; ty = -((e.clientY / innerHeight) * 2 - 1); }, { passive: true });
-    const progress = () => { const r = host.getBoundingClientRect(); return Math.min(1, Math.max(0, -r.top / Math.max(1, r.height))); };
+    // 0 -> 1 while the stage is pinned (the host is taller than the screen).
+    // Reduced motion keeps one still golden-hour frame.
+    const progress = () => {
+      if (reduce) return 0;
+      const r = host.getBoundingClientRect();
+      return Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - innerHeight)));
+    };
 
     let visible = true, raf = 0;
     new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) loop(); }).observe(host);

@@ -152,8 +152,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* =========================================================================
    HOME
    ========================================================================= */
-.hero { position: relative; height: 170vh; }
+/* The hero stays pinned for 160vh of scrolling: that scroll plays the sunset (sun.js). */
+.hero { position: relative; height: 260vh; }
 .hero-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+.hero-stage::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24vh; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, transparent, var(--bg)); opacity: var(--night, 0); }
+.sunset-clock b { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .hero { height: 100vh; height: 100svh; } }
 .sun-canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.4s ease; }
 .sun-canvas.is-ready { opacity: 1; }
 .sun-canvas.sun-fallback { opacity: 1; background: radial-gradient(circle at 50% 42%, var(--gold) 0 12%, var(--orange) 16%, rgba(234, 88, 12, .2) 26%, transparent 45%), linear-gradient(transparent 55%, #1a0d05); }

@@ -174,14 +174,23 @@
   });
 
   if (!reduce) {
-    /* ---- hero copy drifts up and fades as the sun sets ------------------ */
-    const hero = $('.hero'), copy = $('.hero-copy'), pct = $('[data-hero-pct]');
+    /* ---- the pinned hero plays a sunset (sun.js draws it from the same  */
+    /* ---- progress): the copy drifts up and fades first, a clock runs   */
+    /* ---- from golden hour to night, and the stage fades into the page. */
+    const hero = $('.hero'), copy = $('.hero-copy'), stage = $('.hero-stage');
+    const phaseEl = $('[data-sunset-phase]'), timeEl = $('[data-sunset-time]');
+    // Where the shader's sun touches the sea (0.2), is gone (0.66), and it is dark (0.88).
+    const phaseAt = (p) => (p < 0.2 ? 'Golden hour' : p < 0.66 ? 'Sunset' : p < 0.88 ? 'Dusk' : 'Night');
+    const clockAt = (p) => { const m = Math.round(17 * 60 + 40 + p * 130); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
     if (hero && copy) onScroll.push(() => {
       const r = hero.getBoundingClientRect();
       const p = clamp(-r.top / Math.max(1, r.height - innerHeight));
-      copy.style.opacity = String(1 - clamp(p * 1.6));
-      copy.style.transform = `translate(-50%, ${-p * 120}px)`;
-      if (pct) pct.textContent = String(Math.round(p * 100)).padStart(3, '0');
+      copy.style.opacity = String(1 - clamp(p * 2.5));
+      copy.style.transform = `translate(-50%, ${-p * 200}px)`;
+      copy.style.visibility = p >= 0.4 ? 'hidden' : '';
+      if (stage) stage.style.setProperty('--night', String(clamp((p - 0.6) / 0.4)));
+      if (phaseEl) { const ph = phaseAt(p); if (phaseEl.textContent !== ph) phaseEl.textContent = ph; }
+      if (timeEl) timeEl.textContent = clockAt(p);
     });
 
     /* ---- 3D device tilts flat as it enters ------------------------------ */
