@@ -29,8 +29,11 @@
 
   /* ---- page curtain: CSS lifts the bars on load; JS drops them before ---- */
   /* ---- an internal navigation so pages hand over without a flash.     ---- */
+  // Browsers with cross-document view transitions animate the page change in
+  // CSS (@view-transition in site.css), so the curtain is only the fallback.
   const curtain = $('.curtain');
-  if (curtain && !reduce) {
+  const pageVT = 'CSSViewTransitionRule' in window;
+  if (curtain && !reduce && !pageVT) {
     document.addEventListener('click', (e) => {
       const a = e.target.closest('a[href]');
       if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -120,11 +123,16 @@
     });
   });
 
-  /* ---- split headings into words that rise in --------------------------- */
+  /* ---- split headings: letters hinge up in 3D, like the footer wordmark -- */
   // Walks text nodes, so inline markup (<span class="serif">, <br>) survives.
+  // Gradient text (.grad) moves word by word, so its gradient stays one sweep.
+  // Screen readers get the heading once, from a hidden copy of its text.
   $$('.split').forEach((root) => {
+    const copy = root.cloneNode(true);
+    copy.querySelectorAll('br').forEach((br) => br.replaceWith(' '));
+    const text = copy.textContent.replace(/\s+/g, ' ').trim();
     let i = 0;
-    const walk = (node) => {
+    const walk = (node, grad) => {
       Array.from(node.childNodes).forEach((n) => {
         if (n.nodeType === 3) {
           const frag = document.createDocumentFragment();
@@ -132,14 +140,27 @@
             if (!p) return;
             if (/^\s+$/.test(p)) { frag.appendChild(document.createTextNode(' ')); return; }
             const w = document.createElement('span'); w.className = 'w';
-            const s = document.createElement('span'); s.textContent = p; s.style.setProperty('--i', i++);
-            w.appendChild(s); frag.appendChild(w);
+            if (grad) {
+              const s = document.createElement('span'); s.textContent = p; s.style.setProperty('--i', i);
+              w.appendChild(s); i += p.length;
+            } else {
+              for (const ch of p) {
+                const c = document.createElement('span'); c.className = 'lt'; c.textContent = ch; c.style.setProperty('--i', i++);
+                w.appendChild(c);
+              }
+            }
+            frag.appendChild(w);
           });
           n.replaceWith(frag);
-        } else if (n.nodeType === 1 && n.tagName !== 'BR') walk(n);
+        } else if (n.nodeType === 1 && n.tagName !== 'BR') walk(n, grad || n.classList.contains('grad'));
       });
     };
-    walk(root);
+    walk(root, root.classList.contains('grad'));
+    const shown = document.createElement('span');
+    shown.setAttribute('aria-hidden', 'true');
+    while (root.firstChild) shown.appendChild(root.firstChild);
+    const sr = document.createElement('span'); sr.className = 'sr'; sr.textContent = text;
+    root.append(shown, sr);
   });
 
   /* ---- reveal on enter -------------------------------------------------- */
@@ -198,8 +219,9 @@
     if (device) onScroll.push(() => {
       const r = device.getBoundingClientRect();
       const p = clamp(1 - (r.top - innerHeight * 0.15) / (innerHeight * 0.75));
-      device.style.setProperty('--rx', `${24 * (1 - p)}deg`);
-      device.style.setProperty('--s', String(0.88 + 0.12 * p));
+      device.style.setProperty('--rx', `${38 * (1 - p)}deg`);
+      device.style.setProperty('--s', String(0.84 + 0.16 * p));
+      device.style.setProperty('--p', p.toFixed(3));
     });
 
     /* ---- stacking cards: the covered card sinks back -------------------- */
@@ -386,6 +408,83 @@
       if (e.isIntersecting && !raf) { last = 0; raf = requestAnimationFrame(loop); }
       else if (!e.isIntersecting && raf) { cancelAnimationFrame(raf); raf = 0; }
     }, { threshold }).observe(el);
+  }
+
+  /* ---- footer sparks: the setting sun breaks into sparks that settle into
+     the wordmark, then hands over to the real letters. Returns false when it
+     cannot run, so the caller falls back to the letter flip. -------------- */
+  function gather(box, letters, done) {
+    const row = $('.fw-row', box), sun = $('.fw-sun', box);
+    const W = box.clientWidth, H = box.clientHeight;
+    const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+    const off = document.createElement('canvas'), oc = off.getContext('2d', { willReadFrequently: true });
+    if (!ctx || !oc || !row || !W || !H) return false;
+
+    // 1. Draw each letter where the page lays it out (offsets ignore the
+    //    hidden letters' transforms), then keep every few pixels it covers.
+    off.width = W; off.height = H;
+    const cs = getComputedStyle(letters[0]), fs = parseFloat(cs.fontSize);
+    oc.font = `${cs.fontWeight} ${fs}px ${cs.fontFamily}`;
+    oc.textBaseline = 'alphabetic'; oc.fillStyle = '#fff';
+    const m = oc.measureText('Sunday');
+    const asc = m.fontBoundingBoxAscent || fs * 0.97, desc = m.fontBoundingBoxDescent || fs * 0.24;
+    letters.forEach((l) => {
+      const x = row.offsetLeft + l.offsetLeft + (parseFloat(getComputedStyle(l).paddingLeft) || 0);
+      const top = row.offsetTop + l.offsetTop;
+      oc.fillText(l.textContent, x, top + (l.offsetHeight - (asc + desc)) / 2 + asc);
+    });
+    const data = oc.getImageData(0, 0, W, H).data;
+    let gap = Math.max(2, Math.round(fs / 70));
+    let pts = [];
+    for (let y = 0; y < H; y += gap) for (let x = 0; x < W; x += gap) if (data[(y * W + x) * 4 + 3] > 140) pts.push(x, y);
+    if (!pts.length) return false;
+    if (pts.length > 18000) { const keep = []; const k = pts.length / 18000; for (let i = 0; i < 9000; i++) { const j = Math.floor(i * k) * 2; keep.push(pts[j], pts[j + 1]); } pts = keep; gap *= Math.sqrt(k); }
+
+    // 2. Each spark starts inside the footer sun, coloured like the wordmark's
+    //    gradient at the place it will land. Seeded, so every visit matches.
+    const b = box.getBoundingClientRect(), sr = sun ? sun.getBoundingClientRect() : null;
+    const cx = sr ? sr.left + sr.width / 2 - b.left : W / 2, cy = sr ? Math.min(H * 0.9, sr.top + sr.height / 2 - b.top) : H * 0.8;
+    const R = (sr ? sr.width : W * 0.4) * 0.42;
+    const PAL = ['#f4e4c1', '#ead39f', '#e4c580', '#d6b36d', '#c8a25a', '#d6b36d', '#e4c580', '#ead39f', '#f4e4c1'];
+    const buckets = PAL.map(() => []);
+    let seed = 20260101;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < pts.length; i += 2) {
+      const a = rnd() * 6.2832, r = Math.sqrt(rnd()) * R;
+      const sx = cx + Math.cos(a) * r, sy = cy + Math.sin(a) * r * 0.8, ex = pts[i], ey = pts[i + 1];
+      const dist = Math.hypot(ex - sx, ey - sy);
+      buckets[Math.min(PAL.length - 1, Math.floor((ex / W) * PAL.length))].push({
+        sx, sy, ex, ey, d: Math.min(0.45, (dist / W) * 0.35 + rnd() * 0.12), arc: (rnd() - 0.5) * dist * 0.35,
+        nx: -(ey - sy) / (dist || 1), ny: (ex - sx) / (dist || 1),
+      });
+    }
+
+    // 3. Fly them in (about 1.8 s), then fade the canvas over the real letters.
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    cv.className = 'fw-sparks'; cv.setAttribute('aria-hidden', 'true');
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    box.appendChild(cv);
+    const size = Math.max(1.2, gap * 0.78), DUR = 1800, t0 = performance.now();
+    const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+    (function draw(now) {
+      const t = Math.min(1, (now - t0) / DUR);
+      ctx.clearRect(0, 0, W, H);
+      buckets.forEach((list, bi) => {
+        ctx.fillStyle = PAL[bi];
+        for (const s of list) {
+          const k = clamp((t - s.d) / (1 - s.d)), e = ease(k), bend = Math.sin(Math.PI * e) * s.arc;
+          ctx.globalAlpha = 0.35 + 0.65 * e;
+          ctx.fillRect(s.sx + (s.ex - s.sx) * e + s.nx * bend, s.sy + (s.ey - s.sy) * e + s.ny * bend, size, size);
+        }
+      });
+      ctx.globalAlpha = 1;
+      if (t < 1) { requestAnimationFrame(draw); return; }
+      done();
+      cv.classList.add('out');
+      setTimeout(() => cv.remove(), 700);
+    })(t0);
+    return true;
   }
 
   /* ---- run console: the agent works until the tests pass, on a loop ---- */
@@ -684,8 +783,10 @@
       new IntersectionObserver(([e], io) => {
         if (!e.isIntersecting) return;
         io.disconnect();
-        fw.classList.add('in');
-        setTimeout(() => fw.classList.add('live'), 900 + letters.length * 90);
+        const flip = () => { fw.classList.add('in'); setTimeout(() => fw.classList.add('live'), 900 + letters.length * 90); };
+        document.fonts.ready.then(() => {
+          if (!gather(fw, letters, () => { fw.classList.add('pf', 'in'); setTimeout(() => fw.classList.add('live'), 600); })) flip();
+        }, flip);
       }, { threshold: 0.25 }).observe(fw);
       let px = null, t = 0;
       fw.addEventListener('pointermove', (e) => {

@@ -844,3 +844,59 @@ pre:hover .copy-btn, .copy-btn:focus { opacity: 1; }
 .film-item figcaption { margin-top: 14px; font-size: 14px; color: var(--muted); }
 .film-item figcaption b { color: var(--text); font-weight: 600; }
 @media (max-width: 800px) { .film-grid { grid-template-columns: 1fr; } }
+
+/* =========================================================================
+   MOTION LAYER v3 — page transitions, 3D letter rise, a light sweep on the
+   editor, real depth on cards, and sparks that form the footer wordmark.
+   ========================================================================= */
+
+/* ---- page-to-page: browsers with cross-document view transitions slide
+   the old page up and the new one in, keeping the nav still. Others keep the
+   curtain (site.js). The inline script in <head> marks a page that arrived
+   through a transition, so its curtain does not also play. ---- */
+@view-transition { navigation: auto; }
+.nav { view-transition-name: site-nav; }
+.vt .curtain { display: none; }
+::view-transition-old(root) { animation: vtOut .4s var(--ease-io) both; }
+::view-transition-new(root) { animation: vtIn .6s var(--ease) .08s both; }
+@keyframes vtOut { to { opacity: 0; transform: translateY(-28px) scale(.985); } }
+@keyframes vtIn { from { opacity: 0; transform: translateY(36px); } }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+
+/* ---- split headings: each letter hinges up from its baseline (gradient
+   words move as one, so their gradient stays a single sweep) ---- */
+.split .w { overflow: visible; perspective: 700px; }
+.split .w > span { opacity: 0; transform: translateY(.42em) rotateX(-82deg); transform-origin: 50% 100%;
+  transition: transform 1s var(--ease), opacity .6s var(--ease); transition-delay: calc(var(--i) * 22ms + var(--d, 0s)); }
+.split.in .w > span { opacity: 1; transform: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- editor: a band of light crosses the glass while it stands up ---- */
+.device { position: relative; }
+.device::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: linear-gradient(115deg, transparent 38%, rgb(var(--gold-rgb) / .14) 48%, rgb(255 255 255 / .05) 52%, transparent 62%) no-repeat;
+  background-size: 260% 100%; background-position: calc((1 - var(--p, 0)) * 100%) 0; }
+
+/* ---- cards: the numbers, meters and arrows already sit forward in z, but
+   overflow: hidden and isolation flattened them. With a mouse, let them
+   stand off the card; touch screens keep the flat card. ---- */
+@media (hover: hover) and (pointer: fine) {
+  .specs-cards .spec, .specs-cards .spec + .spec { overflow: visible; isolation: auto; }
+  .specs-cards .spec::before { border-radius: inherit; }
+  .specs-cards .spec h3 { transform: translateZ(14px); }
+  .dl-item { overflow: visible; isolation: auto; transform-style: preserve-3d; }
+  .dl-item::before, .dl-item::after { border-radius: inherit; }
+  .dl-item::after { transform: none; background: linear-gradient(105deg, transparent 35%, rgb(var(--gold-rgb) / .12) 50%, transparent 65%) no-repeat;
+    background-size: 300% 100%; background-position: 100% 0; transition: background-position .9s var(--ease); }
+  .dl-item:hover::after { transform: none; background-position: 0 0; }
+  .dl-item .os { transform: translateZ(34px); }
+  .dl-item .meta { transform: translateZ(16px); }
+  .dl-item .go { transform: translateZ(44px); }
+  .dl-item:hover .go { transform: translateZ(44px) rotate(-45deg); }
+}
+
+/* ---- footer: sparks fly from the sun into the wordmark (site.js), then the
+   real letters fade in underneath and the sparks fade away ---- */
+.fw-sparks { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; transition: opacity .6s var(--ease); }
+.fw-sparks.out { opacity: 0; }
+.foot-word.pf.in .fw-l { transition: opacity .6s var(--ease); transition-delay: 0s; }

@@ -53,6 +53,7 @@ const head = (m, file) => `<!DOCTYPE html>
 <title>${esc(m.title)}</title>
 <meta name="description" content="${esc(m.description)}" />
 <meta name="theme-color" content="#070b2b" />
+<script>addEventListener('pagereveal', function (e) { if (e.viewTransition) document.documentElement.classList.add('vt'); });</script>
 <link rel="canonical" href="${SITE}${file === 'index.html' ? '' : file}" />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="${esc(m.title)}" />
