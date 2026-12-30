@@ -298,14 +298,19 @@
   });
 
   /* ---- headings lean slightly with scroll speed ------------------------ */
+  // Set on the headings themselves, not on <html>: a custom property on the
+  // root makes the browser recompute style for the whole page on every
+  // scroll frame (about 3.3 s of every 4 s of scrolling, measured).
   if (!reduce) {
+    const leaners = $$('.d2');
+    const lean = (v) => { for (const el of leaners) el.style.setProperty('--skew', v); };
     let prevY = scrollY, prevT = performance.now(), settle = 0;
-    onScroll.push(() => {
+    if (leaners.length) onScroll.push(() => {
       const now = performance.now(), v = (scrollY - prevY) / Math.max(1, now - prevT);   // px per ms
       prevY = scrollY; prevT = now;
-      doc.style.setProperty('--skew', `${clamp(v * -1.2, -1.6, 1.6).toFixed(2)}deg`);
+      lean(`${clamp(v * -1.2, -1.6, 1.6).toFixed(2)}deg`);
       clearTimeout(settle);
-      settle = setTimeout(() => doc.style.setProperty('--skew', '0deg'), 140);
+      settle = setTimeout(() => lean('0deg'), 140);
     });
   }
 
