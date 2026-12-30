@@ -196,10 +196,12 @@ void main(){
     const U = (n) => gl.getUniformLocation(prog, n);
     const uRes = U('uRes'), uTime = U('uTime'), uScroll = U('uScroll'), uMouse = U('uMouse');
 
+    // Drops below 1 only on a device that keeps missing frames (see frame()).
+    let quality = 1;
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = canvas.clientWidth, h = canvas.clientHeight;
-      const scale = Math.min(dpr, Math.sqrt(1.6e6 / Math.max(1, w * h)));   // ~1.6 MP cap
+      const scale = Math.min(dpr, Math.sqrt(1.6e6 / Math.max(1, w * h))) * quality;   // ~1.6 MP cap
       canvas.width = Math.max(1, Math.round(w * scale));
       canvas.height = Math.max(1, Math.round(h * scale));
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -222,8 +224,22 @@ void main(){
     new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) loop(); }).observe(host);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) loop(); });
     const t0 = performance.now();
+    // Safety net for slow GPUs: if most of the last 60 frames took longer than
+    // 24 ms, draw 15% fewer pixels per side (down to 55%). The sky and terrain
+    // are soft, so the browser's upscale is hard to see. A healthy device never
+    // gets here. Gaps over 250 ms (tab switch, paused loop) are not counted.
+    let last = 0, slow = 0, seen = 0;
+    function pace(now) {
+      const dt = now - last; last = now;
+      if (dt <= 0 || dt > 250) return;
+      seen++; if (dt > 24) slow++;
+      if (seen < 60) return;
+      if (slow > 40 && quality > 0.6) { quality = Math.round((quality - 0.15) * 100) / 100; resize(); }
+      seen = 0; slow = 0;
+    }
     function frame(now) {
       raf = 0;
+      if (!reduce) pace(now);
       mx += (tx - mx) * 0.05; my += (ty - my) * 0.05;
       gl.uniform2f(uRes, canvas.width, canvas.height);
       gl.uniform1f(uTime, reduce ? 8.0 : (now - t0) / 1000);
