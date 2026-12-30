@@ -31,7 +31,14 @@ variables there:
   OpenRouter bills your key.
 - **Google AI Studio key** (from <https://aistudio.google.com/apikey>) —
   adds the Gemini models Google lists for your key, read live from Google's
-  OpenAI-compatible API, under that key's limits and billing.
+  OpenAI-compatible API, under that key's limits and billing. Click
+  **Connect Gemini** for a guided step: **Open AI Studio** opens the key
+  page in your browser; there, click **Create API key** and **Copy**; back
+  in Sunday, **Paste key and connect** reads the clipboard (only when you
+  click it) and asks Google for the key's models before saving it. A key
+  Google refuses is not saved, and Settings says why (not valid, API turned
+  off for its project, rate-limited, or Google unreachable). You can also
+  paste the key into the box under the steps.
 
 A saved key is encrypted with the system key store (Electron `safeStorage`:
 DPAPI on Windows, Keychain on macOS, the secret service on Linux) in

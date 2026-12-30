@@ -1262,15 +1262,25 @@ ipc.handle('sunday:keys:status', async () => {
   loadProviderKeys();
   return keyStore.status();
 });
-ipc.handle('sunday:keys:save', async (_e, provider: unknown, key: unknown) => {
-  loadProviderKeys();
-  if (!isKeyProvider(provider) || typeof key !== 'string') return { ok: false, error: 'Unknown provider.' };
-  const r = keyStore.save(provider, key);
+/** Saving goes through the store's checks, then (for Gemini) Google's, then the encrypted save. */
+const keyConnectDeps = () => ({ store: keyStore, checkGemini: (k: string) => checkGeminiKey(k), readClipboard: () => clipboard.readText() });
+async function afterKeySaved(r: KeySaveResult): Promise<KeySaveResult> {
   if (r.ok) {
     await pushKeysToDaemon();
     notifyKeysChanged();
   }
   return r;
+}
+ipc.handle('sunday:keys:save', async (_e, provider: unknown, key: unknown) => {
+  loadProviderKeys();
+  if (!isKeyProvider(provider) || typeof key !== 'string') return { ok: false, error: 'Unknown provider.' };
+  return afterKeySaved(await connectKey(keyConnectDeps(), provider, key));
+});
+/** "Paste key and connect": the clipboard is read here, on click, and its text never goes back. */
+ipc.handle('sunday:keys:save-clipboard', async (_e, provider: unknown) => {
+  loadProviderKeys();
+  if (!isKeyProvider(provider)) return { ok: false, error: 'Unknown provider.' };
+  return afterKeySaved(await connectKeyFromClipboard(keyConnectDeps(), provider));
 });
 ipc.handle('sunday:keys:remove', async (_e, provider: unknown) => {
   loadProviderKeys();
@@ -3355,7 +3365,9 @@ import { freshWindowsPath } from './windowsPath.js';
 import { agentErrorView } from './agentErrors.js';
 import { chooseAgentModel, cloudModelIds, daemonModelFor, modelKeysFromEnv } from './agentModelChoice.js';
 import { availableAgentModels, type AgentModelOption } from '../src/services/agentModels.js';
-import { createKeyStore, KEY_PROVIDERS, type KeyProvider } from './providerKeys.js';
+import { createKeyStore, KEY_PROVIDERS, type KeyProvider, type SaveResult as KeySaveResult } from './providerKeys.js';
+import { checkGeminiKey } from './geminiKeyCheck.js';
+import { connectKey, connectKeyFromClipboard } from './keyConnect.js';
 import { GeminiProvider } from '@sunday/gateway';
 import { liveRootFor, startLiveServer, type LiveServer } from './liveServer.js';
 import { PreviewWindows } from './previewWindow.js';

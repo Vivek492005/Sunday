@@ -8,6 +8,11 @@ Full release notes: [3.1.0](docs/releases/3.1.0.md) · [3.0.1](docs/releases/3.0
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
+## Unreleased
+
+### Added
+- **Connect Gemini** in Settings → AI models: a guided step for a Google AI Studio key. **Open AI Studio** opens Google's key page; after **Create API key** and **Copy** there, **Paste key and connect** reads the clipboard (in the main process, only on click) and asks Google for the key's models before saving it encrypted. A key Google refuses is not saved, and the reason is shown; on success Settings says how many Gemini models the key brought. A typed or pasted Gemini key is now checked the same way.
+
 ## 3.1.0 — 2026-12-26
 
 Sunday Chat is laid out like a chat app and keeps your conversations on this computer.

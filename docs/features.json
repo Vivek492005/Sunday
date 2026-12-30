@@ -1008,7 +1008,7 @@
       "id": "byok-providers",
       "name": "Bring your own keys (OpenRouter, Google AI Studio, Groq)",
       "status": "beta",
-      "summary": "Settings > AI models takes your own OpenRouter and Google AI Studio keys, stores them encrypted with the OS key store (Electron safeStorage), and passes them to the agent daemon. An OpenRouter key adds 14 paid models (Claude, GPT, Gemini, DeepSeek, Qwen and others, with prices) to the agent, Sunday Chat and Mission Control model lists; a Google AI Studio key adds the Gemini chat models Google lists for that key. Requests on your own keys go straight from your computer to that provider. Groq and the same keys also work from environment variables. Provider adapters keep failover and a visible relay.",
+      "summary": "Settings > AI models takes your own OpenRouter and Google AI Studio keys, stores them encrypted with the OS key store (Electron safeStorage), and passes them to the agent daemon. An OpenRouter key adds 14 paid models (Claude, GPT, Gemini, DeepSeek, Qwen and others, with prices) to the agent, Sunday Chat and Mission Control model lists; a Google AI Studio key adds the Gemini chat models Google lists for that key. Requests on your own keys go straight from your computer to that provider. Groq and the same keys also work from environment variables. Provider adapters keep failover and a visible relay. Gemini has a guided Connect step: it opens Google AI Studio’s key page, and Paste key and connect reads the clipboard in the main process, on click, and checks the key with Google before saving it; a key Google refuses is not saved, and the reason is shown.",
       "packages": [
         "packages/gateway",
         "packages/protocol",
@@ -1026,10 +1026,14 @@
           "packages/sunday-ide/electron/providerKeys.test.ts",
           "packages/sunday-ide/src/services/agentModels.test.ts",
           "packages/sunday-ide/src/components/Settings/modelKeysView.test.ts",
-          "packages/sunday-ide/src/chat/chatState.test.ts"
+          "packages/sunday-ide/src/chat/chatState.test.ts",
+          "packages/sunday-ide/electron/geminiKeyCheck.test.ts",
+          "packages/sunday-ide/electron/keyConnect.test.ts"
         ],
         "checks": [
           "Settings > AI models saves a key encrypted, shows only that it is saved, and never puts it back on the page",
+          "Connect Gemini opens a three-step guide, and a key Google refuses is not saved, with the reason shown",
+          "Connect Gemini checks the key with Google (pasted from the clipboard where it can be driven), saves it and says how many models it brought",
           "with the keys saved, the agent's model list gains 14 paid OpenRouter models and the Gemini chat models Google lists",
           "a paid model picked in the agent panel goes to OpenRouter on the user's own key, as that model",
           "a Gemini model picked in the agent panel goes to Google on the user's own key, as that model",
@@ -1038,7 +1042,8 @@
         ]
       },
       "gaps": [
-        "The app check sends the paid and Gemini requests to a local stand-in for OpenRouter and Google; no request to the real services was made, because that needs a real key and spends money.",
+        "The app check sends the paid and Gemini requests, and the Connect Gemini key check, to a local stand-in for OpenRouter and Google; no request to the real services was made, because that needs a real key and spends money.",
+        "Where the clipboard cannot be driven (or holds an image or files), the app check types the key into the Connect Gemini box instead of using Paste key and connect.",
         "Google lets third-party apps use a signed-in user's Gemini quota only through the developer's own billing, so a Google sign-in alone does not unlock Gemini: a Google AI Studio key is needed.",
         "Groq has no row in Settings yet: its key is read only from GROQ_API_KEY, and ghost-text completion still needs it.",
         "Recommended starts using an OpenRouter key saved in Settings only after the agent restarts; picking a model by name uses it at once.",

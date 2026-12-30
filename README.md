@@ -129,7 +129,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | JetBrains plugin | Partial | 7 | 3 |
 | Hosted gateway | Tested | 4 | 2 |
 | Zero-config free tier | Tested | 5 | 1 |
-| Bring your own keys (OpenRouter, Google AI Studio, Groq) | Beta | 10 | 5 |
+| Bring your own keys (OpenRouter, Google AI Studio, Groq) | Beta | 12 | 6 |
 | Autonomous agent and orchestration | Tested | 5 | 1 |
 | Checkpoints | Tested | 4 | — |
 | Agent chat in the desktop IDE | Beta | 3 | 3 |

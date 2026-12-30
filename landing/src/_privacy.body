@@ -51,7 +51,7 @@
   <h3>2.8 Requests that happen when you use a feature</h3>
   <ul>
     <li><strong>Extensions view</strong>: opening it searches <a href="https://open-vsx.org" target="_blank" rel="noopener">Open VSX</a> and loads extension icons from it.</li>
-    <li><strong>Google AI Studio key</strong>: if you saved one, the Agent panel and the chat window ask Google for its list of models, with your key, when they open (cached for 10 minutes).</li>
+    <li><strong>Google AI Studio key</strong>: when you connect one in Settings, Sunday asks Google once for its list of models, with that key, to check it before saving it. <strong>Paste key and connect</strong> reads your clipboard only when you click it; the clipboard's text goes nowhere except, if it is a key, to Google in that request. After that, the Agent panel and the chat window ask Google for the list when they open (cached for 10 minutes).</li>
     <li><strong>Model calls, the agent browser and MCP servers</strong>: they contact the provider, pages and servers you chose, when you or the agent use them.</li>
   </ul>
 

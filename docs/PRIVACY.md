@@ -49,8 +49,9 @@ these cases — all of them caused by an explicit user action:
   own. Signed in, the IDE also renews your session with the gateway when it
   is about to expire, and, only if you joined a league, reports your weekly
   XP after it changes. Opening the Extensions view searches Open VSX, and
-  a saved Google AI Studio key is used to list Google's models when the
-  Agent panel or chat window opens.
+  a Google AI Studio key is used to list Google's models when you connect
+  it (to check it before saving) and when the Agent panel or chat window
+  opens.
 - **No license/activation calls.** There is no license server.
 - **Idle means silent.** Booting sundayd, opening the extension, indexing
   the workspace, loading skills/rules/MCP config — none of this touches

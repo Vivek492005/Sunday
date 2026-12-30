@@ -59,7 +59,7 @@ The desktop app ships Red Hat's YAML language server. When you open a YAML file,
 ### 2.8 Requests that happen when you use a feature
 
 - **Extensions view**: opening it searches [Open VSX](https://open-vsx.org) and loads extension icons from it.
-- **Google AI Studio key**: if you saved one, the Agent panel and the chat window ask Google for its list of models, with your key, when they open (cached for 10 minutes).
+- **Google AI Studio key**: when you connect one in Settings, Sunday asks Google once for its list of models, with that key, to check it before saving it. **Paste key and connect** reads your clipboard only when you click it; the clipboard's text goes nowhere except, if it is a key, to Google in that request. After that, the Agent panel and the chat window ask Google for the list when they open (cached for 10 minutes).
 - **Model calls, the agent browser and MCP servers**: they contact the provider, pages and servers you chose, when you or the agent use them.
 
 ## 3. How we use the data

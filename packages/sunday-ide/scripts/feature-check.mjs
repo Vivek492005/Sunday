@@ -3293,12 +3293,98 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
       break keyChecks;
     }
     const savedOr = (await saveKey('openrouter', orKey)) === 'clicked' && (await waitFor(`${rowState('openrouter')} === 'Saved'`, 8000));
-    const savedGm = (await saveKey('gemini', gmKey)) === 'clicked' && (await waitFor(`${rowState('gemini')} === 'Saved'`, 8000));
+
+    // Connect Gemini: the guided step under the row. A key Google refuses
+    // (the scripted gateway refuses anything but gm-fc-…) is not saved and
+    // the reason is shown; then "Paste key and connect" reads the real
+    // clipboard in the main process, checks the key and saves it. The
+    // clipboard's text is put back afterwards; where it cannot be driven
+    // (or holds an image or files) the key is typed into the box instead.
+    const gmSel = '[data-key-provider="gemini"]';
+    const clickIn = (sel, text) => evaluate(`(() => { const b = [...document.querySelectorAll('${sel} button')].find((x) => x.textContent === ${JSON.stringify(text)});
+      if (!b || b.disabled) return 'missing'; b.click(); return 'clicked'; })()`);
+    const guideOpened = (await clickIn(gmSel, 'Connect Gemini')) === 'clicked' && (await waitFor(`!!document.querySelector('${gmSel} .sunday-key-guide input')`, 5000));
+    const guide = await evaluate(`(() => { const g = document.querySelector('${gmSel} .sunday-key-guide'); if (!g) return null;
+      return { steps: g.querySelectorAll('ol > li').length, buttons: [...g.querySelectorAll('button')].map((b) => b.textContent),
+        getKeyLink: [...document.querySelectorAll('${gmSel} button')].some((b) => b.textContent === 'Get a key') }; })()`);
+    await evaluate(`(() => { const r = document.querySelector('${gmSel}'); if (r) r.scrollIntoView({ block: 'center' }); return !!r; })()`);
+    await sleep(250);
+    await snap('07c-connect-gemini');
+    const badKey = 'gm-bad-' + randomBytes(12).toString('hex');
+    const typedBad = (await saveKey('gemini', badKey)) === 'clicked';
+    const badShown = typedBad && (await waitFor(`/not valid/.test((document.querySelector('${gmSel} [role="alert"]') || {}).textContent || '')`, 10000));
+    const badFile = existsSync(join(home, '.sunday-ide', 'provider-keys.json')) ? readFileSync(join(home, '.sunday-ide', 'provider-keys.json'), 'utf8') : '';
+    const badNotSaved = !/"gemini"/.test(badFile) && (await evaluate(`${rowState('gemini')} === '' && !!document.querySelector('${gmSel} .sunday-key-guide')`));
+    await evaluate(`(() => { const r = document.querySelector('${gmSel}'); if (r) r.scrollIntoView({ block: 'center' }); return !!r; })()`);
+    await sleep(250);
+    await snap('07d-connect-gemini-refused');
+    record(
+      'Connect Gemini opens a three-step guide, and a key Google refuses is not saved, with the reason shown',
+      guideOpened && guide?.steps === 3 && JSON.stringify(guide.buttons) === JSON.stringify(['Open AI Studio', 'Paste key and connect', 'Connect', 'Cancel']) &&
+        !guide.getKeyLink && badShown && badNotSaved,
+      JSON.stringify({ guideOpened, guide, typedBad, badShown, badNotSaved }),
+    );
+
+    const clip = (() => {
+      try {
+        if (process.platform === 'win32') {
+          const ps = (cmd) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', timeout: 20000, windowsHide: true }).trim();
+          const b64 = (t) => Buffer.from(t, 'utf8').toString('base64');
+          const setText = (t) => ps(`Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64(t)}')))`);
+          const read = () => {
+            const out = ps("$t = Get-Clipboard -Raw; if ((Get-Clipboard -Format Image) -or (Get-Clipboard -Format FileDropList)) { 'OTHER' } elseif ($null -eq $t) { 'EMPTY' } else { 'TEXT:' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($t)) }");
+            return out.startsWith('TEXT:') ? { kind: 'text', text: Buffer.from(out.slice(5), 'base64').toString('utf8') } : { kind: out === 'EMPTY' ? 'empty' : 'other' };
+          };
+          const restore = (was) => (was.kind === 'text' ? setText(was.text) : ps('Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::Clear()'));
+          return { read, setText, restore };
+        }
+        if (process.platform === 'darwin') {
+          const read = () => ({ kind: 'text', text: execFileSync('pbpaste', { encoding: 'utf8', timeout: 10000 }) });
+          const setText = (t) => execFileSync('pbcopy', { input: t, timeout: 10000 });
+          return { read, setText, restore: (was) => setText(was.text ?? '') };
+        }
+      } catch {}
+      return null;
+    })();
+    let clipUsed = false;
+    let savedGm = false;
+    let clipWas = null;
+    try {
+      clipWas = clip?.read() ?? null;
+      if (clip && clipWas && clipWas.kind !== 'other' && (clipWas.text ?? '').length < 20000) {
+        clip.setText(gmKey);
+        if (clip.read().text === gmKey) {
+          clipUsed = true;
+          savedGm = (await clickIn(gmSel, 'Paste key and connect')) === 'clicked' && (await waitFor(`${rowState('gemini')} === 'Saved'`, 10000));
+        }
+      }
+    } catch (err) {
+      console.log('clipboard could not be driven here, so the key is typed instead: ' + String(err).slice(0, 120));
+    } finally {
+      if (clipUsed) {
+        try {
+          clip.restore(clipWas);
+        } catch {
+          console.log('the clipboard could not be put back after the Connect Gemini check');
+        }
+      }
+    }
+    if (!clipUsed) savedGm = (await saveKey('gemini', gmKey)) === 'clicked' && (await waitFor(`${rowState('gemini')} === 'Saved'`, 10000));
+    const connectedText = await evaluate(`((document.querySelector('${gmSel} .sunday-key-ok') || {}).textContent || '')`);
+    await evaluate(`(() => { const r = document.querySelector('${gmSel}'); if (r) r.scrollIntoView({ block: 'center' }); return !!r; })()`);
+    await sleep(250);
+    await snap('07e-connect-gemini-connected');
+    if (!clipUsed) console.log('Connect Gemini: the clipboard could not be driven here, so the key was typed into the box');
+    record(
+      'Connect Gemini checks the key with Google (pasted from the clipboard where it can be driven), saves it and says how many models it brought',
+      savedGm && connectedText === 'Connected. 2 Gemini models are now in the model pickers.' && !(await evaluate(`!!document.querySelector('${gmSel} .sunday-key-guide')`)),
+      JSON.stringify({ clipUsed, clipKind: clipWas?.kind ?? null, savedGm, connectedText }),
+    );
     const inputsGone = await evaluate(`!document.querySelector('[data-settings-section="ai-models"] input')`);
     const keyFile = join(home, '.sunday-ide', 'provider-keys.json');
     const fileText = existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : '';
     const encrypted = fileText.length > 0 && !fileText.includes(orKey) && !fileText.includes(gmKey) && !fileText.includes(orKey.slice(9));
-    const pageHasKey = await evaluate(`document.documentElement.outerHTML.includes(${JSON.stringify(orKey.slice(9))})`);
+    const pageHasKey = await evaluate(`['${orKey.slice(9)}', '${gmKey.slice(6)}'].some((k) => document.documentElement.outerHTML.includes(k))`);
     await closeSettings();
     record(
       'Settings > AI models saves a key encrypted, shows only that it is saved, and never puts it back on the page',
@@ -3353,7 +3439,7 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
     const removeKey = (p) => evaluate(`(() => { const b = [...document.querySelectorAll('[data-key-provider="${p}"] button')].find((x) => x.textContent === 'Remove');
       if (!b) return 'no remove'; b.click(); return 'clicked'; })()`);
     const removedOr = (await removeKey('openrouter')) === 'clicked' && (await waitFor(`!!document.querySelector('[data-key-provider="openrouter"] input')`, 8000));
-    const removedGm = (await removeKey('gemini')) === 'clicked' && (await waitFor(`!!document.querySelector('[data-key-provider="gemini"] input')`, 8000));
+    const removedGm = (await removeKey('gemini')) === 'clicked' && (await waitFor(`!!document.querySelector('[data-key-provider="gemini"] .sunday-key-connect') && !document.querySelector('[data-key-provider="gemini"] .sunday-key-ok')`, 8000));
     await closeSettings();
     const back = await waitFor(`(() => { const s = document.querySelector('.sunday-agent-model');
       return !!s && ![...s.querySelectorAll('optgroup')].some((g) => g.label.startsWith('Your ')) && s.value === 'auto'; })()`, 15000);

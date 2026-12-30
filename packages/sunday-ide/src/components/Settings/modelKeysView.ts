@@ -33,6 +33,8 @@ export interface KeyRowInfo {
   env: string;
   placeholder: string;
   getKeyUrl: string;
+  /** Shown as the guided Connect step (open the key page, copy, paste and check) instead of a bare box. */
+  guided?: boolean;
 }
 
 export const KEY_ROWS: readonly KeyRowInfo[] = [
@@ -49,10 +51,16 @@ export const KEY_ROWS: readonly KeyRowInfo[] = [
     label: 'Google AI Studio key',
     hint: 'Adds the Gemini models your key can use, as Google lists them, under your key\u2019s own limits and billing.',
     env: 'GEMINI_API_KEY',
-    placeholder: 'Paste your Gemini API key',
+    placeholder: 'Or paste the key here',
     getKeyUrl: 'https://aistudio.google.com/apikey',
+    guided: true,
   },
 ];
+
+/** The line after a key is connected: how many Gemini models Google listed for it. */
+export function connectedLine(models: number): string {
+  return `Connected. ${models} Gemini ${models === 1 ? 'model is' : 'models are'} now in the model pickers.`;
+}
 
 /** The line under the Sunday account row. */
 export function accountLine(access: { signedIn: boolean; signInAvailable: boolean } | null): string {

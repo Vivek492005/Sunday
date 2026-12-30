@@ -122,6 +122,17 @@ describe('provider key store', () => {
     expect(env.OPENROUTER_API_KEY).toBeUndefined();
   });
 
+  it('prechecks a key before anything is sent: environment, key store and shape, without saving', () => {
+    const env: NodeJS.ProcessEnv = {};
+    expect(make(env).precheck('gemini', GM_KEY)).toBeNull();
+    expect(make(env).precheck('openrouter', 'not-an-openrouter-key-at-all')).toMatch(/starts with "sk-or-"/);
+    expect(make(env, { encryptionAvailable: () => false }).precheck('gemini', GM_KEY)).toMatch(/no secure key storage/);
+    expect(make({ GEMINI_API_KEY: 'from-the-environment-key' }).precheck('gemini', GM_KEY)).toMatch(/set in your environment/);
+    expect(make(env).precheck('groq' as never, GM_KEY)).toBe('Unknown provider.');
+    expect(fs.existsSync(file)).toBe(false);
+    expect(env.GEMINI_API_KEY).toBeUndefined();
+  });
+
   it('gives the daemon saved keys and removals, not environment keys', () => {
     const env: NodeJS.ProcessEnv = { GEMINI_API_KEY: 'from-env-key-0123456789' };
     const store = make(env);

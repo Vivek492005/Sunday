@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KEY_ROWS, accountLine, keyRowMode, keyRowModeFor } from './modelKeysView';
+import { KEY_ROWS, accountLine, connectedLine, keyRowMode, keyRowModeFor } from './modelKeysView';
 
 describe('keyRowModeFor', () => {
   const status = { openrouter: { set: true, source: 'saved' as const }, gemini: { set: false, source: null }, secureStorage: true };
@@ -36,6 +36,20 @@ describe('KEY_ROWS', () => {
       ['gemini', 'GEMINI_API_KEY'],
     ]);
     expect(KEY_ROWS.every((r) => r.getKeyUrl.startsWith('https://'))).toBe(true);
+  });
+
+  it('Gemini gets the guided Connect step, opening Google AI Studio\'s key page; OpenRouter keeps the plain box', () => {
+    const gemini = KEY_ROWS.find((r) => r.provider === 'gemini');
+    expect(gemini?.guided).toBe(true);
+    expect(gemini?.getKeyUrl).toBe('https://aistudio.google.com/apikey');
+    expect(KEY_ROWS.find((r) => r.provider === 'openrouter')?.guided).toBeFalsy();
+  });
+});
+
+describe('connectedLine', () => {
+  it('says how many Gemini models the key brought, in the right number', () => {
+    expect(connectedLine(2)).toBe('Connected. 2 Gemini models are now in the model pickers.');
+    expect(connectedLine(1)).toBe('Connected. 1 Gemini model is now in the model pickers.');
   });
 });
 

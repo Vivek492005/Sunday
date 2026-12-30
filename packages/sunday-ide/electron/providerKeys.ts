@@ -37,7 +37,8 @@ export interface KeyStoreDeps {
   decrypt: (data: Buffer) => string;
 }
 
-export type SaveResult = { ok: true; status: KeyStatus } | { ok: false; error: string };
+/** models: how many Gemini models Google listed for a newly connected key. */
+export type SaveResult = { ok: true; status: KeyStatus; models?: number } | { ok: false; error: string };
 
 /** A key looks like one: printable, no spaces, a sane length. Its value is never echoed back. */
 export function checkKeyFormat(provider: KeyProvider, raw: string): string | null {
@@ -79,8 +80,23 @@ export function createKeyStore(deps: KeyStoreDeps) {
     return { openrouter: state('openrouter'), gemini: state('gemini'), secureStorage: deps.encryptionAvailable() };
   }
 
+  /**
+   * Why a key would not be saved, before anything is sent anywhere: an
+   * unknown provider, a key set in the environment, no secure key store, or
+   * a value that is not shaped like a key. Null when save() may go ahead.
+   */
+  function precheck(provider: KeyProvider, raw: string): string | null {
+    if (!KEY_PROVIDERS.includes(provider)) return 'Unknown provider.';
+    if (status()[provider].source === 'environment') return `${KEY_ENV[provider]} is set in your environment, and it is used instead.`;
+    if (!deps.encryptionAvailable()) {
+      return `This computer has no secure key storage, so Sunday will not save the key. Set ${KEY_ENV[provider]} in your environment instead.`;
+    }
+    return checkKeyFormat(provider, raw);
+  }
+
   return {
     status,
+    precheck,
 
     /**
      * At startup, before the daemon starts: saved keys go into the environment
@@ -107,15 +123,7 @@ export function createKeyStore(deps: KeyStoreDeps) {
     },
 
     save(provider: KeyProvider, raw: string): SaveResult {
-      if (!KEY_PROVIDERS.includes(provider)) return { ok: false, error: 'Unknown provider.' };
-      const current = status()[provider];
-      if (current.source === 'environment') {
-        return { ok: false, error: `${KEY_ENV[provider]} is set in your environment, and it is used instead.` };
-      }
-      if (!deps.encryptionAvailable()) {
-        return { ok: false, error: `This computer has no secure key storage, so Sunday will not save the key. Set ${KEY_ENV[provider]} in your environment instead.` };
-      }
-      const problem = checkKeyFormat(provider, raw);
+      const problem = precheck(provider, raw);
       if (problem) return { ok: false, error: problem };
       const key = raw.trim();
       let blob: string;

@@ -131,6 +131,9 @@ export const agentService = {
   saveKey(provider: KeyProvider, key: string): Promise<KeySaveResult> {
     return bridge().keys.save(provider, key);
   },
+  saveKeyFromClipboard(provider: KeyProvider): Promise<KeySaveResult> {
+    return bridge().keys.saveFromClipboard(provider);
+  },
   removeKey(provider: KeyProvider): Promise<KeyStatus> {
     return bridge().keys.remove(provider);
   },

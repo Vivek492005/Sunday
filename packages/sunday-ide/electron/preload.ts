@@ -384,6 +384,8 @@ export interface SundayAPI {
   keys: {
     status(): Promise<KeyStatus>;
     save(provider: KeyProvider, key: string): Promise<KeySaveResult>;
+    /** Reads the clipboard in the main process, on click; its text never comes back. */
+    saveFromClipboard(provider: KeyProvider): Promise<KeySaveResult>;
     remove(provider: KeyProvider): Promise<KeyStatus>;
   };
   loopguard: {
@@ -1473,6 +1475,7 @@ const api: SundayAPI = {
   keys: {
     status: () => ipcRenderer.invoke('sunday:keys:status'),
     save: (provider, key) => ipcRenderer.invoke('sunday:keys:save', provider, key),
+    saveFromClipboard: (provider) => ipcRenderer.invoke('sunday:keys:save-clipboard', provider),
     remove: (provider) => ipcRenderer.invoke('sunday:keys:remove', provider),
   },
   loopguard: {
