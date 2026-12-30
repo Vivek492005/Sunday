@@ -1,6 +1,6 @@
 # Deploy the Sunday landing page to GitHub Pages.
 #
-# Triggers on pushes to main that touch landing/**.
+# Triggers on pushes to main that touch landing/** or this workflow.
 # Uses GitHub's official Pages actions — no gh-pages branch needed.
 #
 # One-time setup (repo Settings → Pages → Source: "GitHub Actions"):
@@ -14,7 +14,7 @@ name: Deploy landing page
 on:
   push:
     branches: [main]
-    paths: ['landing/**']
+    paths: ['landing/**', '.github/workflows/deploy-landing.yml']
   workflow_dispatch:
 
 permissions:
@@ -58,11 +58,16 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      # One artifact name per attempt: a re-run keeps the earlier attempt's
+      # artifact, and deploy-pages refuses a run with two of the same name.
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: landing/
+          name: github-pages-${{ github.run_attempt }}
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
