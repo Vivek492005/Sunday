@@ -2,16 +2,22 @@
 
 All notable changes to Sunday. Versions follow semver.
 
-Full release notes: [3.1.0](docs/releases/3.1.0.md) · [3.0.1](docs/releases/3.0.1.md) · [3.0.0](docs/releases/3.0.0.md) · [2.8.0](docs/releases/2.8.0.md) · [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
+Full release notes: [3.2.0](docs/releases/3.2.0.md) · [3.1.0](docs/releases/3.1.0.md) · [3.0.1](docs/releases/3.0.1.md) · [3.0.0](docs/releases/3.0.0.md) · [2.8.0](docs/releases/2.8.0.md) · [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
 [1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
 [1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
-## Unreleased
+## 3.2.0 — 2026-12-30
+
+Connect Gemini in Settings, checked with Google before the key is saved; the installer and the VS Code extension carry Sunday's licence and third-party notices. [Release notes](docs/releases/3.2.0.md).
 
 ### Added
 - **Connect Gemini** in Settings → AI models: a guided step for a Google AI Studio key. **Open AI Studio** opens Google's key page; after **Create API key** and **Copy** there, **Paste key and connect** reads the clipboard (in the main process, only on click) and asks Google for the key's models before saving it encrypted. A key Google refuses is not saved, and the reason is shown; on success Settings says how many Gemini models the key brought. A typed or pasted Gemini key is now checked the same way.
+- **Licence and notices ship with Sunday.** The installer includes Sunday's `LICENSE.txt` and `THIRD-PARTY-NOTICES.md` (Help → Third-Party Notices opens them), and the notices name the main parts of the IDE itself. The `.vsix` carries both files too.
+
+### Fixed (hosted service, live since 2026-12-28)
+- **Check for updates** works again when GitHub's API refuses Sunday's server, and Windows users are offered the installer link (`Sunday-Setup.exe` was not matched before).
 
 ## 3.1.0 — 2026-12-26
 
