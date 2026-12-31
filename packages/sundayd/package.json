@@ -29,7 +29,8 @@
     "build": "tsc -p tsconfig.json",
     "lint": "eslint src",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "e2e:verifier": "node scripts/verifier-e2e.mjs dist/cli.js"
   },
   "type": "module",
   "types": "dist/index.d.ts",

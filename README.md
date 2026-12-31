@@ -130,7 +130,7 @@ The evidence and the known gaps for each one are in [docs/FEATURES.md](docs/FEAT
 | Hosted gateway | Tested | 4 | 2 |
 | Zero-config free tier | Tested | 5 | 1 |
 | Bring your own keys (OpenRouter, Google AI Studio, Groq) | Beta | 12 | 6 |
-| Autonomous agent and orchestration | Tested | 5 | 1 |
+| Autonomous agent and orchestration | Tested | 8 | 4 |
 | Checkpoints | Tested | 4 | — |
 | Agent chat in the desktop IDE | Beta | 3 | 3 |
 | Sunday Chat window | Beta | 7 | 4 |

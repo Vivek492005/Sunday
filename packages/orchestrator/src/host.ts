@@ -33,6 +33,20 @@ export interface SubAgentRunOptions {
   onEvent: (event: ChatEvent) => void;
 }
 
+/** One shell command the orchestrator itself (not a model) wants run. */
+export interface HostCommandRequest {
+  /** Folder to run it in (a unit's worktree or the workspace root). */
+  cwd: string;
+  command: string;
+  timeoutMs: number;
+  signal?: AbortSignal;
+}
+
+/** `ran: false` when the command never started, with the reason (e.g. the policy). */
+export type HostCommandResult =
+  | { ran: false; reason: string }
+  | { ran: true; exitCode: number | null; timedOut: boolean; output: string };
+
 /**
  * Everything the orchestrator needs from the daemon. The daemon constructs
  * this once and hands it to `registerOrchestrationMethods` — the
@@ -56,6 +70,13 @@ export interface OrchestratorHost {
   notify(event: OrchestrationEvent): void;
   /** Run one sub-agent turn (Feature Agent or Verifier). */
   runSubAgent(opts: SubAgentRunOptions): Promise<void>;
+  /**
+   * Run one shell command for the orchestrator (the project's tests, as
+   * verifier evidence). It must go through the SAME policy gate and sandbox
+   * as the agent's `run_terminal`, so it runs only where `run_terminal`
+   * would be allowed. Optional: without it, tests are reported as not run.
+   */
+  runCommand?(req: HostCommandRequest): Promise<HostCommandResult>;
 }
 
 export type OrchestrationMethodHandler = (params: unknown) => Promise<unknown>;

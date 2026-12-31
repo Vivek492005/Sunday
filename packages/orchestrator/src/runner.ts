@@ -13,6 +13,7 @@ import {
   verifierPrompt,
   verifierSystemPrompt,
 } from './prompts.js';
+import { judgeTests, runProjectTests, type TestJudgement, type TestRun } from './testRun.js';
 import {
   MAX_UNIT_RETRIES,
   checkpointCreateResultSchema,
@@ -247,12 +248,32 @@ export interface Verdict {
  * session given ONLY the diff and the acceptance criteria — never the
  * Feature Agent's reasoning, history, or intermediate attempts. Read-only
  * tools by construction; it makes no fix decisions, only pass/fail.
+ *
+ * `tests` is what the project's own tests said (testRun.ts). Tests that
+ * passed before the change and fail after it decide the verdict on their
+ * own: the verifier model is not asked. Otherwise the result goes into its
+ * prompt as fact, and its line is added to the verdict's evidence.
  */
 async function runVerifier(
   host: OrchestratorHost,
   ctx: UnitContext,
   worktreePath: string,
   diff: string,
+  tests?: TestJudgement,
+): Promise<Verdict> {
+  if (tests?.gate === 'fail') {
+    return { verdict: 'fail', evidence: tests.evidence, failingCriterion: 'the project tests fail after this change' };
+  }
+  const verdict = await askVerifier(host, ctx, worktreePath, diff, tests);
+  return tests ? { ...verdict, evidence: `${verdict.evidence}\n\n${tests.summary}` } : verdict;
+}
+
+async function askVerifier(
+  host: OrchestratorHost,
+  ctx: UnitContext,
+  worktreePath: string,
+  diff: string,
+  tests: TestJudgement | undefined,
 ): Promise<Verdict> {
   const verifierTools = scopedRegistry(host.tools, VERIFIER_TOOL_NAMES);
 
@@ -265,7 +286,7 @@ async function runVerifier(
     cwd: worktreePath,
     model: ctx.model,
     systemPrompt: verifierSystemPrompt(),
-    prompt: verifierPrompt(ctx.unit, diff),
+    prompt: verifierPrompt(ctx.unit, diff, tests?.evidence),
     tools: verifierTools,
     maxIterations: 12,
     signal: ctx.signal,
@@ -326,6 +347,12 @@ async function runUnitAttempts(
 ): Promise<UnitWorkOutcome> {
   let attempt = 0;
   let fixEvidence: string | undefined;
+  // Baseline: the project's tests on the untouched worktree, before the
+  // Feature Agent changes anything, so a failure is pinned on the change
+  // only when the tests passed before it.
+  // (No event of its own: 'started' means the unit started, and each
+  // attempt's 'verifying' event says how the tests compare to it.)
+  const baseline = await runProjectTests(host, worktreePath, ctx.signal);
   // Initial attempt + FIXING re-delegations (§9.9.9).
   while (attempt <= MAX_UNIT_RETRIES) {
     attempt += 1;
@@ -336,8 +363,10 @@ async function runUnitAttempts(
     await runFeatureAgent(host, ctx, worktreePath, fixEvidence);
     const diff = await readWorktreeDiff(host, worktreePath);
     ctx.setUnitStatus?.('verifying');
-    ctx.notify(ctx.unit.id, 'verifying', `attempt ${attempt}: checking ${ctx.unit.acceptance.length} criteria`);
-    const verdict = await runVerifier(host, ctx, worktreePath, diff);
+    const tests = judgeTests(baseline, await runProjectTests(host, worktreePath, ctx.signal));
+    if (ctx.signal?.aborted) throw new UnitCancelledError(ctx.unit.id);
+    ctx.notify(ctx.unit.id, 'verifying', `attempt ${attempt}: ${tests.summary} · checking ${ctx.unit.acceptance.length} criteria`);
+    const verdict = await runVerifier(host, ctx, worktreePath, diff, tests);
 
     if (verdict.verdict === 'pass') {
       return { outcome: 'done' };
@@ -460,6 +489,9 @@ interface SuspendedRun {
   notify: (unitId: string, phase: OrchestrationPhase, detail?: string) => void;
   /** Merge SHAs recorded by runMergePhase (unit id → sha), in plan order. */
   mergeSha?: Map<string, string>;
+  /** The project's tests in the workspace root before any merge (baseline
+   *  for the final verification); started when the run starts. */
+  rootBaseline?: Promise<TestRun>;
 }
 
 const suspendedRuns = new Map<string, SuspendedRun>();
@@ -573,7 +605,12 @@ async function runMergePhase(s: SuspendedRun): Promise<{ conflicts: MergeConflic
     signal: runController.signal,
     notify,
   };
-  const verdict = await runVerifier(host, vctx, workspaceRoot, mergedDiff);
+  const rootTests = judgeTests(
+    s.rootBaseline ? await s.rootBaseline : undefined,
+    await runProjectTests(host, workspaceRoot, runController.signal),
+  );
+  notify('', 'verifying', `merged result: ${rootTests.summary}`);
+  const verdict = await runVerifier(host, vctx, workspaceRoot, mergedDiff, rootTests);
   if (verdict.verdict === 'fail') {
     state.status = 'failed';
     await touch();
@@ -667,6 +704,9 @@ async function runOrchestrationParallel(
     },
   };
   activeRuns.set(runId, entry);
+  // Baseline for the final verification: the root's tests before anything
+  // is merged into it. It runs while the units work in their own worktrees.
+  const rootBaseline = runProjectTests(host, workspaceRoot, runController.signal);
 
   const workOutcome = new Map<string, 'done' | 'failed' | 'cancelled'>();
   const worktreeByUnit = new Map<string, string>();
@@ -793,6 +833,7 @@ async function runOrchestrationParallel(
     runController,
     entry,
     notify,
+    rootBaseline,
   };
   try {
     await runMergePhase(suspended);

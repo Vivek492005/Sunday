@@ -182,6 +182,20 @@ fail → two retries, then continue. The daemon implements
 `DaemonOrchestratorHost.runSubAgent` so the orchestrator never imports the
 daemon (no import cycle).
 
+The Verifier's evidence includes the project's own tests (`testRun.ts`). The
+orchestrator finds the test command (package.json `test` script with the
+lockfile's package manager, Cargo, Go, pytest, Maven or Gradle) and asks the
+host to run it via `runCommand`, which the daemon implements with the shared
+PolicyGate (`evaluateCall('run_terminal')`), the agent-mode check and the
+`run_terminal` tool itself (sandbox, secret-free environment, 300 s limit).
+Each unit's tests run on the untouched worktree first (baseline) and again
+after every attempt: passed before and failing after → the attempt fails
+without asking the Verifier, with the output as fix evidence; failing before
+too → context for the Verifier, never a block; not run (no approval, no test
+command, no node_modules in the fresh worktree) → the Verifier is told so.
+`packages/sundayd/scripts/verifier-e2e.mjs` runs this path against the real
+daemon process (dev build or the packaged app) with a scripted model.
+
 Parallel mode (`orchestrate/run` with `parallel: true`, pool default 3):
 units run concurrently, each in its own worktree (`sunday/feat/<unit-id>`)
 with the same Feature-Agent + Verifier-retry flow; merging is deferred to a

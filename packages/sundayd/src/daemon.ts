@@ -49,7 +49,7 @@ import {
 } from './trust.js';
 import { workspaceSecrets } from './workspace-secrets.js';
 import { AgentLoop, DEFAULT_MODEL, loopGuardPolicyFromEnv, newTurnId } from './loop.js';
-import { AGENT_MODE_ENV, CHAT_MODE, modeSystemPromptSuffix, parseAgentMode, type AgentMode } from '@sunday/tools';
+import { AGENT_MODE_ENV, CHAT_MODE, canUseTool, modeDenialMessage, modeSystemPromptSuffix, parseAgentMode, type AgentMode } from '@sunday/tools';
 import { BrowserdManager } from './browserd.js';
 import { registerBrowserTools } from './browser-tools.js';
 import { CloudTaskRunner } from './task-runner.js';
@@ -119,7 +119,23 @@ export interface DaemonOrchestratorHost {
   notifyBackground(event: unknown): void;
   /** Run one sub-agent turn — session lifecycle + AgentLoop live here. */
   runSubAgent(opts: DaemonSubAgentOptions): Promise<void>;
+  /** Run one command for the orchestrator (the project's tests) through the
+   *  same policy gate and sandbox as the agent's run_terminal. */
+  runCommand(req: DaemonCommandRequest): Promise<DaemonCommandResult>;
 }
+
+/** Structural mirror of the orchestrator's `HostCommandRequest`. */
+export interface DaemonCommandRequest {
+  cwd: string;
+  command: string;
+  timeoutMs: number;
+  signal?: AbortSignal;
+}
+
+/** Structural mirror of the orchestrator's `HostCommandResult`. */
+export type DaemonCommandResult =
+  | { ran: false; reason: string }
+  | { ran: true; exitCode: number | null; timedOut: boolean; output: string };
 
 /**
  * Phase 5: one orchestrator sub-agent turn. Structural mirror of the
@@ -514,7 +530,30 @@ export class SundayDaemon {
       notify: (event) => this.notifyOrchestration(event),
       notifyBackground: (event) => this.notifyBackground(event),
       runSubAgent: (opts) => this.runSubAgent(opts),
+      runCommand: (req) => this.runGatedCommand(req),
     };
+  }
+
+  /**
+   * Run a command the orchestrator asks for (not one a model wrote) exactly
+   * as the agent's `run_terminal` would run: the shared PolicyGate decides
+   * first (run_terminal is dangerous, so it runs only once the user approved
+   * it), restricted agent modes refuse it, and the tool itself applies the
+   * sandbox, the secret-free environment, the time limit and the output cap.
+   */
+  private async runGatedCommand(req: DaemonCommandRequest): Promise<DaemonCommandResult> {
+    syncDangerousFlags(this.policyGate, this.tools);
+    const args = { command: req.command, timeoutMs: req.timeoutMs };
+    const decision = this.policyGate.evaluateCall('run_terminal', args, req.cwd);
+    if (!decision.allow) return { ran: false, reason: decision.reason };
+    if (!canUseTool(this.agentMode, 'run_terminal')) {
+      return { ran: false, reason: modeDenialMessage(this.agentMode, 'run_terminal') };
+    }
+    const r = await this.tools.call('run_terminal', args, { cwd: req.cwd, signal: req.signal, sandbox: this.sandbox });
+    const meta = r.metadata as { exitCode?: number | null; timedOut?: boolean } | undefined;
+    // No exit code: the shell or the sandbox never started (e.g. Docker missing).
+    if (!meta || !('exitCode' in meta)) return { ran: false, reason: r.output || 'the command did not start' };
+    return { ran: true, exitCode: meta.exitCode ?? null, timedOut: meta.timedOut === true, output: r.output };
   }
 
   /**

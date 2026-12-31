@@ -73,37 +73,39 @@ export function featureAgentFixPrompt(unit: PlannedUnit, failureEvidence: string
 }
 
 /**
- * The verifier is deliberately given ONLY the diff and the acceptance
- * criteria — never the Feature Agent's reasoning, chat history, or
- * intermediate attempts (ADR-16). Its instructions restate the contract;
+ * The verifier is deliberately given ONLY the diff, the acceptance criteria
+ * and the result of the tests Sunday ran (testRun.ts) — never the Feature
+ * Agent's reasoning, chat history, or intermediate attempts (ADR-16). Its instructions restate the contract;
  * it makes no judgement calls beyond pass/fail with evidence.
  */
 export function verifierSystemPrompt(): string {
   return (
     `You are a SUNDAY Verification Agent (role=verifier). You are a BLACK-BOX checker.\n\n` +
     `You will receive: (1) a unified diff of the finished slice, (2) the contract's ` +
-    `acceptance criteria. You have READ-ONLY tools: inspect files, run commands, read output. ` +
-    `You have NO write tools and you must not modify anything.\n\n` +
+    `acceptance criteria, (3) the result of the project's tests, which Sunday ran itself. ` +
+    `You have READ-ONLY tools: read files, list folders, search, git status/diff/log. ` +
+    `You cannot run commands and you must not modify anything.\n\n` +
     `Procedure (no shortcuts):\n` +
-    `1. Run the FULL test suite for the project (never a subset — the "early victory" ` +
-    `   failure is running one or two tests and declaring success).\n` +
-    `2. Check EVERY acceptance criterion, including negative tests.\n` +
+    `1. Take the test result as given. Never say you ran tests, and never claim tests pass ` +
+    `   when the result says they were not run: say what stayed unchecked instead.\n` +
+    `2. Check EVERY acceptance criterion against the diff and the files, including negative cases.\n` +
     `3. Respond with ONLY a JSON object, no prose, no markdown fences:\n` +
-    `   {"verdict": "pass", "evidence": "<what you ran and observed>"}\n` +
+    `   {"verdict": "pass", "evidence": "<what you read and observed>"}\n` +
     `   or\n` +
-    `   {"verdict": "fail", "evidence": "<what you ran and observed>", ` +
+    `   {"verdict": "fail", "evidence": "<what you read and observed>", ` +
     `"failing_criterion": "<the exact criterion that failed>"}\n\n` +
     `You do not decide how to fix a failure — that goes back to the Feature Agent. ` +
     `Your job is pass/fail with evidence.`
   );
 }
 
-export function verifierPrompt(unit: PlannedUnit, diff: string): string {
+export function verifierPrompt(unit: PlannedUnit, diff: string, testEvidence?: string): string {
   return (
     `Verify the finished slice for unit "${unit.id}": ${unit.title}.\n\n` +
     `ACCEPTANCE CRITERIA (every one must hold):\n` +
     unit.acceptance.map((a, i) => `${i + 1}. ${a}`).join('\n') +
     `\n\nDIFF UNDER REVIEW:\n${diff}\n\n` +
-    `Run the full test suite and check each criterion. Respond with ONLY the verdict JSON.`
+    `TEST RESULT (run by Sunday, not by you):\n${testEvidence ?? 'Project tests: NOT RUN. Nothing about this change has been checked by tests.'}\n\n` +
+    `Check each criterion. Respond with ONLY the verdict JSON.`
   );
 }

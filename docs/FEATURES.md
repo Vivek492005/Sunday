@@ -586,13 +586,16 @@ Sign in and use the hosted gateway with a daily request quota (200 by default), 
 
 ### Autonomous agent and orchestration
 
-An orchestrator splits work into up to 8 units, feature agents run them, and a verifier checks the result, with overlap rejection and budget caps.
+An orchestrator splits work into up to 8 units, feature agents run them, and a verifier checks the result against the project's own test run (before and after each change), with overlap rejection and budget caps.
 
 - **Package:** `packages/orchestrator`, `packages/sundayd`
-- **Tests:** [parallel.test.ts](../packages/orchestrator/src/parallel.test.ts), [planner.test.ts](../packages/orchestrator/src/planner.test.ts), [orchestration-integration.test.ts](../packages/sundayd/src/orchestration-integration.test.ts), [entitlement-caps.test.ts](../packages/orchestrator/src/entitlement-caps.test.ts), [eval.test.ts](../packages/eval/src/eval.test.ts) (eval task: orchestrate-plan (real planner))
+- **Tests:** [parallel.test.ts](../packages/orchestrator/src/parallel.test.ts), [planner.test.ts](../packages/orchestrator/src/planner.test.ts), [orchestration-integration.test.ts](../packages/sundayd/src/orchestration-integration.test.ts), [entitlement-caps.test.ts](../packages/orchestrator/src/entitlement-caps.test.ts), [eval.test.ts](../packages/eval/src/eval.test.ts) (eval task: orchestrate-plan (real planner)), [testRun.test.ts](../packages/orchestrator/src/testRun.test.ts), [verifier-tests.test.ts](../packages/orchestrator/src/verifier-tests.test.ts), [orchestrator-commands.test.ts](../packages/sundayd/src/orchestrator-commands.test.ts)
 - **Eval tasks:** `parallel-disjoint-refactors`
 - **Gaps:**
-  - The verifier reviews the diff with read-only tools and does not run the project's tests: the existing test runner calls npm test through a shell with no sandbox or approval, so it is not wired in until it goes through the same sandbox and policy gate as run_terminal.
+  - The project's tests run only after you approve run_terminal (the approval the agent's own commands need) and only where Sunday finds a test command: a package.json "test" script, Cargo.toml, go.mod, a pytest config, pom.xml or gradlew. Until then the verifier is told they were not run.
+  - A unit's worktree is a fresh checkout without installed packages, so a Node project's tests there are reported as not run (no node_modules) unless the Feature Agent installs them; Sunday does not install packages itself. The final check of a parallel run uses the workspace's own packages.
+  - On Windows, run_terminal runs commands through PowerShell, which reports any failed program as exit code 1, so the evidence shows 1 rather than the program's own code. Pass or fail is unaffected.
+  - Checked with scripted models only (unit tests and an end-to-end run of the real daemon with a scripted gateway); no live-model eval of orchestration yet.
 
 ### Checkpoints
 
