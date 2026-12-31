@@ -5011,16 +5011,26 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
     await key('Escape', 'Escape', 27);
     await waitFor(`!document.querySelector('[data-theme-option]')`, 3000);
     const applied = listed && (await pickTheme(themeId));
-    await sleep(400);
+    // Monaco colours the open file again for the new theme's colour map in the
+    // background, so the keyword turns pink a moment after the theme is chosen:
+    // wait for it (up to 6 s) rather than a fixed pause, which a busy PC outlasts.
+    const keywordPink = 'rgb(255, 95, 135)';
+    const waitedFrom = Date.now();
+    let keywordNow = (await colours('proc greet()', ['proc']))?.proc ?? null;
+    for (let i = 0; i < 40 && keywordNow !== keywordPink; i++) {
+      await sleep(150);
+      keywordNow = (await colours('proc greet()', ['proc']))?.proc ?? null;
+    }
+    if (Date.now() - waitedFrom > 1000) console.log(`NOTE  extension theme: the keyword took ${Date.now() - waitedFrom} ms to take its colour (${keywordNow})`);
     const looks = {
       editor: await evaluate(`(() => { const el = document.querySelector('.sunday-editor-host .monaco-editor .monaco-editor-background'); return el ? getComputedStyle(el).backgroundColor : null; })()`),
-      keyword: (await colours('proc greet()', ['proc']))?.proc ?? null,
+      keyword: keywordNow,
       saved: savedThemeNow(),
     };
     await snap('extension-theme');
     record(
       "an extension's colour theme is listed, applied to the editor and its token colours, and saved",
-      applied && looks.editor === 'rgb(18, 52, 86)' && looks.keyword === 'rgb(255, 95, 135)' && looks.saved === themeId,
+      applied && looks.editor === 'rgb(18, 52, 86)' && looks.keyword === keywordPink && looks.saved === themeId,
       JSON.stringify({ listed, applied, ...looks }),
     );
     if (themeBefore) await pickTheme(themeBefore);
