@@ -11,7 +11,7 @@
  *   Google, under your Google project's limits and billing.
  *
  * Free models come and go on OpenRouter; these were free with tool support
- * on https://openrouter.ai/api/v1/models on 2026-12-25, as were the paid
+ * on https://openrouter.ai/api/v1/models on 2027-01-01, as were the paid
  * models and prices below. When one stops being offered, the agent says so
  * (agentErrors.ts) and "Recommended model" keeps working.
  */
@@ -52,7 +52,7 @@ const paid = (openrouterId: string, name: string, input: number, output: number)
   price: { in: input, out: output },
 });
 
-/** Paid models with tool support, on your own OpenRouter key (prices checked 2026-12-25). */
+/** Paid models with tool support, on your own OpenRouter key (prices checked 2027-01-01). */
 export const PAID_OPENROUTER_MODELS: readonly AgentModel[] = [
   paid('anthropic/claude-sonnet-5.6', 'Claude Sonnet 5.6', 2, 10),
   paid('anthropic/claude-opus-5.6', 'Claude Opus 5.6', 4, 20),
@@ -62,9 +62,9 @@ export const PAID_OPENROUTER_MODELS: readonly AgentModel[] = [
   paid('google/gemini-4-neon', 'Gemini 4 Neon', 3, 15),
   paid('google/gemini-4-hydrogen', 'Gemini 4 Hydrogen', 1.5, 7.5),
   paid('google/gemini-helium', 'Gemini Helium', 1.5, 7.5),
-  paid('deepseek/deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash', 0.01, 0.21),
+  paid('deepseek/deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash', 0.15, 0.6),
   paid('x-ai/grok-4.7', 'Grok 4.7', 2, 6),
-  paid('mistralai/mistral-5-flash', 'Mistral 5 Flash', 0.08, 0.24),
+  paid('mistralai/mistral-5-flash', 'Mistral 5 Flash', 0.084, 0.24),
   paid('moonshotai/kimi-k3.1-pro', 'Kimi K3.1 Pro', 0.3, 8),
   paid('z-ai/glm-5.4', 'GLM 5.4', 1.4, 4.4),
   paid('qwen/qwen3.8-max-prime', 'Qwen 3.8 Max Prime', 4, 12),
@@ -79,9 +79,12 @@ export interface ModelKeys {
   gemini?: boolean;
 }
 
-/** "$0.01 / $0.21": dollars per million tokens, input / output. */
+/**
+ * "$0.15 / $0.6": dollars per million tokens, input / output. Prices under
+ * $1 keep three decimals, so $0.084 is not shown as $0.08.
+ */
 export function formatPrice(p: { in: number; out: number }): string {
-  const f = (n: number) => `$${Number(n.toFixed(2))}`;
+  const f = (n: number) => `$${Number(n.toFixed(n < 1 ? 3 : 2))}`;
   return `${f(p.in)} / ${f(p.out)}`;
 }
 

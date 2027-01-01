@@ -73,6 +73,9 @@ describe('paid models on the user\'s own keys', () => {
     expect(formatPrice({ in: 2, out: 10 })).toBe('$2 / $10');
     expect(formatPrice({ in: 0.01, out: 0.21 })).toBe('$0.01 / $0.21');
     expect(formatPrice({ in: 1.5, out: 7.5 })).toBe('$1.5 / $7.5');
+    // Under $1, three decimals: OpenRouter's $0.084 is not shown as $0.08.
+    expect(formatPrice({ in: 0.084, out: 0.075 })).toBe('$0.084 / $0.075');
+    expect(formatPrice({ in: 1.234, out: 12.5 })).toBe('$1.23 / $12.5');
   });
 
   it('offers paid models only with an OpenRouter key, and Gemini models only with a Gemini key', () => {
@@ -94,6 +97,13 @@ describe('paid models on the user\'s own keys', () => {
     expect(agentModelRef('gemini:gemini-4-neon', { openrouter: false, gemini: true })).toBe('gemini:gemini-4-neon');
     expect(agentModelRef('gemini:gemini-4-neon', { openrouter: true, gemini: false })).toBeUndefined();
     expect(agentModelRef('gemini:../../etc', { openrouter: false, gemini: true })).toBeUndefined();
+  });
+});
+
+describe('current prices (OpenRouter, 2027-01-01)', () => {
+  it('shows DeepSeek V4.1 Flash at its current price', () => {
+    const withOr = availableAgentModels({ openrouter: true });
+    expect(withOr.find((m) => m.id === 'openrouter:deepseek/deepseek-v4.1-flash-1214')!.label).toBe('DeepSeek V4.1 Flash · $0.15 / $0.6');
   });
 });
 
