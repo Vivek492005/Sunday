@@ -257,6 +257,24 @@
       "status": "done",
       "percent": 100,
       "detail": "Published 2026-12-31: https://github.com/Vivek492005/Sunday/releases/tag/v3.2.0. Release of Connect Gemini and the licence and notices in the installer and .vsix. Checked on the release machine: 4,675 tests in 18 packages (one symlink test needs rights this account lacks; it runs on CI), feature check 252/252 in development and 252/252 on the packaged app (earlier packaged runs while the machine was in use failed timing-dependent checks and passed on reruns; the extension-theme check now waits for the colour instead of a fixed 400 ms pause). Release builds passed on Windows and Linux at once; the macOS build was cancelled 5 times because GitHub assigned no runner (\"not acquired by Runner of type hosted even after multiple attempts\", with GitHub's notice about macOS arm64 capacity) and passed on attempt 6, with the launch smoke gate. The 9 files match 3.1.0's set; the 4 desktop installers' SHA-256 values in SHA256SUMS-desktop.txt match the digests GitHub reports for the uploaded files (compared through the API, not downloaded back). check-release --published: OK. The hosted service answered HTTP 503 \"Service Suspended\" on 2026-12-31, so /updates/check fails and the app falls back to GitHub releases/latest, which names v3.2.0 (fallback not tried from an installed 3.1.0); hosted free models are unavailable until the Render service is resumed by its owner."
+    },
+    {
+      "name": "Verifier runs the project's tests",
+      "status": "done",
+      "percent": 100,
+      "detail": "The orchestration verifier gets real test results: testRun.ts finds the test command and runs it through host.runCommand, which the daemon gates like run_terminal (approval, sandbox, secret-free env, 300 s). Baseline before the Feature Agent and after each attempt; a newly failing test fails the attempt; merged parallel runs get the same check (bd0f8e2c). Tests: testRun 16, verifier-tests 4, orchestrator-commands 5 on the real daemon; verifier-e2e 11/11 on the dev daemon and on the packaged app's daemon. CI green on Windows, macOS and Linux."
+    },
+    {
+      "name": "NVIDIA models and current prices",
+      "status": "done",
+      "percent": 100,
+      "detail": "Three more free Nemotron models (Super VL, Lightning, Nano Omni) and four paid ones on the user's OpenRouter key (18 paid in all); prices checked on OpenRouter 2027-01-01 (DeepSeek V4.1 Flash $0.15 / $0.6, Mistral 5 Flash $0.084); prices under $1 show three decimals; the hosted /v1/models lists only what chat accepts (7ebf3d0d, 2daff831, c37ada1a). Unit tests with 5/5 mutants caught; feature check 252/252 in development and on the packaged app; full suite 4,707 passed (the known EPERM symlink test fails only on this machine); CI green. Hosted service deployed c37ada1a (its /health); its /v1/models not tried live (needs a sign-in). No chat with each new model."
+    },
+    {
+      "name": "Sunday IDE 3.2.1",
+      "status": "in_progress",
+      "percent": 85,
+      "detail": "Release of the NVIDIA models, the 2027-01-01 prices and the verifier running real tests. Version, changelog, release notes and site labels name 3.2.1. Checked on the release machine: feature check 252/252 in development and 252/252 on the packaged app (its package.json names 3.2.1), verifier-e2e 11/11 on the packaged daemon, IDE suite 1,678 passed after the bump; full suite 4,707 passed on the same code (the EPERM symlink test fails only on this machine; it runs on CI). Not yet tagged or published."
     }
   ],
   "project": "Sunday IDE",
@@ -265,7 +283,7 @@
     "green": 1,
     "total": 11
   },
-  "updated": "2026-12-31",
+  "updated": "2027-01-01",
   "open_items": [
     {
       "id": "M8-recording",

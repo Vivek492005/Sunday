@@ -2,13 +2,15 @@
 
 All notable changes to Sunday. Versions follow semver.
 
-Full release notes: [3.2.0](docs/releases/3.2.0.md) · [3.1.0](docs/releases/3.1.0.md) · [3.0.1](docs/releases/3.0.1.md) · [3.0.0](docs/releases/3.0.0.md) · [2.8.0](docs/releases/2.8.0.md) · [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
+Full release notes: [3.2.1](docs/releases/3.2.1.md) · [3.2.0](docs/releases/3.2.0.md) · [3.1.0](docs/releases/3.1.0.md) · [3.0.1](docs/releases/3.0.1.md) · [3.0.0](docs/releases/3.0.0.md) · [2.8.0](docs/releases/2.8.0.md) · [2.7.1](docs/releases/2.7.1.md) · [2.7.0](docs/releases/2.7.0.md) · [2.6.0](docs/releases/2.6.0.md) · [2.5.1](docs/releases/2.5.1.md) · [2.5.0](docs/releases/2.5.0.md) · [2.4.0](docs/releases/2.4.0.md) · [2.3.0](docs/releases/2.3.0.md) · [2.2.0](docs/releases/2.2.0.md) · [1.0.0](docs/releases/1.0.0.md) ·
 [1.0.0-beta.1](docs/releases/1.0.0-beta.1.md) ·
 [1.0-beta draft (superseded)](docs/releases/1.0-beta-draft.md).
 IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 [GitHub Releases](https://github.com/Vivek492005/Sunday/releases).
 
-## Unreleased
+## 3.2.1 — 2027-01-01
+
+NVIDIA Nemotron models (three more free, four paid on your own OpenRouter key), prices checked against OpenRouter on 2027-01-01, and an orchestration verifier that gets the project's real test results. [Release notes](docs/releases/3.2.1.md).
 
 ### Added
 - **NVIDIA Nemotron models.** Three more free models that can use tools, for everyone signed in: Nemotron 3.5 Super VL, Nemotron 3.5 Lightning and Nemotron 3 Nano Omni (next to Nemotron 3 Ultra). Your own OpenRouter key adds four paid ones: Nemotron 3.5 Super VL ($0.15 / $0.47), Nemotron 3.5 Lightning ($0.05 / $0.16), Nemotron 3 Ultra ($0.3 / $1.2) and Nemotron 3 Super ($0.075 / $0.4), so the key now adds 18 paid models.
@@ -18,8 +20,8 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 - The tests run through the same policy gate and sandbox as the agent's `run_terminal`, with the same secret-free environment and 300-second limit: until you approve `run_terminal`, the verifier is told the tests were **not run** and why, never that they passed. The verifier's instructions no longer claim it can run commands.
 - **Model prices checked against OpenRouter on 2027-01-01.** DeepSeek V4.1 Flash now costs $0.15 / $0.6 per million tokens (Sunday showed $0.01 / $0.21) and Mistral 5 Flash $0.084 / $0.24. Prices under $1 show three decimals, so $0.084 no longer reads as $0.08.
 
-### Fixed
-- **Sunday's hosted service lists only the models its chat accepts.** Its `/v1/models` used to name every model it knew, paid ones included, though chat serves only free models (unless the operator sets an allowlist), so an app could offer a model it would then be refused. It now applies the same rule as chat. Takes effect when the hosted service runs again (it is suspended at the moment).
+### Fixed (hosted service, live since 2027-01-01)
+- **Sunday's hosted service lists only the models its chat accepts.** Its `/v1/models` used to name every model it knew, paid ones included, though chat serves only free models (unless the operator sets an allowlist), so an app could offer a model it would then be refused. It now applies the same rule as chat.
 
 ## 3.2.0 — 2026-12-30
 
