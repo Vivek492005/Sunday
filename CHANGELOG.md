@@ -14,6 +14,9 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 - **The orchestration verifier now has the project's real test results.** Sunday finds the project's test command (a `test` script in package.json, run with the package manager its lockfile names, or Cargo, Go, pytest, Maven or Gradle) and runs it twice per unit: on the untouched worktree before the Feature Agent starts, and after each attempt. Tests that passed before and fail after fail the attempt on their own, and the Feature Agent gets the failing output; the verifier model is not asked. Tests that already failed before the change go to the verifier as context and do not block. The final check of a parallel run compares the workspace's tests before and after the merge the same way.
 - The tests run through the same policy gate and sandbox as the agent's `run_terminal`, with the same secret-free environment and 300-second limit: until you approve `run_terminal`, the verifier is told the tests were **not run** and why, never that they passed. The verifier's instructions no longer claim it can run commands.
 
+### Fixed
+- **Sunday's hosted service lists only the models its chat accepts.** Its `/v1/models` used to name every model it knew, paid ones included, though chat serves only free models (unless the operator sets an allowlist), so an app could offer a model it would then be refused. It now applies the same rule as chat. Takes effect when the hosted service runs again (it is suspended at the moment).
+
 ## 3.2.0 — 2026-12-30
 
 Connect Gemini in Settings, checked with Google before the key is saved; the installer and the VS Code extension carry Sunday's licence and third-party notices. [Release notes](docs/releases/3.2.0.md).

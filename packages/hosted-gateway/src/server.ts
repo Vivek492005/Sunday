@@ -53,6 +53,7 @@ import {
   ApiError,
   chatCompletionObject,
   errorBody,
+  isModelAllowed,
   modelsListObject,
   parseChatRequest,
   sseChunkObject,
@@ -880,8 +881,14 @@ export class HostedGatewayServer {
 
       if (method === 'GET' && path === '/v1/models') {
         const models = await this.registry.listModels().catch(() => []);
+        // List only what /v1/chat/completions accepts, by the same rule
+        // (free models unless an allowlist or SUNDAY_ALLOW_ANY_MODEL says
+        // otherwise), so a client never offers a model it will be refused.
+        const served = models.filter((m) =>
+          isModelAllowed(m.id, this.config.allowedModels, this.config.allowAnyModel === true),
+        );
         status = 200;
-        this.sendJson(res, 200, modelsListObject(models.map((m) => ({ id: m.id }))));
+        this.sendJson(res, 200, modelsListObject(served.map((m) => ({ id: m.id }))));
         return;
       }
 

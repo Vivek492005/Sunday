@@ -154,6 +154,53 @@ describe('HostedGatewayServer', () => {
     expect(data.some((m) => m.id === 'mock:mock-model')).toBe(true);
   });
 
+  describe('/v1/models lists only what chat accepts', () => {
+    const models = ['paid/model', 'vendor/model:free', 'openrouter/free'].map((id) => ({
+      id,
+      label: id,
+      contextWindow: 8000,
+      supportsTools: true,
+      supportsFim: false,
+    }));
+    function freeAndPaid(): { router: Router; registry: ProviderRegistry } {
+      const registry = new ProviderRegistry();
+      registry.register(new MockChatProvider({ id: 'openrouter', models }));
+      return { registry, router: new Router(registry, 'openrouter:vendor/model:free') };
+    }
+    async function listed(base: string): Promise<string[]> {
+      const r = await req(base, '/v1/models', { key: KEY });
+      expect(r.status).toBe(200);
+      return (r.json as { data: Array<{ id: string }> }).data.map((m) => m.id).sort();
+    }
+    async function chatStatus(base: string, model: string): Promise<number> {
+      const r = await req(base, '/v1/chat/completions', {
+        method: 'POST',
+        key: KEY,
+        body: { model, messages: [{ role: 'user', content: 'hi' }] },
+      });
+      return r.status;
+    }
+
+    it('lists free models only by default, and chat accepts exactly those', async () => {
+      started = await start(baseConfig({ allowAnyModel: false }), freeAndPaid());
+      const ids = await listed(started.base);
+      expect(ids).toEqual(['openrouter:openrouter/free', 'openrouter:vendor/model:free']);
+      for (const id of ids) expect(await chatStatus(started.base, id), id).toBe(200);
+      expect(await chatStatus(started.base, 'openrouter:paid/model')).toBe(403);
+    });
+
+    it('lists exactly the allowlist when one is set', async () => {
+      started = await start(baseConfig({ allowAnyModel: false, allowedModels: ['openrouter:paid/model'] }), freeAndPaid());
+      expect(await listed(started.base)).toEqual(['openrouter:paid/model']);
+      expect(await chatStatus(started.base, 'openrouter:vendor/model:free')).toBe(403);
+    });
+
+    it('lists everything when any model is allowed on purpose', async () => {
+      started = await start(baseConfig({ allowAnyModel: true }), freeAndPaid());
+      expect(await listed(started.base)).toHaveLength(3);
+    });
+  });
+
   it('completes a chat request (non-streaming)', async () => {
     started = await start(baseConfig(), mockRouter());
     const r = await req(started.base, '/v1/chat/completions', {
