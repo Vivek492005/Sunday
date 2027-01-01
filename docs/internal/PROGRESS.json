@@ -272,9 +272,9 @@
     },
     {
       "name": "Sunday IDE 3.2.1",
-      "status": "in_progress",
-      "percent": 85,
-      "detail": "Release of the NVIDIA models, the 2027-01-01 prices and the verifier running real tests. Version, changelog, release notes and site labels name 3.2.1. Checked on the release machine: feature check 252/252 in development and 252/252 on the packaged app (its package.json names 3.2.1), verifier-e2e 11/11 on the packaged daemon, IDE suite 1,678 passed after the bump; full suite 4,707 passed on the same code (the EPERM symlink test fails only on this machine; it runs on CI). Not yet tagged or published."
+      "status": "done",
+      "percent": 100,
+      "detail": "Published 2027-01-01: https://github.com/Vivek492005/Sunday/releases/tag/v3.2.1. Release of the NVIDIA models, the 2027-01-01 prices and the verifier running real tests. Checked on the release machine: feature check 252/252 in development and 252/252 on the packaged app (its package.json names 3.2.1), verifier-e2e 11/11 on the packaged daemon, IDE suite 1,678 passed after the bump; full suite 4,707 passed on the same code (the EPERM symlink test fails only on this machine; it runs on CI). CI green on the release commit a76ff055. Release builds passed on the first attempt on Windows, macOS and Linux, with the launch smoke gate (macOS got a runner at once this time). The 9 files match 3.2.0's set; the 4 desktop installers' SHA-256 values in SHA256SUMS-desktop.txt match the digests GitHub reports (compared through the API, not downloaded back). check-release --published: OK. The hosted service runs c37ada1a and its /updates/check offers 3.2.1 (Windows from 3.2.0, macOS from 3.1.0). Not tried: installing 3.2.1 over an installed 3.2.0 by hand; chatting with each new model; the hosted /v1/models signed in."
     }
   ],
   "project": "Sunday IDE",
