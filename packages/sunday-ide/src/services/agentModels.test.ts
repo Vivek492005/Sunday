@@ -56,11 +56,11 @@ describe('agentModelRef', () => {
 });
 
 describe('paid models on the user\'s own keys', () => {
-  it('lists 14 paid OpenRouter models with tool support, each with a price, unique ids and names', () => {
-    expect(PAID_OPENROUTER_MODELS).toHaveLength(14);
+  it('lists 18 paid OpenRouter models with tool support, each with a price, unique ids and names', () => {
+    expect(PAID_OPENROUTER_MODELS).toHaveLength(18);
     const ids = PAID_OPENROUTER_MODELS.map((m) => m.id);
-    expect(new Set(ids).size).toBe(14);
-    expect(new Set(PAID_OPENROUTER_MODELS.map((m) => m.label)).size).toBe(14);
+    expect(new Set(ids).size).toBe(18);
+    expect(new Set(PAID_OPENROUTER_MODELS.map((m) => m.label)).size).toBe(18);
     for (const m of PAID_OPENROUTER_MODELS) {
       expect(m.id).toBe(`openrouter:${m.openrouterId}`);
       expect(m.openrouterId).not.toMatch(/:free$/);
@@ -82,7 +82,7 @@ describe('paid models on the user\'s own keys', () => {
     const free = availableAgentModels({ openrouter: false });
     expect(free.map((m) => m.group)).toEqual(AGENT_MODEL_LIST.map(() => 'sunday'));
     const withOr = availableAgentModels({ openrouter: true });
-    expect(withOr.filter((m) => m.group === 'openrouter-key')).toHaveLength(14);
+    expect(withOr.filter((m) => m.group === 'openrouter-key')).toHaveLength(18);
     expect(withOr.find((m) => m.id === 'openrouter:anthropic/claude-sonnet-5.6')!.label).toBe('Claude Sonnet 5.6 · $2 / $10');
     const gemini = [{ id: 'gemini-4-neon', label: 'Gemini 4 Neon' }, { id: 'bad id!', label: 'x' }];
     expect(availableAgentModels({ openrouter: false, gemini: false }, gemini).some((m) => m.group === 'gemini-key')).toBe(false);
@@ -100,7 +100,29 @@ describe('paid models on the user\'s own keys', () => {
   });
 });
 
-describe('current prices (OpenRouter, 2027-01-01)', () => {
+describe('NVIDIA models and current prices (OpenRouter, 2027-01-01)', () => {
+  const free = (id: string) => AGENT_MODEL_LIST.find((m) => m.openrouterId === id);
+  const paidOf = (id: string) => PAID_OPENROUTER_MODELS.find((m) => m.openrouterId === id);
+
+  it('offers four free Nemotron models through Sunday\'s service', () => {
+    for (const id of [
+      'nvidia/nemotron-3-ultra-550b-a55b:free',
+      'nvidia/nemotron-3.5-super-vl:free',
+      'nvidia/nemotron-3.5-lightning:free',
+      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+    ]) {
+      expect(free(id)?.source, id).toBe('sunday');
+      expect(agentModelRef(free(id)!.id, { openrouter: false })).toBe(`sunday:openrouter:${id}`);
+    }
+  });
+
+  it('offers four paid Nemotron models on the user\'s key, at OpenRouter\'s prices', () => {
+    expect(paidOf('nvidia/nemotron-3.5-super-vl')?.price).toEqual({ in: 0.15, out: 0.47 });
+    expect(paidOf('nvidia/nemotron-3.5-lightning')?.price).toEqual({ in: 0.05, out: 0.16 });
+    expect(paidOf('nvidia/nemotron-3-ultra-550b-a55b')?.price).toEqual({ in: 0.3, out: 1.2 });
+    expect(paidOf('nvidia/nemotron-3-super-120b-a12b')?.price).toEqual({ in: 0.075, out: 0.4 });
+  });
+
   it('shows DeepSeek V4.1 Flash at its current price', () => {
     const withOr = availableAgentModels({ openrouter: true });
     expect(withOr.find((m) => m.id === 'openrouter:deepseek/deepseek-v4.1-flash-1214')!.label).toBe('DeepSeek V4.1 Flash · $0.15 / $0.6');

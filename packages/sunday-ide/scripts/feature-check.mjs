@@ -3400,8 +3400,9 @@ GET http://127.0.0.1:${port}/env?home={{$processEnv HOME}}
     const orGroup = groups?.find((g) => g.label.startsWith('Your OpenRouter key'));
     const gmGroup = groups?.find((g) => g.label.startsWith('Your Google AI Studio key'));
     record(
-      "with the keys saved, the agent's model list gains 14 paid OpenRouter models and the Gemini chat models Google lists",
-      listed && orGroup?.ids.length === 14 && orGroup.ids.includes('openrouter:anthropic/claude-sonnet-5.6') &&
+      "with the keys saved, the agent's model list gains 18 paid OpenRouter models and the Gemini chat models Google lists",
+      listed && orGroup?.ids.length === 18 && orGroup.ids.includes('openrouter:anthropic/claude-sonnet-5.6') &&
+        orGroup.ids.includes('openrouter:nvidia/nemotron-3.5-super-vl') && !!groups?.[0]?.ids.includes('nemotron-3.5-super-vl-free') &&
         JSON.stringify([...(gmGroup?.ids ?? [])].sort()) === JSON.stringify(['gemini:gemini-4-neon', 'gemini:gemini-helium']) &&
         groups?.[0]?.label === 'Free (Sunday account)',
       JSON.stringify(groups?.map((g) => [g.label, g.ids.length, g.ids.slice(0, 3)])),

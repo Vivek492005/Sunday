@@ -1034,7 +1034,7 @@
           "Settings > AI models saves a key encrypted, shows only that it is saved, and never puts it back on the page",
           "Connect Gemini opens a three-step guide, and a key Google refuses is not saved, with the reason shown",
           "Connect Gemini checks the key with Google (pasted from the clipboard where it can be driven), saves it and says how many models it brought",
-          "with the keys saved, the agent's model list gains 14 paid OpenRouter models and the Gemini chat models Google lists",
+          "with the keys saved, the agent's model list gains 18 paid OpenRouter models and the Gemini chat models Google lists",
           "a paid model picked in the agent panel goes to OpenRouter on the user's own key, as that model",
           "a Gemini model picked in the agent panel goes to Google on the user's own key, as that model",
           "removing the keys takes their models out of the list, and a removed model falls back to Recommended",

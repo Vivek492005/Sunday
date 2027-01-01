@@ -41,6 +41,24 @@ export const AGENT_MODEL_LIST: readonly AgentModel[] = [
     source: 'sunday',
     openrouterId: 'nvidia/nemotron-3-ultra-550b-a55b:free',
   },
+  {
+    id: 'nemotron-3.5-super-vl-free',
+    label: 'Nemotron 3.5 Super VL (free)',
+    source: 'sunday',
+    openrouterId: 'nvidia/nemotron-3.5-super-vl:free',
+  },
+  {
+    id: 'nemotron-3.5-lightning-free',
+    label: 'Nemotron 3.5 Lightning (free)',
+    source: 'sunday',
+    openrouterId: 'nvidia/nemotron-3.5-lightning:free',
+  },
+  {
+    id: 'nemotron-3-nano-omni-free',
+    label: 'Nemotron 3 Nano Omni (free)',
+    source: 'sunday',
+    openrouterId: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+  },
   { id: 'gemma-4-31b-free', label: 'Gemma 4 31B (free)', source: 'sunday', openrouterId: 'google/gemma-4-31b-it:free' },
 ];
 
@@ -68,6 +86,10 @@ export const PAID_OPENROUTER_MODELS: readonly AgentModel[] = [
   paid('moonshotai/kimi-k3.1-pro', 'Kimi K3.1 Pro', 0.3, 8),
   paid('z-ai/glm-5.4', 'GLM 5.4', 1.4, 4.4),
   paid('qwen/qwen3.8-max-prime', 'Qwen 3.8 Max Prime', 4, 12),
+  paid('nvidia/nemotron-3.5-super-vl', 'Nemotron 3.5 Super VL', 0.15, 0.47),
+  paid('nvidia/nemotron-3.5-lightning', 'Nemotron 3.5 Lightning', 0.05, 0.16),
+  paid('nvidia/nemotron-3-ultra-550b-a55b', 'Nemotron 3 Ultra', 0.3, 1.2),
+  paid('nvidia/nemotron-3-super-120b-a12b', 'Nemotron 3 Super', 0.075, 0.4),
 ];
 
 /** A Gemini picker id: "gemini:" and a model id as Google lists it. */

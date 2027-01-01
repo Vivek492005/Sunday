@@ -10,6 +10,9 @@ IDE builds after 1.0.0 (`sunday-ide-v2.x`) are described on
 
 ## Unreleased
 
+### Added
+- **NVIDIA Nemotron models.** Three more free models that can use tools, for everyone signed in: Nemotron 3.5 Super VL, Nemotron 3.5 Lightning and Nemotron 3 Nano Omni (next to Nemotron 3 Ultra). Your own OpenRouter key adds four paid ones: Nemotron 3.5 Super VL ($0.15 / $0.47), Nemotron 3.5 Lightning ($0.05 / $0.16), Nemotron 3 Ultra ($0.3 / $1.2) and Nemotron 3 Super ($0.075 / $0.4), so the key now adds 18 paid models.
+
 ### Changed
 - **The orchestration verifier now has the project's real test results.** Sunday finds the project's test command (a `test` script in package.json, run with the package manager its lockfile names, or Cargo, Go, pytest, Maven or Gradle) and runs it twice per unit: on the untouched worktree before the Feature Agent starts, and after each attempt. Tests that passed before and fail after fail the attempt on their own, and the Feature Agent gets the failing output; the verifier model is not asked. Tests that already failed before the change go to the verifier as context and do not block. The final check of a parallel run compares the workspace's tests before and after the merge the same way.
 - The tests run through the same policy gate and sandbox as the agent's `run_terminal`, with the same secret-free environment and 300-second limit: until you approve `run_terminal`, the verifier is told the tests were **not run** and why, never that they passed. The verifier's instructions no longer claim it can run commands.

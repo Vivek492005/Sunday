@@ -4,6 +4,7 @@
  * one is set and where it came from.
  */
 import type { KeyProvider, KeyState, KeyStatus } from '../../../electron/providerKeys';
+import { PAID_OPENROUTER_MODELS } from '../../services/agentModels';
 
 export type KeyRowMode = 'checking' | 'unreadable' | 'saved' | 'environment' | 'enter' | 'unavailable';
 
@@ -41,7 +42,7 @@ export const KEY_ROWS: readonly KeyRowInfo[] = [
   {
     provider: 'openrouter',
     label: 'OpenRouter key',
-    hint: 'Adds 14 paid models (Claude, GPT, Gemini, DeepSeek, Grok and more) to the model lists. OpenRouter bills your key for what you use.',
+    hint: `Adds ${PAID_OPENROUTER_MODELS.length} paid models (Claude, GPT, Gemini, DeepSeek, Grok, NVIDIA Nemotron and more) to the model lists. OpenRouter bills your key for what you use.`,
     env: 'OPENROUTER_API_KEY',
     placeholder: 'sk-or-…',
     getKeyUrl: 'https://openrouter.ai/keys',

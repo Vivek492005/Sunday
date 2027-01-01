@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KEY_ROWS, accountLine, connectedLine, keyRowMode, keyRowModeFor } from './modelKeysView';
+import { PAID_OPENROUTER_MODELS } from '../../services/agentModels';
 
 describe('keyRowModeFor', () => {
   const status = { openrouter: { set: true, source: 'saved' as const }, gemini: { set: false, source: null }, secureStorage: true };
@@ -43,6 +44,12 @@ describe('KEY_ROWS', () => {
     expect(gemini?.guided).toBe(true);
     expect(gemini?.getKeyUrl).toBe('https://aistudio.google.com/apikey');
     expect(KEY_ROWS.find((r) => r.provider === 'openrouter')?.guided).toBeFalsy();
+  });
+
+  it('the OpenRouter hint counts the paid models the pickers really add', () => {
+    const hint = KEY_ROWS.find((r) => r.provider === 'openrouter')!.hint;
+    expect(hint).toContain(`Adds ${PAID_OPENROUTER_MODELS.length} paid models`);
+    expect(hint).toContain('NVIDIA');
   });
 });
 

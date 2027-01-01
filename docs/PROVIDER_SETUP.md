@@ -27,7 +27,7 @@ variables there:
   to use a Google account's own Gemini quota, so Gemini needs an AI Studio
   key (below).
 - **OpenRouter key** (`sk-or-…`, from <https://openrouter.ai/keys>) — adds
-  14 paid models with tool use, each with its price per million tokens.
+  18 paid models with tool use, each with its price per million tokens.
   OpenRouter bills your key.
 - **Google AI Studio key** (from <https://aistudio.google.com/apikey>) —
   adds the Gemini models Google lists for your key, read live from Google's
@@ -107,9 +107,11 @@ selectable in the Sunday chat model picker. Verified against
 the free set rotates, so a listed model can stop being free — the router
 will surface that as a visible provider error, not a silent failure.
 Rate limits on free models are stricter than on paid ones. Not every free
-model supports tool calling: on 2026-12-25 OpenRouter's list marked
-`openrouter/free`, `z-ai/glm-5.3:free`, `nvidia/nemotron-3-ultra-550b-a55b:free`
-and `google/gemma-4-31b-it:free` as supporting tools, and those are the ones
+model supports tool calling: on 2027-01-01 OpenRouter's list marked
+`openrouter/free`, `z-ai/glm-5.3:free`, `google/gemma-4-31b-it:free` and four
+NVIDIA Nemotron models (`nvidia/nemotron-3-ultra-550b-a55b:free`,
+`nvidia/nemotron-3.5-super-vl:free`, `nvidia/nemotron-3.5-lightning:free`,
+`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`) as supporting tools, and those are the ones
 Sunday's agent offers (through Sunday's service when you are signed in
 without a key, or on your own key when you have one).
 
